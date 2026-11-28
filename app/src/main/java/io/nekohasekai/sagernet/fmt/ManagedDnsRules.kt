@@ -164,10 +164,12 @@ internal object ManagedDnsRules {
         val responseSets = responseRuleSets(rule)
         require(ip.isEmpty() || (prefixes.isEmpty() && responseSets.isEmpty())) { "Choose IP mode or IP/CIDR/GeoIP filters, not both" }
         require(ref.isNotEmpty() || (code.isEmpty() && ip.isEmpty() && prefixes.isEmpty() && responseSets.isEmpty())) { "Response filters require Evaluate" }
-        // Native default rules group domain and destination-IP items as OR.
-        // Avoid widening a domain restriction when adding response GeoIP.
-        require(responseSets.isEmpty() || (domainFields(rule).isEmpty() && ruleSets(rule).isEmpty())) {
-            "GeoIP response filters cannot be combined with domain/Geosite fields in this editor. Scope the preceding Evaluate instead."
+        // Native default rules group domain and destination-IP items as OR,
+        // including address filters imported from a rule-set. Do not silently
+        // widen a domain restriction by combining it with an IP response filter.
+        val hasResponseAddressFilter = ip.isNotEmpty() || prefixes.isNotEmpty() || responseSets.isNotEmpty()
+        require(!hasResponseAddressFilter || (domainFields(rule).isEmpty() && ruleSets(rule).isEmpty())) {
+            "IP/CIDR/GeoIP response filters cannot be combined with domain/Geosite fields in this editor. Scope the preceding Evaluate instead."
         }
         val sets = ruleSets(rule)
         require(domainFields(rule).isNotEmpty() || sets.isNotEmpty() || queries(rule).isNotEmpty() || ref.isNotEmpty()) {

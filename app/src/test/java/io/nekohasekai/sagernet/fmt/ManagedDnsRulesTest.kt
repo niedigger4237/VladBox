@@ -124,4 +124,28 @@ class ManagedDnsRulesTest {
         assertTrue(runCatching { ManagedDnsRules.validate(restored.last().copy(responseFrom = null)) }.isFailure)
         assertTrue(runCatching { ManagedDnsRules.validate(restored.last().copy(srs = listOf("geosite:ru"))) }.isFailure)
     }
+
+    @Test fun responseAddressFiltersCannotWidenDomainConditions() {
+        val evaluate = ManagedDnsRules.Rule(id = "candidate", name = "Evaluate",
+            domains = "example.org", operation = "evaluate")
+        val response = ManagedDnsRules.Rule(name = "Response", operation = "respond", responseFrom = evaluate.id)
+        val filters = listOf(
+            response.copy(responseIp = "any"),
+            response.copy(responseIp = "private"),
+            response.copy(responseCidrs = "203.0.113.0/24"),
+            response.copy(responseCidrs = "2001:db8::/32"),
+            response.copy(responseSrs = listOf("geoip:ru")),
+            response.copy(responseSrs = listOf("geoip:private"))
+        )
+        for (filter in filters) {
+            assertTrue(runCatching { ManagedDnsRules.validate(filter.copy(domains = "example.org")) }.isFailure)
+            assertTrue(runCatching { ManagedDnsRules.validate(filter.copy(srs = listOf("geosite:ru"))) }.isFailure)
+            assertEquals("respond", ManagedDnsRules.options(listOf(evaluate, filter), true).last().action)
+        }
+        // Response code and query type are separate native AND conditions.
+        val codeOnly = response.copy(domains = "example.org", responseCode = "NOERROR", queries = "A")
+        assertEquals("respond", ManagedDnsRules.options(listOf(evaluate, codeOnly), true).last().action)
+        val scoped = response.copy(responseIp = "private", queries = "A, AAAA")
+        assertEquals(listOf("A", "AAAA"), ManagedDnsRules.options(listOf(evaluate, scoped), true).last().query_type)
+    }
 }

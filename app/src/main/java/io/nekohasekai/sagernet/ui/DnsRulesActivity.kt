@@ -333,6 +333,8 @@ class DnsRulesActivity : ThemedActivity() {
                             responseIp = it
                             if (it.isNotEmpty()) { responseCidrs = ""; responseSrs = emptySet() }
                         }
+                        Text("For response IP filters, put domain and Geosite conditions in the preceding Evaluate rule.",
+                            style = MaterialTheme.typography.bodySmall)
                         if (responseIp.isEmpty()) {
                             OutlinedTextField(responseCidrs, { responseCidrs = it },
                                 label = { Text("Response IP / CIDR (optional)") },
