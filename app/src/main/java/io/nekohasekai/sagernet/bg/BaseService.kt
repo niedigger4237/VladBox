@@ -600,10 +600,18 @@ class BaseService {
             val ordinaryVpn = this is VpnService
             val externalRoot = owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             var previous: Network? = null
+            var previousDns: UpstreamDnsSnapshot? = null
             var lost = false
             val main = Handler(Looper.getMainLooper())
             DefaultNetworkListener.start(key) { network ->
                 val link = network?.let { SagerNet.connectivity.getLinkProperties(it) }
+                val dns = link?.let {
+                    UpstreamDnsSnapshot(
+                        it.dnsServers.mapNotNull { address -> address.hostAddress },
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.isPrivateDnsActive else false,
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.privateDnsServerName else null
+                    )
+                }
                 val isVpn = network?.let {
                     SagerNet.connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
                 } == true
@@ -631,6 +639,8 @@ class BaseService {
                     val oldName = upstreamInterfaceName
                     val oldNetwork = previous
                     val restored = lost
+                    val dnsChanged = UpstreamDnsSnapshot.changed(previousDns, dns)
+                    previousDns = dns
                     upstreamInterfaceName = name
                     previous = network
                     lost = false
@@ -647,8 +657,10 @@ class BaseService {
                         }
                         return@post
                     }
-                    if (oldNetwork == null || (!restored && oldNetwork == network && oldName == name)) return@post
-                    Logs.i("VPN reconnect: $oldName ($oldNetwork) -> $name ($network), restored=$restored")
+                    val managedModernDnsChanged = dnsChanged && DataStore.dnsEngineMode == "modern" &&
+                        !owner.profile.isRawCoreConfig()
+                    if (oldNetwork == null || (!restored && oldNetwork == network && oldName == name && !managedModernDnsChanged)) return@post
+                    Logs.i("VPN reconnect: $oldName ($oldNetwork) -> $name ($network), restored=$restored, dnsChanged=$managedModernDnsChanged")
                     data.networkReconnectJob?.cancel()
                     if (!DataStore.networkChangeResetConnections) return@post
                     data.networkReconnectJob = data.binder.launch {

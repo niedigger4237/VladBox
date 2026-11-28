@@ -183,6 +183,7 @@ func (b *BoxInstance) Close() (err error) {
 
 // RefreshNetwork closes tracked flows and notifies endpoint/outbound interface
 // listeners without tearing down the box, Android TUN or DNS cache lease.
+// Network reset alone only resets DNS transports; cached answers can survive a handover.
 func (b *BoxInstance) RefreshNetwork() (err error) {
 	b.access.Lock()
 	defer b.access.Unlock()
@@ -196,6 +197,9 @@ func (b *BoxInstance) RefreshNetwork() (err error) {
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.networkRefreshCancel = cancel
 	b.Box.Network().ResetNetwork(ctx)
+	if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
+		router.ClearCache()
+	}
 	return nil
 }
 
