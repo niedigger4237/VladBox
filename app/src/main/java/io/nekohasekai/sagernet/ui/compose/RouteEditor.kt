@@ -178,5 +178,9 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
         Text("Remote DNS is unavailable in Direct Only; this DNS override is paused.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system")
         Text("Bootstrap currently uses System DNS.", style = MaterialTheme.typography.bodySmall)
+    if (DataStore.serviceMode != io.nekohasekai.sagernet.Key.MODE_VPN &&
+        (policy.read(config) == "dns-local" || policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system"))
+        Text("ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed. Prefer a configured Direct DNS until ROOT system DNS is verified.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

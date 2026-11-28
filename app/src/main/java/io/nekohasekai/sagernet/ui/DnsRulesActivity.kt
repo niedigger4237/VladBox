@@ -312,7 +312,11 @@ class DnsRulesActivity : ThemedActivity() {
                     val servers = ManagedDnsRules.targets.filter { operation == "route" || it.first != "block" }
                         .map { if (it.first == "dns-bootstrap" && !bootstrapAvailable) it.first to "Bootstrap DNS (not configured)" else it }
                     Choice("DNS target", target, servers) { target = it }
-                    if (target == "dns-local") Text("Uses the system resolver; Android Private DNS or network settings may affect the upstream.", style = MaterialTheme.typography.bodySmall)
+                    if (target == "dns-local") Text(
+                        if (DataStore.serviceMode == io.nekohasekai.sagernet.Key.MODE_VPN)
+                            "Uses the Android system resolver; Private DNS or network settings may affect the upstream."
+                        else "ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed; prefer a configured Direct DNS until verified.",
+                        style = MaterialTheme.typography.bodySmall)
                     if (target == "dns-bootstrap" && !bootstrapAvailable) Text("Paused until a separate Bootstrap DNS is configured.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (operation == "evaluate") Text("Query the server and retain its response for later rules.")

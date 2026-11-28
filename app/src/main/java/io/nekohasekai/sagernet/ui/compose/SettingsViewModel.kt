@@ -43,6 +43,7 @@ private val rootOnlySettings = setOf(
 internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean {
     if (access == Access.UNAVAILABLE && key in rootOnlySettings) return false
     return when (key) {
+    "enableFakeDns" -> mode == "vpn"
     "dnsGlobalStrategy", "dnsOptimisticWindow", "dnsQueryTimeout", "dnsCacheCapacity" -> DataStore.dnsEngineMode == "modern"
     "dnsCacheStorage", "dnsCacheClear" -> mode == "vpn" && DataStore.dnsEngineMode == "modern"
     "dnsRootCacheStorage", "dnsRootCacheClear" -> mode.startsWith("root_") && DataStore.dnsEngineMode == "modern"

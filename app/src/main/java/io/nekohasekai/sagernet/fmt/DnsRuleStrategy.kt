@@ -25,6 +25,9 @@ internal object DnsRuleStrategy {
             else -> null
         }, default)
 
+    fun fakeDnsRequested(enabled: Boolean, forTest: Boolean, vpn: Boolean): Boolean =
+        enabled && !forTest && vpn
+
     fun fakeDnsEnabled(requested: Boolean, modern: Boolean, default: String?): Boolean =
         requested && !(modern && default == "ipv6_only")
 

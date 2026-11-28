@@ -167,8 +167,10 @@ fun buildConfig(
     val directDNS = DnsPresets.direct().split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
     val enableDnsRouting = DataStore.enableDnsRouting
-    // root TUN: traffic to the FakeIP range (198.18.0.0/15) is not captured by auto_redirect, so no FakeIP there
-    val requestedFakeDns = DataStore.enableFakeDns && !forTest && !isRootTun
+    // Managed FakeIP rules match tun-in, which exists in ordinary VPN and ROOT TUN.
+    // ROOT TUN auto_redirect does not capture the FakeIP range; helper/mixed modes
+    // have no tun-in at all. Never emit dormant or incompatible FakeIP rules there.
+    val requestedFakeDns = DnsRuleStrategy.fakeDnsRequested(DataStore.enableFakeDns, forTest, isVPN)
     val needSniff = DataStore.trafficSniffing > 0
     val needSniffOverride = DataStore.trafficSniffing == 2
     val externalIndexMap = ArrayList<IndexEntity>()

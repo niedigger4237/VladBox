@@ -63,4 +63,11 @@ class DnsRuleStrategyTest {
         }
         assertNull(DnsRuleStrategy.targetOverride(false, "dns-direct", "ipv4_only", "ipv6_only", "ipv4_only"))
     }
+    @Test fun fakeDnsRequiresManagedVpnInbound() {
+        assertTrue(DnsRuleStrategy.fakeDnsRequested(true, false, true))
+        assertFalse(DnsRuleStrategy.fakeDnsRequested(true, true, true))
+        assertFalse(DnsRuleStrategy.fakeDnsRequested(false, false, true))
+        // All four ROOT modes either lack tun-in or cannot capture the FakeIP range.
+        repeat(4) { assertFalse(DnsRuleStrategy.fakeDnsRequested(true, false, false)) }
+    }
 }
