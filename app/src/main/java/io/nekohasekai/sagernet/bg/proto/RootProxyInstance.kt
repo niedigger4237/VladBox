@@ -75,6 +75,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // Only the native core and ROOT helpers are available to the autonomous boot
         // supervisor. App-side plugin processes are not recreated at system boot.
         val allowAutonomousBoot = config.externalIndex.none { it.chain.isNotEmpty() }
+        val autonomousRestart = serviceControlArmed || monitorOnly ||
+            (allowAutonomousBoot && DataStore.configurationStore.getBoolean("startOnBoot", false))
         val manageDnsCache = managed && profile.type != ProxyEntity.TYPE_CONFIG &&
             (DataStore.dnsRootCacheStorage == "persistent" || DataStore.dnsRootCacheGeneration.isNotEmpty())
         fun cacheScope(active: RootCore.Active, hash: String): String? {
@@ -85,8 +87,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             return runCatching {
                 io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.scope(
                     config.config, profile.id, io.nekohasekai.sagernet.database.RouteProfiles.selectedId(),
-                    "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}"
-                )
+                    "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}",
+                    autonomousRestart = autonomousRestart
+                ).also { scope ->
+                    if (scope == null && autonomousRestart)
+                        Logs.i("ROOT autonomous DNS cache scope unavailable; keeping memory cache")
+                }
             }.getOrNull()
         }
         var err = RootDaemon.start(mode, core, config.config, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,

@@ -83,7 +83,8 @@ internal object PersistentDnsPolicy {
         return result
     }
 
-    fun scope(config: String, proxyId: Long, routeProfile: String, generation: String): String? {
+    fun scope(config: String, proxyId: Long, routeProfile: String, generation: String,
+              autonomousRestart: Boolean = false): String? {
         val root = JsonParser.parseString(config).asJsonObject
         val experimental = root.get("experimental")
         if (experimental?.isJsonObject == true && experimental.asJsonObject.has("cache_file")) return null
@@ -96,6 +97,9 @@ internal object PersistentDnsPolicy {
             }) return null
         }
         val ruleSetHashes = ruleSetFingerprints(root) ?: return null
+        // An autonomous supervisor can restart a published configuration without
+        // rehashing local SRS files. Do not reuse a managed disk cache in that case.
+        if (autonomousRestart && ruleSetHashes.size() > 0) return null
         val context = JsonObject().apply {
             addProperty("schema", "nf-dns-cache-v1")
             addProperty("proxy", proxyId)

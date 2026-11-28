@@ -695,6 +695,12 @@ class BaseService {
                                 data.state != State.Connected || lost || previous != network ||
                                 !DataStore.networkChangeResetConnections || DataStore.serviceMode != Key.MODE_VPN) return@launch
                             data.networkReconnectJob = null
+                            // A full restart must not reopen a database from the old upstream.
+                            // Change the managed scope rather than touching a live database.
+                            if (DataStore.dnsEngineMode == "modern" && DataStore.dnsCacheStorage == "persistent" &&
+                                owner.profile.type != ProxyEntity.TYPE_CONFIG && !owner.profile.isRawCoreConfig()) {
+                                DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
+                            }
                             Logs.i("VPN reconnect: restarting active session on $name ($network)")
                             stopRunner(restart = true)
                         }

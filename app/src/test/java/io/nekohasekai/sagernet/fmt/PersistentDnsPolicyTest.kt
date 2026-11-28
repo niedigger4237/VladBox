@@ -39,6 +39,7 @@ class PersistentDnsPolicyTest {
             file.writeText("abc")
             val before = PersistentDnsPolicy.scope(root.toString(), 1, "default", "")
             assertNotNull(before)
+            assertNull(PersistentDnsPolicy.scope(root.toString(), 1, "default", "", autonomousRestart = true))
             assertEquals(before, PersistentDnsPolicy.scope(root.toString(), 1, "default", ""))
             val stamp = file.lastModified()
             file.writeText("xyz")
@@ -58,5 +59,7 @@ class PersistentDnsPolicyTest {
         assertNull(PersistentDnsPolicy.scope(remote, 1, "default", ""))
         val inline = config.dropLast(1) + ""","route":{"rule_set":[{"type":"inline","tag":"static","rules":[{"domain_suffix":["example.org"]}]}]}}"""
         assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", ""))
+        assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", "", autonomousRestart = true))
+        assertNotNull(PersistentDnsPolicy.scope(config, 1, "default", "", autonomousRestart = true))
     }
 }
