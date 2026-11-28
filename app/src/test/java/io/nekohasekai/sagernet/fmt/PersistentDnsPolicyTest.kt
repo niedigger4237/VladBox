@@ -21,4 +21,42 @@ class PersistentDnsPolicyTest {
         assertNull(PersistentDnsPolicy.scope(config.replace("vless", "selector"), 1, "default", ""))
         assertNull(PersistentDnsPolicy.scope(config.replace("vless", "urltest"), 1, "default", ""))
     }
+
+    @Test fun scopeChangesWhenLocalRuleSetIsReplacedAtSamePath() {
+        val file = java.nio.file.Files.createTempFile("dns-scope-", ".srs").toFile()
+        try {
+            val root = com.google.gson.JsonParser.parseString(config).asJsonObject
+            root.add("route", com.google.gson.JsonObject().apply {
+                add("rule_set", com.google.gson.JsonArray().apply {
+                    add(com.google.gson.JsonObject().apply {
+                        addProperty("type", "local")
+                        addProperty("tag", "geoip:ru")
+                        addProperty("format", "binary")
+                        addProperty("path", file.absolutePath)
+                    })
+                })
+            })
+            file.writeText("abc")
+            val before = PersistentDnsPolicy.scope(root.toString(), 1, "default", "")
+            assertNotNull(before)
+            assertEquals(before, PersistentDnsPolicy.scope(root.toString(), 1, "default", ""))
+            val stamp = file.lastModified()
+            file.writeText("xyz")
+            file.setLastModified(stamp)
+            val after = PersistentDnsPolicy.scope(root.toString(), 1, "default", "")
+            assertNotNull(after)
+            assertNotEquals(before, after)
+            assertTrue(file.delete())
+            assertNull(PersistentDnsPolicy.scope(root.toString(), 1, "default", ""))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun remoteRuleSetsUseMemoryAndInlineRuleSetsRemainSupported() {
+        val remote = config.dropLast(1) + ""","route":{"rule_set":[{"type":"remote","tag":"dynamic","url":"https://example.org/rules.srs","format":"binary"}]}}"""
+        assertNull(PersistentDnsPolicy.scope(remote, 1, "default", ""))
+        val inline = config.dropLast(1) + ""","route":{"rule_set":[{"type":"inline","tag":"static","rules":[{"domain_suffix":["example.org"]}]}]}}"""
+        assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", ""))
+    }
 }

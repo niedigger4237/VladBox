@@ -23,6 +23,66 @@ internal object PersistentDnsPolicy {
         else -> value
     }
 
+    // A local rule-set may be replaced in place without changing its JSON path.
+    // Fingerprint its bytes, not merely its name, size or modification time.
+    // Remote rule-sets can change independently; keep those sessions in memory.
+    private const val maxRuleSetBytes = 64L * 1024 * 1024
+
+    private fun ruleSetFingerprints(root: JsonObject): JsonArray? {
+        val result = JsonArray()
+        val route = root.get("route") ?: return result
+        if (!route.isJsonObject) return null
+        val sets = route.asJsonObject.get("rule_set") ?: return result
+        if (!sets.isJsonArray) return null
+        var remaining = maxRuleSetBytes
+        val buffer = ByteArray(32 * 1024)
+        for (entry in sets.asJsonArray) {
+            if (!entry.isJsonObject) return null
+            val rule = entry.asJsonObject
+            val type = rule.get("type")
+            if (type != null && (!type.isJsonPrimitive || !type.asJsonPrimitive.isString)) return null
+            when (type?.asString.orEmpty()) {
+                "", "inline" -> continue // Inline bytes are already covered by the route JSON.
+                "local" -> {
+                    val path = rule.get("path")?.takeIf {
+                        it.isJsonPrimitive && it.asJsonPrimitive.isString
+                    }?.asString ?: return null
+                    val file = File(path)
+                    val fingerprint = try {
+                        if (!file.isAbsolute || !file.isFile) return null
+                        val size = file.length()
+                        val modified = file.lastModified()
+                        if (size <= 0 || size > remaining) return null
+                        val digest = MessageDigest.getInstance("SHA-256")
+                        var read = 0L
+                        file.inputStream().use { stream ->
+                            while (true) {
+                                val count = stream.read(buffer)
+                                if (count < 0) break
+                                read += count
+                                if (read > size || read > remaining) return null
+                                digest.update(buffer, 0, count)
+                            }
+                        }
+                        if (read != size || file.length() != size || file.lastModified() != modified) return null
+                        remaining -= read
+                        digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                    } catch (_: java.io.IOException) {
+                        return null
+                    } catch (_: SecurityException) {
+                        return null
+                    }
+                    result.add(JsonObject().apply {
+                        addProperty("path", path)
+                        addProperty("sha256", fingerprint)
+                    })
+                }
+                else -> return null
+            }
+        }
+        return result
+    }
+
     fun scope(config: String, proxyId: Long, routeProfile: String, generation: String): String? {
         val root = JsonParser.parseString(config).asJsonObject
         val experimental = root.get("experimental")
@@ -35,11 +95,13 @@ internal object PersistentDnsPolicy {
                 !it.isJsonObject || it.asJsonObject.get("type")?.asString !in staticTypes
             }) return null
         }
+        val ruleSetHashes = ruleSetFingerprints(root) ?: return null
         val context = JsonObject().apply {
             addProperty("schema", "nf-dns-cache-v1")
             addProperty("proxy", proxyId)
             addProperty("routingProfile", routeProfile)
             addProperty("clearGeneration", generation)
+            if (ruleSetHashes.size() > 0) add("ruleSetHashes", ruleSetHashes)
             for (key in listOf("dns", "outbounds", "endpoints", "route", "services", "network_namespace", "certificate")) {
                 root.get(key)?.let { add(key, canonical(it)) }
             }
