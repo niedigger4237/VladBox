@@ -16,6 +16,15 @@ internal object DnsRuleStrategy {
     fun ruleOverride(modern: Boolean, rule: String?, default: String?): String? =
         if (modern) null else overrideOrNull(rule, default)
 
+    /** Legacy per-resolver strategies apply to explicit targets as well as
+     * automatic routing. Local/bootstrap have no separate strategy setting. */
+    fun targetOverride(modern: Boolean, target: String, direct: String?, remote: String?, default: String?): String? =
+        ruleOverride(modern, when (target) {
+            "dns-direct" -> direct
+            "dns-remote" -> remote
+            else -> null
+        }, default)
+
     fun fakeDnsEnabled(requested: Boolean, modern: Boolean, default: String?): Boolean =
         requested && !(modern && default == "ipv6_only")
 

@@ -120,7 +120,7 @@ class DnsRulesActivity : ThemedActivity() {
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
                         Text(if (modern) "Explicit rules run before automatic DNS routing rules. Evaluate continues; matching final actions stop processing."
-                            else "Legacy mode: these rules are saved but not applied.", style = MaterialTheme.typography.bodyMedium)
+                            else "Legacy mode: these DNS Rules (including Evaluate and IP-response matching) are saved but not applied. DNS Target in ordinary domain/application routing rules remains available.", style = MaterialTheme.typography.bodyMedium)
                         if (!remote) Text("Remote DNS rules are paused in Direct Only mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         if (!ready && error == null) CircularProgressIndicator()

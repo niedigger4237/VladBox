@@ -52,4 +52,15 @@ class DnsRuleStrategyTest {
         assertEquals("ipv4_only", DnsRuleStrategy.overrideOrNull("ipv4_only", "prefer_ipv4"))
         assertEquals("prefer_ipv6", DnsRuleStrategy.overrideOrNull("prefer_ipv6", "prefer_ipv4"))
     }
+    @Test fun explicitTargetsRespectLegacyResolverStrategyOnly() {
+        for (modern in listOf(true, false)) {
+            assertEquals(if (modern) null else "ipv6_only",
+                DnsRuleStrategy.targetOverride(modern, "dns-remote", "ipv4_only", "ipv6_only", "ipv4_only"))
+            assertEquals(if (modern) null else "ipv4_only",
+                DnsRuleStrategy.targetOverride(modern, "dns-direct", "ipv4_only", "ipv6_only", "ipv6_only"))
+            assertNull(DnsRuleStrategy.targetOverride(modern, "dns-local", "ipv4_only", "ipv6_only", "prefer_ipv4"))
+            assertNull(DnsRuleStrategy.targetOverride(modern, "dns-bootstrap", "ipv4_only", "ipv6_only", "prefer_ipv4"))
+        }
+        assertNull(DnsRuleStrategy.targetOverride(false, "dns-direct", "ipv4_only", "ipv6_only", "ipv4_only"))
+    }
 }

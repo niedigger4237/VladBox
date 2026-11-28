@@ -729,6 +729,8 @@ fun buildConfig(
                                 } else {
                                     action = "route"
                                     server = target
+                                    strategy = DnsRuleStrategy.targetOverride(modernDns, target,
+                                        directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
                                 }
                             }
                         } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")

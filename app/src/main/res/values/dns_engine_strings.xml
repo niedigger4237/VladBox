@@ -3,6 +3,7 @@
     <string name="dns_engine_mode">DNS Engine Mode</string>
     <string name="dns_global_strategy">DNS Strategy</string>
     <string name="dns_engine_legacy">Legacy (per-resolver strategies)</string>
+    <string name="dns_engine_mode_summary">Modern uses a global strategy and enables DNS Rules. Legacy keeps per-resolver strategies; advanced DNS Rules are preserved but paused. The core selects its internal DNS engine from the generated configuration.</string>
     <string name="dns_engine_modern">Modern (global strategy)</string>
     <string-array name="dns_engine_mode_names">
         <item>@string/dns_engine_modern</item>
