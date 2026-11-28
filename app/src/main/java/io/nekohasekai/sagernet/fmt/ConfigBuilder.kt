@@ -650,10 +650,14 @@ fun buildConfig(
                 PackageCache[it]?.takeIf { uid -> uid >= 1000 }
             }.toHashSet().filterNotNull()
             val logicalMode = LogicalRulePolicy.mode(rule.config)
-            if (logicalMode.isNotEmpty() && rule.packages.isNotEmpty() && uidList.isEmpty()) {
-                error("Logical rule ${rule.displayName()}: selected applications are unavailable")
+            if (rule.packages.isNotEmpty() && uidList.isEmpty()) {
+                if (logicalMode.isNotEmpty()) error("Logical rule ${rule.displayName()}: selected applications are unavailable")
+                Logs.w("Skipping routing rule ${rule.id}: no selected application UID is available")
+                continue
             }
             val ruleSets = mutableListOf<RuleSet>()
+            // Commit DNS entries only after the associated traffic rule is accepted.
+            val pendingDnsRules = mutableListOf<DNSRule_DefaultOptions>()
 
             val ruleObj = Rule_DefaultOptions().apply {
                 if (uidList.isNotEmpty()) {
@@ -711,13 +715,14 @@ fun buildConfig(
                 }
 
                 val dnsChoice = RouteDnsChoice.read(rule.config)
+                val dnsEligible = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
+                    rule.sourcePort, rule.network, rule.source, rule.protocol) &&
+                    RouteDnsChoice.applicationScopeAvailable(rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
                 if (dnsChoice.isNotEmpty()) {
-                    if (RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
-                            rule.sourcePort, rule.network, rule.source, rule.protocol) &&
-                        (rule.packages.isEmpty() || (isVPN && uidList.isNotEmpty()))) {
+                    if (dnsEligible) {
                         val target = RouteDnsChoice.resolve(dnsChoice, dnsRouting.useRemote, DataStore.dnsBootstrapPreset != "system")
                         if (target != null) {
-                            userDNSRuleList += makeDnsRuleObj().apply {
+                            pendingDnsRules += makeDnsRuleObj().apply {
                                 if (target == "block") {
                                     action = "predefined"
                                     rcode = "NXDOMAIN"
@@ -728,22 +733,22 @@ fun buildConfig(
                             }
                         } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")
                     } else Logs.w("Skipping DNS override for routing rule ${rule.id}: incompatible or unavailable match conditions")
-                } else if (enableDnsRouting && RouteAdvancedConditions.deriveDns(rule.config, rule.network)) when (rule.outbound) {
+                } else if (enableDnsRouting && dnsEligible) when (rule.outbound) {
                     -1L -> {
-                        userDNSRuleList += makeDnsRuleObj().apply {
+                        pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-direct"
                             strategy = DnsRuleStrategy.ruleOverride(modernDns, directDnsStrategy, defaultDnsStrategy)
                         }
                     }
 
                     0L -> {
-                        if (useFakeDns) userDNSRuleList += makeDnsRuleObj().apply {
+                        if (useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-fake"
                             strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
                             query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
                             inbound = listOf("tun-in")
                         }
-                        userDNSRuleList += makeDnsRuleObj().apply {
+                        pendingDnsRules += makeDnsRuleObj().apply {
                             server = dnsRouting.proxyRuleServer
                             // Direct Only resolves even proxied domains via Direct DNS.
                             val preferred = if (dnsRouting.useRemote) remoteDnsStrategy else directDnsStrategy
@@ -752,7 +757,7 @@ fun buildConfig(
                     }
 
                     -2L -> {
-                        userDNSRuleList += makeDnsRuleObj().apply {
+                        pendingDnsRules += makeDnsRuleObj().apply {
                             // rcode://success -> predefined action
                             action = "predefined"
                             rcode = "NOERROR"
@@ -788,6 +793,7 @@ fun buildConfig(
                     }
                     route.rules.add(compiledRule)
                     route.rule_set.addAll(ruleSets)
+                    userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
                 }
             }
         }

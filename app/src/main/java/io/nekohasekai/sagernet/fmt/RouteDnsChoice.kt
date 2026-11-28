@@ -28,6 +28,11 @@ internal object RouteDnsChoice {
             listOf(ip, port, sourcePort, network, source, protocol).all { it.isBlank() } &&
             runCatching { json(clean(config)).entrySet().isEmpty() }.getOrDefault(false)
 
+    /** A DNS query can only preserve application matching when the VPN
+     * platform actually supplies connection owner metadata. */
+    fun applicationScopeAvailable(hasPackages: Boolean, vpn: Boolean, hasUid: Boolean): Boolean =
+        !hasPackages || (vpn && hasUid)
+
     fun resolve(target: String, remote: Boolean, bootstrap: Boolean): String? = when (target) {
         "dns-remote" -> target.takeIf { remote }
         "dns-bootstrap" -> if (bootstrap) target else "dns-local"

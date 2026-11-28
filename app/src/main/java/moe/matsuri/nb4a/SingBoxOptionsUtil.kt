@@ -76,10 +76,12 @@ fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) 
         val source = when {
             selector.startsWith("geoip:") -> "geoip"
             selector.startsWith("geosite:") -> "geosite"
-            else -> return@forEach
+            else -> error("Unsupported SRS selector: $selector")
         }
         val code = selector.substringAfter(':').trim()
-        if (code.isEmpty() || !code.matches(Regex("[A-Za-z0-9._!-]+"))) return@forEach
+        require(code.isNotEmpty() && code.matches(Regex("[A-Za-z0-9._!-]+"))) {
+            "Invalid SRS selector: $selector"
+        }
 
         val fileName = "$source-$code.srs"
         val localFile = io.nekohasekai.sagernet.SagerNet.application.externalAssets.resolve(fileName)
