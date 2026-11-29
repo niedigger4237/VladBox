@@ -33,3 +33,25 @@ bypass; inspect actual captures before enabling. Do not globally exempt netd
 or DNS ports as a shortcut, since this can bypass managed DNS for other apps.
 The production transport, network selection, cache invalidation and
 Service Control/boot integration remain pending on-device verification.
+
+## Stage 2 — managed bundled ROOT integration
+
+Android API 29+ managed ROOT configurations now replace only plain local
+`dns-local` and `dns-direct` transports with the private
+`nf-android-system` type. Tags and DNS rule references remain unchanged;
+system Bootstrap DNS uses dns-local as before. Raw JSON, external core and
+older Android keep their original behavior. The embedded VPN registry is
+unchanged. The rewrite occurs before ROOT boot snapshots are created.
+
+The new transport uses the Android-selected default network (handle 0) for
+every exchange and does not silently fall back to public DNS. For the initial
+integration, both the core and Android DNS cache are bypassed for this
+transport; the other DNS transports retain their cache behavior. Requests
+are bounded to five seconds after admission, 32 concurrent total and two
+per identical question. This is a conservative circuit breaker, not a
+guarantee against netd capture; legitimate bursts can also get a busy error.
+Do not claim provider/Private DNS routing correctness without device tests.
+
+The user confirmed the isolated probe succeeded both without ROOT and with
+ROOT active. Real managed transport operation, all four modes, handover,
+Private DNS, and boot/Service Control remain to be tested.

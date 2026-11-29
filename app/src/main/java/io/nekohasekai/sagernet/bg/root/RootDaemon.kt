@@ -705,10 +705,13 @@ object RootDaemon {
         mark("cleanup previous daemon")
         // A missing supervisor socket can still require native reconciliation.
         // Never change a cache file on that weaker evidence.
+        val systemDnsConfig = RootSystemDnsPolicy.apply(singBoxConfig, managed, core.bundled, android.os.Build.VERSION.SDK_INT)
+        if (systemDnsConfig != singBoxConfig)
+            Logs.i("ROOT System DNS: Android native resolver enabled")
         val cacheConfig = if (managed && manageDnsCache &&
             cleanupEvidence() in listOf(RootCleanupEvidence.STOPPED, RootCleanupEvidence.NO_STATE)) {
-            RootPersistentDnsCache.prepare(singBoxConfig, if (core.bundled) dnsCacheScope else null)
-        } else singBoxConfig
+            RootPersistentDnsCache.prepare(systemDnsConfig, if (core.bundled) dnsCacheScope else null)
+        } else systemDnsConfig
         val useFlow = managed && core.patched && DataStore.rootFlowMetadata &&
             mode in listOf(Mode.TUN2SOCKS, Mode.BPF2SOCKS)
         val flowToken = if (useFlow) newFlowToken() else null

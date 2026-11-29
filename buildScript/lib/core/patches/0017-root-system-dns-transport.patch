@@ -1,0 +1,134 @@
+diff --git a/include/registry.go b/include/registry.go
+--- a/include/registry.go
++++ b/include/registry.go
+@@ -183,7 +183,8 @@
+ 	transport.RegisterHTTPS(registry)
+ 	transport.RegisterSDNS(registry)
+ 	hosts.RegisterTransport(registry)
+-	local.RegisterTransport(registry)
++	local.RegisterTransport(registry)
++	registerNieFiggerAndroidDNS(registry)
+ 	mdns.RegisterTransport(registry)
+ 	fakeip.RegisterTransport(registry)
+ 	fallback.RegisterTransport(registry)
+diff --git a/dns/client.go b/dns/client.go
+--- a/dns/client.go
++++ b/dns/client.go
+@@ -287,7 +287,7 @@
+ 				return it.Option() == dns.EDNS0SUBNET
+ 			}))
+ 	message = c.prepareExchangeMessage(message, options)
+-	disableCache := !isSimpleRequest || c.disableCache || options.DisableCache
++	disableCache := !isSimpleRequest || c.disableCache || options.DisableCache || transport.Type() == "nf-android-system"
+ 	ctx = contextWithTransportStack(ctx, append(transportStack, transport.Tag()))
+ 	operation := &exchangeOperation{
+ 		message:         message,
+@@ -547,7 +547,7 @@
+ 		},
+ 		Question: []dns.Question{question},
+ 	}
+-	disableCache := c.disableCache || options.DisableCache
++	disableCache := c.disableCache || options.DisableCache || transport.Type() == "nf-android-system"
+ 	if !disableCache {
+ 		cachedAddresses, err := c.questionCache(ctx, transport, &message, options, responseChecker)
+ 		if err != ErrNotCached {
+diff --git a/include/niefigger_android_system_dns.go b/include/niefigger_android_system_dns.go
+new file mode 100644
+--- /dev/null
++++ b/include/niefigger_android_system_dns.go
+@@ -0,0 +1,83 @@
++//go:build android && cgo && nf_root_android_dns
++
++package include
++
++import (
++	"context"
++	"errors"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/common/androidcli/systemdns"
++	"github.com/sagernet/sing-box/dns"
++	"github.com/sagernet/sing-box/log"
++
++	mDNS "github.com/miekg/dns"
++)
++
++const androidSystemDNSType = "nf-android-system"
++
++type androidSystemDNSOptions struct{}
++
++func registerNieFiggerAndroidDNS(registry *dns.TransportRegistry) {
++	dns.RegisterTransport[androidSystemDNSOptions](registry, androidSystemDNSType, func(ctx context.Context, logger log.ContextLogger, tag string, options androidSystemDNSOptions) (adapter.DNSTransport, error) {
++		return &androidSystemDNS{TransportAdapter: dns.NewTransportAdapter(androidSystemDNSType, tag, nil)}, nil
++	})
++}
++
++type androidSystemDNS struct {
++	dns.TransportAdapter
++}
++
++var _ adapter.DNSTransport = (*androidSystemDNS)(nil)
++
++// Shared across dns-local and dns-direct. Do not wait on another in-flight
++// exchange: a netd socket captured by ROOT may lead back to this transport.
++// Bounded parallelism and a deadline limit recursion; they do not establish
++// that netd traffic bypasses capture on every device.
++var androidDNSGuard = struct {
++	sync.Mutex
++	active map[mDNS.Question]int
++	total int
++}{active: make(map[mDNS.Question]int)}
++
++func (t *androidSystemDNS) Start(stage adapter.StartStage, scope *adapter.Scope) error { return nil }
++func (t *androidSystemDNS) Close() error { return nil }
++func (t *androidSystemDNS) Reset() {}
++
++func (t *androidSystemDNS) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
++	if message == nil || len(message.Question) != 1 {
++		return nil, errors.New("Android system DNS requires one question")
++	}
++	key := message.Question[0]
++	key.Name = strings.ToLower(mDNS.Fqdn(key.Name))
++	androidDNSGuard.Lock()
++	if androidDNSGuard.total >= 32 || androidDNSGuard.active[key] >= 2 {
++		androidDNSGuard.Unlock()
++		return nil, errors.New("Android system DNS busy or recursive request")
++	}
++	androidDNSGuard.total++
++	androidDNSGuard.active[key]++
++	androidDNSGuard.Unlock()
++	defer func() {
++		androidDNSGuard.Lock()
++		androidDNSGuard.total--
++		androidDNSGuard.active[key]--
++		if androidDNSGuard.active[key] == 0 {
++			delete(androidDNSGuard.active, key)
++		}
++		androidDNSGuard.Unlock()
++	}()
++	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
++	defer cancel()
++	// Let Android select its current default network on each query.
++	// No second cache here: Android's network and Private DNS can change
++	// without an observable interface change in the standalone core.
++	return systemdns.Exchange(ctx, 0, message, systemdns.NoCacheStore)
++}
++
++func (t *androidSystemDNS) ExchangeAsync(ctx context.Context, message *mDNS.Msg, callback func(*mDNS.Msg, error)) {
++	go func() { callback(t.Exchange(ctx, message)) }()
++}
+diff --git a/include/niefigger_android_system_dns_stub.go b/include/niefigger_android_system_dns_stub.go
+new file mode 100644
+--- /dev/null
++++ b/include/niefigger_android_system_dns_stub.go
+@@ -0,0 +1,7 @@
++//go:build !android || !cgo || !nf_root_android_dns
++
++package include
++
++import "github.com/sagernet/sing-box/dns"
++
++func registerNieFiggerAndroidDNS(registry *dns.TransportRegistry) {}
