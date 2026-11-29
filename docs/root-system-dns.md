@@ -67,3 +67,7 @@ The Java observer reports changes to default network handle, DNS endpoints and a
 ## Cache audit
 
 Protocol v2 carries a strictly increasing observer generation, including changes to the active network with identical DNS endpoints. Every applied snapshot receives a fresh process-local cache generation; the transport environment includes it, and existing sing-box environment checking rejects cache stores across changes. Managed DNS uses normal TTL memory cache only; no persistent cache, non-expiring cache, optimistic responses or RDRC/response-checker caching. Global and per-rule cache disable flags still apply. Empty snapshots bypass caching. No change to other DNS transports. Host tests cover generation changes with identical endpoints and empty snapshots; full core compilation and device tests remain pending. Network callback latency still bounds how quickly changes are observed.
+
+## Final audit regression gate
+
+The native build now also runs DNS Client tests with the race detector: same-generation cache hits, changed generations, unavailable network, no cross-generation cache stores, disabled/non-expiring cache and response-checker exclusions, asynchronous exchange and lookup. The fixtures use a synthetic transport, not real Android network sockets. Full CI and device verification are required before merge; Start on Boot is still pending.
