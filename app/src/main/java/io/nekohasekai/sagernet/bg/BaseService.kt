@@ -114,16 +114,17 @@ class BaseService {
         private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray) {
             if (destroyed || !state.canStop) return
             val owner = proxy ?: return
-            val affected = if (owner.lastSelectorGroupId >= 0) {
-                val config = owner.config
-                config.selectorGroupId in groups ||
-                    groups.any { it in config.selectorDependencyGroups } ||
-                    profiles.any { it in config.selectorDependencyIds || it in config.selectorProfileTags }
-            } else {
-                // Enabling Selector on a running ordinary group also needs a rebuild.
-                owner.profile.groupId in groups &&
-                    SagerDatabase.groupDao.getById(owner.profile.groupId)?.isSelector == true
-            }
+            // Managed ordinary chains and pinned route outbounds also depend on
+            // immutable profile snapshots. Config may not be ready during startup.
+            val config = runCatching { owner.config }.getOrNull()
+            val affected = io.nekohasekai.sagernet.fmt.SelectorRoutingPolicy.configurationAffected(
+                owner.profile.id, owner.profile.groupId,
+                config?.selectorGroupId ?: -1L,
+                config?.selectorDependencyIds.orEmpty(),
+                config?.selectorDependencyGroups.orEmpty(),
+                config?.selectorProfileTags?.keys.orEmpty(),
+                groups.toSet(), profiles.toSet()
+            )
             if (!affected) return
             val selected = DataStore.selectedProxy
             if (selected <= 0 || SagerDatabase.proxyDao.getById(selected) == null) {
@@ -133,7 +134,7 @@ class BaseService {
             }
             // The running outbound list and nested chains are immutable. Bypass
             // hot selection and rebuild through the existing service lifecycle.
-            Logs.i("Selector: configuration changed; rebuilding session")
+            Logs.i("Managed configuration changed; rebuilding session")
             if (state == State.Waiting && !io.nekohasekai.sagernet.bg.root.ServiceControl.hasStartRule(
                     io.nekohasekai.sagernet.bg.root.ServiceControl.toJson())) {
                 service.stopRunner(false)

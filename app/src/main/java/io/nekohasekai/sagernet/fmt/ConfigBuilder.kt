@@ -151,6 +151,12 @@ fun buildConfig(
         if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
             rule.outbound.takeIf { it > 0 && it != proxy.id }
         }.toHashSet().toList()).associateBy { it.id }
+    if (!forTest) {
+        val missing = extraRules.filter { it.outbound > 0L && it.outbound != proxy.id && it.outbound !in extraProxies }
+        require(missing.isEmpty()) {
+            "Missing explicit routing proxy: " + missing.joinToString(", ") { it.displayName() }
+        }
+    }
     val buildSelector = !forTest && group?.isSelector == true && !forExport
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
     val domainListDNSDirectForce = mutableListOf<String>()
@@ -1036,8 +1042,8 @@ fun buildConfig(
             if (buildSelector) group.id else -1L,
             tunPlan,
             selectorProfileTags.toMap(),
-            if (buildSelector) dependencyIds.toSet() else emptySet(),
-            if (buildSelector) dependencyGroups.toSet() else emptySet()
+            dependencyIds.toSet(),
+            dependencyGroups.toSet()
         )
     }
 

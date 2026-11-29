@@ -102,6 +102,9 @@ object RawUpdater : GroupUpdater() {
         val deletedIds = mutableSetOf<Long>()
         var changed = 0
         var reordered = false
+        // RouteProfiles uses its monitor before taking the Room transaction.
+        // Use the same lock order when checking inactive route snapshots.
+        synchronized(RouteProfiles) {
         SagerDatabase.instance.runInTransaction {
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
@@ -115,6 +118,19 @@ object RawUpdater : GroupUpdater() {
             val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
+            if (plan.removed.isNotEmpty()) {
+                val selectedRoute = RouteProfiles.selectedId()
+                val inactiveRules = RouteProfiles.all().filter { it.id != selectedRoute }
+                    .flatMap { snapshot -> snapshot.rules.map { snapshot.name to it } }
+                val conflicts = SubscriptionDependencyPolicy.conflicts(
+                    plan.removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(),
+                    SagerDatabase.rulesDao.allRules().map { "Active routing profile" to it } + inactiveRules)
+                require(conflicts.isEmpty()) {
+                    "Subscription update would remove referenced profiles. Change these dependencies first: " +
+                        conflicts.take(8).joinToString("; ") +
+                        if (conflicts.size > 8) " (+${conflicts.size - 8} more)" else ""
+                }
+            }
             val toUpdate = ArrayList<ProxyEntity>()
             for ((index, entry) in plan.entries.withIndex()) {
                 val order = index + 1L
@@ -172,6 +188,7 @@ object RawUpdater : GroupUpdater() {
             SagerDatabase.groupDao.updateGroup(current)
             proxyGroup.name = current.name
             proxyGroup.subscription = settings
+        }
         }
         if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
