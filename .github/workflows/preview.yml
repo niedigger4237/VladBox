@@ -81,13 +81,17 @@ jobs:
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:compilePreviewReleaseKotlin app:compilePreviewReleaseJavaWithJavac
+      - name: Prepare pinned Xray cores for export validation
+        if: ${{ inputs.run_unit_tests }}
+        run: bash buildScript/test/prepare_xray_export_check.sh
       - name: JVM regression tests
         if: ${{ inputs.run_unit_tests }}
         env:
           BUILD_PLUGIN: none
+          XRAY_EXPORT_CHECK_REQUIRED: "1"
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest
+          ./gradlew --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest --rerun
       - name: Upload unit test reports
         if: ${{ always() && inputs.run_unit_tests }}
         uses: actions/upload-artifact@v6
