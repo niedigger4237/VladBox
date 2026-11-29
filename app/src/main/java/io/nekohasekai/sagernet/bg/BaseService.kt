@@ -603,6 +603,8 @@ class BaseService {
             var previous: Network? = null
             var previousDns: UpstreamDnsSnapshot? = null
             var lost = false
+            // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
+            var pendingPhysicalRefresh = false
             val main = Handler(Looper.getMainLooper())
             DefaultNetworkListener.start(key) { network ->
                 val link = network?.let { SagerNet.connectivity.getLinkProperties(it) }
@@ -660,7 +662,10 @@ class BaseService {
                     }
                     val managedModernDnsChanged = dnsChanged && DataStore.dnsEngineMode == "modern" &&
                         !owner.profile.isRawCoreConfig()
-                    if (oldNetwork == null || (!restored && oldNetwork == network && oldName == name && !managedModernDnsChanged)) return@post
+                    if (oldNetwork == null) return@post
+                    val physicalChanged = restored || oldNetwork != network || oldName != name
+                    if (physicalChanged) pendingPhysicalRefresh = true
+                    if (!physicalChanged && !managedModernDnsChanged) return@post
                     Logs.i("VPN reconnect: $oldName ($oldNetwork) -> $name ($network), restored=$restored, dnsChanged=$managedModernDnsChanged")
                     data.networkReconnectJob?.cancel()
                     if (!DataStore.networkChangeResetConnections) return@post
@@ -681,8 +686,12 @@ class BaseService {
                                 owner.config.externalIndex.all { it.chain.isEmpty() }
                             if (refreshInPlace && embedded != null) {
                                 try {
-                                    withContext(Dispatchers.IO) { embedded.refreshNetwork() }
-                                    Logs.i("VPN reconnect: in-place network reset requested on $name ($network)")
+                                    val physicalRefresh = pendingPhysicalRefresh
+                                    withContext(Dispatchers.IO) {
+                                        embedded.refreshNetworkForAndroid(network.toString(), name, physicalRefresh)
+                                    }
+                                    pendingPhysicalRefresh = false
+                                    Logs.i("VPN reconnect: in-place network reset completed on $name ($network), physicalChanged=$physicalRefresh")
                                     data.networkReconnectJob = null
                                     return@launch
                                 } catch (e: CancellationException) {

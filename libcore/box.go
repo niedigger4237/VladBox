@@ -184,7 +184,17 @@ func (b *BoxInstance) Close() (err error) {
 // RefreshNetwork closes tracked flows and notifies endpoint/outbound interface
 // listeners without tearing down the box, Android TUN or DNS cache lease.
 // Network reset alone only resets DNS transports; cached answers can survive a handover.
-func (b *BoxInstance) RefreshNetwork() (err error) {
+func (b *BoxInstance) RefreshNetwork() error {
+	return b.refreshNetwork(nil)
+}
+
+// RefreshNetworkForAndroid uses the physical network reported by VpnService,
+// not the embedded core's interface monitor stub.
+func (b *BoxInstance) RefreshNetworkForAndroid(networkID string, interfaceName string, physicalChanged bool) error {
+	return b.refreshNetwork(&adapter.AndroidNetworkRefresh{NetworkID: networkID, InterfaceName: interfaceName, PhysicalChanged: physicalChanged})
+}
+
+func (b *BoxInstance) refreshNetwork(refresh *adapter.AndroidNetworkRefresh) (err error) {
 	b.access.Lock()
 	defer b.access.Unlock()
 	defer device.DeferPanicToError("box.RefreshNetwork", func(err_ error) { err = err_ })
@@ -196,9 +206,21 @@ func (b *BoxInstance) RefreshNetwork() (err error) {
 	}
 	ctx, cancel := context.WithCancel(b.ctx)
 	b.networkRefreshCancel = cancel
+	if refresh != nil {
+		ctx = adapter.WithAndroidNetworkRefresh(ctx, *refresh)
+	}
 	b.Box.Network().ResetNetwork(ctx)
 	if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
 		router.ClearCache()
+	}
+	if refresh != nil {
+		for _, endpoint := range b.Box.Endpoint().Endpoints() {
+			if listener, ok := endpoint.(interface { RefreshAndroidNetwork(context.Context) error }); ok {
+				if err := listener.RefreshAndroidNetwork(ctx); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return nil
 }

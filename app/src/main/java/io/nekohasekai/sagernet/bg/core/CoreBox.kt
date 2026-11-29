@@ -31,6 +31,8 @@ class LibcoreBox(val raw: libcore.BoxInstance) : CoreBox {
     override fun enableStats(tags: String) = raw.setV2rayStats(tags)
     override fun resetConnections() = Libcore.resetAllConnections(true)
     fun refreshNetwork() = raw.refreshNetwork()
+    fun refreshNetworkForAndroid(networkId: String, interfaceName: String, physicalChanged: Boolean) =
+        raw.refreshNetworkForAndroid(networkId, interfaceName, physicalChanged)
 }
 
 /** resets the connections of whichever core runs the current profile */
