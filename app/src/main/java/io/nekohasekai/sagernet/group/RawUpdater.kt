@@ -737,18 +737,14 @@ object RawUpdater : GroupUpdater() {
             }
         }
 
-        try {
-            return parseProxies(text.decodeBase64UrlSafe()).takeIf { it.isNotEmpty() }
-                ?: error("Not found")
-        } catch (e: Exception) {
-            Logs.w(e)
-        }
+        // Plain share links must not depend on Base64 decoding. Only try
+        // decoding when the original text did not contain importable links.
+        parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
 
-        try {
-            return parseProxies(normalized).takeIf { it.isNotEmpty() } ?: error("Not found")
-        } catch (e: SubscriptionFoundException) {
-            throw e
-        } catch (ignored: Exception) {
+        val decoded = runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
+        if (!decoded.isNullOrBlank() && decoded != normalized) {
+            parseProxies(decoded.trim().removePrefix("\uFEFF").trim())
+                .takeIf { it.isNotEmpty() }?.let { return it }
         }
 
         return null
