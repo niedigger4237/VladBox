@@ -19,6 +19,8 @@ import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport
+import org.json.JSONObject
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
@@ -69,6 +71,45 @@ class ShareQrCodecTest {
             assertEquals(bean.name, decoded.name)
             assertEquals(bean.serverAddress, decoded.serverAddress)
             assertEquals(bean.serverPort, decoded.serverPort)
+        }
+    }
+
+    @Test fun compactXrayJsonQrForSupportedProtocols() {
+        val profiles = listOf(
+            "vless" to VMessBean().apply {
+                alterId = -1
+                uuid = "00000000-0000-4000-8000-000000000001"
+                type = "xhttp"
+                security = "tls"
+                realityPubKey = "test-key"
+                realityShortId = "abcd"
+                utlsFingerprint = "firefox"
+                sni = "example.net"
+                xhttpMode = "stream-one"
+                path = "/"
+            },
+            "vmess" to VMessBean().apply { uuid = "00000000-0000-4000-8000-000000000001" },
+            "trojan" to TrojanBean().apply { password = "test" },
+            "shadowsocks" to ShadowsocksBean().apply { password = "test" },
+            "socks" to SOCKSBean(),
+            "http" to HttpBean(),
+            "wireguard" to WireGuardBean().apply {
+                privateKey = "test"; peerPublicKey = "test"; localAddress = "10.0.0.2/32"
+            },
+            "hysteria" to HysteriaBean().apply {
+                protocolVersion = 2; serverPorts = "443"; authPayload = "test"
+            }
+        )
+        for ((protocol, bean) in profiles) {
+            bean.serverAddress = "example.org"
+            bean.serverPort = 443
+            bean.initializeDefaultValues()
+            assertTrue(protocol, XrayJsonExport.supports(bean))
+            val payload = XrayJsonExport.build(bean).toString()
+            val decoded = roundTrip(payload)
+            assertEquals(payload, decoded)
+            assertEquals(protocol, JSONObject(decoded).getJSONArray("outbounds")
+                .getJSONObject(0).getString("protocol"))
         }
     }
 

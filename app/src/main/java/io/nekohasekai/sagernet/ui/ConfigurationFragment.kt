@@ -1709,6 +1709,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
                         } else if (!io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.supports(proxyEntity.requireBean())) {
+                            popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
                             popup.menu.findItem(R.id.action_group_configuration).subMenu?.apply {
                                 removeItem(R.id.action_xray_export_clipboard)
                                 removeItem(R.id.action_xray_export_file)
@@ -1743,6 +1744,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     currentName = entity.displayName()!!
                     when (item.itemId) {
                         R.id.action_standard_qr -> showCode(entity.toStdLink())
+                        R.id.action_xray_qr -> showCode(
+                            io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.build(entity.requireBean()).toString()
+                        )
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
                         R.id.action_universal_qr -> showCode(entity.requireBean().toUniversalLink())
                         R.id.action_universal_clipboard -> export(
