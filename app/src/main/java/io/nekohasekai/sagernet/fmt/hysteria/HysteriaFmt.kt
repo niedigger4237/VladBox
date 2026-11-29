@@ -130,10 +130,21 @@ fun parseHysteria2(url: String): HysteriaBean {
             }) { "Invalid Hysteria2 public-key SHA-256 pin" }
             quicTlsOptions = org.json.JSONObject().put("certificate_public_key_sha256", org.json.JSONArray(publicKeyPins)).toString()
         }
-        link.queryParameter("obfs")?.also { hy2ObfsType = it }
+        link.queryParameter("obfs")?.takeUnless { it.equals("none", true) }?.also { hy2ObfsType = it }
         link.queryParameter("obfs-password")?.also {
             obfuscation = it
         }
+        fun packetSize(key: String): String = link.queryParameter(key)?.let {
+            val size = it.toIntOrNull() ?: error("Invalid Gecko packet size")
+            require(size > 0) { "Invalid Gecko packet size" }
+            size.toString()
+        }.orEmpty()
+        hy2GeckoMin = packetSize("minPacketSize")
+        hy2GeckoMax = packetSize("maxPacketSize")
+        require((hy2GeckoMin.isBlank() && hy2GeckoMax.isBlank()) ||
+            (hy2ObfsType == "gecko" && !obfuscation.isNullOrBlank())) { "Packet size requires Gecko obfuscation" }
+        require(hy2GeckoMin.isBlank() || hy2GeckoMax.isBlank() ||
+            hy2GeckoMin.toInt() <= hy2GeckoMax.toInt()) { "Invalid Gecko packet range" }
     }
 }
 
@@ -199,6 +210,10 @@ fun HysteriaBean.toUri(): String {
         if (obfuscation.isNotBlank()) {
             builder.addQueryParameter("obfs", hy2ObfsType)
             builder.addQueryParameter("obfs-password", obfuscation)
+            if (hy2ObfsType == "gecko") {
+                if (hy2GeckoMin.isNotBlank()) builder.addQueryParameter("minPacketSize", hy2GeckoMin)
+                if (hy2GeckoMax.isNotBlank()) builder.addQueryParameter("maxPacketSize", hy2GeckoMax)
+            }
         }
     }
     return builder.toLink(if (protocolVersion == 2) "hy2" else "hysteria")
@@ -215,8 +230,16 @@ internal fun HysteriaBean.canShareStandardLink(): Boolean {
             connectionReceiveWindow == 0 && !disableMtuDiscovery && tls.length() == 0
     }
     if (tls.keys().asSequence().any { it != "certificate_public_key_sha256" }) return false
-    return uploadMbps == 0 && downloadMbps == 0 &&
-        listOf(hy2BbrProfile, hy2HopIntervalMax, hy2GeckoMin, hy2GeckoMax, hy2Network,
+    val geckoRepresentable = if (hy2GeckoMin.isBlank() && hy2GeckoMax.isBlank()) true else {
+        val min = hy2GeckoMin.toIntOrNull()
+        val max = hy2GeckoMax.toIntOrNull()
+        hy2ObfsType == "gecko" && obfuscation.isNotBlank() &&
+            (hy2GeckoMin.isBlank() || min != null && min > 0) &&
+            (hy2GeckoMax.isBlank() || max != null && max > 0) &&
+            (min == null || max == null || min <= max)
+    }
+    return geckoRepresentable && uploadMbps == 0 && downloadMbps == 0 &&
+        listOf(hy2BbrProfile, hy2HopIntervalMax, hy2Network,
             hy2IdleTimeout, hy2KeepAlive, hy2StreamWindow, hy2ConnectionWindow, hy2MaxStreams,
             hy2InitialPacket, hy2Realm).all { it.isBlank() } &&
         !hy2BrutalDebug && !hy2DisableChrome && !hy2DisablePathMtu

@@ -44,7 +44,7 @@ internal object StandardLinkPolicy {
                 bean.packetEncoding == 0 && bean.vlessNetwork.isBlank() &&
                 !(bean.security != "tls" && (bean.allowInsecure || !blank(bean.alpn, bean.tlsPubKeySha256)))
             is VMessBean -> standard(bean) && (bean.isVLESS ||
-                (!bean.allowInsecure && bean.certificates.isBlank())) &&
+                bean.certificates.isBlank()) &&
                 !bean.globalPadding && !bean.authenticatedLength
             is TrojanBean -> standard(bean) && (bean.type != "kcp" || blank(bean.kcpHeader, bean.kcpSeed))
             is SOCKSBean -> !bean.sUoT && blank(bean.outboundNetwork, bean.outboundDialer) &&

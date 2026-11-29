@@ -29,6 +29,7 @@ data class VmessQRCode(
     var sni: String = "",
     var alpn: String = "",
     var fp: String = "",
+    var insecure: String = "",
     var pinSHA256: String = "",
     var pbk: String = "",
     var sid: String = "",
@@ -165,6 +166,21 @@ fun parseV2Ray(link: String): StandardV2RayBean {
 }
 
 // https://github.com/XTLS/Xray-core/issues/91
+internal fun readShareInsecure(url: HttpUrl): Boolean? {
+    val flags = listOf("insecure", "allowInsecure", "allow_insecure")
+        .flatMap { url.queryParameterValues(it) }
+        .filterNot { it.isNullOrBlank() }
+        .map {
+            when (it!!.lowercase()) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> throw IllegalArgumentException("Invalid TLS verification flag")
+            }
+        }.distinct()
+    require(flags.size <= 1) { "Conflicting TLS verification flags" }
+    return flags.singleOrNull()
+}
+
 fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
     serverAddress = url.host
     serverPort = url.port
@@ -198,9 +214,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
     when (security) {
         "tls", "reality" -> {
             security = "tls"
-            url.queryParameter("allowInsecure")?.let {
-                allowInsecure = it == "1" || it == "true"
-            }
+            readShareInsecure(url)?.let { allowInsecure = it }
             url.queryParameter("sni")?.let {
                 sni = it
             }
@@ -292,6 +306,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
 
     url.queryParameter("packetEncoding")?.let {
         when (it) {
+            "", "none" -> packetEncoding = 0
             "packet", "packetaddr" -> packetEncoding = 1
             "xudp" -> packetEncoding = 2
         }
@@ -406,7 +421,14 @@ fun parseV2RayN(link: String): VMessBean {
     bean.wsMaxEarlyData = vmessQRCode.ed.coerceAtLeast(0)
     bean.earlyDataHeaderName = vmessQRCode.eh.orEmpty()
     bean.packetEncoding = when (vmessQRCode.packetEncoding) { "packet", "packetaddr" -> 1; "xudp" -> 2; else -> 0 }
-    if (bean.type == "kcp") { bean.kcpHeader = headerType.orEmpty(); bean.kcpSeed = vmessQRCode.seed.orEmpty() }
+    if (bean.type == "kcp") {
+        bean.kcpHeader = headerType.orEmpty()
+        val seed = vmessQRCode.seed.orEmpty()
+        val legacySeed = vmessQRCode.path.orEmpty()
+        require(seed.isBlank() || legacySeed.isBlank() || seed == legacySeed) { "Conflicting VMess mKCP seeds" }
+        bean.kcpSeed = seed.ifBlank { legacySeed }
+        bean.path = ""
+    }
 
     when (bean.type) {
         "", "tcp", "raw" -> {
@@ -422,6 +444,7 @@ fun parseV2RayN(link: String): VMessBean {
             if (bean.sni.isNullOrBlank()) bean.sni = bean.host
             bean.alpn = vmessQRCode.alpn
             bean.utlsFingerprint = vmessQRCode.fp
+            bean.allowInsecure = vmessQRCode.insecure.orEmpty() in setOf("1", "true")
         }
     }
 
@@ -496,10 +519,13 @@ fun VMessBean.toV2rayN(): String {
         sni = bean.sni
         alpn = bean.alpn.replace("\n", ",")
         fp = bean.utlsFingerprint
-        if (bean.isTLS()) pinSHA256 = bean.tlsPubKeySha256
+        if (bean.isTLS()) {
+            pinSHA256 = bean.tlsPubKeySha256
+            insecure = if (bean.allowInsecure) "1" else "0"
+        }
         if (bean.isTLS() && bean.realityPubKey.isNotBlank()) { pbk = bean.realityPubKey; sid = bean.realityShortId; pqv = bean.realityMldsa65Verify?.takeIf { it.isNotBlank() }; supportX25519MLKEM768 = realityHybridQueryValue(bean.effectiveRealityHybridMode()) }
         if (net == "xhttp") { mode = bean.xhttpMode; extra = XhttpExtra.toShareExtra(bean.xhttpExtra, bean.xhttpMode, bean.isTLS() && bean.realityPubKey.isNotBlank()) }
-        if (net == "kcp") { type = bean.kcpHeader; seed = bean.kcpSeed }
+        if (net == "kcp") { type = bean.kcpHeader; seed = bean.kcpSeed; path = bean.kcpSeed }
         if (net == "ws") { ed = bean.wsMaxEarlyData; eh = bean.earlyDataHeaderName }
         network = bean.vlessNetwork
         packetEncoding = when (bean.packetEncoding) { 1 -> "packetaddr"; 2 -> "xudp"; else -> "" }
@@ -587,9 +613,11 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
                     builder.addQueryParameter("cert", certificates)
                 }
                 if (tlsPubKeySha256.isNotBlank()) builder.addQueryParameter("pinSHA256", tlsPubKeySha256)
-                if (allowInsecure) {
-                    builder.addQueryParameter("allowInsecure", "1")
-                }
+                if (realityPubKey.isBlank()) {
+                    val flag = if (allowInsecure) "1" else "0"
+                    builder.addQueryParameter("allowInsecure", flag)
+                    builder.addQueryParameter("insecure", flag)
+                } else if (allowInsecure) builder.addQueryParameter("allowInsecure", "1")
                 if (utlsFingerprint.isNotBlank()) {
                     builder.addQueryParameter("fp", utlsFingerprint)
                 }
@@ -605,6 +633,7 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
     }
 
     when (packetEncoding) {
+        0 -> if (isVLESS) builder.addQueryParameter("packetEncoding", "none")
         1 -> {
             builder.addQueryParameter("packetEncoding", "packetaddr")
         }
