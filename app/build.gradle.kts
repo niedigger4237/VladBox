@@ -100,6 +100,8 @@ dependencies {
     implementation("com.google.code.gson:gson:2.9.0")
 
     implementation("com.github.jenly1314:zxing-lite:2.1.1")
+    // QR mask selection requires the modern ZXing Core API; keep CameraScan wrapper unchanged.
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.blacksquircle.ui:editorkit:2.6.0")
     implementation("com.blacksquircle.ui:language-base:2.6.0")
     implementation("com.blacksquircle.ui:language-json:2.6.0")
