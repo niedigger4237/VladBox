@@ -339,6 +339,9 @@ class StatsBar @JvmOverloads constructor(
         if (!refresh && connectionTestJob?.isActive == true) return
         val profile = DataStore.currentProfile
         val mode = DataStore.serviceMode
+        val rootMode = mode in listOf(
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN, io.nekohasekai.sagernet.Key.MODE_ROOT_TPROXY,
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN2SOCKS, io.nekohasekai.sagernet.Key.MODE_ROOT_BPF2SOCKS)
         val generation = ++latencyGeneration
         connectionTestJob?.cancel()
         if (refresh) latencyMs.value = null
@@ -359,7 +362,11 @@ class StatsBar @JvmOverloads constructor(
                                     io.nekohasekai.sagernet.database.SagerDatabase.proxyDao.getById(profile)?.isRawCoreConfig() == true
                                 }
                                 if (raw) kotlinx.coroutines.withContext(Dispatchers.IO) { activity.urlTest() }
-                                else io.nekohasekai.sagernet.bg.proto.activeProfileDelay(profile, url)
+                                else {
+                                    if (rootMode && !manual && failures == 0)
+                                        io.nekohasekai.sagernet.bg.proto.awaitRootLatencyApi(::current)
+                                    io.nekohasekai.sagernet.bg.proto.activeProfileDelay(profile, url, sameSession = { current() })
+                                }
                             }
                             check(elapsed > 0) { "No valid latency returned" }
                             if (!current()) break
@@ -378,6 +385,8 @@ class StatsBar @JvmOverloads constructor(
                                 val causes = generateSequence<Throwable>(e) { it.cause }.take(6).joinToString(" -> ") { cause ->
                                     if (cause is io.nekohasekai.sagernet.bg.proto.ClashHttpException)
                                         "${cause.javaClass.simpleName}(HTTP ${cause.status})"
+                                    else if (cause is io.nekohasekai.sagernet.bg.proto.RootApiProcessException)
+                                        "${cause.javaClass.simpleName}(exit ${cause.exitCode})"
                                     else cause.javaClass.simpleName
                                 }
                                 Logs.w("Latency test failed: $causes")
