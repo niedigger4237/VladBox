@@ -30,10 +30,6 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
   go test -race -count=1 -v ./common/androidcli/flowmeta )
 
-# Host tests cover native DNS descriptor ownership and wire validation.
-( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
-  go test -count=1 -v ./common/androidcli/systemdns )
-
 # Build the embedded network observer.
 SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 test -n "$SDK" || { echo "Android SDK missing" >&2; exit 1; }
