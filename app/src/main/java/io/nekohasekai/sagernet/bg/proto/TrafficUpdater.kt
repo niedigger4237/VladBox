@@ -18,7 +18,7 @@ class TrafficUpdater(
         var ignore: Boolean = false,
     )
 
-    private fun updateOne(item: TrafficLooperData): TrafficLooperData {
+    private fun updateOne(item: TrafficLooperData, collectDelta: Boolean = true): TrafficLooperData? {
         // last update
         val now = android.os.SystemClock.elapsedRealtime()
         val interval = if (item.lastUpdate == 0L) 0L else now - item.lastUpdate
@@ -34,7 +34,8 @@ class TrafficUpdater(
         item.rxRate = if (interval > 0) rx * 1000 / interval else 0L
         item.txRate = if (interval > 0) tx * 1000 / interval else 0L
 
-        // return diff
+        // Only duplicate-tag callers need a separate delta object.
+        if (!collectDelta) return null
         return TrafficLooperData(
             tag = item.tag,
             rx = rx,
@@ -44,14 +45,22 @@ class TrafficUpdater(
         )
     }
 
+    // TrafficLooper normally supplies unique tags. Keep the duplicate-tag
+    // fallback for other callers, but avoid the per-sample map in the common case.
+    private val uniqueTags = items.map { it.tag }.distinct().size == items.size
+
     suspend fun updateAll() {
+        if (uniqueTags) {
+            for (item in items) if (!item.ignore) updateOne(item, collectDelta = false)
+            return
+        }
         val updated = mutableMapOf<String, TrafficLooperData>() // diffs
         items.forEach { item ->
             if (item.ignore) return@forEach
             var diff = updated[item.tag]
             // query a tag only once
             if (diff == null) {
-                diff = updateOne(item)
+                diff = requireNotNull(updateOne(item))
                 updated[item.tag] = diff
             } else {
                 item.rx += diff.rx

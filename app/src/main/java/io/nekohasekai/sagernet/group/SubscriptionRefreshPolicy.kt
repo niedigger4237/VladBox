@@ -59,12 +59,14 @@ internal object SubscriptionRefreshPolicy {
         // explicitly supplied by the provider later in the document.
         val reserved = retained.map { it.displayName() }.toSet()
         val used = hashSetOf<String>()
+        val nextSuffix = hashMapOf<String, Int>()
         for (bean in retained) {
             val base = bean.displayName()
             if (used.add(base)) continue
-            var suffix = 1
+            var suffix = nextSuffix[base] ?: 1
             var candidate: String
             do { candidate = "$base (${suffix++})" } while (candidate in reserved || !used.add(candidate))
+            nextSuffix[base] = suffix
             bean.name = candidate
         }
         return Prepared(retained, duplicates)

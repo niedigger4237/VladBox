@@ -79,4 +79,15 @@ class SubscriptionRefreshPolicyTest {
         SubscriptionRefreshPolicy.preserveLocalOptions(old.requireBean(), incoming)
         assertEquals("low", incoming.memoryProfile)
     }
+    @Test fun largeDuplicateNameGroupRetainsReservedNamesAndStableOrder() {
+        val sources = (1..2000).map { profile("Same", uuid = "id-$it") } +
+            listOf(profile("Same (1)", "reserved-1"), profile("Same (1000)", "reserved-1000"))
+        val prepared = SubscriptionRefreshPolicy.prepare(sources, false)
+        val names = prepared.beans.map { it.name }
+        assertEquals(2002, names.distinct().size)
+        assertEquals("Same", names[0])
+        assertEquals("Same (2)", names[1])
+        assertEquals("Same (2001)", names[1999])
+        assertEquals(listOf("Same (1)", "Same (1000)"), names.takeLast(2))
+    }
 }

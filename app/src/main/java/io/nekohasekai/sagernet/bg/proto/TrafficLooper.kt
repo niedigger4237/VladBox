@@ -85,9 +85,11 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 if (DataStore.showDirectSpeed) bypass?.rxRate ?: 0L else 0L,
                 session.tx, session.rx
             )
-            val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
             if (data.state == BaseService.State.Connected &&
                 data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
+                // The full per-profile totals are only consumed by the foreground
+                // activity. Keep polling native counters for final persistence.
+                val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
                 data.binder.broadcast { callback ->
                     if (data.binder.callbackIdMap[callback] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                         callback.cbSpeedUpdate(speed)
