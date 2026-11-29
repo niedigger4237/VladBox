@@ -13,6 +13,7 @@ import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
+import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
 import org.json.JSONObject
 import java.util.Base64
 
@@ -48,7 +49,9 @@ internal object StandardLinkPolicy {
                 !bean.globalPadding && !bean.authenticatedLength
             is TrojanBean -> standard(bean) && (bean.type != "kcp" || blank(bean.kcpHeader, bean.kcpSeed))
             is SOCKSBean -> !bean.sUoT && blank(bean.outboundNetwork, bean.outboundDialer) &&
-                (bean.protocol == SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isBlank())
+                bean.protocol in setOf(SOCKSBean.PROTOCOL_SOCKS4, SOCKSBean.PROTOCOL_SOCKS4A, SOCKSBean.PROTOCOL_SOCKS5) &&
+                (bean.protocol == SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isBlank()) &&
+                !ambiguousSocksUsername(bean)
             is ShadowsocksBean -> !bean.sUoT && !bean.enableMux && blank(bean.outboundNetwork, bean.outboundDialer)
             is NaiveBean -> !bean.sUoT && bean.memoryProfile == "automatic" &&
                 (bean.username.isNotBlank() || bean.password.isBlank()) && bean.insecureConcurrency >= 0
@@ -69,6 +72,15 @@ internal object StandardLinkPolicy {
             // have no standard URI serializer in this application.
             else -> false
         }
+    }
+
+    // Passwordless SOCKS5 usernames can be mistaken for legacy base64 user:pass.
+    private fun ambiguousSocksUsername(bean: SOCKSBean): Boolean {
+        if (bean.protocol != SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isNotBlank() || bean.username.isBlank()) return false
+        return runCatching {
+            val decoded = bean.username.decodeBase64UrlSafe()
+            decoded.contains(":") && decoded.none { it.isISOControl() }
+        }.getOrDefault(false)
     }
 
     private fun anyTlsExtras(raw: String?): Boolean = runCatching {
