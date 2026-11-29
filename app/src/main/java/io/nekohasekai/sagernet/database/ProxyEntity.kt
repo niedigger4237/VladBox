@@ -263,24 +263,15 @@ data class ProxyEntity(
         }
     }
 
-    fun haveStandardLink(): Boolean {
-        return when (val bean = requireBean()) {
-            is SSHBean -> false
-            is WireGuardBean -> false
-            is ShadowTLSBean -> false
-            is NekoBean -> false
-            is ConfigBean -> false
-            is NaiveBean -> !bean.sUoT && bean.memoryProfile == "automatic" &&
-                bean.customOutboundJson.isBlank() && bean.customConfigJson.isBlank()
-            is HysteriaBean -> bean.canShareStandardLink()
-            else -> true
-        }
-    }
+    fun haveStandardLink(): Boolean = haveLink() && StandardLinkPolicy.supports(requireBean())
 
     fun toStdLink(compact: Boolean = false): String = with(requireBean()) {
         // Group exports have no per-profile share-format picker. Preserve
         // advanced options that the standard URL cannot represent.
-        if (compact && haveLink() && !haveStandardLink()) return toUniversalLink()
+        if (haveLink() && !haveStandardLink()) {
+            if (compact) return toUniversalLink()
+            error("Standard Link cannot preserve this profile; use SN Link")
+        }
         when (this) {
             is SOCKSBean -> toUri()
             is HttpBean -> toUri()
