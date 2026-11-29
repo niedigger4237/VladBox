@@ -46,6 +46,8 @@ public final class SystemDnsHelper {
     private final Object changed = new Object();
     private byte[] snapshot;
     private long generation;
+    // Diagnostic state is confined to the network callback worker.
+    private String lastDiagnostic;
 
     private static final class State {
         NetworkCapabilities capabilities;
@@ -178,12 +180,16 @@ public final class SystemDnsHelper {
             eligible.sort((a, b) -> Long.compare(a.getNetworkHandle(), b.getNetworkHandle()));
             boolean hasActive = eligible.contains(active);
             LinkedHashSet<String> servers = new LinkedHashSet<>();
+            boolean privateDnsBlocked = false;
             for (Network network : eligible) {
                 State state = networks.get(network);
                 if (!hasActive || !network.equals(active)) continue;
                 // Never silently downgrade active or strict Android Private DNS.
                 if (Build.VERSION.SDK_INT >= 28 && (state.properties.isPrivateDnsActive()
-                        || state.properties.getPrivateDnsServerName() != null)) continue;
+                        || state.properties.getPrivateDnsServerName() != null)) {
+                    privateDnsBlocked = true;
+                    continue;
+                }
                 for (InetAddress address : state.properties.getDnsServers()) {
                     if (address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isMulticastAddress()) continue;
                     // Preserve Android's scope ID for link-local IPv6 servers.
@@ -192,6 +198,26 @@ public final class SystemDnsHelper {
                     if (servers.size() == 32) break;
                 }
                 if (servers.size() == 32) break;
+            }
+            // Report only state changes, not queries or Private DNS hostnames.
+            State activeState = networks.get(active);
+            String reason;
+            if (active == null) reason = "no_default_network";
+            else if (lostNetworks.contains(active)) reason = "network_lost";
+            else if (activeState == null || activeState.capabilities == null
+                    || activeState.properties == null) reason = "network_properties_unavailable";
+            else if (!activeState.capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    || !activeState.capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET))
+                reason = "default_network_ineligible";
+            else if (privateDnsBlocked) reason = "private_dns_active_or_strict";
+            else if (servers.isEmpty()) reason = "no_usable_dns_servers";
+            else reason = "ready";
+            String diagnostic = "state=" + reason + " network="
+                    + (active == null ? "none" : Long.toString(active.getNetworkHandle()))
+                    + " servers=" + servers;
+            if (!diagnostic.equals(lastDiagnostic)) {
+                lastDiagnostic = diagnostic;
+                System.err.println("System DNS helper: " + diagnostic);
             }
             byte[] next = (new JSONObject().put("version", 1)
                     .put("servers", new JSONArray(servers)).toString() + "\n").getBytes(StandardCharsets.UTF_8);

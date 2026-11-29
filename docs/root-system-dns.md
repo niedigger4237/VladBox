@@ -60,3 +60,7 @@ The cleanup requires a fresh native build and regression check.
 ## Lifecycle audit
 
 The snapshot reader is stopped and joined before clearing DNS state or starting a new observer. Intentional stop suppresses late frames and read errors. Host regression tests exercise stop versus frame/error delivery, duplicate suppression, empty snapshots and unexpected observer failure, with the Go race detector enabled. Device and CI checks remain pending for this change.
+
+## Diagnostic audit
+
+The Java observer reports changes to default network handle, DNS endpoints and availability reason via stderr (no default network, lost network, unavailable properties, ineligible network, active/strict Private DNS, no usable DNS, or ready). The core reports helper start/stop, accepted initial snapshot and changed endpoint count. Diagnostics are state-change only; no query names, Private DNS hostnames or per-query logging is added. Snapshot protocol, DNS routing and cache policy remain unchanged. Validate visibility in the supervisor logs on device.

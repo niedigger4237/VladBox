@@ -105,7 +105,7 @@ diff --git a/common/androidcli/manageddns/client_android.go b/common/androidcli/
 new file mode 100644
 --- /dev/null
 +++ b/common/androidcli/manageddns/client_android.go
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,151 @@
 +// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
 +// SPDX-License-Identifier: LGPL-3.0-or-later
 +//go:build android && cgo && nf_root_android_dns
@@ -203,6 +203,7 @@ new file mode 100644
 +		return nil, fmt.Errorf("start system DNS helper: %w", err)
 +	}
 +	_ = child.Close()
++	_, _ = fmt.Fprintf(os.Stderr, "System DNS: helper started pid=%d\n", cmd.Process.Pid)
 +	var pump *snapshotPump
 +	var once sync.Once
 +	stop := func() {
@@ -218,9 +219,11 @@ new file mode 100644
 +			select {
 +			case <-done:
 +			case <-time.After(2 * time.Second):
++				_, _ = fmt.Fprintln(os.Stderr, "System DNS: helper stop timeout; terminating")
 +				_ = cmd.Process.Kill()
 +				<-done
 +			}
++			_, _ = fmt.Fprintln(os.Stderr, "System DNS: helper stopped")
 +		})
 +	}
 +	_ = connection.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -238,8 +241,12 @@ new file mode 100644
 +		return nil, fmt.Errorf("system DNS initial snapshot: %w", err)
 +	}
 +	update(servers)
++	_, _ = fmt.Fprintf(os.Stderr, "System DNS: initial snapshot accepted (%d endpoints)\n", len(servers))
 +	_ = connection.SetReadDeadline(time.Time{})
-+	pump = startSnapshotPump(servers, read, update, func(err error) {
++	pump = startSnapshotPump(servers, read, func(next []string) {
++		update(next)
++		_, _ = fmt.Fprintf(os.Stderr, "System DNS: snapshot updated (%d endpoints)\n", len(next))
++	}, func(err error) {
 +		update(nil)
 +		_, _ = fmt.Fprintf(os.Stderr, "system DNS channel failed: %v\n", err)
 +		// Shut down like an external SIGTERM so inbounds remove their
