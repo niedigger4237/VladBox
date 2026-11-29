@@ -105,7 +105,7 @@ diff --git a/common/androidcli/manageddns/client_android.go b/common/androidcli/
 new file mode 100644
 --- /dev/null
 +++ b/common/androidcli/manageddns/client_android.go
-@@ -0,0 +1,167 @@
+@@ -0,0 +1,144 @@
 +// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
 +// SPDX-License-Identifier: LGPL-3.0-or-later
 +//go:build android && cgo && nf_root_android_dns
@@ -120,7 +120,6 @@ new file mode 100644
 +	"net/netip"
 +	"os"
 +	"os/exec"
-+	"reflect"
 +	"runtime"
 +	"sync"
 +	"sync/atomic"
@@ -152,17 +151,6 @@ new file mode 100644
 +		endpoints = append(endpoints, netip.MustParseAddrPort(server))
 +	}
 +	systemconfig.SetManagedServers(endpoints)
-+}
-+
-+// StartService is called by the run command after its signal handler exists,
-+// so a helper failure always takes the graceful shutdown path.
-+func StartService(home string) func() {
-+	stop, err := Start(home, true)
-+	if err != nil {
-+		_, _ = os.Stderr.WriteString(err.Error() + "\n")
-+		os.Exit(70)
-+	}
-+	return stop
 +}
 +
 +// Start is called only for a running CLI service, never JNI or CLI tool commands.
@@ -215,13 +203,18 @@ new file mode 100644
 +		return nil, fmt.Errorf("start system DNS helper: %w", err)
 +	}
 +	_ = child.Close()
-+	stopping := make(chan struct{})
++	var pump *snapshotPump
 +	var once sync.Once
 +	stop := func() {
 +		once.Do(func() {
-+			close(stopping)
-+			systemconfig.SetManagedServers(nil)
-+			_ = connection.Close() // EOF on helper stdin also covers core crashes.
++			closeRead := func() { _ = connection.Close() }
++			clear := func() { systemconfig.SetManagedServers(nil) }
++			if pump == nil {
++				closeRead()
++				clear()
++			} else {
++				pump.stop(closeRead, clear)
++			}
 +			select {
 +			case <-done:
 +			case <-time.After(2 * time.Second):
@@ -246,31 +239,15 @@ new file mode 100644
 +	}
 +	update(servers)
 +	_ = connection.SetReadDeadline(time.Time{})
-+	go func() {
-+		previous := servers
-+		for {
-+			next, err := read()
-+			if err != nil {
-+				select {
-+				case <-stopping:
-+					return
-+				default:
-+				}
-+				update(nil)
-+				_, _ = fmt.Fprintf(os.Stderr, "system DNS channel failed: %v\n", err)
-+				// Shut down like an external SIGTERM so inbounds remove their
-+				// routes and redirect rules; force the status if that stalls.
-+				channelFailed.Store(true)
-+				_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
-+				time.AfterFunc(10*time.Second, func() { os.Exit(70) })
-+				return
-+			}
-+			if !reflect.DeepEqual(previous, next) {
-+				previous = next
-+				update(next)
-+			}
-+		}
-+	}()
++	pump = startSnapshotPump(servers, read, update, func(err error) {
++		update(nil)
++		_, _ = fmt.Fprintf(os.Stderr, "system DNS channel failed: %v\n", err)
++		// Shut down like an external SIGTERM so inbounds remove their
++		// routes and redirect rules; force the status if that stalls.
++		channelFailed.Store(true)
++		_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
++		time.AfterFunc(10*time.Second, func() { os.Exit(70) })
++	})
 +	return stop, nil
 +}
 diff --git a/common/androidcli/manageddns/client_stub.go b/common/androidcli/manageddns/client_stub.go
@@ -576,5 +553,116 @@ new file mode 100644
 +		if _, err := decodeSnapshot([]byte(frame)); err == nil {
 +			t.Fatalf("accepted invalid snapshot: %s", frame)
 +		}
++	}
++}
+diff --git a/common/androidcli/manageddns/snapshot_pump.go b/common/androidcli/manageddns/snapshot_pump.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/snapshot_pump.go
+@@ -0,0 +1,52 @@
++package manageddns
++
++import (
++	"reflect"
++	"sync"
++)
++
++// Serializes observer updates/failure with an intentional stop. A stopped
++// session cannot publish endpoints or signal a failure into its successor.
++type snapshotPump struct {
++	mu      sync.Mutex
++	stopped bool
++	done    chan struct{}
++}
++
++func startSnapshotPump(initial []string, read func() ([]string, error), publish func([]string), fail func(error)) *snapshotPump {
++	p := &snapshotPump{done: make(chan struct{})}
++	go func() {
++		defer close(p.done)
++		previous := initial
++		for {
++			next, err := read()
++			p.mu.Lock()
++			if p.stopped {
++				p.mu.Unlock()
++				return
++			}
++			if err != nil {
++				fail(err)
++				p.mu.Unlock()
++				return
++			}
++			if !reflect.DeepEqual(previous, next) {
++				previous = next
++				publish(next)
++			}
++			p.mu.Unlock()
++		}
++	}()
++	return p
++}
++
++// closeRead must unblock the reader. The caller serializes stop calls.
++// Wait for the old reader before clearing state or starting another observer.
++func (p *snapshotPump) stop(closeRead, clear func()) {
++	p.mu.Lock()
++	p.stopped = true
++	p.mu.Unlock()
++	closeRead()
++	<-p.done
++	clear()
++}
+diff --git a/common/androidcli/manageddns/snapshot_pump_test.go b/common/androidcli/manageddns/snapshot_pump_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/snapshot_pump_test.go
+@@ -0,0 +1,49 @@
++package manageddns
++
++import (
++	"errors"
++	"io"
++	"reflect"
++	"testing"
++)
++
++func TestSnapshotPumpIgnoresFrameReleasedByStop(t *testing.T) {
++	for _, readErr := range []error{nil, io.EOF} {
++		release := make(chan struct{})
++		entered := make(chan struct{})
++		published, failures, cleared := 0, 0, 0
++		p := startSnapshotPump(nil, func() ([]string, error) {
++			close(entered)
++			<-release
++			return []string{"192.0.2.1:53"}, readErr
++		}, func([]string) { published++ }, func(error) { failures++ })
++		<-entered
++		p.stop(func() { close(release) }, func() { cleared++ })
++		if published != 0 || failures != 0 || cleared != 1 {
++			t.Fatalf("late frame or error escaped stop: %d %d %d", published, failures, cleared)
++		}
++	}
++}
++
++func TestSnapshotPumpPublishesChangesAndReportsUnexpectedFailure(t *testing.T) {
++	initial := []string{"192.0.2.1:53"}
++	next := []string{"192.0.2.2:53"}
++	wantErr := errors.New("observer lost")
++	frames := [][]string{initial, next, next, {}}
++	var published [][]string
++	var failure error
++	i := 0
++	p := startSnapshotPump(initial, func() ([]string, error) {
++		if i == len(frames) {
++			return nil, wantErr
++		}
++		frame := frames[i]
++		i++
++		return frame, nil
++	}, func(servers []string) { published = append(published, servers) }, func(err error) { failure = err })
++	<-p.done
++	p.stop(func() {}, func() {})
++	if !reflect.DeepEqual(published, [][]string{next, {}}) || failure != wantErr {
++		t.Fatalf("unexpected updates or failure: %v %v", published, failure)
 +	}
 +}
