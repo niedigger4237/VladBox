@@ -31,6 +31,29 @@ internal class LatencyControlException(message: String, cause: Throwable? = null
 
 internal class ClashHttpException(val status: Int, message: String) : IllegalStateException(message)
 
+internal class RootApiProcessException(val exitCode: Int) : IllegalStateException("Root API request failed (exit $exitCode)")
+
+/** Check the authenticated local control plane, not the remote test URL.
+ * Only the initial automatic ROOT probe uses this bounded readiness check. */
+internal suspend fun awaitRootLatencyApi(sameSession: () -> Boolean) {
+    for (attempt in 0..2) {
+        if (!sameSession()) throw ActiveProfileChangedException()
+        try {
+            val response = kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                clashRequest("version", readTimeoutMs = 1000)
+            } ?: throw LatencyControlException("Local API readiness timed out")
+            check(response.optString("version").isNotBlank()) { "Local API version response missing" }
+            if (!sameSession()) throw ActiveProfileChangedException()
+            return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ActiveProfileChangedException || e is ClashHttpException || attempt == 2) throw e
+        }
+        kotlinx.coroutines.delay(if (attempt == 0) 100L else 200L)
+    }
+}
+
 internal fun io.nekohasekai.sagernet.database.ProxyEntity.isRawCoreConfig(): Boolean =
     type == io.nekohasekai.sagernet.database.ProxyEntity.TYPE_CONFIG && configBean?.type == 0
 
@@ -277,7 +300,8 @@ private fun dashboardRoot(path: String, method: String, body: JSONObject?, handl
     try {
         handle.checkActive()
         val response = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.waitFor() == 0) { "Root API request failed" }
+        val exitCode = process.waitFor()
+        if (exitCode != 0) throw RootApiProcessException(exitCode)
         val status = response.lineSequence().firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull()
         val content = response.substringAfter("\r\n\r\n", response.substringAfter("\n\n", ""))
         if (status == null || status !in 200..299) {
