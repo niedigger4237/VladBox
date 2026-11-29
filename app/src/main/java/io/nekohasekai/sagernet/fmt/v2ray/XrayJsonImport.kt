@@ -275,7 +275,7 @@ object XrayJsonImport {
         checkKeys(obj(stream, "sockopt"), setOf("domainStrategy", "happyEyeballs"), "plain proxy socket")
     }
 
-    private fun wireguardKey(value: String): String {
+    internal fun wireguardKey(value: String): String {
         val bytes = runCatching { Base64.getDecoder().decode(value) }.getOrNull()
             ?: runCatching { Base64.getUrlDecoder().decode(value) }.getOrNull()
             ?: throw IllegalArgumentException("Invalid Xray WireGuard key encoding")
@@ -508,7 +508,7 @@ object XrayJsonImport {
                 bean.xhttpMode = t.optString("mode", "auto").ifBlank { "auto" }
                 val extra = JSONObject((if (t.has("extra") && !t.isNull("extra")) t.getJSONObject("extra") else t).toString())
                 for (key in listOf("host", "path", "mode", "extra")) extra.remove(key)
-                bean.xhttpExtra = extra.toString()
+                bean.xhttpExtra = if (extra.length() == 0) "" else extra.toString()
                 XhttpExtra.toSingBox(bean.xhttpExtra, bean.xhttpMode, security == "reality")
             }
             "kcp" -> {

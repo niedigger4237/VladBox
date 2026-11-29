@@ -63,7 +63,7 @@ class XrayAdditionalExportTest {
 
     @Test fun wireguardAndHysteria2() {
         val wg = outbound(WireGuardBean().apply {
-            privateKey = "test"; peerPublicKey = "test"; localAddress = "10.0.0.2"; reserved = "1,2,3"
+            privateKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="; peerPublicKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="; localAddress = "10.0.0.2"; reserved = "1,2,3"
         })
         assertEquals("wireguard", wg.getString("protocol"))
         assertEquals("10.0.0.2/32", wg.getJSONObject("settings").getJSONArray("address").getString(0))

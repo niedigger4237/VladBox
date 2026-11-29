@@ -158,7 +158,7 @@ internal object XrayJsonExport {
                 if (bean.alpn.isNotBlank()) put("alpn", JSONArray(bean.alpn.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }))
                 if (bean.tlsMinVersion.isNotBlank()) put("minVersion", bean.tlsMinVersion)
                 if (bean.tlsMaxVersion.isNotBlank()) put("maxVersion", bean.tlsMaxVersion)
-                if (bean.tlsCipherSuites.isNotBlank()) put("cipherSuites", bean.tlsCipherSuites.replace(',', ':'))
+                if (bean.tlsCipherSuites.isNotBlank()) put("cipherSuites", values(bean.tlsCipherSuites).joinToString(":"))
                 if (bean.tlsCurves.isNotBlank()) put("curvePreferences", JSONArray(bean.tlsCurves.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }))
             })
         }
@@ -258,13 +258,13 @@ internal object XrayJsonExport {
                 val allowed = values(bean.wgAllowedIps).map(::prefix)
                 require(addresses.isNotEmpty() && allowed.isNotEmpty()) { "WireGuard addresses and Allowed IPs required" }
                 val host = bean.serverAddress.removePrefix("[").removeSuffix("]")
-                val peer = JSONObject().put("publicKey", bean.peerPublicKey)
+                val peer = JSONObject().put("publicKey", XrayJsonImport.wireguardKey(bean.peerPublicKey))
                     .put("endpoint", (if (':' in host) "[$host]" else host) + ":" + bean.serverPort)
                     .put("keepAlive", bean.persistentKeepalive).put("allowedIPs", JSONArray(allowed))
-                if (bean.peerPreSharedKey.isNotBlank()) peer.put("preSharedKey", bean.peerPreSharedKey)
+                if (bean.peerPreSharedKey.isNotBlank()) peer.put("preSharedKey", XrayJsonImport.wireguardKey(bean.peerPreSharedKey))
                 settings.remove("address")
                 settings.remove("port")
-                settings.put("secretKey", bean.privateKey).put("address", JSONArray(addresses))
+                settings.put("secretKey", XrayJsonImport.wireguardKey(bean.privateKey)).put("address", JSONArray(addresses))
                     .put("peers", JSONArray().put(peer)).put("mtu", bean.mtu).put("noKernelTun", true)
                 if (bean.reserved.isNotBlank()) {
                     val raw = bean.reserved.trim()

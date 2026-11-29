@@ -66,9 +66,9 @@ class XrayExportTemplatesTest {
             assertEquals("p", user.getString("pass"))
         }
         val wg = legacy(ready(WireGuardBean().apply {
-            privateKey = "test"; peerPublicKey = "test"; localAddress = "10.0.0.2"
+            privateKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="; peerPublicKey = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE="; localAddress = "10.0.0.2"
         }))
-        assertEquals("test", wg.getJSONObject("settings").getString("secretKey"))
+        assertEquals("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", wg.getJSONObject("settings").getString("secretKey"))
     }
 
     @Test fun unsupportedLegacyAndFreshTemplates() {
