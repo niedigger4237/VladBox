@@ -24,8 +24,7 @@ Only the current eligible physical network is accepted; no cross-network
 fallback. Active or strict Android Private DNS publishes an empty snapshot
 rather than silently downgrading to plaintext. Automatic Private DNS inactive
 is treated as ordinary network DNS. Empty snapshots return an explicit error.
-Use explicit encrypted DNS when required. Cache remains disabled for this
-private marker. This is network-provided DNS, not Android's native resolver.
+Use explicit encrypted DNS when required. The private marker uses only generation-scoped memory caching when eligible. This is network-provided DNS, not Android's native resolver.
 
 ## Validation
 
@@ -64,3 +63,7 @@ The snapshot reader is stopped and joined before clearing DNS state or starting 
 ## Diagnostic audit
 
 The Java observer reports changes to default network handle, DNS endpoints and availability reason via stderr (no default network, lost network, unavailable properties, ineligible network, active/strict Private DNS, no usable DNS, or ready). The core reports helper start/stop, accepted initial snapshot and changed endpoint count. Diagnostics are state-change only; no query names, Private DNS hostnames or per-query logging is added. Snapshot protocol, DNS routing and cache policy remain unchanged. Validate visibility in the supervisor logs on device.
+
+## Cache audit
+
+Protocol v2 carries a strictly increasing observer generation, including changes to the active network with identical DNS endpoints. Every applied snapshot receives a fresh process-local cache generation; the transport environment includes it, and existing sing-box environment checking rejects cache stores across changes. Managed DNS uses normal TTL memory cache only; no persistent cache, non-expiring cache, optimistic responses or RDRC/response-checker caching. Global and per-rule cache disable flags still apply. Empty snapshots bypass caching. No change to other DNS transports. Host tests cover generation changes with identical endpoints and empty snapshots; full core compilation and device tests remain pending. Network callback latency still bounds how quickly changes are observed.

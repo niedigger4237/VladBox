@@ -218,13 +218,11 @@ public final class SystemDnsHelper {
             if (!diagnostic.equals(lastDiagnostic)) {
                 lastDiagnostic = diagnostic;
                 System.err.println("System DNS helper: " + diagnostic);
-            }
-            byte[] next = (new JSONObject().put("version", 1)
-                    .put("servers", new JSONArray(servers)).toString() + "\n").getBytes(StandardCharsets.UTF_8);
-            synchronized (changed) {
-                if (!Arrays.equals(snapshot, next)) {
-                    snapshot = next;
+                synchronized (changed) {
                     generation++;
+                    snapshot = (new JSONObject().put("version", 2)
+                            .put("generation", generation)
+                            .put("servers", new JSONArray(servers)).toString() + "\n").getBytes(StandardCharsets.UTF_8);
                     changed.notifyAll();
                 }
             }

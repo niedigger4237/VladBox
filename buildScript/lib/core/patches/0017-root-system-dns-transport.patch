@@ -14,20 +14,42 @@ diff --git a/include/registry.go b/include/registry.go
 diff --git a/dns/client.go b/dns/client.go
 --- a/dns/client.go
 +++ b/dns/client.go
-@@ -287,7 +287,7 @@
+@@ -287,7 +287,17 @@
  				return it.Option() == dns.EDNS0SUBNET
  			}))
  	message = c.prepareExchangeMessage(message, options)
 -	disableCache := !isSimpleRequest || c.disableCache || options.DisableCache
-+	disableCache := !isSimpleRequest || c.disableCache || options.DisableCache || transport.Type() == "nf-android-system"
++	managedCache := transport.Type() == "nf-android-system"
++	if managedCache {
++		options.DisableOptimisticCache = true
++	}
++	disableCache := !isSimpleRequest || c.disableCache || options.DisableCache
++	if managedCache {
++		ready, ok := transport.(interface{ ManagedCacheReady() bool })
++		// RDRC is not environment-scoped; never share it for managed DNS.
++		// Persistent and non-expiring caches are deliberately excluded.
++		disableCache = disableCache || c.dnsCache != nil || c.disableExpire || responseChecker != nil || !ok || !ready.ManagedCacheReady()
++	}
  	ctx = contextWithTransportStack(ctx, append(transportStack, transport.Tag()))
  	operation := &exchangeOperation{
  		message:         message,
-@@ -547,7 +547,7 @@
+@@ -309,8 +319,8 @@
+ 			}
+ 		}
+ 		for {
+-			response, ttl, isStale := c.loadResponse(cacheKey)
+-			if response != nil {
++			response, ttl, isStale := c.loadResponse(cacheKey)
++			if response != nil && (!managedCache || c.environmentHash(transport) == cacheKey.environment) {
+ 				if isStale && !options.DisableOptimisticCache {
+ 					c.backgroundRefreshDNS(transport, cacheKey, message.Copy(), options, responseChecker)
+ 					logOptimisticResponse(c.logger, ctx, response)
+@@ -547,7 +557,8 @@
  		},
  		Question: []dns.Question{question},
  	}
 -	disableCache := c.disableCache || options.DisableCache
++	// Managed DNS always goes through the environment-checked Exchange path.
 +	disableCache := c.disableCache || options.DisableCache || transport.Type() == "nf-android-system"
  	if !disableCache {
  		cachedAddresses, err := c.questionCache(ctx, transport, &message, options, responseChecker)
@@ -36,7 +58,7 @@ diff --git a/include/niefigger_android_system_dns.go b/include/niefigger_android
 new file mode 100644
 --- /dev/null
 +++ b/include/niefigger_android_system_dns.go
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,25 @@
 +//go:build android && cgo && nf_root_android_dns
 +
 +package include
@@ -53,6 +75,8 @@ new file mode 100644
 +const androidSystemDNSType = "nf-android-system"
 +type androidSystemDNS struct { *local.Transport }
 +func (t *androidSystemDNS) Type() string { return androidSystemDNSType }
++func (t *androidSystemDNS) Environment() []string { return systemconfig.ManagedEnvironment() }
++func (t *androidSystemDNS) ManagedCacheReady() bool { return systemconfig.ManagedCacheReady() }
 +func registerNieFiggerAndroidDNS(registry *dns.TransportRegistry) {
 + dns.RegisterTransport[option.LocalDNSServerOptions](registry, androidSystemDNSType, func(ctx context.Context, logger log.ContextLogger, tag string, options option.LocalDNSServerOptions) (adapter.DNSTransport, error) {
 +  transport, err := local.NewTransport(systemconfig.WithManagedSource(ctx), logger, tag, options)

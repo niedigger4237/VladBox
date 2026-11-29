@@ -43,7 +43,7 @@ javac --release 8 -classpath "$ANDROID_JAR" -d "$DNS_STAGE/classes" "$ROOT/build
 "$D8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$DNS_STAGE/dex" $(find "$DNS_STAGE/classes" -name '*.class')
 test -f "$DNS_STAGE/dex/classes.dex" && test "$(find "$DNS_STAGE/dex" -name '*.dex' | wc -l)" = 1
 cp "$DNS_STAGE/dex/classes.dex" "$SB/common/androidcli/manageddns/helper.dex"
-( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -v ./common/androidcli/manageddns )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -v ./common/androidcli/manageddns ./dns/transport/local/systemconfig )
 
 # ROOTCORE_ABIS="arm64-v8a" builds a single ABI (fast CI); empty = all
 build() { # abi goarch cc-prefix [GOARM]

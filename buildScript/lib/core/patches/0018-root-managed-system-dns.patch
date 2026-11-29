@@ -81,31 +81,52 @@ diff --git a/dns/transport/local/systemconfig/source_nf_managed.go b/dns/transpo
 new file mode 100644
 --- /dev/null
 +++ b/dns/transport/local/systemconfig/source_nf_managed.go
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,40 @@
 +package systemconfig
++
 +import (
 + "context"
 + "net/netip"
++ "strconv"
 + "sync/atomic"
 + "time"
 + M "github.com/sagernet/sing/common/metadata"
 +)
++
 +type managedSourceKey struct{}
 +func WithManagedSource(ctx context.Context) context.Context { return context.WithValue(ctx, managedSourceKey{}, true) }
 +func isManagedSource(ctx context.Context) bool { enabled, _ := ctx.Value(managedSourceKey{}).(bool); return enabled }
-+var managed atomic.Pointer[Config]
++
++type managedState struct {
++ config *Config
++ generation uint64
++}
++var managed atomic.Pointer[managedState]
++var managedSequence atomic.Uint64
 +var emptyManaged = &Config{Ndots:1, Timeout:5*time.Second, Attempts:2}
++
 +func SetManagedServers(servers []netip.AddrPort) {
 + config := &Config{Ndots:1, Timeout:5*time.Second, Attempts:2}
 + for _, server := range servers { config.Servers = append(config.Servers, M.SocksaddrFromNetIP(server)) }
-+ managed.Store(config)
++ managed.Store(&managedState{config:config, generation:managedSequence.Add(1)})
 +}
-+func managedConfiguration() *Config { if c := managed.Load(); c != nil { return c }; return emptyManaged }
++func managedConfiguration() *Config { if s := managed.Load(); s != nil { return s.config }; return emptyManaged }
++
++// Process-local monotonic generation: returning to the same DNS endpoints
++// never reuses the previous network's memory cache.
++func ManagedEnvironment() []string {
++ if s := managed.Load(); s != nil { return []string{"managed:"+strconv.FormatUint(s.generation,10)} }
++ return []string{"managed:0"}
++}
++func ManagedCacheReady() bool {
++ s := managed.Load()
++ return s != nil && len(s.config.Servers) != 0
++}
 diff --git a/common/androidcli/manageddns/client_android.go b/common/androidcli/manageddns/client_android.go
 new file mode 100644
 --- /dev/null
 +++ b/common/androidcli/manageddns/client_android.go
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,158 @@
 +// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
 +// SPDX-License-Identifier: LGPL-3.0-or-later
 +//go:build android && cgo && nf_root_android_dns
@@ -228,24 +249,31 @@ new file mode 100644
 +	}
 +	_ = connection.SetReadDeadline(time.Now().Add(10 * time.Second))
 +	reader := bufio.NewReaderSize(connection, MaxFrame)
-+	read := func() ([]string, error) {
++	var previousGeneration uint64
++	read := func() (dnsSnapshot, error) {
 +		frame, err := reader.ReadSlice('\n')
 +		if err != nil {
-+			return nil, err
++			return dnsSnapshot{}, err
 +		}
-+		return decodeSnapshot(frame)
++		snapshot, err := decodeSnapshot(frame)
++		if err != nil { return dnsSnapshot{}, err }
++		if snapshot.Generation <= previousGeneration {
++			return dnsSnapshot{}, fmt.Errorf("non-increasing system DNS generation")
++		}
++		previousGeneration = snapshot.Generation
++		return snapshot, nil
 +	}
-+	servers, err := read()
++	snapshot, err := read()
 +	if err != nil {
 +		stop()
 +		return nil, fmt.Errorf("system DNS initial snapshot: %w", err)
 +	}
-+	update(servers)
-+	_, _ = fmt.Fprintf(os.Stderr, "System DNS: initial snapshot accepted (%d endpoints)\n", len(servers))
++	update(snapshot.Servers)
++	_, _ = fmt.Fprintf(os.Stderr, "System DNS: initial snapshot accepted (%d endpoints)\n", len(snapshot.Servers))
 +	_ = connection.SetReadDeadline(time.Time{})
-+	pump = startSnapshotPump(servers, read, func(next []string) {
-+		update(next)
-+		_, _ = fmt.Fprintf(os.Stderr, "System DNS: snapshot updated (%d endpoints)\n", len(next))
++	pump = startSnapshotPump(snapshot, read, func(next dnsSnapshot) {
++		update(next.Servers)
++		_, _ = fmt.Fprintf(os.Stderr, "System DNS: snapshot updated (%d endpoints, generation %d)\n", len(next.Servers), next.Generation)
 +	}, func(err error) {
 +		update(nil)
 +		_, _ = fmt.Fprintf(os.Stderr, "system DNS channel failed: %v\n", err)
@@ -486,7 +514,7 @@ diff --git a/common/androidcli/manageddns/protocol.go b/common/androidcli/manage
 new file mode 100644
 --- /dev/null
 +++ b/common/androidcli/manageddns/protocol.go
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,50 @@
 +// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
 +// SPDX-License-Identifier: LGPL-3.0-or-later
 +// Package systemdns consumes DNS configuration, never Android DNS queries.
@@ -502,18 +530,24 @@ new file mode 100644
 +
 +const MaxFrame = 8192
 +
-+func decodeSnapshot(frame []byte) ([]string, error) {
++type dnsSnapshot struct {
++	Generation uint64
++	Servers []string
++}
++
++func decodeSnapshot(frame []byte) (dnsSnapshot, error) {
 +	var snapshot struct {
 +		Version int      `json:"version"`
++		Generation uint64 `json:"generation"`
 +		Servers []string `json:"servers"`
 +	}
 +	decoder := json.NewDecoder(bytes.NewReader(frame))
 +	decoder.DisallowUnknownFields()
 +	if err := decoder.Decode(&snapshot); err != nil {
-+		return nil, err
++		return dnsSnapshot{}, err
 +	}
-+	if decoder.Decode(new(any)) != io.EOF || snapshot.Version != 1 || snapshot.Servers == nil || len(snapshot.Servers) > 32 {
-+		return nil, fmt.Errorf("invalid system DNS snapshot")
++	if decoder.Decode(new(any)) != io.EOF || snapshot.Version != 2 || snapshot.Generation == 0 || snapshot.Servers == nil || len(snapshot.Servers) > 32 {
++		return dnsSnapshot{}, fmt.Errorf("invalid system DNS snapshot")
 +	}
 +	seen := make(map[string]bool)
 +	servers := make([]string, 0, len(snapshot.Servers))
@@ -521,7 +555,7 @@ new file mode 100644
 +		endpoint, err := netip.ParseAddrPort(server)
 +		if err != nil || endpoint.Port() != 53 || endpoint.Addr().IsUnspecified() ||
 +			endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() {
-+			return nil, fmt.Errorf("invalid system DNS endpoint")
++			return dnsSnapshot{}, fmt.Errorf("invalid system DNS endpoint")
 +		}
 +		server = endpoint.String()
 +		if !seen[server] {
@@ -529,7 +563,7 @@ new file mode 100644
 +			servers = append(servers, server)
 +		}
 +	}
-+	return servers, nil
++	return dnsSnapshot{Generation: snapshot.Generation, Servers: servers}, nil
 +}
 diff --git a/common/androidcli/manageddns/protocol_test.go b/common/androidcli/manageddns/protocol_test.go
 new file mode 100644
@@ -544,18 +578,18 @@ new file mode 100644
 +
 +func TestSnapshots(t *testing.T) {
 +	for _, frame := range []string{
-+		`{"version":1,"servers":[]}`,
-+		`{"version":1,"servers":["192.0.2.1:53","[2001:db8::1]:53","[fe80::1%wlan0]:53"]}`,
++		`{"version":2,"generation":1,"servers":[]}`,
++		`{"version":2,"generation":1,"servers":["192.0.2.1:53","[2001:db8::1]:53","[fe80::1%wlan0]:53"]}`,
 +	} {
 +		if _, err := decodeSnapshot([]byte(frame)); err != nil {
 +			t.Fatalf("valid snapshot: %v", err)
 +		}
 +	}
 +	for _, frame := range []string{
-+		`{"version":2,"servers":[]}`, `{"version":1}`, `{"version":1,"servers":null}`,
-+		`{"version":1,"servers":["example.com:53"]}`, `{"version":1,"servers":["192.0.2.1:5353"]}`,
-+		`{"version":1,"servers":["127.0.0.1:53"]}`, `{"version":1,"servers":["[::]:53"]}`,
-+		`{"version":1,"servers":[]} {}`, `{"version":1,"servers":[],"query":"example.com"}`,
++		`{"version":1,"servers":[]}`, `{"version":2,"generation":0,"servers":[]}`, `{"version":2,"servers":[]}`, `{"version":1}`, `{"version":2,"generation":1,"servers":null}`,
++		`{"version":2,"generation":1,"servers":["example.com:53"]}`, `{"version":2,"generation":1,"servers":["192.0.2.1:5353"]}`,
++		`{"version":2,"generation":1,"servers":["127.0.0.1:53"]}`, `{"version":2,"generation":1,"servers":["[::]:53"]}`,
++		`{"version":2,"generation":1,"servers":[]} {}`, `{"version":2,"generation":1,"servers":[],"query":"example.com"}`,
 +	} {
 +		if _, err := decodeSnapshot([]byte(frame)); err == nil {
 +			t.Fatalf("accepted invalid snapshot: %s", frame)
@@ -582,7 +616,7 @@ new file mode 100644
 +	done    chan struct{}
 +}
 +
-+func startSnapshotPump(initial []string, read func() ([]string, error), publish func([]string), fail func(error)) *snapshotPump {
++func startSnapshotPump[T any](initial T, read func() (T, error), publish func(T), fail func(error)) *snapshotPump {
 +	p := &snapshotPump{done: make(chan struct{})}
 +	go func() {
 +		defer close(p.done)
@@ -623,7 +657,7 @@ diff --git a/common/androidcli/manageddns/snapshot_pump_test.go b/common/android
 new file mode 100644
 --- /dev/null
 +++ b/common/androidcli/manageddns/snapshot_pump_test.go
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,66 @@
 +package manageddns
 +
 +import (
@@ -638,7 +672,7 @@ new file mode 100644
 +		release := make(chan struct{})
 +		entered := make(chan struct{})
 +		published, failures, cleared := 0, 0, 0
-+		p := startSnapshotPump(nil, func() ([]string, error) {
++		p := startSnapshotPump([]string(nil), func() ([]string, error) {
 +			close(entered)
 +			<-release
 +			return []string{"192.0.2.1:53"}, readErr
@@ -672,4 +706,48 @@ new file mode 100644
 +	if !reflect.DeepEqual(published, [][]string{next, {}}) || failure != wantErr {
 +		t.Fatalf("unexpected updates or failure: %v %v", published, failure)
 +	}
++}
++
++func TestSnapshotPumpPublishesSameEndpointsWithNewGeneration(t *testing.T) {
++	initial := dnsSnapshot{Generation: 1, Servers: []string{"192.0.2.1:53"}}
++	next := dnsSnapshot{Generation: 3, Servers: initial.Servers}
++	var published []dnsSnapshot
++	i := 0
++	p := startSnapshotPump(initial, func() (dnsSnapshot, error) {
++		i++
++		if i == 1 { return next, nil }
++		return dnsSnapshot{}, io.EOF
++	}, func(s dnsSnapshot) { published = append(published, s) }, func(error) {})
++	<-p.done
++	p.stop(func(){}, func(){})
++	if !reflect.DeepEqual(published, []dnsSnapshot{next}) {
++		t.Fatalf("network generation was not published: %v", published)
++	}
++}
+diff --git a/dns/transport/local/systemconfig/source_nf_managed_test.go b/dns/transport/local/systemconfig/source_nf_managed_test.go
+new file mode 100644
+--- /dev/null
++++ b/dns/transport/local/systemconfig/source_nf_managed_test.go
+@@ -0,0 +1,22 @@
++package systemconfig
++
++import (
++ "net/netip"
++ "reflect"
++ "testing"
++)
++
++func TestManagedCacheGeneration(t *testing.T) {
++ defer SetManagedServers(nil)
++ endpoints := []netip.AddrPort{netip.MustParseAddrPort("192.0.2.1:53")}
++ SetManagedServers(endpoints)
++ first := ManagedEnvironment()
++ if !ManagedCacheReady() { t.Fatal("expected available system DNS") }
++ SetManagedServers(endpoints)
++ second := ManagedEnvironment()
++ if reflect.DeepEqual(first,second) { t.Fatal("same endpoints reused generation") }
++ SetManagedServers(nil)
++ if ManagedCacheReady() { t.Fatal("empty snapshot eligible for cache") }
++ SetManagedServers(endpoints)
++ if reflect.DeepEqual(first,ManagedEnvironment()) || reflect.DeepEqual(second,ManagedEnvironment()) { t.Fatal("old generation reused") }
 +}
