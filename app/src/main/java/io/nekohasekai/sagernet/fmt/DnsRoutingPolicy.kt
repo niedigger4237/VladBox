@@ -17,9 +17,14 @@ internal object DnsRoutingPolicy {
         return value
     }
 
-    fun resolve(mode: String, forTest: Boolean): Plan {
+    /** Split follows the same effective default outbound as the traffic route.
+     * Preserve the stored mode values; unknown outbounds default to Proxy. */
+    fun defaultOutboundDirect(routeFinal: String, forTest: Boolean): Boolean =
+        !forTest && routeFinal == "direct"
+
+    fun resolve(mode: String, forTest: Boolean, defaultOutboundDirect: Boolean): Plan {
         if (forTest || mode == "direct_only") return Plan(false, "dns-direct", "dns-direct")
-        // The old builder treated any value other than direct as remote.
-        return Plan(true, if (mode == "direct") "dns-direct" else "dns-remote", "dns-remote")
+        val finalServer = if (mode == "direct" && defaultOutboundDirect) "dns-direct" else "dns-remote"
+        return Plan(true, finalServer, "dns-remote")
     }
 }

@@ -161,7 +161,8 @@ fun buildConfig(
     val isRootSocksHelper = !forTest && (DataStore.serviceMode == Key.MODE_ROOT_TUN2SOCKS ||
             DataStore.serviceMode == Key.MODE_ROOT_BPF2SOCKS)
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
-    val dnsRouting = DnsRoutingPolicy.resolve(DataStore.dnsMain, forTest)
+    val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(DataStore.routeFinal, forTest)
+    val dnsRouting = DnsRoutingPolicy.resolve(DataStore.dnsMain, forTest, defaultOutboundDirect)
     val remoteDns = (if (dnsRouting.useRemote) DnsPresets.remote() else "").split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
     val directDNS = DnsPresets.direct().split("\n")
@@ -815,7 +816,7 @@ fun buildConfig(
 
         // WireGuard/AmneziaWG are endpoints, not outbounds: without an explicit final the first
         // outbound (direct) would carry all unmatched traffic
-        route.final_ = if (!forTest && DataStore.routeFinal == "direct") TAG_DIRECT else TAG_PROXY
+        route.final_ = if (defaultOutboundDirect) TAG_DIRECT else TAG_PROXY
 
         for (freedom in arrayOf(TAG_DIRECT, TAG_BYPASS)) outbounds.add(Outbound().apply {
             tag = freedom

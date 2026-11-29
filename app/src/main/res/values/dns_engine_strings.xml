@@ -109,7 +109,7 @@
         <item>custom</item>
     </string-array>
     <string name="dns_routing_mode">DNS Routing Mode</string>
-    <string name="dns_mode_split">Split DNS (rules; direct default)</string>
+    <string name="dns_mode_split">Split DNS (follows default outbound)</string>
     <string name="dns_mode_direct_only">Direct Only (no remote DNS)</string>
     <string name="dns_mode_remote_preferred">Remote Preferred (proxy default)</string>
     <string-array name="dns_routing_mode_names">

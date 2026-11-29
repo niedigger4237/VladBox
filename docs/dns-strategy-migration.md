@@ -159,9 +159,10 @@ verification depend on the network and chosen provider.
 ## DNS routing mode
 
 The existing dnsMain preference is now labeled DNS Routing Mode.
-Existing direct (Split DNS) and remote (Remote Preferred) values keep their
-previous behavior. Split defaults to dns-direct, Remote Preferred defaults
-to dns-remote. Both retain DNS Routing rule mappings (Bypass -> Direct,
+Stored direct (Split DNS) and remote (Remote Preferred) values remain
+compatible. Split now follows the effective default traffic outbound:
+Proxy -> dns-remote, Bypass/direct -> dns-direct. Remote Preferred always
+defaults to dns-remote. Both retain DNS Routing rule mappings (Bypass -> Direct,
 Proxy -> Remote, Block -> predefined NOERROR) when DNS Routing is enabled.
 Direct Only (direct_only) does not generate dns-remote, remote server
 bootstrap exceptions, or generated DNS rules referring to dns-remote.

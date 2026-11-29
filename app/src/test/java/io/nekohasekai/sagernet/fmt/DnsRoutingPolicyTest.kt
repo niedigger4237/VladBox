@@ -5,22 +5,33 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DnsRoutingPolicyTest {
-    @Test fun splitPreservesExistingDirectDefault() {
+    @Test fun splitFollowsDefaultOutbound() {
+        assertEquals(DnsRoutingPolicy.Plan(true, "dns-remote", "dns-remote"),
+            DnsRoutingPolicy.resolve("direct", false, false))
         assertEquals(DnsRoutingPolicy.Plan(true, "dns-direct", "dns-remote"),
-            DnsRoutingPolicy.resolve("direct", false))
+            DnsRoutingPolicy.resolve("direct", false, true))
     }
     @Test fun remotePreferredPreservesExistingRemoteDefault() {
-        assertEquals(DnsRoutingPolicy.Plan(true, "dns-remote", "dns-remote"),
-            DnsRoutingPolicy.resolve("remote", false))
+        for (direct in listOf(false, true))
+            assertEquals(DnsRoutingPolicy.Plan(true, "dns-remote", "dns-remote"),
+                DnsRoutingPolicy.resolve("remote", false, direct))
     }
     @Test fun directOnlyNeverReferencesManagedRemote() {
-        assertEquals(DnsRoutingPolicy.Plan(false, "dns-direct", "dns-direct"),
-            DnsRoutingPolicy.resolve("direct_only", false))
+        for (direct in listOf(false, true))
+            assertEquals(DnsRoutingPolicy.Plan(false, "dns-direct", "dns-direct"),
+                DnsRoutingPolicy.resolve("direct_only", false, direct))
     }
     @Test fun urlTestAlwaysDirect() {
         for (mode in listOf("direct", "remote", "direct_only"))
-            assertEquals(DnsRoutingPolicy.Plan(false, "dns-direct", "dns-direct"),
-                DnsRoutingPolicy.resolve(mode, true))
+            for (direct in listOf(false, true))
+                assertEquals(DnsRoutingPolicy.Plan(false, "dns-direct", "dns-direct"),
+                    DnsRoutingPolicy.resolve(mode, true, direct))
+    }
+    @Test fun effectiveDefaultOutboundMatchesTrafficRouting() {
+        assertEquals(true, DnsRoutingPolicy.defaultOutboundDirect("direct", false))
+        assertEquals(false, DnsRoutingPolicy.defaultOutboundDirect("proxy", false))
+        assertEquals(false, DnsRoutingPolicy.defaultOutboundDirect("unknown", false))
+        assertEquals(false, DnsRoutingPolicy.defaultOutboundDirect("direct", true))
     }
 
     @Test fun remoteDnsCannotSilentlyUsePlatformLocalOrDhcp() {
