@@ -1,0 +1,33 @@
+package io.nekohasekai.sagernet.fmt
+
+import com.google.gson.JsonParser
+import org.junit.Assert.*
+import org.junit.Test
+
+class ManagedConfigReferencesTest {
+    private val fixture = """
+    {
+      "dns":{"servers":[{"tag":"dns-local","type":"local"},{"tag":"dns-direct","type":"https","domain_resolver":"dns-local"},{"tag":"dns-remote","type":"https","domain_resolver":{"server":"dns-direct"},"detour":"proxy"}],
+        "final":"dns-remote","rules":[{"type":"logical","mode":"and","rules":[{"rule_set":"geosite:ru"}],"server":"dns-direct"}]},
+      "outbounds":[{"type":"direct","tag":"direct"}],
+      "endpoints":[{"type":"wireguard","tag":"proxy","domain_resolver":"dns-direct"}],
+      "inbounds":[{"type":"tun","tag":"tun-in","route_exclude_address_set":["geoip:ru"]}],
+      "route":{"final":"proxy","default_domain_resolver":"dns-direct","rule_set":[{"tag":"geosite:ru"},{"tag":"geoip:ru"}],
+        "rules":[{"rule_set":["geoip:ru"],"outbound":"direct"},{"action":"resolve","server":"dns-local"}]}
+    }
+    """.trimIndent()
+
+    private fun check(raw: String) = ManagedConfigReferences.check(JsonParser.parseString(raw).asJsonObject)
+    private fun rejects(raw: String, expected: String) {
+        val failure = runCatching { check(raw) }.exceptionOrNull()
+        assertNotNull(failure)
+        assertTrue(failure?.message.orEmpty(), failure?.message.orEmpty().contains(expected))
+    }
+    @Test fun acceptsTypedServersNestedRulesAndWireGuardEndpoint() = check(fixture)
+    @Test fun missingDnsServerFails() = rejects(fixture.replace("\"final\":\"dns-remote\"", "\"final\":\"absent\""), "dns.final")
+    @Test fun missingSrsInNestedRuleFails() = rejects(fixture.replace("\"rule_set\":\"geosite:ru\"", "\"rule_set\":\"geosite:absent\""), "dns.rules[0].rules[0]")
+    @Test fun missingTunSrsFails() = rejects(fixture.replace("\"route_exclude_address_set\":[\"geoip:ru\"]", "\"route_exclude_address_set\":[\"geoip:missing\"]"), "route_exclude_address_set")
+    @Test fun missingOutboundFails() = rejects(fixture.replace("\"outbound\":\"direct\"", "\"outbound\":\"absent\""), "route.rules[0].outbound")
+    @Test fun resolverCycleFails() = rejects(fixture.replace("\"domain_resolver\":\"dns-local\"", "\"domain_resolver\":\"dns-remote\""), "DNS resolver cycle")
+    @Test fun duplicateServerTagsFail() = rejects(fixture.replace("\"tag\":\"dns-local\"", "\"tag\":\"dns-direct\""), "Duplicate tag")
+}

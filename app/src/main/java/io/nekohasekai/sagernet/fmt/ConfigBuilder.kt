@@ -1018,8 +1018,10 @@ fun buildConfig(
         }
         // Validate the merged managed config, including global and per-profile JSON.
         // Raw full-core imports return earlier and remain entirely user-owned.
+        val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
+        ManagedConfigReferences.check(merged)
         if (DnsRuleStrategy.isModern(DataStore.dnsEngineMode)) {
-            ModernDnsValidation.check(com.google.gson.JsonParser.parseString(json).asJsonObject)
+            ModernDnsValidation.check(merged)
         }
         if (tunPlan != null) {
             // A custom JSON override must not silently leave Android and the core on different subnets.
