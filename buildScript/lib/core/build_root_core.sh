@@ -11,7 +11,7 @@ SB="$ROOT/../sing-box"
 TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
 # Only Android builds get Cronet. Host-side tests keep the existing tags
 # and do not require the Linux Chromium toolchain.
-ANDROID_TAGS="$TAGS"
+ANDROID_TAGS="$TAGS,nf_root_android_dns"
 if [ "${NATIVE_NAIVE:-0}" = 1 ]; then
   ANDROID_TAGS="$ANDROID_TAGS,with_naive_outbound"
 fi
@@ -29,6 +29,10 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 # an experimental native core. This is not an Android device stress test.
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
   go test -race -count=1 -v ./common/androidcli/flowmeta )
+
+# Host tests cover native DNS descriptor ownership and wire validation.
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
+  go test -count=1 -v ./common/androidcli/systemdns )
 
 # ROOTCORE_ABIS="arm64-v8a" builds a single ABI (fast CI); empty = all
 build() { # abi goarch cc-prefix [GOARM]

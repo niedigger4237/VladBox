@@ -1,0 +1,322 @@
+diff --git a/common/androidcli/systemdns/exchange.go b/common/androidcli/systemdns/exchange.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/systemdns/exchange.go
+@@ -0,0 +1,73 @@
++package systemdns
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"strings"
++	"time"
++
++	mDNS "github.com/miekg/dns"
++)
++
++// The NDK API owns the fd after Result or Cancel, including on failure.
++// Wait must return when ctx is cancelled and never close the fd itself.
++type backend interface {
++	Send(network uint64, request []byte, flags uint32) (int, error)
++	Wait(ctx context.Context, fd int) error
++	Result(fd int) ([]byte, error)
++	Cancel(fd int)
++}
++
++// NoCacheStore implies NoCacheLookup per Android multinetwork.h.
++// Use for diagnostics so a cached answer cannot mask a routing loop.
++const NoCacheStore uint32 = 1 << 1
++
++func exchange(ctx context.Context, b backend, network uint64, request *mDNS.Msg, flags uint32) (*mDNS.Msg, error) {
++	if request == nil || request.Response || len(request.Question) != 1 {
++		return nil, errors.New("expected one DNS question")
++	}
++	// Bound even calls with no caller deadline. Native polling checks cancellation.
++	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
++	defer cancel()
++	if err := ctx.Err(); err != nil {
++		return nil, err
++	}
++	wire, err := request.Pack()
++	if err != nil {
++		return nil, err
++	}
++	fd, err := b.Send(network, wire, flags)
++	if err != nil {
++		return nil, err
++	}
++	consumed := false
++	defer func() {
++		if !consumed {
++			b.Cancel(fd)
++		}
++	}()
++	if err := b.Wait(ctx, fd); err != nil {
++		return nil, err
++	}
++	if err := ctx.Err(); err != nil {
++		return nil, err
++	}
++	consumed = true
++	reply, err := b.Result(fd)
++	if err != nil {
++		return nil, err
++	}
++	response := new(mDNS.Msg)
++	if err := response.Unpack(reply); err != nil {
++		return nil, fmt.Errorf("decode Android DNS response: %w", err)
++	}
++	if !response.Response || response.Id != request.Id || len(response.Question) != 1 {
++		return nil, errors.New("invalid Android DNS response")
++	}
++	a, q := response.Question[0], request.Question[0]
++	if !strings.EqualFold(a.Name, q.Name) || a.Qtype != q.Qtype || a.Qclass != q.Qclass {
++		return nil, errors.New("Android DNS response question mismatch")
++	}
++	return response, nil
++}
+diff --git a/common/androidcli/systemdns/exchange_android.go b/common/androidcli/systemdns/exchange_android.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/systemdns/exchange_android.go
+@@ -0,0 +1,116 @@
++//go:build android && cgo
++
++package systemdns
++
++/*
++#cgo LDFLAGS: -ldl
++#include <dlfcn.h>
++#include <stdint.h>
++#include <stddef.h>
++
++typedef int (*send_fn)(uint64_t, const uint8_t *, size_t, uint32_t);
++typedef int (*result_fn)(int, int *, uint8_t *, size_t);
++typedef void (*cancel_fn)(int);
++
++static void *lib;
++static send_fn send_query;
++static result_fn read_result;
++static cancel_fn cancel_query;
++
++static int load_resolver(void) {
++	lib = dlopen("libandroid.so", RTLD_NOW | RTLD_LOCAL);
++	if (!lib) return 0;
++	send_query = (send_fn)dlsym(lib, "android_res_nsend");
++	read_result = (result_fn)dlsym(lib, "android_res_nresult");
++	cancel_query = (cancel_fn)dlsym(lib, "android_res_cancel");
++	if (send_query && read_result && cancel_query) return 1;
++	dlclose(lib);
++	lib = NULL;
++	return 0;
++}
++static int nf_send(uint64_t net, const uint8_t *msg, size_t len, uint32_t flags) {
++	return send_query(net, msg, len, flags);
++}
++static int nf_result(int fd, uint8_t *msg, size_t len) {
++	int rcode = 0;
++	return read_result(fd, &rcode, msg, len);
++}
++static void nf_cancel(int fd) { cancel_query(fd); }
++*/
++import "C"
++
++import (
++	"context"
++	"errors"
++	"sync"
++	"unsafe"
++
++	mDNS "github.com/miekg/dns"
++	"golang.org/x/sys/unix"
++)
++
++var loadOnce sync.Once
++var available bool
++
++// Exchange uses Android's native resolver rather than /etc/resolv.conf.
++// A zero handle means unspecified network; the Android system selects it.
++// No fallback to public DNS or the Linux resolver is performed.
++func Exchange(ctx context.Context, network uint64, request *mDNS.Msg, flags uint32) (*mDNS.Msg, error) {
++	loadOnce.Do(func() { available = C.load_resolver() != 0 })
++	if !available {
++		return nil, errors.New("Android raw DNS resolver unavailable (requires API 29+ and accessible libandroid.so)")
++	}
++	return exchange(ctx, nativeBackend{}, network, request, flags)
++}
++
++type nativeBackend struct{}
++
++func (nativeBackend) Send(network uint64, request []byte, flags uint32) (int, error) {
++	if len(request) == 0 {
++		return -1, errors.New("empty DNS request")
++	}
++	fd := int(C.nf_send(C.uint64_t(network), (*C.uint8_t)(unsafe.Pointer(&request[0])), C.size_t(len(request)), C.uint32_t(flags)))
++	if fd < 0 {
++		return -1, unix.Errno(-fd)
++	}
++	return fd, nil
++}
++
++func (nativeBackend) Wait(ctx context.Context, fd int) error {
++	poll := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
++	for {
++		if err := ctx.Err(); err != nil {
++			return err
++		}
++		n, err := unix.Poll(poll, 100)
++		if err == unix.EINTR {
++			continue
++		}
++		if err != nil {
++			return err
++		}
++		if n > 0 {
++			if poll[0].Revents & unix.POLLNVAL != 0 {
++				return unix.EBADF
++			}
++			// nresult owns the descriptor, including terminal socket errors.
++			if poll[0].Revents & (unix.POLLIN | unix.POLLHUP | unix.POLLERR) != 0 {
++				return nil
++			}
++		}
++	}
++}
++
++func (nativeBackend) Result(fd int) ([]byte, error) {
++	response := make([]byte, 65535)
++	n := int(C.nf_result(C.int(fd), (*C.uint8_t)(unsafe.Pointer(&response[0])), C.size_t(len(response))))
++	if n < 0 {
++		return nil, unix.Errno(-n)
++	}
++	if n < 12 || n > len(response) {
++		return nil, errors.New("invalid Android DNS response length")
++	}
++	return response[:n], nil
++}
++
++func (nativeBackend) Cancel(fd int) { C.nf_cancel(C.int(fd)) }
+diff --git a/common/androidcli/systemdns/exchange_test.go b/common/androidcli/systemdns/exchange_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/systemdns/exchange_test.go
+@@ -0,0 +1,66 @@
++package systemdns
++
++import (
++	"context"
++	"errors"
++	"testing"
++
++	mDNS "github.com/miekg/dns"
++)
++
++type fakeBackend struct {
++	wire []byte
++	sendErr, waitErr, resultErr error
++	sent, waited, results, cancelled int
++	flags uint32
++	network uint64
++}
++
++func (b *fakeBackend) Send(n uint64, _ []byte, f uint32) (int, error) {
++	b.sent++
++	b.network, b.flags = n, f
++	return 3, b.sendErr
++}
++func (b *fakeBackend) Wait(_ context.Context, _ int) error { b.waited++; return b.waitErr }
++func (b *fakeBackend) Result(_ int) ([]byte, error) { b.results++; return b.wire, b.resultErr }
++func (b *fakeBackend) Cancel(_ int) { b.cancelled++ }
++
++func TestAndroidSystemDNSExchange(t *testing.T) {
++	for _, qtype := range []uint16{mDNS.TypeA, mDNS.TypeAAAA, mDNS.TypeHTTPS, mDNS.TypeTXT} {
++		req := new(mDNS.Msg).SetQuestion("example.org.", qtype)
++		resp := new(mDNS.Msg).SetRcode(req, mDNS.RcodeNameError)
++		wire, err := resp.Pack()
++		if err != nil { t.Fatal(err) }
++		b := &fakeBackend{wire: wire}
++		got, err := exchange(context.Background(), b, 42, req, NoCacheStore)
++		if err != nil || got.Rcode != mDNS.RcodeNameError || b.results != 1 || b.cancelled != 0 ||
++			b.flags != NoCacheStore || b.network != 42 {
++			t.Fatalf("qtype %d: reply=%v err=%v backend=%+v", qtype, got, err, b)
++		}
++	}
++}
++
++func TestAndroidSystemDNSDescriptorOwnership(t *testing.T) {
++	req := new(mDNS.Msg).SetQuestion("example.org.", mDNS.TypeA)
++	fail := errors.New("test error")
++	for _, tc := range []struct {
++		b fakeBackend
++		wantResult, wantCancel int
++	}{
++		{fakeBackend{sendErr: fail}, 0, 0},
++		{fakeBackend{waitErr: context.DeadlineExceeded}, 0, 1},
++		{fakeBackend{resultErr: fail}, 1, 0},
++		{fakeBackend{wire: []byte{1,2,3}}, 1, 0},
++	} {
++		_, err := exchange(context.Background(), &tc.b, 0, req, 0)
++		if err == nil || tc.b.results != tc.wantResult || tc.b.cancelled != tc.wantCancel {
++			t.Fatalf("unexpected descriptor handling: %+v, error=%v", tc.b, err)
++		}
++	}
++	ctx, cancel := context.WithCancel(context.Background())
++	cancel()
++	b := &fakeBackend{}
++	if _, err := exchange(ctx, b, 0, req, 0); !errors.Is(err, context.Canceled) || b.sent != 0 {
++		t.Fatalf("cancelled context issued query: %v %+v", err, b)
++	}
++}
+diff --git a/cmd/sing-box/cmd_android_dns_probe.go b/cmd/sing-box/cmd_android_dns_probe.go
+new file mode 100644
+--- /dev/null
++++ b/cmd/sing-box/cmd_android_dns_probe.go
+@@ -0,0 +1,47 @@
++//go:build android && cgo && nf_root_android_dns
++
++package main
++
++import (
++	"context"
++	"fmt"
++	"strings"
++	"time"
++
++	"github.com/sagernet/sing-box/common/androidcli/systemdns"
++	mDNS "github.com/miekg/dns"
++	"github.com/spf13/cobra"
++)
++
++func init() {
++	var network uint64
++	command := &cobra.Command{
++		Use: "android-dns-probe <domain> [type]",
++		Short: "Test the Android system resolver without changing routing",
++		Args: cobra.RangeArgs(1, 2),
++		RunE: func(cmd *cobra.Command, args []string) error {
++			domain := mDNS.Fqdn(args[0])
++			if _, valid := mDNS.IsDomainName(domain); !valid {
++				return fmt.Errorf("invalid DNS name")
++			}
++			qtype := uint16(mDNS.TypeA)
++			if len(args) == 2 {
++				var found bool
++				qtype, found = mDNS.StringToType[strings.ToUpper(args[1])]
++				if !found || qtype == 0 {
++					return fmt.Errorf("unsupported DNS record type")
++				}
++			}
++			ctx, cancel := context.WithTimeout(cmd.Context(), 5*time.Second)
++			defer cancel()
++			request := new(mDNS.Msg).SetQuestion(domain, qtype)
++			start := time.Now()
++			response, err := systemdns.Exchange(ctx, network, request, systemdns.NoCacheStore)
++			if err != nil { return err }
++			fmt.Fprintf(cmd.OutOrStdout(), "Android DNS: rcode=%d answers=%d elapsed=%s\n", response.Rcode, len(response.Answer), time.Since(start))
++			return nil
++		},
++	}
++	command.Flags().Uint64Var(&network, "network-handle", 0, "Android network handle, not netId (0: unspecified)")
++	mainCommand.AddCommand(command)
++}
