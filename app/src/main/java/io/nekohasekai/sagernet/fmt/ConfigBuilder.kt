@@ -661,6 +661,12 @@ fun buildConfig(
             val ruleSets = mutableListOf<RuleSet>()
             // Commit DNS entries only after the associated traffic rule is accepted.
             val pendingDnsRules = mutableListOf<DNSRule_DefaultOptions>()
+            val resolvedOutboundTag = when (val outId = rule.outbound) {
+                0L -> TAG_PROXY
+                -1L -> TAG_BYPASS
+                -2L -> TAG_BLOCK
+                else -> SelectorRoutingPolicy.explicitRouteTag(buildSelector, proxy.id, outId, tagMap)
+            }
 
             val ruleObj = Rule_DefaultOptions().apply {
                 if (uidList.isNotEmpty()) {
@@ -738,44 +744,30 @@ fun buildConfig(
                             }
                         } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")
                     } else Logs.w("Skipping DNS override for routing rule ${rule.id}: incompatible or unavailable match conditions")
-                } else if (enableDnsRouting && dnsEligible) when (rule.outbound) {
-                    -1L -> {
+                } else if (enableDnsRouting && dnsEligible) {
+                    val target = dnsRouting.automaticTarget(rule.outbound, resolvedOutboundTag)
+                    if (target == "block") {
                         pendingDnsRules += makeDnsRuleObj().apply {
-                            server = "dns-direct"
-                            strategy = DnsRuleStrategy.ruleOverride(modernDns, directDnsStrategy, defaultDnsStrategy)
+                            action = "predefined"
+                            rcode = "NOERROR"
                         }
-                    }
-
-                    0L -> {
-                        if (useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
+                    } else if (target != null) {
+                        // Both default Proxy and a pinned proxy profile can use FakeDNS.
+                        if (rule.outbound >= 0L && useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-fake"
                             strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
                             query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
                             inbound = listOf("tun-in")
                         }
                         pendingDnsRules += makeDnsRuleObj().apply {
-                            server = dnsRouting.proxyRuleServer
-                            // Direct Only resolves even proxied domains via Direct DNS.
-                            val preferred = if (dnsRouting.useRemote) remoteDnsStrategy else directDnsStrategy
-                            strategy = DnsRuleStrategy.ruleOverride(modernDns, preferred, defaultDnsStrategy)
-                        }
-                    }
-
-                    -2L -> {
-                        pendingDnsRules += makeDnsRuleObj().apply {
-                            // rcode://success -> predefined action
-                            action = "predefined"
-                            rcode = "NOERROR"
+                            server = target
+                            strategy = DnsRuleStrategy.targetOverride(modernDns, target,
+                                directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
                         }
                     }
                 }
 
-                outbound = when (val outId = rule.outbound) {
-                    0L -> TAG_PROXY
-                    -1L -> TAG_BYPASS
-                    -2L -> TAG_BLOCK
-                    else -> SelectorRoutingPolicy.explicitRouteTag(buildSelector, proxy.id, outId, tagMap)
-                }
+                outbound = resolvedOutboundTag
 
                 _hack_custom_config = RouteDnsChoice.clean(LogicalRulePolicy.clean(rule.config))
             }

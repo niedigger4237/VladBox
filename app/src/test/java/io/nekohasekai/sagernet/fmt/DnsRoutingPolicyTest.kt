@@ -34,6 +34,22 @@ class DnsRoutingPolicyTest {
         assertEquals(false, DnsRoutingPolicy.defaultOutboundDirect("direct", true))
     }
 
+    @Test fun explicitProxyProfilesUseSameDnsAsDefaultProxy() {
+        for (mode in listOf("direct", "remote", "direct_only")) {
+            for (direct in listOf(false, true)) {
+                val plan = DnsRoutingPolicy.resolve(mode, false, direct)
+                val expected = if (mode == "direct_only") "dns-direct" else "dns-remote"
+                assertEquals(expected, plan.automaticTarget(0L, "proxy"))
+                assertEquals(expected, plan.automaticTarget(42L, "pinned-profile"))
+                assertEquals(expected, plan.automaticTarget(42L, "proxy"))
+                assertEquals("dns-direct", plan.automaticTarget(-1L, "bypass"))
+                assertEquals("block", plan.automaticTarget(-2L, "block"))
+                assertEquals(null, plan.automaticTarget(42L, ""))
+                assertEquals(null, plan.automaticTarget(-3L, "unknown"))
+            }
+        }
+    }
+
     @Test fun remoteDnsCannotSilentlyUsePlatformLocalOrDhcp() {
         for (address in listOf("local", " LOCAL ", "dhcp://auto", "DHCP://wlan0", "local://system")) {
             assertTrue(address, runCatching { DnsRoutingPolicy.requireRemoteAddress(address) }.isFailure)

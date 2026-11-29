@@ -163,7 +163,11 @@ Stored direct (Split DNS) and remote (Remote Preferred) values remain
 compatible. Split now follows the effective default traffic outbound:
 Proxy -> dns-remote, Bypass/direct -> dns-direct. Remote Preferred always
 defaults to dns-remote. Both retain DNS Routing rule mappings (Bypass -> Direct,
-Proxy -> Remote, Block -> predefined NOERROR) when DNS Routing is enabled.
+Proxy (including an explicitly selected proxy profile) -> Remote, Block -> predefined NOERROR) when DNS Routing is enabled.
+The shared Remote DNS transport still uses the main proxy/selector detour;
+selecting a pinned traffic profile does not create a per-profile DNS transport.
+Only accepted traffic rules with DNS-eligible conditions generate automatic DNS rules.
+Explicit DNS targets retain precedence.
 Direct Only (direct_only) does not generate dns-remote, remote server
 bootstrap exceptions, or generated DNS rules referring to dns-remote.
 Proxy domain rules resolve using dns-direct and its legacy strategy.
