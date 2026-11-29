@@ -115,3 +115,5 @@ not the original Android resolver or its Private DNS implementation.
 
 Host codec and helper tests wired into the build. Build/device, SELinux,
 handover, all four ROOT modes, boot and Service Control not yet verified.
+
+Stage 4 patch format correction: regenerate the three modifications against the pinned extended source using contextual unified hunks. Exact old-line matches and identical reconstructed output checked; actual git apply/build still require CI.

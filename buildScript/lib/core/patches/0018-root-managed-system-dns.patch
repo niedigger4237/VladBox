@@ -1,152 +1,59 @@
 diff --git a/dns/transport/local/systemconfig/source_resolv.go b/dns/transport/local/systemconfig/source_resolv.go
 --- a/dns/transport/local/systemconfig/source_resolv.go
 +++ b/dns/transport/local/systemconfig/source_resolv.go
-@@ -23,24 +23,26 @@
--type Source struct {
--	updateAccess sync.Mutex
--	lastChecked  time.Time
--	current      atomic.Pointer[resolvConfig]
--}
--
--type resolvConfig struct {
--	config   *Config
--	mtime    time.Time
--	noReload bool
--}
--
+@@ -24,6 +24,7 @@
+ 	updateAccess sync.Mutex
+ 	lastChecked  time.Time
+ 	current      atomic.Pointer[resolvConfig]
++	managed bool
+ }
+ 
+ type resolvConfig struct {
+@@ -32,13 +33,14 @@
+ 	noReload bool
+ }
+ 
 -func NewSource(_ context.Context) *Source {
 -	source := &Source{lastChecked: time.Now()}
--	source.current.Store(readResolvConfig(resolvConfPath))
--	return source
--}
--
--func (s *Source) Configuration() *Config {
--	s.tryUpdate()
--	return s.current.Load().config
--}
--
--func (s *Source) tryUpdate() {
-+type Source struct {
-+	updateAccess sync.Mutex
-+	lastChecked  time.Time
-+	current      atomic.Pointer[resolvConfig]
-+	managed bool
-+}
-+
-+type resolvConfig struct {
-+	config   *Config
-+	mtime    time.Time
-+	noReload bool
-+}
-+
 +func NewSource(ctx context.Context) *Source {
 +	source := &Source{lastChecked: time.Now(), managed: isManagedSource(ctx)}
-+	source.current.Store(readResolvConfig(resolvConfPath))
-+	return source
-+}
-+
-+func (s *Source) Configuration() *Config {
+ 	source.current.Store(readResolvConfig(resolvConfPath))
+ 	return source
+ }
+ 
+ func (s *Source) Configuration() *Config {
 +	if s.managed { return managedConfiguration() }
-+	s.tryUpdate()
-+	return s.current.Load().config
-+}
-+
-+func (s *Source) tryUpdate() {
+ 	s.tryUpdate()
+ 	return s.current.Load().config
+ }
 diff --git a/dns/transport/local/local_shared.go b/dns/transport/local/local_shared.go
 --- a/dns/transport/local/local_shared.go
 +++ b/dns/transport/local/local_shared.go
-@@ -60,3 +60,6 @@
--func (t *Transport) exchangeAsync(ctx context.Context, message *mDNS.Msg, domain string, callback func(response *mDNS.Msg, err error)) {
--	systemConfig := t.configSource.Configuration()
--	serverSet, err := t.serverSetFor(systemConfig)
-+func (t *Transport) exchangeAsync(ctx context.Context, message *mDNS.Msg, domain string, callback func(response *mDNS.Msg, err error)) {
-+	systemConfig := t.configSource.Configuration()
+@@ -59,6 +59,9 @@
+ 
+ func (t *Transport) exchangeAsync(ctx context.Context, message *mDNS.Msg, domain string, callback func(response *mDNS.Msg, err error)) {
+ 	systemConfig := t.configSource.Configuration()
 +	if len(systemConfig.Servers) == 0 {
 +		callback(nil, E.New("system DNS unavailable: no eligible network DNS or Android Private DNS active")); return
 +	}
-+	serverSet, err := t.serverSetFor(systemConfig)
+ 	serverSet, err := t.serverSetFor(systemConfig)
+ 	if err != nil {
+ 		callback(nil, err)
 diff --git a/cmd/sing-box/cmd_run.go b/cmd/sing-box/cmd_run.go
 --- a/cmd/sing-box/cmd_run.go
 +++ b/cmd/sing-box/cmd_run.go
-@@ -15,3 +15,4 @@
--	"github.com/sagernet/sing-box"
--	C "github.com/sagernet/sing-box/constant"
--	"github.com/sagernet/sing-box/log"
-+	"github.com/sagernet/sing-box"
+@@ -13,6 +13,7 @@
+ 	"time"
+ 
+ 	"github.com/sagernet/sing-box"
 +	"github.com/sagernet/sing-box/common/androidcli/manageddns"
-+	C "github.com/sagernet/sing-box/constant"
-+	"github.com/sagernet/sing-box/log"
-@@ -174,53 +175,64 @@
--func run() error {
--	optionsList, err := readConfig()
--	if err != nil {
--		return err
--	}
--	options, err := mergeOptionsList(optionsList)
--	if err != nil {
--		return err
--	}
--	err = runInUserNamespaceIfNeeded(options, optionsList)
--	if err != nil {
--		return err
--	}
--	osSignals := make(chan os.Signal, 1)
--	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
--	defer signal.Stop(osSignals)
--	for {
--		instance, cancel, createErr := create(options)
--		if createErr != nil {
--			return createErr
--		}
--		runtimeDebug.FreeOSMemory()
--		for {
--			osSignal := <-osSignals
--			if osSignal == syscall.SIGHUP {
--				log.Notice("received SIGHUP, reloading...")
--				err = check()
--				if err != nil {
--					log.Error(E.Cause(err, "reload service"))
--					continue
--				}
--			}
--			cancel()
--			closeCtx, closed := context.WithCancel(context.Background())
--			go closeMonitor(closeCtx)
--			err = instance.Close()
--			closed()
--			if osSignal != syscall.SIGHUP {
--				if err != nil {
--					log.Error(E.Cause(err, "sing-box did not closed properly"))
--				}
--				return nil
--			}
--			break
--		}
--		options, err = readConfigAndMerge()
--		if err != nil {
--			return err
--		}
--	}
--}
--
--func closeMonitor(ctx context.Context) {
-+func run() error {
-+	optionsList, err := readConfig()
-+	if err != nil {
-+		return err
-+	}
-+	options, err := mergeOptionsList(optionsList)
-+	if err != nil {
-+		return err
-+	}
-+	err = runInUserNamespaceIfNeeded(options, optionsList)
-+	if err != nil {
-+		return err
-+	}
-+	osSignals := make(chan os.Signal, 1)
-+	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
-+	defer signal.Stop(osSignals)
-+	for {
+ 	C "github.com/sagernet/sing-box/constant"
+ 	"github.com/sagernet/sing-box/log"
+ 	"github.com/sagernet/sing-box/option"
+@@ -188,8 +189,17 @@
+ 	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+ 	defer signal.Stop(osSignals)
+ 	for {
 +		managed := false
 +		if options.DNS != nil {
 +			for _, server := range options.DNS.Servers {
@@ -155,45 +62,21 @@ diff --git a/cmd/sing-box/cmd_run.go b/cmd/sing-box/cmd_run.go
 +		}
 +		stopDNS, dnsErr := manageddns.Start(".", managed)
 +		if dnsErr != nil { return dnsErr }
-+		instance, cancel, createErr := create(options)
-+		if createErr != nil {
+ 		instance, cancel, createErr := create(options)
+ 		if createErr != nil {
 +			stopDNS()
-+			return createErr
-+		}
-+		runtimeDebug.FreeOSMemory()
-+		for {
-+			osSignal := <-osSignals
-+			if osSignal == syscall.SIGHUP {
-+				log.Notice("received SIGHUP, reloading...")
-+				err = check()
-+				if err != nil {
-+					log.Error(E.Cause(err, "reload service"))
-+					continue
-+				}
-+			}
-+			cancel()
-+			closeCtx, closed := context.WithCancel(context.Background())
-+			go closeMonitor(closeCtx)
-+			err = instance.Close()
-+			closed()
+ 			return createErr
+ 		}
+ 		runtimeDebug.FreeOSMemory()
+@@ -208,6 +218,8 @@
+ 			go closeMonitor(closeCtx)
+ 			err = instance.Close()
+ 			closed()
 +			stopDNS()
 +			if manageddns.ExitCode() != 0 { return E.New("managed system DNS observer failed") }
-+			if osSignal != syscall.SIGHUP {
-+				if err != nil {
-+					log.Error(E.Cause(err, "sing-box did not closed properly"))
-+				}
-+				return nil
-+			}
-+			break
-+		}
-+		options, err = readConfigAndMerge()
-+		if err != nil {
-+			return err
-+		}
-+	}
-+}
-+
-+func closeMonitor(ctx context.Context) {
+ 			if osSignal != syscall.SIGHUP {
+ 				if err != nil {
+ 					log.Error(E.Cause(err, "sing-box did not closed properly"))
 diff --git a/dns/transport/local/systemconfig/source_nf_managed.go b/dns/transport/local/systemconfig/source_nf_managed.go
 new file mode 100644
 --- /dev/null
