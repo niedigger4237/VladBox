@@ -38,7 +38,7 @@ internal object ShareQrCodec {
         val writer = QRCodeWriter()
         // A very small rendering can have just one pixel per module. Check a
         // readable raster instead, but still return the requested full matrix.
-        val checkSize = size.coerceAtLeast(480)
+        val checkSize = if (size < 320) 800 else size
         try {
             val preferred = writer.encode(text, BarcodeFormat.QR_CODE, checkSize, checkSize, hints)
             if (readable(preferred, text)) {
