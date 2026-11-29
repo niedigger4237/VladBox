@@ -887,7 +887,7 @@ fun buildConfig(
             // Direct Only and URL tests need no remote DNS transport.
             if (dnsRouting.useRemote) dns.servers.add(
                 buildDnsServer(
-                    it ?: throw Exception("No remote DNS, check your settings!"),
+                    DnsRoutingPolicy.requireRemoteAddress(it ?: throw Exception("No remote DNS, check your settings!")),
                     "dns-remote",
                     "dns-direct"
                 ).apply {

@@ -161,8 +161,11 @@ blocking is disabled. URL-test generation always uses Direct DNS.
 Remote settings remain saved but hidden in Direct Only. Raw config imports
 and custom JSON overrides retain precedence; user overrides explicitly
 referencing dns-remote must be adapted before choosing Direct Only.
-A Remote preset using platform local/DHCP has platform-specific semantics;
-use a network DNS server (e.g. DoH) for DNS through the proxy.
+Managed Remote DNS requires a network transport (e.g. DoH) through the proxy.
+Platform local/DHCP is rejected because it cannot reliably honor the detour.
+Previously saved local/DHCP Remote settings must be changed before connecting
+in Split or Remote Preferred. Direct Only ignores the saved Remote setting.
+System DNS and Direct DNS still permit local resolution.
 
 ## Persistent DNS cache audit (not enabled)
 

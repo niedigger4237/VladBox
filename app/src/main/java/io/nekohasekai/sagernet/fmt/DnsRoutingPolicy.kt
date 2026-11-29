@@ -4,6 +4,19 @@ package io.nekohasekai.sagernet.fmt
 internal object DnsRoutingPolicy {
     data class Plan(val useRemote: Boolean, val finalServer: String, val proxyRuleServer: String)
 
+    /** Platform local/DHCP transports cannot reliably honor a proxy detour.
+     * In particular the embedded Android local transport calls netd directly.
+     * Never silently turn a selected Remote DNS into an upstream local query.
+     */
+    fun requireRemoteAddress(address: String): String {
+        val value = address.trim()
+        val scheme = value.substringBefore("://", "").lowercase(java.util.Locale.ROOT)
+        require(!value.equals("local", ignoreCase = true) && scheme !in setOf("local", "dhcp")) {
+            "Remote DNS requires a network DNS server (UDP, TCP, DoH, DoT, DoQ or HTTP/3). Use System DNS or Direct DNS for local/DHCP resolution."
+        }
+        return value
+    }
+
     fun resolve(mode: String, forTest: Boolean): Plan {
         if (forTest || mode == "direct_only") return Plan(false, "dns-direct", "dns-direct")
         // The old builder treated any value other than direct as remote.
