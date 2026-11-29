@@ -34,6 +34,21 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
   go test -count=1 -v ./common/androidcli/systemdns )
 
+# Build the embedded network observer.
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+test -n "$SDK" || { echo "Android SDK missing" >&2; exit 1; }
+ANDROID_JAR="$(find "$SDK/platforms" -name android.jar -type f | sort -V | tail -n 1)"
+D8="$(find "$SDK/build-tools" -name d8 -type f | sort -V | tail -n 1)"
+test -f "$ANDROID_JAR" && test -x "$D8" || { echo "Android platform or D8 missing" >&2; exit 1; }
+DNS_STAGE="$(mktemp -d)"
+trap 'rm -rf "$DNS_STAGE"' EXIT
+mkdir -p "$DNS_STAGE/classes" "$DNS_STAGE/dex"
+javac --release 8 -classpath "$ANDROID_JAR" -d "$DNS_STAGE/classes" "$ROOT/buildScript/lib/core/systemdns/SystemDnsHelper.java"
+"$D8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$DNS_STAGE/dex" $(find "$DNS_STAGE/classes" -name '*.class')
+test -f "$DNS_STAGE/dex/classes.dex" && test "$(find "$DNS_STAGE/dex" -name '*.dex' | wc -l)" = 1
+cp "$DNS_STAGE/dex/classes.dex" "$SB/common/androidcli/manageddns/helper.dex"
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -v ./common/androidcli/manageddns )
+
 # ROOTCORE_ABIS="arm64-v8a" builds a single ABI (fast CI); empty = all
 build() { # abi goarch cc-prefix [GOARM]
   local abi=$1 goarch=$2 cc=$3 goarm=$4

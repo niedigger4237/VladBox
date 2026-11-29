@@ -90,3 +90,28 @@ Potential paths requiring separate validation:
 Until a capture-safe solution is verified, use an explicit Direct DNS and
 explicit IP-literal encrypted Bootstrap DNS in ROOT on affected networks.
 Avoid explicit System DNS DNS Rules on these networks.
+
+## Stage 4 — managed network DNS
+
+Adapted from AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24, preserving source
+attribution and licensing. The private nf-android-system marker now wraps
+standard local DNS with a context-scoped managed source. The embedded DEX
+observer reads ConnectivityManager link properties, sends validated DNS
+endpoints via an inherited socketpair, and never performs DNS queries.
+Core direct sockets use the existing ROOT bypass mechanism; no new UID,
+port or IP bypass. Original native probe remains diagnostic only.
+Observer runs only for CLI run with the marker, closes on stop/reload,
+and requests graceful shutdown on channel loss. Ordinary VPN and raw
+local transports remain unchanged. Existing boot configurations retain
+the marker.
+
+Only the current eligible physical network is accepted. Active or strict
+Android Private DNS publishes an empty snapshot, rather than silently
+downgrading to port 53. Automatic Private DNS inactive is treated as
+ordinary network DNS. Disable Private DNS for initial tests; use explicit
+encrypted DNS if required. Empty snapshots return a clear error. Cache
+remains disabled for the private marker. This is network-provided DNS,
+not the original Android resolver or its Private DNS implementation.
+
+Host codec and helper tests wired into the build. Build/device, SELinux,
+handover, all four ROOT modes, boot and Service Control not yet verified.

@@ -36,109 +36,29 @@ diff --git a/include/niefigger_android_system_dns.go b/include/niefigger_android
 new file mode 100644
 --- /dev/null
 +++ b/include/niefigger_android_system_dns.go
-@@ -0,0 +1,103 @@
+@@ -0,0 +1,23 @@
 +//go:build android && cgo && nf_root_android_dns
 +
 +package include
 +
 +import (
-+	"context"
-+	"errors"
-+	"strings"
-+	"sync"
-+	"sync/atomic"
-+	"time"
-+
-+	"github.com/sagernet/sing-box/adapter"
-+	"github.com/sagernet/sing-box/common/androidcli/systemdns"
-+	"github.com/sagernet/sing-box/dns"
-+	"github.com/sagernet/sing-box/log"
-+
-+	mDNS "github.com/miekg/dns"
++ "context"
++ "github.com/sagernet/sing-box/adapter"
++ "github.com/sagernet/sing-box/dns"
++ "github.com/sagernet/sing-box/dns/transport/local"
++ "github.com/sagernet/sing-box/dns/transport/local/systemconfig"
++ "github.com/sagernet/sing-box/log"
++ "github.com/sagernet/sing-box/option"
 +)
-+
 +const androidSystemDNSType = "nf-android-system"
-+
-+type androidSystemDNSOptions struct{}
-+
++type androidSystemDNS struct { *local.Transport }
++func (t *androidSystemDNS) Type() string { return androidSystemDNSType }
 +func registerNieFiggerAndroidDNS(registry *dns.TransportRegistry) {
-+	dns.RegisterTransport[androidSystemDNSOptions](registry, androidSystemDNSType, func(ctx context.Context, logger log.ContextLogger, tag string, options androidSystemDNSOptions) (adapter.DNSTransport, error) {
-+		return &androidSystemDNS{TransportAdapter: dns.NewTransportAdapter(androidSystemDNSType, tag, nil), logger: logger}, nil
-+	})
-+}
-+
-+type androidSystemDNS struct {
-+	dns.TransportAdapter
-+	logger log.ContextLogger
-+	lastWarning atomic.Int64
-+}
-+
-+var _ adapter.DNSTransport = (*androidSystemDNS)(nil)
-+
-+// Shared across dns-local and dns-direct. Do not wait on another in-flight
-+// exchange: a netd socket captured by ROOT may lead back to this transport.
-+// Bounded parallelism and a deadline limit recursion; they do not establish
-+// that netd traffic bypasses capture on every device.
-+var androidDNSGuard = struct {
-+	sync.Mutex
-+	active map[mDNS.Question]int
-+	total int
-+}{active: make(map[mDNS.Question]int)}
-+
-+func (t *androidSystemDNS) Start(stage adapter.StartStage, scope *adapter.Scope) error { return nil }
-+func (t *androidSystemDNS) Close() error { return nil }
-+func (t *androidSystemDNS) Reset() {}
-+
-+// Rate-limit warnings across concurrent failures without logging DNS names.
-+func (t *androidSystemDNS) warnFailure(reason string) {
-+	now := time.Now().Unix()
-+	last := t.lastWarning.Load()
-+	if now >= last && now-last < 30 {
-+		return
-+	}
-+	if t.lastWarning.CompareAndSwap(last, now) {
-+		t.logger.Warn("ROOT Android System DNS ", t.Tag(), ": ", reason)
-+	}
-+}
-+
-+func (t *androidSystemDNS) Exchange(ctx context.Context, message *mDNS.Msg) (*mDNS.Msg, error) {
-+	if message == nil || len(message.Question) != 1 {
-+		return nil, errors.New("Android system DNS requires one question")
-+	}
-+	key := message.Question[0]
-+	key.Name = strings.ToLower(mDNS.Fqdn(key.Name))
-+	androidDNSGuard.Lock()
-+	if androidDNSGuard.total >= 32 || androidDNSGuard.active[key] >= 2 {
-+		androidDNSGuard.Unlock()
-+		t.warnFailure("concurrency guard triggered; possible resolver recapture")
-+		return nil, errors.New("Android system DNS busy or recursive request")
-+	}
-+	androidDNSGuard.total++
-+	androidDNSGuard.active[key]++
-+	androidDNSGuard.Unlock()
-+	defer func() {
-+		androidDNSGuard.Lock()
-+		androidDNSGuard.total--
-+		androidDNSGuard.active[key]--
-+		if androidDNSGuard.active[key] == 0 {
-+			delete(androidDNSGuard.active, key)
-+		}
-+		androidDNSGuard.Unlock()
-+	}()
-+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-+	defer cancel()
-+	// Let Android select its current default network on each query.
-+	// No second cache here: Android's network and Private DNS can change
-+	// without an observable interface change in the standalone core.
-+	response, err := systemdns.Exchange(ctx, 0, message, systemdns.NoCacheStore)
-+	if errors.Is(err, context.DeadlineExceeded) {
-+		t.warnFailure("resolver timed out; check ROOT capture of upstream DNS")
-+	}
-+	return response, err
-+}
-+
-+func (t *androidSystemDNS) ExchangeAsync(ctx context.Context, message *mDNS.Msg, callback func(*mDNS.Msg, error)) {
-+	go func() { callback(t.Exchange(ctx, message)) }()
++ dns.RegisterTransport[option.LocalDNSServerOptions](registry, androidSystemDNSType, func(ctx context.Context, logger log.ContextLogger, tag string, options option.LocalDNSServerOptions) (adapter.DNSTransport, error) {
++  transport, err := local.NewTransport(systemconfig.WithManagedSource(ctx), logger, tag, options)
++  if err != nil { return nil, err }
++  return &androidSystemDNS{transport.(*local.Transport)}, nil
++ })
 +}
 diff --git a/include/niefigger_android_system_dns_stub.go b/include/niefigger_android_system_dns_stub.go
 new file mode 100644

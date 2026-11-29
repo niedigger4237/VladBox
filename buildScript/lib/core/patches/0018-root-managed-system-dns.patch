@@ -1,0 +1,697 @@
+diff --git a/dns/transport/local/systemconfig/source_resolv.go b/dns/transport/local/systemconfig/source_resolv.go
+--- a/dns/transport/local/systemconfig/source_resolv.go
++++ b/dns/transport/local/systemconfig/source_resolv.go
+@@ -23,24 +23,26 @@
+-type Source struct {
+-	updateAccess sync.Mutex
+-	lastChecked  time.Time
+-	current      atomic.Pointer[resolvConfig]
+-}
+-
+-type resolvConfig struct {
+-	config   *Config
+-	mtime    time.Time
+-	noReload bool
+-}
+-
+-func NewSource(_ context.Context) *Source {
+-	source := &Source{lastChecked: time.Now()}
+-	source.current.Store(readResolvConfig(resolvConfPath))
+-	return source
+-}
+-
+-func (s *Source) Configuration() *Config {
+-	s.tryUpdate()
+-	return s.current.Load().config
+-}
+-
+-func (s *Source) tryUpdate() {
++type Source struct {
++	updateAccess sync.Mutex
++	lastChecked  time.Time
++	current      atomic.Pointer[resolvConfig]
++	managed bool
++}
++
++type resolvConfig struct {
++	config   *Config
++	mtime    time.Time
++	noReload bool
++}
++
++func NewSource(ctx context.Context) *Source {
++	source := &Source{lastChecked: time.Now(), managed: isManagedSource(ctx)}
++	source.current.Store(readResolvConfig(resolvConfPath))
++	return source
++}
++
++func (s *Source) Configuration() *Config {
++	if s.managed { return managedConfiguration() }
++	s.tryUpdate()
++	return s.current.Load().config
++}
++
++func (s *Source) tryUpdate() {
+diff --git a/dns/transport/local/local_shared.go b/dns/transport/local/local_shared.go
+--- a/dns/transport/local/local_shared.go
++++ b/dns/transport/local/local_shared.go
+@@ -60,3 +60,6 @@
+-func (t *Transport) exchangeAsync(ctx context.Context, message *mDNS.Msg, domain string, callback func(response *mDNS.Msg, err error)) {
+-	systemConfig := t.configSource.Configuration()
+-	serverSet, err := t.serverSetFor(systemConfig)
++func (t *Transport) exchangeAsync(ctx context.Context, message *mDNS.Msg, domain string, callback func(response *mDNS.Msg, err error)) {
++	systemConfig := t.configSource.Configuration()
++	if len(systemConfig.Servers) == 0 {
++		callback(nil, E.New("system DNS unavailable: no eligible network DNS or Android Private DNS active")); return
++	}
++	serverSet, err := t.serverSetFor(systemConfig)
+diff --git a/cmd/sing-box/cmd_run.go b/cmd/sing-box/cmd_run.go
+--- a/cmd/sing-box/cmd_run.go
++++ b/cmd/sing-box/cmd_run.go
+@@ -15,3 +15,4 @@
+-	"github.com/sagernet/sing-box"
+-	C "github.com/sagernet/sing-box/constant"
+-	"github.com/sagernet/sing-box/log"
++	"github.com/sagernet/sing-box"
++	"github.com/sagernet/sing-box/common/androidcli/manageddns"
++	C "github.com/sagernet/sing-box/constant"
++	"github.com/sagernet/sing-box/log"
+@@ -174,53 +175,64 @@
+-func run() error {
+-	optionsList, err := readConfig()
+-	if err != nil {
+-		return err
+-	}
+-	options, err := mergeOptionsList(optionsList)
+-	if err != nil {
+-		return err
+-	}
+-	err = runInUserNamespaceIfNeeded(options, optionsList)
+-	if err != nil {
+-		return err
+-	}
+-	osSignals := make(chan os.Signal, 1)
+-	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+-	defer signal.Stop(osSignals)
+-	for {
+-		instance, cancel, createErr := create(options)
+-		if createErr != nil {
+-			return createErr
+-		}
+-		runtimeDebug.FreeOSMemory()
+-		for {
+-			osSignal := <-osSignals
+-			if osSignal == syscall.SIGHUP {
+-				log.Notice("received SIGHUP, reloading...")
+-				err = check()
+-				if err != nil {
+-					log.Error(E.Cause(err, "reload service"))
+-					continue
+-				}
+-			}
+-			cancel()
+-			closeCtx, closed := context.WithCancel(context.Background())
+-			go closeMonitor(closeCtx)
+-			err = instance.Close()
+-			closed()
+-			if osSignal != syscall.SIGHUP {
+-				if err != nil {
+-					log.Error(E.Cause(err, "sing-box did not closed properly"))
+-				}
+-				return nil
+-			}
+-			break
+-		}
+-		options, err = readConfigAndMerge()
+-		if err != nil {
+-			return err
+-		}
+-	}
+-}
+-
+-func closeMonitor(ctx context.Context) {
++func run() error {
++	optionsList, err := readConfig()
++	if err != nil {
++		return err
++	}
++	options, err := mergeOptionsList(optionsList)
++	if err != nil {
++		return err
++	}
++	err = runInUserNamespaceIfNeeded(options, optionsList)
++	if err != nil {
++		return err
++	}
++	osSignals := make(chan os.Signal, 1)
++	signal.Notify(osSignals, os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
++	defer signal.Stop(osSignals)
++	for {
++		managed := false
++		if options.DNS != nil {
++			for _, server := range options.DNS.Servers {
++				if server.Type == "nf-android-system" { managed = true; break }
++			}
++		}
++		stopDNS, dnsErr := manageddns.Start(".", managed)
++		if dnsErr != nil { return dnsErr }
++		instance, cancel, createErr := create(options)
++		if createErr != nil {
++			stopDNS()
++			return createErr
++		}
++		runtimeDebug.FreeOSMemory()
++		for {
++			osSignal := <-osSignals
++			if osSignal == syscall.SIGHUP {
++				log.Notice("received SIGHUP, reloading...")
++				err = check()
++				if err != nil {
++					log.Error(E.Cause(err, "reload service"))
++					continue
++				}
++			}
++			cancel()
++			closeCtx, closed := context.WithCancel(context.Background())
++			go closeMonitor(closeCtx)
++			err = instance.Close()
++			closed()
++			stopDNS()
++			if manageddns.ExitCode() != 0 { return E.New("managed system DNS observer failed") }
++			if osSignal != syscall.SIGHUP {
++				if err != nil {
++					log.Error(E.Cause(err, "sing-box did not closed properly"))
++				}
++				return nil
++			}
++			break
++		}
++		options, err = readConfigAndMerge()
++		if err != nil {
++			return err
++		}
++	}
++}
++
++func closeMonitor(ctx context.Context) {
+diff --git a/dns/transport/local/systemconfig/source_nf_managed.go b/dns/transport/local/systemconfig/source_nf_managed.go
+new file mode 100644
+--- /dev/null
++++ b/dns/transport/local/systemconfig/source_nf_managed.go
+@@ -0,0 +1,19 @@
++package systemconfig
++import (
++ "context"
++ "net/netip"
++ "sync/atomic"
++ "time"
++ M "github.com/sagernet/sing/common/metadata"
++)
++type managedSourceKey struct{}
++func WithManagedSource(ctx context.Context) context.Context { return context.WithValue(ctx, managedSourceKey{}, true) }
++func isManagedSource(ctx context.Context) bool { enabled, _ := ctx.Value(managedSourceKey{}).(bool); return enabled }
++var managed atomic.Pointer[Config]
++var emptyManaged = &Config{Ndots:1, Timeout:5*time.Second, Attempts:2}
++func SetManagedServers(servers []netip.AddrPort) {
++ config := &Config{Ndots:1, Timeout:5*time.Second, Attempts:2}
++ for _, server := range servers { config.Servers = append(config.Servers, M.SocksaddrFromNetIP(server)) }
++ managed.Store(config)
++}
++func managedConfiguration() *Config { if c := managed.Load(); c != nil { return c }; return emptyManaged }
+diff --git a/common/androidcli/manageddns/client_android.go b/common/androidcli/manageddns/client_android.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/client_android.go
+@@ -0,0 +1,167 @@
++// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
++// SPDX-License-Identifier: LGPL-3.0-or-later
++//go:build android && cgo && nf_root_android_dns
++
++package manageddns
++
++import (
++	"bufio"
++	_ "embed"
++	"fmt"
++	"net"
++	"net/netip"
++	"os"
++	"os/exec"
++	"reflect"
++	"runtime"
++	"sync"
++	"sync/atomic"
++	"syscall"
++	"time"
++
++	"github.com/sagernet/sing-box/dns/transport/local/systemconfig"
++)
++
++// Generated in staging by javac/D8, never packaged as an app class.
++//
++//go:embed helper.dex
++var helperDex []byte
++
++var channelFailed atomic.Bool
++
++// ExitCode reports the status for a core that shut down after losing its helper.
++func ExitCode() int {
++	if channelFailed.Load() {
++		return 70
++	}
++	return 0
++}
++
++// decodeSnapshot already normalized and validated every endpoint.
++func update(servers []string) {
++	endpoints := make([]netip.AddrPort, 0, len(servers))
++	for _, server := range servers {
++		endpoints = append(endpoints, netip.MustParseAddrPort(server))
++	}
++	systemconfig.SetManagedServers(endpoints)
++}
++
++// StartService is called by the run command after its signal handler exists,
++// so a helper failure always takes the graceful shutdown path.
++func StartService(home string) func() {
++	stop, err := Start(home, true)
++	if err != nil {
++		_, _ = os.Stderr.WriteString(err.Error() + "\n")
++		os.Exit(70)
++	}
++	return stop
++}
++
++// Start is called only for a running CLI service, never JNI or CLI tool commands.
++func Start(home string, enabled bool) (func(), error) {
++	if !enabled { return func() {}, nil }
++	if os.Geteuid() != 0 { return nil, fmt.Errorf("managed system DNS requires root") }
++	channelFailed.Store(false)
++	systemconfig.SetManagedServers(nil)
++	path, err := ensureHelper(home, helperDex)
++	if err != nil {
++		return nil, fmt.Errorf("system DNS helper file: %w", err)
++	}
++	pair, err := syscall.Socketpair(syscall.AF_UNIX, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
++	if err != nil {
++		return nil, fmt.Errorf("system DNS socketpair: %w", err)
++	}
++	parent := os.NewFile(uintptr(pair[0]), "system-dns-parent")
++	child := os.NewFile(uintptr(pair[1]), "system-dns-child")
++	defer child.Close()
++	// FileConn duplicates the parent endpoint with CLOEXEC for Go's poller.
++	connection, err := net.FileConn(parent)
++	_ = parent.Close()
++	if err != nil {
++		return nil, err
++	}
++	cmd := exec.Command("/system/bin/app_process", "-Djava.class.path="+path, "/",
++		"--nice-name=libbox-system-dns", "libbox.systemdns.SystemDnsHelper", "3")
++	// The same socket supplies stdin's lifeline and fd 3's outgoing snapshots.
++	// Only ExtraFiles/stdio duplicates survive exec; parent fds stay CLOEXEC.
++	cmd.Stdin = child
++	cmd.ExtraFiles = []*os.File{child}
++	// stdout only carries the standalone smoke test's readiness line.
++	cmd.Stderr = os.Stderr
++	// Keep helper signals separate from the core's graceful group shutdown.
++	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true, Pdeathsig: syscall.SIGKILL}
++	started, done := make(chan error, 1), make(chan error, 1)
++	go func() {
++		// Linux PDEATHSIG watches the creating thread. Pin that thread for the
++		// entire child lifetime so Go cannot retire it while the core is alive.
++		runtime.LockOSThread()
++		defer runtime.UnlockOSThread()
++		err := cmd.Start()
++		started <- err
++		if err == nil {
++			done <- cmd.Wait()
++		}
++	}()
++	if err = <-started; err != nil {
++		_ = connection.Close()
++		return nil, fmt.Errorf("start system DNS helper: %w", err)
++	}
++	_ = child.Close()
++	stopping := make(chan struct{})
++	var once sync.Once
++	stop := func() {
++		once.Do(func() {
++			close(stopping)
++			systemconfig.SetManagedServers(nil)
++			_ = connection.Close() // EOF on helper stdin also covers core crashes.
++			select {
++			case <-done:
++			case <-time.After(2 * time.Second):
++				_ = cmd.Process.Kill()
++				<-done
++			}
++		})
++	}
++	_ = connection.SetReadDeadline(time.Now().Add(10 * time.Second))
++	reader := bufio.NewReaderSize(connection, MaxFrame)
++	read := func() ([]string, error) {
++		frame, err := reader.ReadSlice('\n')
++		if err != nil {
++			return nil, err
++		}
++		return decodeSnapshot(frame)
++	}
++	servers, err := read()
++	if err != nil {
++		stop()
++		return nil, fmt.Errorf("system DNS initial snapshot: %w", err)
++	}
++	update(servers)
++	_ = connection.SetReadDeadline(time.Time{})
++	go func() {
++		previous := servers
++		for {
++			next, err := read()
++			if err != nil {
++				select {
++				case <-stopping:
++					return
++				default:
++				}
++				update(nil)
++				_, _ = fmt.Fprintf(os.Stderr, "system DNS channel failed: %v\n", err)
++				// Shut down like an external SIGTERM so inbounds remove their
++				// routes and redirect rules; force the status if that stalls.
++				channelFailed.Store(true)
++				_ = syscall.Kill(os.Getpid(), syscall.SIGTERM)
++				time.AfterFunc(10*time.Second, func() { os.Exit(70) })
++				return
++			}
++			if !reflect.DeepEqual(previous, next) {
++				previous = next
++				update(next)
++			}
++		}
++	}()
++	return stop, nil
++}
+diff --git a/common/androidcli/manageddns/client_stub.go b/common/androidcli/manageddns/client_stub.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/client_stub.go
+@@ -0,0 +1,8 @@
++//go:build !android || !cgo || !nf_root_android_dns
++package manageddns
++import "errors"
++func Start(home string, enabled bool) (func(), error) {
++ if enabled { return nil, errors.New("managed Android system DNS not supported") }
++ return func(){}, nil
++}
++func ExitCode() int { return 0 }
+diff --git a/common/androidcli/manageddns/helper.go b/common/androidcli/manageddns/helper.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/helper.go
+@@ -0,0 +1,104 @@
++// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
++// SPDX-License-Identifier: LGPL-3.0-or-later
++//go:build android || linux
++
++package manageddns
++
++import (
++	"bytes"
++	"fmt"
++	"io"
++	"os"
++	"path/filepath"
++	"syscall"
++	"time"
++)
++
++const (
++	helperFilename = "system-dns-helper.dex"
++	tempPattern    = ".system-dns-helper-*.dex"
++)
++
++// A core killed while replacing the dex leaves its temporary behind. Skip
++// recent files in case another process is still writing one.
++func removeStaleTemporaries(home string) {
++	names, _ := filepath.Glob(filepath.Join(home, tempPattern))
++	for _, name := range names {
++		if info, err := os.Lstat(name); err == nil && info.Mode().IsRegular() &&
++			time.Since(info.ModTime()) > time.Minute {
++			_ = os.Remove(name)
++		}
++	}
++}
++
++// Retain the real path and ART's sibling oat cache across process exits.
++// Android 8's class loader cannot open an already unlinked dex through procfs.
++func ensureHelper(home string, payload []byte) (string, error) {
++	home, err := filepath.Abs(home)
++	if err != nil {
++		return "", err
++	}
++	if err = os.MkdirAll(home, 0700); err != nil {
++		return "", err
++	}
++	path := filepath.Join(home, helperFilename)
++	match, err := helperMatches(path, payload)
++	if err != nil || match {
++		return path, err
++	}
++	removeStaleTemporaries(home)
++	file, err := os.CreateTemp(home, tempPattern)
++	if err != nil {
++		return "", err
++	}
++	defer os.Remove(file.Name())
++	defer file.Close()
++	if _, err = file.Write(payload); err != nil {
++		return "", err
++	}
++	if err = file.Chmod(0400); err != nil {
++		return "", err
++	}
++	if err = file.Sync(); err != nil {
++		return "", err
++	}
++	if err = file.Close(); err != nil {
++		return "", err
++	}
++	if err = os.Rename(file.Name(), path); err != nil {
++		return "", err
++	}
++	return path, nil
++}
++
++func helperMatches(path string, payload []byte) (bool, error) {
++	fd, err := syscall.Open(path, syscall.O_RDONLY|syscall.O_CLOEXEC|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
++	if err == syscall.ENOENT || err == syscall.ELOOP {
++		return false, nil
++	}
++	if err != nil {
++		return false, err
++	}
++	file := os.NewFile(uintptr(fd), path)
++	defer file.Close()
++	info, err := file.Stat()
++	if err != nil {
++		return false, err
++	}
++	if !info.Mode().IsRegular() {
++		return false, fmt.Errorf("system DNS helper is not a regular file")
++	}
++	if info.Sys().(*syscall.Stat_t).Uid != uint32(os.Geteuid()) || info.Size() != int64(len(payload)) {
++		return false, nil
++	}
++	content, err := io.ReadAll(io.LimitReader(file, int64(len(payload))+1))
++	if err != nil || !bytes.Equal(content, payload) {
++		return false, err
++	}
++	if info.Mode().Perm() != 0400 {
++		if err = file.Chmod(0400); err != nil {
++			return false, err
++		}
++	}
++	return true, nil
++}
+diff --git a/common/androidcli/manageddns/helper_test.go b/common/androidcli/manageddns/helper_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/helper_test.go
+@@ -0,0 +1,98 @@
++// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
++// SPDX-License-Identifier: LGPL-3.0-or-later
++//go:build android || linux
++
++package manageddns
++
++import (
++	"bytes"
++	"os"
++	"path/filepath"
++	"testing"
++	"time"
++)
++
++func TestHelperReuseAndReplacement(t *testing.T) {
++	home := t.TempDir()
++	payload := []byte("current embedded dex")
++	path, err := ensureHelper(home, payload)
++	if err != nil {
++		t.Fatal(err)
++	}
++	// Reuse preserves file identity/mtime, allowing ART to retain its cache.
++	oldTime := time.Unix(1234567890, 0)
++	if err := os.Chtimes(path, oldTime, oldTime); err != nil {
++		t.Fatal(err)
++	}
++	before, _ := os.Stat(path)
++	if _, err = ensureHelper(home, payload); err != nil {
++		t.Fatal(err)
++	}
++	after, _ := os.Stat(path)
++	if !os.SameFile(before, after) || !after.ModTime().Equal(oldTime) || after.Mode().Perm() != 0400 {
++		t.Fatal("matching helper was rewritten or has incorrect permissions")
++	}
++	for _, stale := range [][]byte{[]byte("old version"), []byte("xurrent embedded dex"), nil} {
++		if err := os.Chmod(path, 0600); err != nil {
++			t.Fatal(err)
++		}
++		if err := os.WriteFile(path, stale, 0600); err != nil {
++			t.Fatal(err)
++		}
++		before, _ := os.Stat(path)
++		if _, err := ensureHelper(home, payload); err != nil {
++			t.Fatal(err)
++		}
++		content, err := os.ReadFile(path)
++		after, _ := os.Stat(path)
++		if err != nil || !bytes.Equal(content, payload) || os.SameFile(before, after) || after.Mode().Perm() != 0400 {
++			t.Fatal("stale helper was not atomically replaced")
++		}
++	}
++	files, _ := os.ReadDir(home)
++	if len(files) != 1 || files[0].Name() != helperFilename {
++		t.Fatal("temporary files left behind")
++	}
++}
++
++func TestHelperDoesNotFollowSymlink(t *testing.T) {
++	home := t.TempDir()
++	target := filepath.Join(t.TempDir(), "unrelated")
++	if err := os.WriteFile(target, []byte("keep"), 0600); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Symlink(target, filepath.Join(home, helperFilename)); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := ensureHelper(home, []byte("embedded dex")); err != nil {
++		t.Fatal(err)
++	}
++	content, err := os.ReadFile(target)
++	if err != nil || string(content) != "keep" {
++		t.Fatal("helper update changed the symlink target")
++	}
++}
++
++func TestHelperRemovesStaleTemporaries(t *testing.T) {
++	home := t.TempDir()
++	stale := filepath.Join(home, ".system-dns-helper-stale.dex")
++	fresh := filepath.Join(home, ".system-dns-helper-fresh.dex")
++	for _, name := range []string{stale, fresh} {
++		if err := os.WriteFile(name, []byte("partial"), 0600); err != nil {
++			t.Fatal(err)
++		}
++	}
++	oldTime := time.Now().Add(-time.Hour)
++	if err := os.Chtimes(stale, oldTime, oldTime); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := ensureHelper(home, []byte("embedded dex")); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := os.Lstat(stale); !os.IsNotExist(err) {
++		t.Fatal("stale temporary helper was not removed")
++	}
++	if _, err := os.Lstat(fresh); err != nil {
++		t.Fatal("recent temporary helper was removed")
++	}
++}
+diff --git a/common/androidcli/manageddns/protocol.go b/common/androidcli/manageddns/protocol.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/protocol.go
+@@ -0,0 +1,44 @@
++// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
++// SPDX-License-Identifier: LGPL-3.0-or-later
++// Package systemdns consumes DNS configuration, never Android DNS queries.
++package manageddns
++
++import (
++	"bytes"
++	"encoding/json"
++	"fmt"
++	"io"
++	"net/netip"
++)
++
++const MaxFrame = 8192
++
++func decodeSnapshot(frame []byte) ([]string, error) {
++	var snapshot struct {
++		Version int      `json:"version"`
++		Servers []string `json:"servers"`
++	}
++	decoder := json.NewDecoder(bytes.NewReader(frame))
++	decoder.DisallowUnknownFields()
++	if err := decoder.Decode(&snapshot); err != nil {
++		return nil, err
++	}
++	if decoder.Decode(new(any)) != io.EOF || snapshot.Version != 1 || snapshot.Servers == nil || len(snapshot.Servers) > 32 {
++		return nil, fmt.Errorf("invalid system DNS snapshot")
++	}
++	seen := make(map[string]bool)
++	servers := make([]string, 0, len(snapshot.Servers))
++	for _, server := range snapshot.Servers {
++		endpoint, err := netip.ParseAddrPort(server)
++		if err != nil || endpoint.Port() != 53 || endpoint.Addr().IsUnspecified() ||
++			endpoint.Addr().IsLoopback() || endpoint.Addr().IsMulticast() {
++			return nil, fmt.Errorf("invalid system DNS endpoint")
++		}
++		server = endpoint.String()
++		if !seen[server] {
++			seen[server] = true
++			servers = append(servers, server)
++		}
++	}
++	return servers, nil
++}
+diff --git a/common/androidcli/manageddns/protocol_test.go b/common/androidcli/manageddns/protocol_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/androidcli/manageddns/protocol_test.go
+@@ -0,0 +1,26 @@
++// Adapted from Asterisk4Magisk/AndroidLibBoxLite commit 30ad55d3bfd314cc9eb1f90aa3c6e6394ed64f24.
++// SPDX-License-Identifier: LGPL-3.0-or-later
++package manageddns
++
++import "testing"
++
++func TestSnapshots(t *testing.T) {
++	for _, frame := range []string{
++		`{"version":1,"servers":[]}`,
++		`{"version":1,"servers":["192.0.2.1:53","[2001:db8::1]:53","[fe80::1%wlan0]:53"]}`,
++	} {
++		if _, err := decodeSnapshot([]byte(frame)); err != nil {
++			t.Fatalf("valid snapshot: %v", err)
++		}
++	}
++	for _, frame := range []string{
++		`{"version":2,"servers":[]}`, `{"version":1}`, `{"version":1,"servers":null}`,
++		`{"version":1,"servers":["example.com:53"]}`, `{"version":1,"servers":["192.0.2.1:5353"]}`,
++		`{"version":1,"servers":["127.0.0.1:53"]}`, `{"version":1,"servers":["[::]:53"]}`,
++		`{"version":1,"servers":[]} {}`, `{"version":1,"servers":[],"query":"example.com"}`,
++	} {
++		if _, err := decodeSnapshot([]byte(frame)); err == nil {
++			t.Fatalf("accepted invalid snapshot: %s", frame)
++		}
++	}
++}

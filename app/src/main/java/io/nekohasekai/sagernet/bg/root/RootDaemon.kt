@@ -707,7 +707,7 @@ object RootDaemon {
         // Never change a cache file on that weaker evidence.
         val systemDnsConfig = RootSystemDnsPolicy.apply(singBoxConfig, managed, core.bundled, android.os.Build.VERSION.SDK_INT)
         if (systemDnsConfig != singBoxConfig)
-            Logs.i("ROOT System DNS: Android native resolver enabled")
+            Logs.i("ROOT System DNS: managed Android network DNS enabled")
         val cacheConfig = if (managed && manageDnsCache &&
             cleanupEvidence() in listOf(RootCleanupEvidence.STOPPED, RootCleanupEvidence.NO_STATE)) {
             RootPersistentDnsCache.prepare(systemDnsConfig, if (core.bundled) dnsCacheScope else null)
