@@ -154,6 +154,10 @@
     <string name="tether_hev_dns_hijack_summary">Non-local IPv4 and, when enabled, IPv6 global/ULA DNS. Gateway and link-local DNS are unchanged. Bundled ROOT TUN2SOCKS, requires Port or Both, Start on Boot off, and kernel addrtype support.</string>
     <string name="export_sing_box_clipboard">sing-box — Copy JSON</string>
     <string name="export_sing_box_file">sing-box — Save configuration</string>
-    <string name="export_xray_clipboard">Xray (standalone) — Copy JSON</string>
-    <string name="export_xray_file">Xray (standalone) — Save JSON</string>
+    <string name="export_xray_clipboard">Xray (Modern) — Copy JSON</string>
+    <string name="export_xray_file">Xray (Modern) — Save JSON</string>
+    <string name="xray_modern_qr">Xray JSON (Modern)</string>
+    <string name="xray_legacy_qr">Xray JSON (Legacy)</string>
+    <string name="export_xray_legacy_clipboard">Xray (Legacy) — Copy JSON</string>
+    <string name="export_xray_legacy_file">Xray (Legacy) — Save JSON</string>
 </resources>

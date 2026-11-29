@@ -63,6 +63,7 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.RawUpdater
@@ -1708,11 +1709,21 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
-                        } else if (!io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.supports(proxyEntity.requireBean())) {
-                            popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
-                            popup.menu.findItem(R.id.action_group_configuration).subMenu?.apply {
-                                removeItem(R.id.action_xray_export_clipboard)
-                                removeItem(R.id.action_xray_export_file)
+                        } else {
+                            val bean = proxyEntity.requireBean()
+                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.MODERN)) {
+                                popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
+                                popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
+                                    removeItem(R.id.action_xray_export_clipboard)
+                                    removeItem(R.id.action_xray_export_file)
+                                }
+                            }
+                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.LEGACY)) {
+                                popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_legacy_qr)
+                                popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
+                                    removeItem(R.id.action_xray_legacy_clipboard)
+                                    removeItem(R.id.action_xray_legacy_file)
+                                }
                             }
                         }
 
@@ -1744,8 +1755,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                     currentName = entity.displayName()!!
                     when (item.itemId) {
                         R.id.action_standard_qr -> showCode(entity.toStdLink())
-                        R.id.action_xray_qr -> showCode(
-                            io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.build(entity.requireBean()).toString()
+                        R.id.action_xray_qr, R.id.action_xray_legacy_qr -> showCode(
+                            XrayJsonExport.build(entity.requireBean(),
+                                if (item.itemId == R.id.action_xray_legacy_qr) XrayJsonExport.Format.LEGACY
+                                else XrayJsonExport.Format.MODERN).toString()
                         )
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
                         R.id.action_universal_qr -> showCode(entity.requireBean().toUniversalLink())
@@ -1754,11 +1767,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                         )
 
                         R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
-                        R.id.action_xray_export_clipboard -> export(io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean()).first)
-                        R.id.action_config_export_file, R.id.action_xray_export_file -> {
-                            val cfg = if (item.itemId == R.id.action_xray_export_file)
-                                io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean())
-                            else entity.exportConfig()
+                        R.id.action_xray_export_clipboard, R.id.action_xray_legacy_clipboard -> export(
+                            XrayJsonExport.export(entity.requireBean(),
+                                if (item.itemId == R.id.action_xray_legacy_clipboard) XrayJsonExport.Format.LEGACY
+                                else XrayJsonExport.Format.MODERN).first
+                        )
+                        R.id.action_config_export_file, R.id.action_xray_export_file, R.id.action_xray_legacy_file -> {
+                            val cfg = when (item.itemId) {
+                                R.id.action_xray_export_file -> XrayJsonExport.export(entity.requireBean(), XrayJsonExport.Format.MODERN)
+                                R.id.action_xray_legacy_file -> XrayJsonExport.export(entity.requireBean(), XrayJsonExport.Format.LEGACY)
+                                else -> entity.exportConfig()
+                            }
                             DataStore.serverConfig = cfg.first
                             startFilesForResult(
                                 (parentFragment as ConfigurationFragment).let { parent ->

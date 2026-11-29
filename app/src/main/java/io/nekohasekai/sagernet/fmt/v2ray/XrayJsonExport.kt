@@ -14,6 +14,11 @@ import org.json.JSONObject
 /** Portable standalone Xray client profile. Not a translation of app-wide routing,
  * group chains, DNS settings or Android-specific rule-set files. */
 internal object XrayJsonExport {
+    enum class Format { MODERN, LEGACY }
+
+    fun supports(bean: AbstractBean, format: Format): Boolean =
+        supports(bean) && (format == Format.MODERN || bean !is HysteriaBean)
+
     private val transports = setOf("tcp", "xhttp", "ws", "grpc", "httpupgrade")
     fun supports(bean: AbstractBean): Boolean = when (bean) {
         is VMessBean, is TrojanBean -> (bean as StandardV2RayBean).type in transports
@@ -70,13 +75,13 @@ internal object XrayJsonExport {
         }
     }
 
-    fun build(bean: AbstractBean): JSONObject {
-        require(supports(bean)) { "Profile protocol or transport has no portable Xray export" }
+    fun build(bean: AbstractBean, format: Format = Format.MODERN): JSONObject {
+        require(supports(bean, format)) { "Profile protocol or transport has no portable Xray export" }
         require(bean.serverAddress.isNotBlank() && bean.customOutboundJson.isBlank() && bean.customConfigJson.isBlank()) {
             "Invalid endpoint or custom sing-box overrides"
         }
         if (bean !is HysteriaBean) require(bean.serverPort in 1..65535) { "Invalid server port" }
-        if (bean !is StandardV2RayBean) return standalone(simpleOutbound(bean), bean.displayName())
+        if (bean !is StandardV2RayBean) return XrayExportTemplates.render(simpleOutbound(bean), bean.displayName(), format)
         require(bean.outboundDialer.isBlank() && !bean.enableMux && bean.packetEncoding == 0 &&
             bean.vlessNetwork.isBlank()) { "Profile has sing-box-specific dialer, mux or packet encoding" }
         require(!bean.enableECH && bean.echConfig.isBlank() && bean.echConfigPath.isBlank() &&
@@ -203,8 +208,8 @@ internal object XrayJsonExport {
             }
             stream.put("xhttpSettings", xhttp)
         }
-        return standalone(JSONObject().put("tag", "proxy").put("protocol", protocol)
-            .put("settings", settings).put("streamSettings", stream), bean.displayName())
+        return XrayExportTemplates.render(JSONObject().put("tag", "proxy").put("protocol", protocol)
+            .put("settings", settings).put("streamSettings", stream), bean.displayName(), format)
     }
 
     private fun endpoint(bean: AbstractBean) = JSONObject().put("address", bean.serverAddress).put("port", bean.serverPort)
@@ -305,21 +310,7 @@ internal object XrayJsonExport {
         }
     }
 
-    private fun standalone(proxy: JSONObject, name: String): JSONObject {
-        fun inbound(protocol: String, port: Int): JSONObject = JSONObject().put("tag", protocol + "-in")
-            .put("listen", "127.0.0.1").put("port", port).put("protocol", protocol)
-            .put("settings", if (protocol == "socks") JSONObject().put("auth", "noauth").put("udp", true) else JSONObject())
-        // v2rayNG classifies full custom JSON only if inbounds, outbounds AND
-        // routing are present. Match the client's own AsIs/empty-rules template.
-        // With one outbound, unmatched traffic goes to proxy; do not add a
-        // direct fallback or copy incompatible Android SRS/DNS rules.
-        return JSONObject().put("remarks", name)
-            .put("log", JSONObject().put("loglevel", "warning"))
-            .put("inbounds", JSONArray().put(inbound("socks", 10808)).put(inbound("http", 10809)))
-            .put("outbounds", JSONArray().put(proxy))
-            .put("routing", JSONObject().put("domainStrategy", "AsIs").put("rules", JSONArray()))
-    }
-
-    fun export(bean: AbstractBean): Pair<String, String> =
-        build(bean).toString(2) to (bean.displayName() + "-xray.json")
+    fun export(bean: AbstractBean, format: Format = Format.MODERN): Pair<String, String> =
+        build(bean, format).toString(2) to (bean.displayName() + "-xray-" +
+            format.name.lowercase() + ".json")
 }

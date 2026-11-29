@@ -42,6 +42,10 @@
     <string name="tether_hev_dns_hijack_summary">Нелокальный DNS по IPv4 и, если включён IPv6, глобальным/ULA IPv6-адресам. DNS шлюза и link-local DNS без изменений. Встроенное ядро ROOT TUN2SOCKS, Port или Both, без автозапуска; требуется поддержка addrtype.</string>
     <string name="export_sing_box_clipboard">sing-box — Копировать JSON</string>
     <string name="export_sing_box_file">sing-box — Сохранить конфигурацию</string>
-    <string name="export_xray_clipboard">Xray (отдельный профиль) — Копировать JSON</string>
-    <string name="export_xray_file">Xray (отдельный профиль) — Сохранить JSON</string>
+    <string name="export_xray_clipboard">Xray (Modern) — Копировать JSON</string>
+    <string name="export_xray_file">Xray (Modern) — Сохранить JSON</string>
+    <string name="xray_modern_qr">Xray JSON (Modern)</string>
+    <string name="xray_legacy_qr">Xray JSON (Legacy)</string>
+    <string name="export_xray_legacy_clipboard">Xray (Legacy) — Копировать JSON</string>
+    <string name="export_xray_legacy_file">Xray (Legacy) — Сохранить JSON</string>
 </resources>

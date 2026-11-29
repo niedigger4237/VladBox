@@ -12,7 +12,10 @@
                 android:title="SN Link" />
             <item
                 android:id="@+id/action_xray_qr"
-                android:title="Xray JSON" />
+                android:title="@string/xray_modern_qr" />
+            <item
+                android:id="@+id/action_xray_legacy_qr"
+                android:title="@string/xray_legacy_qr" />
         </menu>
     </item>
     <item
@@ -44,6 +47,12 @@
             <item
                 android:id="@+id/action_xray_export_file"
                 android:title="@string/export_xray_file" />
+            <item
+                android:id="@+id/action_xray_legacy_clipboard"
+                android:title="@string/export_xray_legacy_clipboard" />
+            <item
+                android:id="@+id/action_xray_legacy_file"
+                android:title="@string/export_xray_legacy_file" />
         </menu>
     </item>
 </menu>
