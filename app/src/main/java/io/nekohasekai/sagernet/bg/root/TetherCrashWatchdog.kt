@@ -167,10 +167,23 @@ internal object TetherCrashWatchdog {
     }
 
     fun awaitIdleForRoot(): Boolean {
-        // Devices that have never used the autonomous watchdog need no lock.
-        val absent = RootShell.run("test ! -d ${RootShell.q(DIR)}", timeoutMs = 5000)
-        if (absent.ok) return true
-        return awaitPrevious() && noPendingRecords()
+        // The VPN worker must release its own lease before ROOT handoff.
+        if (token != null) return false
+        // Check records while holding the same lock that the watchdog uses.
+        // This replaces three separate su calls without caching cleanup evidence.
+        val result = RootShell.run(
+            "set -e", "umask 077",
+            "if [ ! -d ${RootShell.q(DIR)} ]; then exit 0; fi",
+            "chmod 700 ${RootShell.q(DIR)}",
+            "command -v flock >/dev/null && command -v timeout >/dev/null || exit 1",
+            "(",
+            "timeout 8 flock -x 9 || exit 1",
+            "test ! -e ${RootShell.q("$DIR/ipv4")} && test ! -e ${RootShell.q("$DIR/ipv6")} && test ! -e ${RootShell.q("$DIR/guard")}",
+            ") 9>${RootShell.q("$DIR/lock")}",
+            timeoutMs = 12000,
+        )
+        if (!result.ok) Logs.w("VPN tether ROOT handoff failed: code=${result.code}, ${result.err.ifBlank { result.out }}")
+        return result.ok
     }
 
     fun noPendingRecords(): Boolean = RootShell.run(
