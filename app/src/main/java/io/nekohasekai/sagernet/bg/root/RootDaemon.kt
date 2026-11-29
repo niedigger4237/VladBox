@@ -697,11 +697,16 @@ object RootDaemon {
         if (mode == Mode.BPF2SOCKS && !File(libDir, "libbpf2socks.so").isFile) return "libbpf2socks.so is not part of this build"
 
         if (!RootBoot.quiesceMonitor()) return "Autonomous ROOT monitor did not release ownership"
+        mark("boot monitor handoff")
         if (!TetherVpn.prepareForRoot()) return "Previous VPN tether recovery is not confirmed"
+        mark("VPN tether recovery")
         RootBoot.stage()?.let { return it }
         mark("boot staging")
         // Never replace a live supervisor's configuration or truncate its logs.
-        if (!shutdownVerified(forStartup = true)) return "Previous ROOT supervisor did not shut down cleanly"
+        // The successful handoff above wrote this boot's manual-owner marker
+        // and drained the monitor lock. Staging does not remove that marker.
+        // Do not repeat the same root transaction within this startup.
+        if (!shutdownVerified(forStartup = true, monitorAlreadyQuiesced = true)) return "Previous ROOT supervisor did not shut down cleanly"
         mark("cleanup previous daemon")
         // A missing supervisor socket can still require native reconciliation.
         // Never change a cache file on that weaker evidence.
@@ -844,8 +849,11 @@ object RootDaemon {
         val waitStarted = SystemClock.elapsedRealtime()
         val deadline = waitStarted + 25_000
         var last = ""
+        var firstPoll = true
         while (SystemClock.elapsedRealtime() < deadline) {
-            Thread.sleep(if (SystemClock.elapsedRealtime() - waitStarted < 2000L) 200L else 500L)
+            // Fast first check; keep the normal cadence and failure grace period.
+            Thread.sleep(if (firstPoll) 100L else if (SystemClock.elapsedRealtime() - waitStarted < 2000L) 200L else 500L)
+            firstPoll = false
             val st = status()
             last = st
             val phase = PHASE.find(st)?.groupValues?.get(1)
@@ -1000,8 +1008,8 @@ object RootDaemon {
     }
 
     @Synchronized
-    private fun shutdownVerified(forStartup: Boolean = false): Boolean {
-        if (!RootBoot.quiesceMonitor()) return false
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
+        if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         appliedDownstreams = null
         stopTunDiagnostics()
