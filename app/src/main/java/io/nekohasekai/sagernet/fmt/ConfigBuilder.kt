@@ -127,7 +127,7 @@ fun buildConfig(
         dependencyGroups.add(groupId)
         val thisGroup = SagerDatabase.groupDao.getById(groupId)
         fun resolveGroupHop(id: Long?, label: String): List<ProxyEntity> {
-            if (id == null || id < 0) return emptyList()
+            if (id == null || id <= 0) return emptyList()
             // A configured group proxy can itself be selected as the active profile.
             if (id == this.id) return emptyList()
             val hop = SagerDatabase.proxyDao.getById(id) ?: error("Missing $label proxy: $id")
@@ -161,11 +161,12 @@ fun buildConfig(
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
+    val inboundPlan = ManagedInboundPolicy.plan(DataStore.serviceMode, forTest,
+        DataStore.mixedPort, DataStore.socksPort, DataStore.rootTproxyPort)
     val isVPN = DataStore.serviceMode == Key.MODE_VPN
-    val isRootTun = !forTest && DataStore.serviceMode == Key.MODE_ROOT_TUN
-    val isRootTproxy = !forTest && DataStore.serviceMode == Key.MODE_ROOT_TPROXY
-    val isRootSocksHelper = !forTest && (DataStore.serviceMode == Key.MODE_ROOT_TUN2SOCKS ||
-            DataStore.serviceMode == Key.MODE_ROOT_BPF2SOCKS)
+    val isRootTun = inboundPlan.rootTun
+    val isRootTproxy = inboundPlan.tproxy
+    val isRootSocksHelper = inboundPlan.socksHelper
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(DataStore.routeFinal, forTest)
     val dnsRouting = DnsRoutingPolicy.resolve(DataStore.dnsMain, forTest, defaultOutboundDirect)
@@ -268,7 +269,7 @@ fun buildConfig(
                 type = "tproxy"
                 tag = "tproxy-in"
                 listen = "::"
-                listen_port = DataStore.rootTproxyPort
+                listen_port = inboundPlan.tproxyPort
             })
             if (isVPN || isRootTun) inbounds.add(Inbound_TunOptions().apply {
                 type = "tun"
@@ -317,14 +318,14 @@ fun buildConfig(
                 type = "mixed"
                 tag = TAG_MIXED
                 listen = bind
-                listen_port = DataStore.mixedPort
+                listen_port = inboundPlan.mixedPort
             })
             if (isRootSocksHelper) inbounds.add(Inbound_SocksOptions().apply {
                 // отдельный SOCKS5-вход для tun2socks / bpf2socks
                 type = "socks"
                 tag = TAG_SOCKS_HELPER
                 listen = LOCALHOST
-                listen_port = DataStore.socksPort
+                listen_port = inboundPlan.socksPort
             })
         }
 
@@ -937,12 +938,7 @@ fun buildConfig(
         } else {
             // built-in route rules. sing-box >= 1.13: sniff / resolve / hijack-dns
             // are rule actions instead of inbound fields.
-            val entryInbounds = mutableListOf<String>().apply {
-                if (isVPN || isRootTun) add("tun-in")
-                if (isRootTproxy) add("tproxy-in")
-                add(TAG_MIXED)
-                if (isRootSocksHelper) add(TAG_SOCKS_HELPER)
-            }
+            val entryInbounds = inboundPlan.entryTags
             val headRules = mutableListOf<Rule_DefaultOptions>()
             val hijack = DnsHijackPolicy.plan(DataStore.hijackDns, needSniff)
             if (hijack.sniff != DnsHijackPolicy.Sniff.NONE) {
@@ -1016,6 +1012,10 @@ fun buildConfig(
         val configMap = it.asMap()
         Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
         val json = gson.toJson(configMap)
+        if (!forTest && !forExport) {
+            ManagedInboundPolicy.validate(com.google.gson.JsonParser.parseString(json).asJsonObject,
+                inboundPlan, io.nekohasekai.sagernet.bg.root.RootDaemon.TUN_DEVICE)
+        }
         // Validate the merged managed config, including global and per-profile JSON.
         // Raw full-core imports return earlier and remain entirely user-owned.
         if (DnsRuleStrategy.isModern(DataStore.dnsEngineMode)) {
