@@ -207,7 +207,11 @@ object XhttpExtra {
         val pq = tls?.get("reality") as? Map<*, *>
         val supportedTls = setOf("enabled", "server_name", "insecure", "alpn", "min_version", "max_version", "disable_sni", "utls", "reality")
         val supportedReality = setOf("enabled", "public_key", "short_id", "support_x25519mlkem768", "require_x25519mlkem768", "mldsa65_verify")
-        if (d["detour"] != null || tls?.keys?.any { it !in supportedTls } == true ||
+        // Xray Reality download settings cannot carry the ordinary TLS options below.
+        // Retain the native download object rather than silently dropping active fields.
+        val realityTlsExtensions = pq?.get("enabled") == true &&
+            tls?.keys?.any { it in setOf("insecure", "alpn", "min_version", "max_version", "disable_sni") } == true
+        if (d["detour"] != null || realityTlsExtensions || tls?.keys?.any { it !in supportedTls } == true ||
             utls?.keys?.any { it !in setOf("enabled", "fingerprint") } == true ||
             pq?.keys?.any { it !in supportedReality } == true) {
             out.put("download", JSONObject(d))
