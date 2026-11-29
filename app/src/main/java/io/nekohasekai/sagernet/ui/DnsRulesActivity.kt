@@ -81,7 +81,6 @@ class DnsRulesActivity : ThemedActivity() {
                         if (intent.hasExtra(EXTRA_IP_RULE_VALUES)) {
                             if (intent.getStringExtra(EXTRA_IP_PROFILE) != id) error = "Routing profile changed. Reopen the IP rule."
                             else if (!modernMode) error = "IP response matching requires Modern DNS."
-                            else ipWizard = true
                         }
                     }
                 }
@@ -108,6 +107,16 @@ class DnsRulesActivity : ThemedActivity() {
         val activeIds = remember(rules, remote, bootstrapAvailable) {
             ManagedDnsRules.effective(rules, remote, bootstrapAvailable).map { it.id }.toSet()
         }
+        val ipContext = intent.hasExtra(EXTRA_IP_RULE_VALUES)
+        val ipName = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
+        val ipInput = intent.getStringExtra(EXTRA_IP_RULE_VALUES).orEmpty()
+        val ipContextValid = ready && modern && ipContext &&
+            intent.getStringExtra(EXTRA_IP_PROFILE) == profileId && ipInput.isNotBlank()
+        val ipLookup = remember(rules, ipContextValid, ipName, ipInput) {
+            if (ipContextValid) runCatching {
+                ManagedDnsRules.existingDestinationIpPair(rules, ipName, ipInput)
+            } else null
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -128,6 +137,28 @@ class DnsRulesActivity : ThemedActivity() {
                             modifier = Modifier.fillMaxWidth()) { Text("+ Add DNS rule") }
                         OutlinedButton(onClick = { copyPicker = true }, enabled = ready && !busy && rules.size < 256 && routingSources.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()) { Text("Copy domains from Routing Rule") }
+                        if (ipContext) {
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("DNS by destination IP", style = MaterialTheme.typography.titleMedium)
+                                    Text(ipName, style = MaterialTheme.typography.bodyMedium)
+                                    Text(ipInput, style = MaterialTheme.typography.bodySmall, maxLines = 5)
+                                    val pair = ipLookup?.getOrNull()
+                                    Text(when {
+                                        ipLookup?.isFailure == true -> ipLookup.exceptionOrNull()?.message.orEmpty()
+                                        pair != null -> "A DNS template already exists for this rule."
+                                        ipContextValid -> "No template created. DNS rules are optional; IP routing still works without them."
+                                        else -> "IP response matching requires the original routing profile and Modern DNS."
+                                    }, style = MaterialTheme.typography.bodySmall)
+                                    Button(onClick = { error = null; ipWizard = true },
+                                        enabled = ipContextValid && !busy && ipLookup?.isSuccess == true &&
+                                            (pair != null || rules.size <= 254),
+                                        modifier = Modifier.fillMaxWidth()) {
+                                        Text(if (pair != null) "Edit template" else "Create template")
+                                    }
+                                }
+                            }
+                        }
                         if (ready && rules.isEmpty()) Text("No explicit rules. Automatic DNS routing is unchanged.")
                     }
                     itemsIndexed(rules, key = { _, rule -> rule.id }) { index, rule ->
