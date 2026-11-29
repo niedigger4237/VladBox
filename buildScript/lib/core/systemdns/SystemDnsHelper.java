@@ -138,6 +138,7 @@ public final class SystemDnsHelper {
             @Override public void onAvailable(Network network) { publish(); }
             @Override public void onLost(Network network) { publish(); }
             @Override public void onCapabilitiesChanged(Network network, NetworkCapabilities caps) { publish(); }
+            @Override public void onLinkPropertiesChanged(Network network, LinkProperties properties) { publish(); }
         }, handler);
         CountDownLatch initialized = new CountDownLatch(1);
         AtomicReference<Throwable> failure = new AtomicReference<>();
