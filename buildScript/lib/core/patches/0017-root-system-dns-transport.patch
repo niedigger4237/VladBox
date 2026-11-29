@@ -217,7 +217,7 @@ new file mode 100644
 +	ctx := context.Background()
 +	for i := 0; i < 2; i++ {
 +		result := make(chan error, 1)
-+		client.ExchangeAsync(ctx, transport, message.Copy(), adapter.DNSQueryOptions{}, func(response *mDNS.Msg, err error) {
++		client.ExchangeAsync(ctx, transport, message.Copy(), adapter.DNSQueryOptions{}, nil, func(response *mDNS.Msg, err error) {
 +			result <- err
 +		})
 +		select {
