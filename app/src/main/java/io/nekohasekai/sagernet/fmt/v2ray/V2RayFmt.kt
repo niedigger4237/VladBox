@@ -1,6 +1,6 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
-import android.text.TextUtils
+import java.util.Base64
 import com.google.gson.Gson
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.http.HttpBean
@@ -51,6 +51,12 @@ fun StandardV2RayBean.setTLS(boolean: Boolean) {
     security = if (boolean) "tls" else ""
 }
 
+private fun decodeVmessPayload(link: String): String =
+    Base64.getDecoder().decode(link.substringAfter("://").replace('-', '+').replace('_', '/')
+        .filterNot { it.isWhitespace() }).toString(Charsets.UTF_8)
+
+private class MissingRealityKey : IllegalArgumentException("Missing REALITY public key")
+
 fun parseV2Ray(link: String): StandardV2RayBean {
     if (link.startsWith("vless://", ignoreCase = true)) {
         val url = ("https://" + link.substringAfter("://")).toHttpUrl()
@@ -63,6 +69,10 @@ fun parseV2Ray(link: String): StandardV2RayBean {
         try {
             return parseV2RayN(link)
         } catch (e: Exception) {
+            // Recognized VMess JSON must not fall back to unrelated URI formats.
+            if (e is MissingRealityKey || runCatching {
+                    decodeVmessPayload(link).trimStart().startsWith("{")
+                }.getOrDefault(false)) throw e
             Logs.i("try v2rayN: " + e.readableMessage)
         }
     }
@@ -182,6 +192,8 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
     if (security.isNullOrBlank()) {
         security = if (this is TrojanBean) "tls" else "none"
     }
+
+    if (security == "reality" && url.queryParameter("pbk").isNullOrBlank()) throw MissingRealityKey()
 
     when (security) {
         "tls", "reality" -> {
@@ -350,7 +362,7 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
 // SagerNet's
 // Do not support some format and then throw exception
 fun parseV2RayN(link: String): VMessBean {
-    val result = link.substringAfter("vmess://").decodeBase64UrlSafe()
+    val result = decodeVmessPayload(link)
     if (result.contains("= vmess")) {
         return parseCsvVMess(result)
     }
@@ -358,10 +370,10 @@ fun parseV2RayN(link: String): VMessBean {
     val vmessQRCode = Gson().fromJson(result, VmessQRCode::class.java)
 
     // Although VmessQRCode fields are non null, looks like Gson may still create null fields
-    if (TextUtils.isEmpty(vmessQRCode.add)
-        || TextUtils.isEmpty(vmessQRCode.port)
-        || TextUtils.isEmpty(vmessQRCode.id)
-        || TextUtils.isEmpty(vmessQRCode.net)
+    if (vmessQRCode.add.isNullOrBlank()
+        || vmessQRCode.port.isNullOrBlank()
+        || vmessQRCode.id.isNullOrBlank()
+        || vmessQRCode.net.isNullOrBlank()
     ) {
         throw Exception("invalid VmessQRCode")
     }
@@ -372,12 +384,18 @@ fun parseV2RayN(link: String): VMessBean {
     bean.encryption = vmessQRCode.scy
     bean.uuid = vmessQRCode.id
     bean.alterId = vmessQRCode.aid.toIntOrNull()
-    bean.type = vmessQRCode.net.let { if (it == "splithttp") "xhttp" else it }
+    bean.type = when (vmessQRCode.net) {
+        "splithttp" -> "xhttp"
+        "raw" -> "tcp"
+        "mkcp" -> "kcp"
+        else -> vmessQRCode.net
+    }
     bean.host = vmessQRCode.host
     bean.path = vmessQRCode.path
     val headerType = vmessQRCode.type
     bean.tlsPubKeySha256 = vmessQRCode.pinSHA256.orEmpty()
     bean.realityPubKey = vmessQRCode.pbk.orEmpty()
+    if (vmessQRCode.tls == "reality" && bean.realityPubKey.isBlank()) throw MissingRealityKey()
     bean.realityShortId = vmessQRCode.sid.orEmpty()
     bean.realityMldsa65Verify = validateRealityMldsa65(vmessQRCode.pqv.orEmpty())
     require(bean.realityMldsa65Verify.isEmpty() || bean.realityPubKey.isNotBlank()) { "pqv requires REALITY public key" }
@@ -486,7 +504,7 @@ fun VMessBean.toV2rayN(): String {
         network = bean.vlessNetwork
         packetEncoding = when (bean.packetEncoding) { 1 -> "packetaddr"; 2 -> "xudp"; else -> "" }
     }.let {
-        NGUtil.encode(Gson().toJson(it))
+        Base64.getEncoder().encodeToString(Gson().toJson(it).toByteArray(Charsets.UTF_8))
     }
 }
 
@@ -554,6 +572,7 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
         }
     }
 
+    if (isTrojan && security == "none") builder.addQueryParameter("security", "none")
     if (security.isNotBlank() && security != "none") {
         builder.addQueryParameter("security", security)
         when (security) {
