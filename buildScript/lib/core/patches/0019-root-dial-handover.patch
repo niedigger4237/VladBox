@@ -24,7 +24,7 @@ diff --git a/common/dialer/default.go b/common/dialer/default.go
 @@ -285,22 +287,31 @@
  		return nil, E.New("domain not resolved")
  	}
- 	if d.networkStrategy == nil {
+ 	if DoNotSelectInterface || d.networkStrategy == nil {
 -		conn, err := listener.ListenNetworkNamespace[net.Conn](ctx, d.netns, func() (net.Conn, error) {
 -			switch N.NetworkName(network) {
 -			case N.NetworkUDP:
