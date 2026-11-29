@@ -72,7 +72,8 @@ object XrayJsonImport {
     }
 
     /** Hop order is physical ingress to exit, matching ChainBean.proxies. */
-    data class ImportedChain(val name: String, val hops: List<AbstractBean>)
+    data class ImportedChain(val name: String, val hops: List<AbstractBean>,
+                             val source: io.nekohasekai.sagernet.fmt.internal.ChainBean? = null)
 
     private fun dependency(outbound: JSONObject): String {
         val legacy = obj(outbound, "proxySettings")

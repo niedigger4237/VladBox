@@ -266,6 +266,7 @@ data class ProxyEntity(
     fun haveStandardLink(): Boolean = haveLink() && StandardLinkPolicy.supports(requireBean())
 
     fun toStdLink(compact: Boolean = false): String = with(requireBean()) {
+        require(haveLink()) { "Profile has no standalone share link" }
         // Group exports have no per-profile share-format picker. Preserve
         // advanced options that the standard URL cannot represent.
         if (haveLink() && !haveStandardLink()) {

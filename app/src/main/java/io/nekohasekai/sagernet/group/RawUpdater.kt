@@ -247,6 +247,15 @@ object RawUpdater : GroupUpdater() {
         val proxies = mutableListOf<AbstractBean>()
 
         val normalized = text.trim().removePrefix("\uFEFF").trim()
+        if (normalized.startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX)) {
+            require(onXrayChains != null) { "SN chain bundles require managed profile import" }
+            val bundle = io.nekohasekai.sagernet.fmt.PortableChainBundle.parse(normalized)
+            onXrayChains(bundle.chains)
+            return bundle.beans
+        }
+        require(!normalized.lineSequence().any { it.trim().startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX) }) {
+            "Import SN chain bundles separately"
+        }
         // A single VLESS URI is unambiguous. Keep its parse error instead of
         // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
         if (normalized.startsWith("vless://", ignoreCase = true) &&

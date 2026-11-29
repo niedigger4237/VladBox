@@ -224,6 +224,33 @@ class MainActivity : ThemedActivity(),
     }
 
     suspend fun importProfile(uri: Uri) {
+        if (uri.scheme == "sn" && uri.host == "bundle") {
+            val bundle = try {
+                io.nekohasekai.sagernet.fmt.PortableChainBundle.parse(uri.toString())
+            } catch (e: Exception) {
+                onMainDispatcher { alert(e.readableMessage).show() }
+                return
+            }
+            val count = bundle.beans.size + bundle.chains.size
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.profile_import)
+                    .setMessage(resources.getQuantityString(R.plurals.added, count, count))
+                    .setPositiveButton(R.string.yes) { _, _ ->
+                        runOnDefaultDispatcher {
+                            try {
+                                ProfileManager.createImportedChains(DataStore.selectedGroupForImport(), bundle.beans, bundle.chains)
+                                onMainDispatcher {
+                                    displayFragmentWithId(R.id.nav_configuration)
+                                    snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()
+                                }
+                            } catch (e: Exception) {
+                                onMainDispatcher { alert(e.readableMessage).show() }
+                            }
+                        }
+                    }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+            return
+        }
         val profile = try {
             parseProxies(uri.toString()).getOrNull(0) ?: error(getString(R.string.no_proxies_found))
         } catch (e: Exception) {

@@ -98,7 +98,7 @@ object ProfileManager {
     ) {
         val group = SagerDatabase.groupDao.getById(groupId) ?: error("Import group not found")
         require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
-            "Import Xray chains into a group without front or landing proxies"
+            "Import chains into a group without front or landing proxies"
         }
         val ids = java.util.IdentityHashMap<AbstractBean, Long>()
         val created = ArrayList<ProxyEntity>()
@@ -115,11 +115,12 @@ object ProfileManager {
             }
             for (bean in beans) ids[bean] = insert(bean).id
             for (chain in chains) {
-                require(chain.hops.size >= 2) { "Incomplete imported Xray chain" }
-                insert(ChainBean().apply {
+                require(chain.hops.size >= 2) { "Incomplete imported proxy chain" }
+                val entity = insert(ChainBean().apply {
                     name = chain.name
-                    proxies = chain.hops.map { ids[it] ?: error("Missing imported Xray hop") }
+                    proxies = chain.hops.map { ids[it] ?: error("Missing imported proxy hop") }
                 })
+                chain.source?.let { ids[it] = entity.id }
             }
         }
         SagerNet.notifySelectorChanged(listOf(groupId), created.map { it.id })

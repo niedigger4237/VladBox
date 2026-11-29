@@ -1685,7 +1685,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     errorDetail = errorDetail,
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
                     editEnabled = !legacyNeko && !(DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id),
-                    canShare = !select && proxyEntity.type != ProxyEntity.TYPE_CHAIN && proxyEntity.nekoBean == null
+                    canShare = !select && proxyEntity.nekoBean == null
                 )
                 shareAction = {}
                 runOnDefaultDispatcher {
@@ -1701,7 +1701,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 )
                             }
 
-                            !proxyEntity.haveLink() -> {
+                            !proxyEntity.haveLink() && proxyEntity.type != ProxyEntity.TYPE_CHAIN -> {
                                 popup.menu.removeItem(R.id.action_group_qr)
                                 popup.menu.removeItem(R.id.action_group_clipboard)
                             }
@@ -1761,10 +1761,27 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 else XrayJsonExport.Format.MODERN).toString()
                         )
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
-                        R.id.action_universal_qr -> showCode(entity.requireBean().toUniversalLink())
-                        R.id.action_universal_clipboard -> export(
-                            entity.requireBean().toUniversalLink()
-                        )
+                        R.id.action_universal_qr, R.id.action_universal_clipboard -> {
+                            if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                                val selected = entity
+                                val qr = item.itemId == R.id.action_universal_qr
+                                runOnDefaultDispatcher {
+                                    try {
+                                        val group = SagerDatabase.groupDao.getById(selected.groupId)
+                                        require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
+                                            "Group front/landing proxies cannot be represented by portable chain export"
+                                        }
+                                        val link = io.nekohasekai.sagernet.fmt.PortableChainBundle.export(listOf(selected)) {
+                                            ProfileManager.getProfile(it)
+                                        }
+                                        onMainDispatcher { if (qr) showCode(link) else export(link) }
+                                    } catch (e: Exception) {
+                                        onMainDispatcher { (activity as? MainActivity)?.snackbar(e.readableMessage)?.show() }
+                                    }
+                                }
+                            } else if (item.itemId == R.id.action_universal_qr) showCode(entity.requireBean().toUniversalLink())
+                            else export(entity.requireBean().toUniversalLink())
+                        }
 
                         R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
                         R.id.action_xray_export_clipboard, R.id.action_xray_legacy_clipboard -> export(
