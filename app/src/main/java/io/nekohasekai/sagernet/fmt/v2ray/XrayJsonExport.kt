@@ -1,14 +1,29 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.http.HttpBean
+import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
+import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
+import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import java.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** Portable standalone Xray client profile. Not a translation of app-wide routing,
  * group chains, DNS settings or Android-specific rule-set files. */
 internal object XrayJsonExport {
-    fun supports(bean: AbstractBean): Boolean =
-        bean is VMessBean && bean.isVLESS && bean.type in setOf("tcp", "xhttp")
+    private val transports = setOf("tcp", "xhttp", "ws", "grpc", "httpupgrade")
+    fun supports(bean: AbstractBean): Boolean = when (bean) {
+        is VMessBean, is TrojanBean -> (bean as StandardV2RayBean).type in transports
+        is HttpBean -> bean.type == "tcp"
+        is SOCKSBean -> bean.protocol == SOCKSBean.PROTOCOL_SOCKS5
+        is ShadowsocksBean -> true
+        is WireGuardBean -> !bean.isAmnezia
+        is HysteriaBean -> bean.protocolVersion == 2
+        else -> false
+    }
 
     private val xhttpKeys = setOf("headers", "xPaddingBytes", "noGRPCHeader", "noSSEHeader",
         "scMaxEachPostBytes", "scMinPostsIntervalMs", "scMaxBufferedPosts", "scStreamUpServerSecs",
@@ -47,42 +62,77 @@ internal object XrayJsonExport {
             stream.optJSONObject("tlsSettings")?.let {
                 requireKeys(it, setOf("serverName", "fingerprint", "alpn", "minVersion", "maxVersion",
                     "disableSNI", "allowInsecure"), "download TLS")
-                require(!it.optBoolean("allowInsecure")) { "Insecure TLS is not supported by portable Xray export" }
+                require(!it.optBoolean("allowInsecure") && !it.optBoolean("disableSNI")) {
+                    "Insecure TLS or disabled SNI is not supported by portable Xray export"
+                }
+                it.remove("disableSNI")
             }
         }
     }
 
     fun build(bean: AbstractBean): JSONObject {
-        require(supports(bean)) { "Xray export supports VLESS RAW/TCP and XHTTP profiles" }
-        bean as VMessBean
-        require(bean.serverAddress.isNotBlank() && bean.serverPort in 1..65535 && bean.uuid.isNotBlank()) {
-            "Invalid VLESS endpoint"
+        require(supports(bean)) { "Profile protocol or transport has no portable Xray export" }
+        require(bean.serverAddress.isNotBlank() && bean.customOutboundJson.isBlank() && bean.customConfigJson.isBlank()) {
+            "Invalid endpoint or custom sing-box overrides"
         }
-        require(bean.customOutboundJson.isBlank() && bean.customConfigJson.isBlank() &&
-            bean.outboundDialer.isBlank() && !bean.enableMux && bean.packetEncoding == 0 &&
-            bean.vlessNetwork.isBlank()) { "Profile has sing-box-specific overrides, dialer, mux or packet encoding" }
+        if (bean !is HysteriaBean) require(bean.serverPort in 1..65535) { "Invalid server port" }
+        if (bean !is StandardV2RayBean) return standalone(simpleOutbound(bean))
+        require(bean.outboundDialer.isBlank() && !bean.enableMux && bean.packetEncoding == 0 &&
+            bean.vlessNetwork.isBlank()) { "Profile has sing-box-specific dialer, mux or packet encoding" }
         require(!bean.enableECH && bean.echConfig.isBlank() && bean.echConfigPath.isBlank() &&
             !bean.tlsFragment && !bean.tlsRecordFragment && !bean.tlsKernelTx && !bean.tlsKernelRx &&
             bean.tlsSpoof.isBlank() && bean.tlsEngine.isBlank() && bean.certificates.isBlank() &&
             bean.tlsPubKeySha256.isBlank() && bean.tlsCertificatePath.isBlank() &&
             bean.tlsClientCertificate.isBlank() && bean.tlsClientKey.isBlank() &&
             bean.tlsClientCertificatePath.isBlank() && bean.tlsClientKeyPath.isBlank() &&
-            bean.tlsHandshakeTimeout.isBlank() && bean.transportHeaders.isBlank() && !bean.allowInsecure) {
+            bean.tlsHandshakeTimeout.isBlank() && !bean.tlsDisableSni && !bean.allowInsecure) {
             "Profile has TLS or transport options without a portable Xray mapping"
         }
         val reality = bean.realityPubKey.isNotBlank()
         require(bean.security in setOf("none", "tls") && (!reality || bean.security == "tls")) {
             "Unsupported Xray security"
         }
-        val settings = JSONObject().put("address", bean.serverAddress).put("port", bean.serverPort)
-            .put("id", bean.uuid).put("encryption", bean.vlessEncryption.ifBlank { "none" })
-        if (bean.encryption.isNotBlank() && bean.encryption !in setOf("none", "auto")) {
-            require(bean.encryption == "xtls-rprx-vision") { "Unsupported VLESS flow" }
-            settings.put("flow", bean.encryption)
+        val settings = endpoint(bean)
+        val protocol = when (bean) {
+            is VMessBean -> {
+                require(bean.uuid.isNotBlank()) { "Missing user ID" }
+                settings.put("id", bean.uuid)
+                if (bean.isVLESS) {
+                    settings.put("encryption", bean.vlessEncryption.ifBlank { "none" })
+                    if (bean.encryption.isNotBlank() && bean.encryption !in setOf("none", "auto")) {
+                        require(bean.encryption == "xtls-rprx-vision" && bean.type == "tcp") { "Unsupported VLESS flow/transport" }
+                        settings.put("flow", bean.encryption)
+                    }
+                    "vless"
+                } else {
+                    require(bean.alterId == 0 && !bean.globalPadding && !bean.authenticatedLength) {
+                        "Unsupported VMess legacy authentication or extensions"
+                    }
+                    require(bean.encryption in setOf("", "auto", "aes-128-gcm", "chacha20-poly1305")) {
+                        "Unsupported VMess security"
+                    }
+                    settings.put("security", bean.encryption.ifBlank { "auto" })
+                    "vmess"
+                }
+            }
+            is TrojanBean -> {
+                require(bean.password.isNotBlank()) { "Missing Trojan password" }
+                settings.put("password", bean.password)
+                "trojan"
+            }
+            is HttpBean -> {
+                require(!reality && bean.httpPath.isBlank() && bean.httpHeaders.isBlank()) {
+                    "Unsupported HTTP proxy path, headers or REALITY"
+                }
+                credentials(settings, bean.username, bean.password)
+                "http"
+            }
+            else -> error("Unsupported Xray protocol")
         }
         val stream = JSONObject().put("network", if (bean.type == "tcp") "raw" else "xhttp")
             .put("security", if (reality) "reality" else bean.security)
         if (reality) {
+            require(bean.type in setOf("tcp", "xhttp", "grpc")) { "REALITY transport unsupported by Xray" }
             require(bean.effectiveRealityHybridMode() == "auto") {
                 "Explicit X25519MLKEM768 mode has no portable Xray setting"
             }
@@ -101,11 +151,43 @@ internal object XrayJsonExport {
                 if (bean.sni.isNotBlank()) put("serverName", bean.sni)
                 if (bean.utlsFingerprint.isNotBlank()) put("fingerprint", bean.utlsFingerprint)
                 if (bean.alpn.isNotBlank()) put("alpn", JSONArray(bean.alpn.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }))
-                if (bean.tlsDisableSni) put("disableSNI", true)
                 if (bean.tlsMinVersion.isNotBlank()) put("minVersion", bean.tlsMinVersion)
                 if (bean.tlsMaxVersion.isNotBlank()) put("maxVersion", bean.tlsMaxVersion)
                 if (bean.tlsCipherSuites.isNotBlank()) put("cipherSuites", bean.tlsCipherSuites.replace(',', ':'))
                 if (bean.tlsCurves.isNotBlank()) put("curvePreferences", JSONArray(bean.tlsCurves.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }))
+            })
+        }
+        require(bean.transportHeaders.isBlank() || bean.type in setOf("ws", "httpupgrade")) {
+            "Transport headers have no equivalent for this transport"
+        }
+        if (bean.type in setOf("ws", "httpupgrade")) {
+            require(bean.wsMaxEarlyData == 0 && bean.earlyDataHeaderName.isBlank()) {
+                "WebSocket early data requires manual Xray conversion"
+            }
+            require(bean.path.substringAfter('?', "").split('&').none { it.substringBefore('=') == "ed" }) {
+                "Xray interprets ed in the transport path as early data"
+            }
+            val transport = JSONObject().put("path", bean.path.ifBlank { "/" })
+            if (bean.host.isNotBlank()) transport.put("host", bean.host)
+            if (bean.transportHeaders.isNotBlank()) {
+                val headers = JSONObject()
+                for (line in bean.transportHeaders.lines().filter { it.isNotBlank() }) {
+                    val colon = line.indexOf(':')
+                    require(colon > 0) { "Invalid transport header" }
+                    val key = line.substring(0, colon).trim()
+                    require(key.isNotBlank() && !key.equals("Host", true) &&
+                        headers.keys().asSequence().none { it.equals(key, true) }) { "Duplicate or unsupported Host header" }
+                    headers.put(key, line.substring(colon + 1).trim())
+                }
+                transport.put("headers", headers)
+            }
+            stream.put(if (bean.type == "ws") "wsSettings" else "httpupgradeSettings", transport)
+        }
+        if (bean.type == "grpc") {
+            stream.put("grpcSettings", JSONObject().put("serviceName", bean.path).apply {
+                if (bean.grpcIdleTimeout > 0) put("idle_timeout", bean.grpcIdleTimeout)
+                if (bean.grpcPingTimeout > 0) put("health_check_timeout", bean.grpcPingTimeout)
+                if (bean.grpcPermitWithoutStream) put("permit_without_stream", true)
             })
         }
         if (bean.type == "xhttp") {
@@ -121,11 +203,112 @@ internal object XrayJsonExport {
             }
             stream.put("xhttpSettings", xhttp)
         }
+        return standalone(JSONObject().put("tag", "proxy").put("protocol", protocol)
+            .put("settings", settings).put("streamSettings", stream))
+    }
+
+    private fun endpoint(bean: AbstractBean) = JSONObject().put("address", bean.serverAddress).put("port", bean.serverPort)
+
+    private fun credentials(settings: JSONObject, user: String, pass: String) {
+        require(user.isNotBlank() || pass.isEmpty()) { "Password requires a username" }
+        if (user.isNotEmpty()) settings.put("user", user).put("pass", pass)
+    }
+
+    private fun values(text: String): List<String> =
+        text.split(',', '\n', '\r').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private fun prefix(address: String): String =
+        if ('/' in address) address else address + if (':' in address) "/128" else "/32"
+
+    private fun simpleOutbound(bean: AbstractBean): JSONObject {
+        val settings = endpoint(bean)
+        var stream: JSONObject? = null
+        val protocol = when (bean) {
+            is SOCKSBean -> {
+                require(bean.protocol == SOCKSBean.PROTOCOL_SOCKS5 && !bean.sUoT &&
+                    bean.outboundNetwork.isBlank() && bean.outboundDialer.isBlank()) { "Unsupported SOCKS options" }
+                credentials(settings, bean.username, bean.password)
+                "socks"
+            }
+            is ShadowsocksBean -> {
+                require(bean.plugin.isBlank() && !bean.sUoT && !bean.enableMux &&
+                    bean.outboundNetwork.isBlank() && bean.outboundDialer.isBlank()) { "Unsupported Shadowsocks plugin, UoT, mux or dialer" }
+                require(bean.method in setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305",
+                    "chacha20-poly1305", "xchacha20-ietf-poly1305", "xchacha20-poly1305",
+                    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305") &&
+                    bean.password.isNotBlank()) { "Unsupported Shadowsocks cipher or missing password" }
+                settings.put("method", bean.method).put("password", bean.password)
+                "shadowsocks"
+            }
+            is WireGuardBean -> {
+                require(!bean.isAmnezia && !bean.system && bean.workers == 0 && bean.udpTimeout.isBlank() &&
+                    bean.wgInterfaceName.isBlank() && bean.wgListenPort == 0 && bean.wgUdpMapping.isBlank() &&
+                    bean.wgUdpFiltering.isBlank() && bean.wgUdpNatMax == 0 && bean.wgBuffers == 0 &&
+                    !bean.wgDisablePauses && bean.wgExtraPeers.isBlank() && bean.wgDialer.isBlank()) {
+                    "Unsupported WireGuard endpoint or AmneziaWG options"
+                }
+                require(bean.privateKey.isNotBlank() && bean.peerPublicKey.isNotBlank() &&
+                    bean.mtu > 0 && bean.persistentKeepalive >= 0) { "Invalid WireGuard profile" }
+                val addresses = values(bean.localAddress).map(::prefix)
+                val allowed = values(bean.wgAllowedIps).map(::prefix)
+                require(addresses.isNotEmpty() && allowed.isNotEmpty()) { "WireGuard addresses and Allowed IPs required" }
+                val host = bean.serverAddress.removePrefix("[").removeSuffix("]")
+                val peer = JSONObject().put("publicKey", bean.peerPublicKey)
+                    .put("endpoint", (if (':' in host) "[$host]" else host) + ":" + bean.serverPort)
+                    .put("keepAlive", bean.persistentKeepalive).put("allowedIPs", JSONArray(allowed))
+                if (bean.peerPreSharedKey.isNotBlank()) peer.put("preSharedKey", bean.peerPreSharedKey)
+                settings.remove("address")
+                settings.remove("port")
+                settings.put("secretKey", bean.privateKey).put("address", JSONArray(addresses))
+                    .put("peers", JSONArray().put(peer)).put("mtu", bean.mtu).put("noKernelTun", true)
+                if (bean.reserved.isNotBlank()) {
+                    val raw = bean.reserved.trim()
+                    val nums = values(raw.removePrefix("[").removeSuffix("]")).map { it.toIntOrNull() }
+                    val bytes = if (nums.size == 3 && nums.all { it != null && it in 0..255 })
+                        nums.map { it!! } else Base64.getDecoder().decode(raw).map { it.toInt() and 255 }
+                    require(bytes.size == 3) { "WireGuard reserved must contain three bytes" }
+                    settings.put("reserved", JSONArray(bytes))
+                }
+                "wireguard"
+            }
+            is HysteriaBean -> {
+                val port = bean.serverPorts.trim().toIntOrNull()
+                require(bean.protocolVersion == 2 && port != null && port in 1..65535 &&
+                    bean.authPayload.isNotBlank()) { "Hysteria2 single port and authentication required" }
+                require(!bean.allowInsecure && bean.caText.isBlank() && bean.outboundDialer.isBlank() &&
+                    bean.quicTlsOptions.isBlank() && bean.uploadMbps == 0 && bean.downloadMbps == 0 &&
+                    bean.streamReceiveWindow == 0 && bean.connectionReceiveWindow == 0 && !bean.disableMtuDiscovery &&
+                    listOf(bean.hy2BbrProfile, bean.hy2HopIntervalMax, bean.hy2GeckoMin, bean.hy2GeckoMax,
+                        bean.hy2Network, bean.hy2IdleTimeout, bean.hy2KeepAlive, bean.hy2StreamWindow,
+                        bean.hy2ConnectionWindow, bean.hy2MaxStreams, bean.hy2InitialPacket, bean.hy2Realm).all { it.isBlank() } &&
+                    !bean.hy2BrutalDebug && !bean.hy2DisableChrome && !bean.hy2DisablePathMtu) {
+                    "Advanced Hysteria2 settings require manual Xray conversion"
+                }
+                settings.put("version", 2).put("port", port)
+                stream = JSONObject().put("network", "hysteria").put("security", "tls")
+                    .put("hysteriaSettings", JSONObject().put("version", 2).put("auth", bean.authPayload))
+                    .put("tlsSettings", JSONObject().apply {
+                        if (bean.sni.isNotBlank()) put("serverName", bean.sni)
+                        put("alpn", JSONArray(listOf("h3")))
+                    })
+                if (bean.obfuscation.isNotBlank()) {
+                    require(bean.hy2ObfsType == "salamander") { "Unsupported Hysteria2 obfuscation" }
+                    requireNotNull(stream).put("finalmask", JSONObject().put("udp", JSONArray().put(
+                        JSONObject().put("type", "salamander").put("settings", JSONObject().put("password", bean.obfuscation)))))
+                }
+                "hysteria"
+            }
+            else -> error("Unsupported Xray protocol")
+        }
+        return JSONObject().put("tag", "proxy").put("protocol", protocol).put("settings", settings).apply {
+            stream?.let { put("streamSettings", it) }
+        }
+    }
+
+    private fun standalone(proxy: JSONObject): JSONObject {
         fun inbound(protocol: String, port: Int): JSONObject = JSONObject().put("tag", protocol + "-in")
             .put("listen", "127.0.0.1").put("port", port).put("protocol", protocol)
             .put("settings", if (protocol == "socks") JSONObject().put("auth", "noauth").put("udp", true) else JSONObject())
-        val proxy = JSONObject().put("tag", "proxy").put("protocol", "vless")
-            .put("settings", settings).put("streamSettings", stream)
         return JSONObject().put("log", JSONObject().put("loglevel", "warning"))
             .put("inbounds", JSONArray().put(inbound("socks", 10808)).put(inbound("http", 10809)))
             .put("outbounds", JSONArray().put(proxy))
