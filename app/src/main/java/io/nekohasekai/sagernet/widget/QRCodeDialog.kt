@@ -12,15 +12,9 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.EncodeHintType
-import com.google.zxing.MultiFormatWriter
-import com.google.zxing.WriterException
 import io.nekohasekai.sagernet.R
-import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.readableMessage
 import io.nekohasekai.sagernet.ui.MainActivity
-import java.nio.charset.StandardCharsets
 import kotlin.math.roundToInt
 
 class QRCodeDialog() : DialogFragment() {
@@ -28,7 +22,6 @@ class QRCodeDialog() : DialogFragment() {
     companion object {
         private const val KEY_URL = "io.nekohasekai.sagernet.QRCodeDialog.KEY_URL"
         private const val KEY_NAME = "io.nekohasekai.sagernet.QRCodeDialog.KEY_NAME"
-        private val iso88591 = StandardCharsets.ISO_8859_1.newEncoder()
     }
 
     constructor(url: String, displayName: String) : this() {
@@ -65,9 +58,10 @@ class QRCodeDialog() : DialogFragment() {
         val url = arguments?.getString(KEY_URL)!!
         val displayName = arguments?.getString(KEY_NAME)!!
 
-        val hints = mutableMapOf<EncodeHintType, Any>()
-        if (!iso88591.canEncode(url)) hints[EncodeHintType.CHARACTER_SET] = StandardCharsets.UTF_8.name()
-        val qrBits = MultiFormatWriter().encode(url, BarcodeFormat.QR_CODE, size, size, hints)
+        val qrBits = ShareQrCodec.encode(url, size)
+        val pixels = IntArray(qrBits.width * qrBits.height) { i ->
+            if (qrBits.get(i % qrBits.width, i / qrBits.width)) Color.BLACK else Color.WHITE
+        }
         LinearLayout(context).apply {
             // Layout
             orientation = LinearLayout.VERTICAL
@@ -78,11 +72,7 @@ class QRCodeDialog() : DialogFragment() {
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
                 )
-                setImageBitmap(Bitmap.createBitmap(size, size, Bitmap.Config.RGB_565).apply {
-                    for (x in 0 until size) for (y in 0 until size) {
-                        setPixel(x, y, if (qrBits.get(x, y)) Color.BLACK else Color.WHITE)
-                    }
-                })
+                setImageBitmap(Bitmap.createBitmap(pixels, qrBits.width, qrBits.height, Bitmap.Config.RGB_565))
             })
 
             // Text View
@@ -94,10 +84,9 @@ class QRCodeDialog() : DialogFragment() {
                 text = displayName
             })
         }
-    } catch (e: WriterException) {
-        Logs.w(e)
-        (activity as MainActivity).snackbar(e.readableMessage).show()
-        dismiss()
+    } catch (e: IllegalArgumentException) {
+        (activity as? MainActivity)?.snackbar(e.readableMessage)?.show()
+        dismissAllowingStateLoss()
         null
     }
 }

@@ -1,0 +1,82 @@
+package io.nekohasekai.sagernet.widget
+
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.MultiFormatReader
+import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.common.HybridBinarizer
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.parseUniversal
+import io.nekohasekai.sagernet.fmt.toUniversalLink
+import io.nekohasekai.sagernet.fmt.http.HttpBean
+import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.naive.NaiveBean
+import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
+import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
+import io.nekohasekai.sagernet.fmt.ssh.SSHBean
+import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
+import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
+import io.nekohasekai.sagernet.fmt.tuic.TuicBean
+import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
+import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
+import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
+import moe.matsuri.nb4a.proxy.config.ConfigBean
+import org.junit.Assert.*
+import org.junit.Test
+
+class ShareQrCodecTest {
+    private fun roundTrip(text: String, size: Int = 800): String {
+        val matrix = ShareQrCodec.encode(text, size)
+        val pixels = IntArray(matrix.width * matrix.height) { i ->
+            if (matrix.get(i % matrix.width, i / matrix.width)) 0xff000000.toInt() else 0xffffffff.toInt()
+        }
+        return MultiFormatReader().decode(BinaryBitmap(HybridBinarizer(
+            RGBLuminanceSource(matrix.width, matrix.height, pixels)))).text
+    }
+
+    @Test fun representativeStandardPayloads() {
+        val payloads = listOf(
+            "vless://00000000-0000-4000-8000-000000000001@example.org:443?type=xhttp&security=reality#Тест",
+            "vmess://eyJ2IjoiMiJ9", "trojan://test@example.org:443", "trojan-go://test@example.org:443",
+            "ss://YWVzLTI1Ni1nY206dGVzdA@example.org:443", "socks4://example.org:1080",
+            "socks4a://example.org:1080", "socks5://example.org:1080", "https://example.org:443",
+            "hysteria://example.org:443?auth=test", "hy2://test@example.org:443",
+            "tuic://test:password@example.org:443", "naive+quic://test:password@example.org:443",
+            "mierus://test:password@example.org?port=443&protocol=TCP&profile=Test",
+            "anytls://test@example.org:443")
+        payloads.forEach { assertEquals(it, roundTrip(it)) }
+    }
+
+    @Test fun universalLinksForAllShareableBeanTypes() {
+        val beans: List<AbstractBean> = listOf(
+            SOCKSBean(), HttpBean(), ShadowsocksBean(),
+            VMessBean(), VMessBean().apply { alterId = -1; type = "xhttp" },
+            TrojanBean(), TrojanGoBean(), MieruBean(), NaiveBean(),
+            HysteriaBean().apply { protocolVersion = 1 }, HysteriaBean().apply { protocolVersion = 2 },
+            SSHBean(), WireGuardBean(), WireGuardBean().apply { awgJc = 3 },
+            TuicBean(), ShadowTLSBean(), AnyTLSBean(), ConfigBean()
+        )
+        beans.forEachIndexed { i, bean ->
+            bean.name = "Профиль $i"
+            bean.serverAddress = "example.org"
+            bean.serverPort = 443
+            bean.initializeDefaultValues()
+            assertTrue(ProxyEntity().putBean(bean).haveLink())
+            val decoded = parseUniversal(roundTrip(bean.toUniversalLink()))
+            assertEquals(bean.javaClass, decoded.javaClass)
+            assertEquals(bean.name, decoded.name)
+            assertEquals(bean.serverAddress, decoded.serverAddress)
+            assertEquals(bean.serverPort, decoded.serverPort)
+        }
+    }
+
+    @Test fun denseCodeUsesFullMatrixAndOversizedCodeFails() {
+        val dense = "vless://example.org?pqv=" + "a".repeat(2603)
+        val matrix = ShareQrCodec.encode(dense, 120)
+        assertTrue(matrix.width > 120)
+        assertEquals(dense, roundTrip(dense))
+        assertTrue(runCatching { ShareQrCodec.encode("a".repeat(5000), 800) }.isFailure)
+    }
+}
