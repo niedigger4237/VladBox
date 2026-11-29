@@ -373,7 +373,15 @@ class StatsBar @JvmOverloads constructor(
                             if (!isActive || !current()) break
                             latencyMs.value = null
                             latencyFailed.value = true
-                            if (failures == 0) Logs.w(e.toString())
+                            if (failures == 0) {
+                                // Record error classes and HTTP status only, never URLs, tokens or response bodies.
+                                val causes = generateSequence<Throwable>(e) { it.cause }.take(6).joinToString(" -> ") { cause ->
+                                    if (cause is io.nekohasekai.sagernet.bg.proto.ClashHttpException)
+                                        "${cause.javaClass.simpleName}(HTTP ${cause.status})"
+                                    else cause.javaClass.simpleName
+                                }
+                                Logs.w("Latency test failed: $causes")
+                            }
                             if (notifyManualFailure) {
                                 activity.snackbar(app.getString(R.string.connection_test_error, e.readableMessage)).show()
                                 notifyManualFailure = false
