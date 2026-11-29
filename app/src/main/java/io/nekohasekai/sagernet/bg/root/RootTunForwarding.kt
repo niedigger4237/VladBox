@@ -58,6 +58,10 @@ internal object RootTunForwarding {
                         "address family not supported" in error)) return true
             return false
         }
+        // A successful listing without owned tags already proves there is
+        // nothing to delete. Keep the post-delete check for all other cases,
+        // including unrecognized tagged rules and failed initial listings.
+        if (before.out.lineSequence().none { TAG in it }) return true
         val commands = mutableListOf("set -e")
         for (name in ownedNames(before.out)) {
             for (spec in specs(name)) {
