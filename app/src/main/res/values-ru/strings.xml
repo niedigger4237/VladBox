@@ -57,7 +57,7 @@
 <string name="backup_import_summary">При импорте существующие данные будут перезаписаны.</string>
 <string name="backup_importing">Импортирование…</string>
 <string name="backup_not_file">Не файл резервной копии: ожидался .json, а не %s</string>
-<string name="backup_rules">Правила маршрутизации</string>
+<string name="backup_rules">Профили маршрутизации и правила DNS</string>
 <string name="backup_settings">Настройки</string>
 <string name="backup_summary">Если правила маршрутизации резервируются без конфигураций, то пользовательские исходящие соединения будут потеряны.</string>
 <string name="bottomsheet_action_collapse">Свернуть нижний экран</string>
