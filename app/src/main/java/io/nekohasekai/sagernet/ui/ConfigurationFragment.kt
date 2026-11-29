@@ -63,7 +63,6 @@ import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
-import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.RawUpdater
@@ -1694,11 +1693,6 @@ class ConfigurationFragment @JvmOverloads constructor(
                         popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
 
                         when {
-                            !proxyEntity.haveLink() -> {
-                                popup.menu.removeItem(R.id.action_group_qr)
-                                popup.menu.removeItem(R.id.action_group_clipboard)
-                            }
-
                             !proxyEntity.haveStandardLink() -> {
                                 popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
                                 popup.menu.findItem(R.id.action_group_clipboard).subMenu?.removeItem(
@@ -1706,11 +1700,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 )
                             }
 
+                            !proxyEntity.haveLink() -> {
+                                popup.menu.removeItem(R.id.action_group_qr)
+                                popup.menu.removeItem(R.id.action_group_clipboard)
+                            }
                         }
 
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
-                            popup.menu.removeItem(R.id.action_xray_share)
+                        } else if (!io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.supports(proxyEntity.requireBean())) {
+                            popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
+                            popup.menu.findItem(R.id.action_group_configuration).subMenu?.apply {
+                                removeItem(R.id.action_xray_export_clipboard)
+                                removeItem(R.id.action_xray_export_file)
+                            }
                         }
 
                         popup.setOnMenuItemClickListener(this@ConfigurationHolder)
@@ -1736,47 +1739,14 @@ class ConfigurationFragment @JvmOverloads constructor(
                     .show()
             }
 
-            private fun showXrayShare(profile: ProxyEntity) {
-                val bean = profile.requireBean()
-                val builder = MaterialAlertDialogBuilder(requireContext())
-                    .setTitle(R.string.share_xray_json)
-                if (!XrayJsonExport.supports(bean)) {
-                    builder.setMessage(R.string.share_xray_unsupported)
-                        .setPositiveButton(android.R.string.ok, null).show()
-                    return
-                }
-                val actions = arrayOf(
-                    getString(R.string.share_xray_qr),
-                    getString(R.string.export_xray_clipboard),
-                    getString(R.string.export_xray_file)
-                )
-                builder.setItems(actions) { _, which ->
-                    try {
-                        val json = XrayJsonExport.build(bean)
-                        when (which) {
-                            0 -> QRCodeDialog(json.toString(), bean.displayName())
-                                .showAllowingStateLoss(parentFragmentManager)
-                            1 -> export(json.toString(2))
-                            2 -> {
-                                DataStore.serverConfig = json.toString(2)
-                                startFilesForResult(
-                                    (parentFragment as ConfigurationFragment).exportConfig,
-                                    bean.displayName() + "-xray.json"
-                                )
-                            }
-                        }
-                    } catch (e: Exception) {
-                        (activity as? MainActivity)?.snackbar(e.readableMessage)?.show()
-                    }
-                }.setNegativeButton(android.R.string.cancel, null).show()
-            }
-
             override fun onMenuItemClick(item: MenuItem): Boolean {
                 try {
                     currentName = entity.displayName()!!
                     when (item.itemId) {
                         R.id.action_standard_qr -> showCode(entity.toStdLink())
-                        R.id.action_xray_share -> showXrayShare(entity)
+                        R.id.action_xray_qr -> showCode(
+                            io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.build(entity.requireBean()).toString()
+                        )
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
                         R.id.action_universal_qr -> showCode(entity.requireBean().toUniversalLink())
                         R.id.action_universal_clipboard -> export(
@@ -1784,8 +1754,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                         )
 
                         R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
-                        R.id.action_config_export_file -> {
-                            val cfg = entity.exportConfig()
+                        R.id.action_xray_export_clipboard -> export(io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean()).first)
+                        R.id.action_config_export_file, R.id.action_xray_export_file -> {
+                            val cfg = if (item.itemId == R.id.action_xray_export_file)
+                                io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean())
+                            else entity.exportConfig()
                             DataStore.serverConfig = cfg.first
                             startFilesForResult(
                                 (parentFragment as ConfigurationFragment).let { parent ->

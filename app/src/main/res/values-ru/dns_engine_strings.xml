@@ -44,7 +44,4 @@
     <string name="export_sing_box_file">sing-box — Сохранить конфигурацию</string>
     <string name="export_xray_clipboard">Xray (отдельный профиль) — Копировать JSON</string>
     <string name="export_xray_file">Xray (отдельный профиль) — Сохранить JSON</string>
-    <string name="share_xray_json">Xray JSON</string>
-    <string name="share_xray_qr">Показать QR-код</string>
-    <string name="share_xray_unsupported">Тип или транспорт этого профиля не поддерживает экспорт в Xray JSON. Используйте конфигурацию sing-box или SN Link.</string>
 </resources>
