@@ -37,8 +37,9 @@ working DNS and connectivity in BPF2SOCKS (including provider DNS with Local
 and remote DNS with Remote Preferred), then reported successful resolution
 and connectivity in the three remaining ROOT modes: TUN2SOCKS, TUN and MIXED.
 These are initial device checks, not exhaustive DNS-policy or leak tests.
-Wi-Fi/mobile handover, Private DNS behavior, boot and Service Control still
-need explicit validation.
+The user subsequently confirmed successful Wi-Fi/mobile handover and Service
+Control checks. Start on Boot is deferred; Private DNS behavior still needs
+explicit validation.
 
 ## Retired native diagnostic
 
