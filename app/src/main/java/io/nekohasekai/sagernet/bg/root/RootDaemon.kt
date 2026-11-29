@@ -191,9 +191,13 @@ object RootDaemon {
         fun matches(name: String, selector: String): Boolean =
             if (selector.endsWith("+")) name.startsWith(selector.dropLast(1)) else name == selector
         if (manual.isEmpty() && selectors.isEmpty()) return emptySnapshot()
-        val shortDump = RootShell.run("dumpsys tethering --short", timeoutMs = 5000)
-        val dump = if (shortDump.ok && shortDump.out.contains("TetheredState")) shortDump
-            else RootShell.run("dumpsys tethering", timeoutMs = 5000)
+        // Preserve the existing short/full selection and individual time limits,
+        // but avoid another su startup when the short dump has no active tether.
+        val dump = RootShell.run(
+            "if short=\$(timeout 5 dumpsys tethering --short) && printf '%s\\n' \"\$short\" | grep -Fq TetheredState; then " +
+                "printf '%s\\n' \"\$short\"; else timeout 5 dumpsys tethering; fi",
+            timeoutMs = 12_000,
+        )
         val state = Regex("""^\s*([A-Za-z0-9_.-]{1,15})\s+-\s+TetheredState\s+-\s+lastError\s*=\s*0\s*$""")
         val recognizable = Regex("""(?:TetheredState|AvailableState|UnavailableState|LocalHotspotState|Tether state:)""", RegexOption.IGNORE_CASE)
         // Never mistake an unsupported active-interface line for a disconnect.
@@ -782,6 +786,9 @@ object RootDaemon {
         // selectors for daemon-managed modes when start-on-boot is enabled.
         val daemonDownstreams = if (gatewayDnsPort != null) verifiedGatewayDownstreams!!.names
             else if (mode != Mode.TUN && bootEnabled) null else dynamicDownstreams?.names
+        portConflict(mode)?.let { return it }
+        // Use the same resolved executable for the installed config and its check.
+        val stagedCorePath = RootBoot.exec(File(core.path)).absolutePath
         val stage = File(SagerNet.application.noBackupFilesDir, "root-stage").apply { mkdirs() }
         try {
             val cfg = File(stage, "config.json").apply { writeText(withLogFile(effectiveConfig)) }
@@ -797,7 +804,7 @@ object RootDaemon {
             if (dnsCaptureRequested)
                 Logs.i("ROOT ${mode.wire} tether DNS interception: ${if (gatewayDnsPort != null) "experimental gateway DNS" else if (!tetherDnsHijack) "not eligible" else if (mode == Mode.TUN2SOCKS) if (ipv6) "IPv4 and IPv6 non-local DNS only" else "IPv4 non-local unicast only" else "enabled"}")
             val dcfg = File(stage, "asteriskd.json").apply {
-                writeText(buildConfig(mode, RootBoot.exec(File(core.path)).absolutePath, tproxyPort, ipv6, effectiveConfig, flowToken, useMatcher, daemonDownstreams,
+                writeText(buildConfig(mode, stagedCorePath, tproxyPort, ipv6, effectiveConfig, flowToken, useMatcher, daemonDownstreams,
                     dynamicDownstreams?.ipv6Prefixes.orEmpty().map { it.subnet }, serviceControl, tetherDnsHijack, gatewayDnsPort))
             }
             mark("generate configs")
@@ -819,18 +826,17 @@ object RootDaemon {
                     Mode.BPF2SOCKS -> "test -x ${RootShell.q(bpfBinary)}"
                     else -> "true"
                 },
+                // Validate the installed JSON with the exact staged executable, before launching.
+                // Keep both operations in one su transaction, preserving the failure reason.
+                "${RootShell.q(stagedCorePath)} check -c ${RootShell.q(configPath)} || { echo 'sing-box check failed' >&2; exit 1; }",
+                timeoutMs = 40_000,
             )
-            if (!prep.ok) return prep.err.ifBlank { "cannot prepare $runDir" }
+            if (!prep.ok) return prep.err.ifBlank { prep.out }.ifBlank { "cannot prepare or validate $runDir" }
         } finally {
             stage.deleteRecursively()
         }
 
-        mark("install configs")
-        portConflict(mode)?.let { return it }
-        // Validate exactly the executable that the supervisor will run, including
-        // the staged persistent copy when start-on-boot is enabled.
-        RootCore.check(RootBoot.exec(File(core.path)).absolutePath, File(configPath))?.let { return "sing-box check: $it" }
-        mark("validate config")
+        mark("install and validate configs")
 
         // Protect selected downstreams before the daemon starts. This filter is
         // independent of its routing and does not change Android IPv6 sysctls.
