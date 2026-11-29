@@ -184,11 +184,7 @@ class MainActivity : ThemedActivity(),
         } else {
             val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return
             try {
-                group = KryoConverters.deserialize(
-                    ProxyGroup().apply { export = true }, Util.zlibDecompress(Util.b64Decode(data))
-                ).apply {
-                    export = false
-                }
+                group = io.nekohasekai.sagernet.fmt.parseUniversalSubscription(data)
             } catch (e: Exception) {
                 onMainDispatcher {
                     alert(e.readableMessage).show()

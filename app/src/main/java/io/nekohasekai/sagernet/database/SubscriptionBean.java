@@ -92,6 +92,7 @@ public class SubscriptionBean extends Serializable {
 
     public void deserializeFromShare(ByteBufferInput input) {
         int version = input.readInt();
+        io.nekohasekai.sagernet.fmt.KryoConverters.checkShareVersion(input, version, 0);
 
         type = input.readInt();
         link = input.readString();

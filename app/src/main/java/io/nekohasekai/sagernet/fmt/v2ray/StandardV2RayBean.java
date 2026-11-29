@@ -4,6 +4,7 @@ import com.esotericsoftware.kryo.io.ByteBufferInput;
 import com.esotericsoftware.kryo.io.ByteBufferOutput;
 
 import io.nekohasekai.sagernet.fmt.AbstractBean;
+import io.nekohasekai.sagernet.fmt.KryoConverters;
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean;
 import moe.matsuri.nb4a.utils.JavaUtil;
 
@@ -343,6 +344,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
     @Override
     public void deserialize(ByteBufferInput input) {
         int version = input.readInt();
+        KryoConverters.checkShareVersion(input, version, 14);
         super.deserialize(input);
         uuid = input.readString();
         encryption = input.readString();
