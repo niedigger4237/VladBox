@@ -10,8 +10,21 @@ Pinned core: `d9442d14b19ddd02605bf3ee893a171947038e19`.
 - The FakeIP change targets A/AAAA responses, not arbitrary DNS question types; runtime behavior for HTTPS/SVCB and caller-supplied lookup strategies must be checked on the pinned core. Do not promote this branch before testing.
 - This affects generated configs across service modes, not firewall, BPF, tethering, or route rule generation.
 
-## Opt-in modern mode
-`dnsEngineMode` defaults to legacy; both saved per-resolver preferences remain intact. Modern uses a separate global preference (`dnsGlobalStrategy`, default auto = service IPv6 mode). The DNS main server and routing order stay unchanged. Managed generated rules omit legacy strategy. FakeIP rules match A/AAAA only; other queries continue through remaining DNS rules. With IPv6-only, IPv4 FakeDNS is disabled in modern mode (legacy still uses the prior exception). ROOT TUN continues to exclude FakeDNS. Imported raw JSON and custom overrides are not rewritten. A custom rule-set or override requiring legacy DNS can still conflict with modern query_type. No core or firewall changes.
+## Modern and Legacy modes
+`dnsEngineMode` defaults to modern when no saved value exists; explicit Legacy selections are preserved; both saved per-resolver preferences remain intact. Modern uses a separate global preference (`dnsGlobalStrategy`, default auto = service IPv6 mode). The DNS main server and routing order stay unchanged. Managed generated rules omit legacy strategy. FakeIP rules match A/AAAA only; other queries continue through remaining DNS rules. With IPv6-only, IPv4 FakeDNS is disabled in modern mode (legacy still uses the prior exception). ROOT TUN continues to exclude FakeDNS. Imported raw JSON and custom overrides are not rewritten. A custom rule-set or override requiring legacy DNS can still conflict with modern query_type. No core or firewall changes.
+
+## Routing profile backup and restore
+
+Version 1 JSON backups selected with Routing profiles and DNS rules include
+`routingProfilesV1`, a snapshot of all profiles and the selected profile ID.
+The active rules table and DNS preferences are authoritative at export time.
+The older active-only `rules` and `dnsRulesV1` fields remain for older readers.
+A full routing snapshot replaces all routing profiles; an older active-only
+backup affects only the selected profile. Settings-only imports preserve DNS
+rules. Full profile DNS snapshots are validated before import; invalid
+Evaluate references or unsupported managed rule combinations are rejected.
+Android backup rules also include the routing profile preferences file.
+The JSON format does not include DNS cache databases or SRS file contents.
 
 ## Advanced DNS response rules in Modern mode
 
@@ -63,7 +76,7 @@ and conditional runtime response availability; the application check is not
 a replacement for sing-box check or device testing.
 
 ## Optimistic DNS Cache
-Optional Modern setting: `dnsOptimisticWindow`. Default off. The explicit
+Optional Modern setting: `dnsOptimisticWindow`. The application default is 72h; Off remains selectable. The explicit
 Default (3 days) selection emits `dns.optimistic: true` and inherits the
 core's default stale window (3 days in the pinned version). Manual windows
 30s, 5m, 1h, 24h, 72h emit `dns.optimistic: {"enabled":true,"timeout":"5m"}`
@@ -87,7 +100,7 @@ Both the original v1.14.3 and pinned extended core use 10s by default
 stale window. Default omits each field independently; manual settings emit
 `dns.timeout` as a duration and `dns.cache_capacity` as an integer.
 Allowed durations: 3s, 5s, 10s, 15s, 30s. Allowed capacities:
-1024, 2048, 4096, 8192, 16384. Invalid saved values inherit defaults.
+1024, 2048, 4096, 8192, 16384. The application default is 4096; the explicit Default selection inherits the core value. Invalid saved values inherit core defaults.
 These are bounded application choices, not upstream recommendations.
 Capacity counts cached entries, not bytes; larger capacity may consume
 more memory. DNS timeout applies to an individual query and background

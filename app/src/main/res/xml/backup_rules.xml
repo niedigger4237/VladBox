@@ -6,6 +6,9 @@
             domain="database"
             path="sager_net.db" />
         <include
+            domain="sharedpref"
+            path="routing_profiles_v1.xml" />
+        <include
             domain="device_database"
             path="configuration.db" />
     </cloud-backup>
@@ -13,6 +16,9 @@
         <include
             domain="database"
             path="sager_net.db" />
+        <include
+            domain="sharedpref"
+            path="routing_profiles_v1.xml" />
         <include
             domain="device_database"
             path="configuration.db" />
