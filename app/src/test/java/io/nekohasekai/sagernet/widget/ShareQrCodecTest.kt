@@ -2,7 +2,7 @@ package io.nekohasekai.sagernet.widget
 
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
-import com.google.zxing.NotFoundException
+import com.google.zxing.ReaderException
 import com.google.zxing.qrcode.QRCodeReader
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
@@ -43,27 +43,21 @@ class ShareQrCodecTest {
     private fun roundTrip(text: String, size: Int = 800): String =
         MultiFormatReader().decode(bitmap(text, size)).text
 
-    /** Check the exact generated symbol separately from finder-pattern detection.
-     * A camera can sample the same symbol at different pixel/module ratios.
-     * Still require the regular QR detector to succeed at a representative size. */
+    /** Verify the actual production raster, including the normal detector.
+     * No pure-symbol fallback is accepted as a passing detector test. */
     private fun verifyQr(text: String, label: String): String {
-        val pure = try {
-            QRCodeReader().decode(bitmap(text, 800), mapOf(DecodeHintType.PURE_BARCODE to true)).text
-        } catch (e: Exception) {
-            throw AssertionError("$label: generated QR cannot be decoded in pure-symbol mode", e)
+        try {
+            val image = bitmap(text, 800)
+            val pure = QRCodeReader().decode(image, mapOf(DecodeHintType.PURE_BARCODE to true)).text
+            assertEquals("$label: pure-symbol payload", text, pure)
+            val detected = QRCodeReader().decode(image).text
+            assertEquals("$label: detector payload", text, detected)
+            return detected
+        } catch (e: ReaderException) {
+            throw AssertionError("$label: QR decode failed", e)
+        } catch (e: IllegalArgumentException) {
+            throw AssertionError("$label: QR generation failed", e)
         }
-        assertEquals("$label: pure-symbol payload", text, pure)
-        for (size in listOf(800, 480, 320)) {
-            try {
-                val detected = QRCodeReader().decode(bitmap(text, size),
-                    mapOf(DecodeHintType.TRY_HARDER to true)).text
-                assertEquals("$label: detector payload at ${size}px", text, detected)
-                return detected
-            } catch (_: NotFoundException) {
-                // Retry a different pixel/module ratio, not a different payload.
-            }
-        }
-        throw AssertionError("$label: QR detector could not locate symbol at 800, 480 or 320 px")
     }
 
     @Test fun representativeStandardPayloads() {
@@ -141,6 +135,14 @@ class ShareQrCodecTest {
             assertEquals(payload, decoded)
             assertEquals(protocol, JSONObject(decoded).getJSONArray("outbounds")
                 .getJSONObject(0).getString("protocol"))
+        }
+    }
+
+    @Test fun mieruFinderPatternRegression() {
+        val payload = "mierus://test:password@example.org?port=443&protocol=TCP&profile=Test"
+        for (size in listOf(320, 480, 800)) {
+            assertEquals("Mieru at ${size}px", payload,
+                QRCodeReader().decode(bitmap(payload, size)).text)
         }
     }
 
