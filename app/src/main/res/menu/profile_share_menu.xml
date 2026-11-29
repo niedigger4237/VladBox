@@ -31,10 +31,16 @@
         <menu>
             <item
                 android:id="@+id/action_config_export_clipboard"
-                android:title="@string/action_export_clipboard" />
+                android:title="@string/export_sing_box_clipboard" />
             <item
                 android:id="@+id/action_config_export_file"
-                android:title="@string/action_export_file" />
+                android:title="@string/export_sing_box_file" />
+            <item
+                android:id="@+id/action_xray_export_clipboard"
+                android:title="@string/export_xray_clipboard" />
+            <item
+                android:id="@+id/action_xray_export_file"
+                android:title="@string/export_xray_file" />
         </menu>
     </item>
 </menu>

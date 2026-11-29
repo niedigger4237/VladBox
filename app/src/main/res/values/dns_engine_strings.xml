@@ -152,4 +152,8 @@
     <string name="tether_dns_hijack">Tethering DNS Hijacking (experimental)</string>
     <string name="tether_dns_hijack_summary">Intercept TCP/UDP port 53 on selected tether interfaces before local bypass. Bundled ROOT TPROXY only, requires Port or Both, and Start on Boot off.</string>
     <string name="tether_hev_dns_hijack_summary">Non-local IPv4 and, when enabled, IPv6 global/ULA DNS. Gateway and link-local DNS are unchanged. Bundled ROOT TUN2SOCKS, requires Port or Both, Start on Boot off, and kernel addrtype support.</string>
+    <string name="export_sing_box_clipboard">sing-box — Copy JSON</string>
+    <string name="export_sing_box_file">sing-box — Save configuration</string>
+    <string name="export_xray_clipboard">Xray (standalone) — Copy JSON</string>
+    <string name="export_xray_file">Xray (standalone) — Save JSON</string>
 </resources>

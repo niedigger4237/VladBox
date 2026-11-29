@@ -1708,6 +1708,11 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
+                        } else if (!io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.supports(proxyEntity.requireBean())) {
+                            popup.menu.findItem(R.id.action_group_configuration).subMenu?.apply {
+                                removeItem(R.id.action_xray_export_clipboard)
+                                removeItem(R.id.action_xray_export_file)
+                            }
                         }
 
                         popup.setOnMenuItemClickListener(this@ConfigurationHolder)
@@ -1745,8 +1750,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                         )
 
                         R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
-                        R.id.action_config_export_file -> {
-                            val cfg = entity.exportConfig()
+                        R.id.action_xray_export_clipboard -> export(io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean()).first)
+                        R.id.action_config_export_file, R.id.action_xray_export_file -> {
+                            val cfg = if (item.itemId == R.id.action_xray_export_file)
+                                io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport.export(entity.requireBean())
+                            else entity.exportConfig()
                             DataStore.serverConfig = cfg.first
                             startFilesForResult(
                                 (parentFragment as ConfigurationFragment).let { parent ->
