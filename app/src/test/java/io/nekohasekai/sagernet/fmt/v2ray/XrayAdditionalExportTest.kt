@@ -16,7 +16,13 @@ class XrayAdditionalExportTest {
         bean.serverAddress = "example.org"
         bean.serverPort = 443
         bean.initializeDefaultValues()
-        return XrayJsonExport.build(bean).getJSONArray("outbounds").getJSONObject(0)
+        val json = XrayJsonExport.build(bean)
+        // Mirror v2rayNG's full custom-config recognition gate for every protocol.
+        assertTrue(listOf("inbounds", "outbounds", "routing").all { json.has(it) })
+        assertEquals(bean.displayName(), json.getString("remarks"))
+        assertEquals("AsIs", json.getJSONObject("routing").getString("domainStrategy"))
+        assertEquals(0, json.getJSONObject("routing").getJSONArray("rules").length())
+        return json.getJSONArray("outbounds").getJSONObject(0)
     }
 
     @Test fun vmessWebSocketAndTrojanGrpc() {
@@ -29,6 +35,7 @@ class XrayAdditionalExportTest {
             security = "tls"
         })
         assertEquals("vmess", vmess.getString("protocol"))
+        assertEquals("ws", vmess.getJSONObject("streamSettings").getString("network"))
         assertEquals("/test", vmess.getJSONObject("streamSettings").getJSONObject("wsSettings").getString("path"))
         val trojan = outbound(TrojanBean().apply {
             password = "test"
@@ -36,6 +43,7 @@ class XrayAdditionalExportTest {
             path = "service"
         })
         assertEquals("trojan", trojan.getString("protocol"))
+        assertEquals("grpc", trojan.getJSONObject("streamSettings").getString("network"))
         assertEquals("test", trojan.getJSONObject("settings").getString("password"))
         assertEquals("service", trojan.getJSONObject("streamSettings").getJSONObject("grpcSettings").getString("serviceName"))
     }
@@ -47,6 +55,7 @@ class XrayAdditionalExportTest {
         val http = outbound(HttpBean().apply { security = "tls"; username = "user"; password = "pass" })
         assertEquals("http", http.getString("protocol"))
         assertEquals("tls", http.getJSONObject("streamSettings").getString("security"))
+        assertEquals("raw", http.getJSONObject("streamSettings").getString("network"))
         val ss = outbound(ShadowsocksBean().apply { method = "aes-256-gcm"; password = "test" })
         assertEquals("shadowsocks", ss.getString("protocol"))
         assertEquals("aes-256-gcm", ss.getJSONObject("settings").getString("method"))
@@ -65,6 +74,19 @@ class XrayAdditionalExportTest {
         val stream = hy.getJSONObject("streamSettings")
         assertEquals("test", stream.getJSONObject("hysteriaSettings").getString("auth"))
         assertEquals("salamander", stream.getJSONObject("finalmask").getJSONArray("udp").getJSONObject(0).getString("type"))
+    }
+
+    @Test fun httpUpgradeTransportMatchesItsSettings() {
+        val profile = outbound(VMessBean().apply {
+            alterId = -1
+            uuid = "00000000-0000-4000-8000-000000000001"
+            type = "httpupgrade"
+            host = "example.org"
+            path = "/upgrade"
+        })
+        val stream = profile.getJSONObject("streamSettings")
+        assertEquals("httpupgrade", stream.getString("network"))
+        assertEquals("/upgrade", stream.getJSONObject("httpupgradeSettings").getString("path"))
     }
 
     @Test fun rejectsUnsupportedFeatures() {

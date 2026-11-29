@@ -133,7 +133,9 @@ class ShareQrCodecTest {
             val payload = XrayJsonExport.build(bean).toString()
             val decoded = roundTrip(payload)
             assertEquals(payload, decoded)
-            assertEquals(protocol, JSONObject(decoded).getJSONArray("outbounds")
+            val json = JSONObject(decoded)
+            assertTrue(protocol, listOf("inbounds", "outbounds", "routing").all { json.has(it) })
+            assertEquals(protocol, json.getJSONArray("outbounds")
                 .getJSONObject(0).getString("protocol"))
         }
     }
