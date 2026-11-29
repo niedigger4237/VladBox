@@ -176,6 +176,7 @@ object RootDaemon {
     internal fun resolveDownstreams(
         mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,
         allowIdleFastPath: Boolean = false,
+        allowStartupEmptyFastPath: Boolean = false,
     ): DownstreamSnapshot? {
         // Boot-owned native sessions retain their selector-based configuration;
         // a saved global prefix must not bypass traffic after reboot/renumbering.
@@ -194,13 +195,11 @@ object RootDaemon {
         val dump = if (shortDump.ok && shortDump.out.contains("TetheredState")) shortDump
             else RootShell.run("dumpsys tethering", timeoutMs = 5000)
         val state = Regex("""^\s*([A-Za-z0-9_.-]{1,15})\s+-\s+TetheredState\s+-\s+lastError\s*=\s*0\s*$""")
-        if (requireReliable) {
-            if (!dump.ok) return null
-            val recognizable = Regex("""(?:TetheredState|AvailableState|UnavailableState|LocalHotspotState|Tether state:)""", RegexOption.IGNORE_CASE)
-            if (!recognizable.containsMatchIn(dump.out)) return null
-            // Never mistake an unsupported active-interface line for a disconnect.
-            if (dump.out.lineSequence().any { " - TetheredState" in it && !state.matches(it) }) return null
-        }
+        val recognizable = Regex("""(?:TetheredState|AvailableState|UnavailableState|LocalHotspotState|Tether state:)""", RegexOption.IGNORE_CASE)
+        // Never mistake an unsupported active-interface line for a disconnect.
+        val reliableDump = dump.ok && recognizable.containsMatchIn(dump.out) &&
+            dump.out.lineSequence().none { " - TetheredState" in it && !state.matches(it) }
+        if (requireReliable && !reliableDump) return null
         val active = if (dump.ok) dump.out.lineSequence()
             .mapNotNull { state.matchEntire(it)?.groupValues?.get(1) }.distinct().toList() else emptyList()
         val auto = if (dump.ok) active.filter { name -> selectors.any { matches(name, it) } } else emptyList()
@@ -210,6 +209,13 @@ object RootDaemon {
         if (RootIdlePolling.skipEmptyRouteDump(
                 requireReliable, allowIdleFastPath, dump.ok, manual.isEmpty(), auto.isEmpty(),
             )) return emptySnapshot()
+        // On a fresh, cleaned startup with no manual or active downstreams,
+        // there are no candidate interfaces for the WAN exclusion check.
+        // Never use this shortcut for an attach/detach or an uncertain dump.
+        if (allowStartupEmptyFastPath && !requireReliable && reliableDump && manual.isEmpty() && active.isEmpty()) {
+            Logs.i("ROOT ${mode.wire} downstream: no active downstream at startup; route scan not needed")
+            return emptySnapshot()
+        }
         // Both families must succeed; a partial route dump cannot prove that an interface is not WAN.
         val routes = RootShell.run("ip -4 route show table all && ip -6 route show table all", timeoutMs = 5000)
         if (!routes.ok) {
@@ -740,7 +746,7 @@ object RootDaemon {
             resolveDownstreams(mode, requireReliable = true, ipv6 = ipv6) else null
         val dynamicDownstreams = verifiedGatewayDownstreams ?: if (managed && (mode != Mode.TUN ||
             managedTunInbound(com.google.gson.JsonParser.parseString(singBoxConfig).asJsonObject) != null))
-            resolveDownstreams(mode, ipv6 = ipv6) else null
+            resolveDownstreams(mode, ipv6 = ipv6, allowStartupEmptyFastPath = true) else null
         val baseConfig = when {
             managed && mode == Mode.TUN -> withTunDownstreams(cacheConfig, dynamicDownstreams)
             flowToken != null -> withFlowMetadata(cacheConfig, flowToken)
