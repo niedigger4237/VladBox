@@ -10,6 +10,10 @@ on:
         description: "Check Android Kotlin/Java compilation only (no APK, R8 or signing)."
         type: boolean
         default: false
+      run_unit_tests:
+        description: "Run Preview JVM regression tests (including DNS and routing)."
+        type: boolean
+        default: false
       force_core_rebuild:
         description: "Force native core rebuild and Go validation."
         type: boolean
@@ -77,6 +81,22 @@ jobs:
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:compilePreviewReleaseKotlin app:compilePreviewReleaseJavaWithJavac
+      - name: JVM regression tests
+        if: ${{ inputs.run_unit_tests }}
+        env:
+          BUILD_PLUGIN: none
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest
+      - name: Upload unit test reports
+        if: ${{ always() && inputs.run_unit_tests }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: JVM-test-reports
+          path: |
+            app/build/reports/tests/testPreviewReleaseUnitTest/
+            app/build/test-results/testPreviewReleaseUnitTest/
+          if-no-files-found: ignore
       - name: Gradle Build
         if: ${{ !inputs.compile_only }}
         env:
