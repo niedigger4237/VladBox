@@ -55,3 +55,38 @@ Do not claim provider/Private DNS routing correctness without device tests.
 The user confirmed the isolated probe succeeded both without ROOT and with
 ROOT active. Real managed transport operation, all four modes, handover,
 Private DNS, and boot/Service Control remain to be tested.
+
+## Stage 3 — confirmed mobile-network recapture
+
+Device evidence: on mobile data, the no-cache native probe succeeds with ROOT
+off (18 ms, two A answers), but times out after five seconds with BPF2SOCKS
+active and Local Direct DNS. The core receives repeated SOCKS UDP flows to the
+carrier's DNS server on port 53. AWG successfully establishes its session.
+A private Wi-Fi router DNS can avoid capture due to existing CIDR exclusions.
+
+Pinned bpf2socks v1.2.4 (be058b9ac8d7b8ba05ddba9424d159ca0dab7a28),
+`bpf/cgroup_prog.c`, checks the executing task UID/GID with
+`BPF_FUNC_get_current_uid_gid`. AOSP resolver creates the upstream socket in
+the system resolver process. Android may chown/tag plain DNS sockets for the
+requesting UID, but that does not change the executing task UID in the cgroup
+hooks. The public NDK raw DNS API provides no per-request SO_MARK setter.
+A blanket netd/DNS UID, port or carrier-IP bypass would also exempt unrelated
+application DNS and is not an acceptable managed DNS fix.
+
+The transport now warns at most once per 30 seconds per tag about native
+resolver deadlines and admission-guard rejections, without printing domains.
+This is diagnostics only, not a capture fix. No routing exceptions added.
+
+Potential paths requiring separate validation:
+- A resolver-side mark/classification for requests from the ROOT core only.
+  This requires system resolver integration and a verified mark contract
+  across cgroup BPF, iptables and sing-box TUN.
+- A separate managed network DNS transport that obtains the active network's
+  DNS servers and opens its own protected direct sockets. This is not the
+  Android native resolver; Private DNS strict/automatic policy, network changes,
+  autonomous boot and Service Control must be explicitly handled before use.
+  Do not silently downgrade encrypted Private DNS or substitute public DNS.
+
+Until a capture-safe solution is verified, use an explicit Direct DNS and
+explicit IP-literal encrypted Bootstrap DNS in ROOT on affected networks.
+Avoid explicit System DNS DNS Rules on these networks.
