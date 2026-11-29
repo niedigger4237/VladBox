@@ -156,4 +156,7 @@
     <string name="export_sing_box_file">sing-box — Save configuration</string>
     <string name="export_xray_clipboard">Xray (standalone) — Copy JSON</string>
     <string name="export_xray_file">Xray (standalone) — Save JSON</string>
+    <string name="share_xray_json">Xray JSON</string>
+    <string name="share_xray_qr">Show QR code</string>
+    <string name="share_xray_unsupported">This profile type or transport cannot be exported to Xray JSON. Use sing-box configuration or SN Link instead.</string>
 </resources>

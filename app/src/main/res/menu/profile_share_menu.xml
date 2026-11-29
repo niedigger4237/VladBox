@@ -10,9 +10,6 @@
             <item
                 android:id="@+id/action_universal_qr"
                 android:title="SN Link" />
-            <item
-                android:id="@+id/action_xray_qr"
-                android:title="Xray JSON" />
         </menu>
     </item>
     <item
@@ -38,12 +35,9 @@
             <item
                 android:id="@+id/action_config_export_file"
                 android:title="@string/export_sing_box_file" />
-            <item
-                android:id="@+id/action_xray_export_clipboard"
-                android:title="@string/export_xray_clipboard" />
-            <item
-                android:id="@+id/action_xray_export_file"
-                android:title="@string/export_xray_file" />
         </menu>
     </item>
+    <item
+        android:id="@+id/action_xray_share"
+        android:title="@string/share_xray_json" />
 </menu>
