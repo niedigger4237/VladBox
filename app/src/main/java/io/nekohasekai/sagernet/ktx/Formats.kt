@@ -155,8 +155,8 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             }.onFailure {
                 Logs.w(it)
             }
-        } else if (startsWith("vless://")) {
-            Logs.d("Try parse vless link: $this")
+        } else if (startsWith("vless://", ignoreCase = true)) {
+            Logs.d("Try parse vless link")
             runCatching {
                 entities.add(parseV2Ray(this))
             }.onFailure {

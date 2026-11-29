@@ -20,6 +20,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
 import io.nekohasekai.sagernet.fmt.v2ray.isTLS
+import io.nekohasekai.sagernet.fmt.v2ray.parseV2Ray
 import io.nekohasekai.sagernet.fmt.v2ray.setTLS
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.*
@@ -245,8 +246,22 @@ object RawUpdater : GroupUpdater() {
 
         val proxies = mutableListOf<AbstractBean>()
 
+        val normalized = text.trim().removePrefix("\uFEFF").trim()
+        // A single VLESS URI is unambiguous. Keep its parse error instead of
+        // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
+        if (normalized.startsWith("vless://", ignoreCase = true) &&
+            !normalized.contains('\n') && !normalized.contains('\r') &&
+            !Regex("\\s+[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(normalized)) {
+            val bean = parseV2Ray(normalized)
+            bean.initializeDefaultValues()
+            return listOf(bean)
+        }
+
         // Detect Xray before generic JSON/YAML and preserve its validation errors.
-        val jsonCandidate = runCatching { JSONTokener(text.trim().removePrefix("\uFEFF")).nextValue() }.getOrNull()
+        // JSONTokener also accepts bare words; only structured JSON is a config.
+        val jsonCandidate = if (normalized.startsWith("{") || normalized.startsWith("[")) {
+            runCatching { JSONTokener(normalized).nextValue() }.getOrNull()
+        } else null
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
         }
@@ -715,10 +730,11 @@ object RawUpdater : GroupUpdater() {
             }
         }
 
-        try {
-            val json = jsonCandidate ?: JSONTokener(text).nextValue()
-            return parseJSON(json, fileName)
-        } catch (ignored: Exception) {
+        if (jsonCandidate is JSONObject || jsonCandidate is JSONArray) {
+            try {
+                parseJSON(jsonCandidate, fileName).takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (ignored: Exception) {
+            }
         }
 
         try {
@@ -729,7 +745,7 @@ object RawUpdater : GroupUpdater() {
         }
 
         try {
-            return parseProxies(text).takeIf { it.isNotEmpty() } ?: error("Not found")
+            return parseProxies(normalized).takeIf { it.isNotEmpty() } ?: error("Not found")
         } catch (e: SubscriptionFoundException) {
             throw e
         } catch (ignored: Exception) {

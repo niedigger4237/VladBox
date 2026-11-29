@@ -171,8 +171,12 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
         path = url.pathSegments.joinToString("/")
     }
 
-    type = (url.queryParameter("type") ?: "tcp").let { if (it == "splithttp") "xhttp" else it }
-    if (type == "h2" || url.queryParameter("headerType") == "http") type = "http"
+    type = when (val transport = url.queryParameter("type") ?: "tcp") {
+        "splithttp" -> "xhttp"
+        "raw" -> "tcp"
+        else -> transport
+    }
+    if (type == "h2" || (type == "tcp" && url.queryParameter("headerType") == "http")) type = "http"
 
     security = url.queryParameter("security")
     if (security.isNullOrBlank()) {
