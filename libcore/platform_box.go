@@ -45,6 +45,14 @@ func (w *boxPlatformInterfaceWrapper) AutoDetectInterfaceControl(fd int) error {
 	return intfBox.AutoDetectInterfaceControl(int32(fd))
 }
 
+// Optional endpoint-specific callback. Do not alter protection of other protocols.
+func (w *boxPlatformInterfaceWrapper) BindAndroidWireGuardSocket(fd int) error {
+	if !isBgProcess {
+		return nil
+	}
+	return intfBox.BindAndroidWireGuardSocket(int32(fd))
+}
+
 func (w *boxPlatformInterfaceWrapper) BindInterfaceControl(fd int, interfaceName string) error {
 	// Android: sockets are protected, there is no per-interface binding here.
 	return nil
