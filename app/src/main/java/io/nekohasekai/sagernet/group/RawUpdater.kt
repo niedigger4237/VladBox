@@ -2,8 +2,11 @@ package io.nekohasekai.sagernet.group
 
 import android.annotation.SuppressLint
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.ProfileJsonNames
+import io.nekohasekai.sagernet.fmt.naive.NaiveBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.parseHysteria1Json
@@ -15,23 +18,22 @@ import io.nekohasekai.sagernet.fmt.trojan_go.parseTrojanGo
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
 import io.nekohasekai.sagernet.fmt.v2ray.isTLS
+import io.nekohasekai.sagernet.fmt.v2ray.parseV2Ray
 import io.nekohasekai.sagernet.fmt.v2ray.setTLS
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.ktx.*
 import libcore.Libcore
-import moe.matsuri.nb4a.Protocols
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.config.ConfigBean
 import moe.matsuri.nb4a.utils.Util
-import org.ini4j.Ini
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.YAMLException
-import java.io.StringReader
 import androidx.core.net.toUri
 
 @Suppress("EXPERIMENTAL_API_USAGE")
@@ -45,12 +47,12 @@ object RawUpdater : GroupUpdater() {
         byUser: Boolean
     ) {
 
+        val previousGroupName = proxyGroup.name
         val link = subscription.link
         var proxies: List<AbstractBean>
         if (link.startsWith("content://")) {
             val contentText = app.contentResolver.openInputStream(link.toUri())
-                ?.bufferedReader()
-                ?.readText()
+                ?.bufferedReader()?.use { it.readText() }
 
             proxies = contentText?.let { parseRaw(contentText) }
                 ?: error(app.getString(R.string.no_proxies_found_in_subscription))
@@ -87,135 +89,110 @@ object RawUpdater : GroupUpdater() {
             }
         }
 
-        val proxiesMap = LinkedHashMap<String, AbstractBean>()
-        for (proxy in proxies) {
-            var index = 0
-            var name = proxy.displayName()
-            while (proxiesMap.containsKey(name)) {
-                println("Exists name: $name")
-                index++
-                name = name.replace(" (${index - 1})", "")
-                name = "$name ($index)"
-                proxy.name = name
-            }
-            proxiesMap[proxy.displayName()] = proxy
-        }
-        proxies = proxiesMap.values.toList()
-
+        require(proxies.isNotEmpty()) { "Subscription contains no valid profiles" }
+        proxies.forEach { it.initializeDefaultValues() }
         if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
+        val prepared = SubscriptionRefreshPolicy.prepare(proxies, subscription.deduplication)
+        val duplicate = prepared.duplicates
 
-        val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
-        val duplicate = ArrayList<String>()
-        if (subscription.deduplication) {
-            Logs.d("Before deduplication: ${proxies.size}")
-            val uniqueProxies = LinkedHashSet<Protocols.Deduplication>()
-            val uniqueNames = HashMap<Protocols.Deduplication, String>()
-            for (_proxy in proxies) {
-                val proxy = Protocols.Deduplication(_proxy, _proxy.javaClass.toString())
-                if (!uniqueProxies.add(proxy)) {
-                    val index = uniqueProxies.indexOf(proxy)
-                    if (uniqueNames.containsKey(proxy)) {
-                        val name = uniqueNames[proxy]!!.replace(" ($index)", "")
-                        if (name.isNotBlank()) {
-                            duplicate.add("$name ($index)")
-                            uniqueNames[proxy] = ""
-                        }
-                    }
-                    duplicate.add(_proxy.displayName() + " ($index)")
-                } else {
-                    uniqueNames[proxy] = _proxy.displayName()
-                }
-            }
-            uniqueProxies.retainAll(uniqueNames.keys)
-            proxies = uniqueProxies.toList().map { it.bean }
-        }
-
-        Logs.d("New profiles: ${proxies.size}")
-
-        val nameMap = proxies.associateBy { bean ->
-            bean.displayName()
-        }
-
-        Logs.d("Unique profiles: ${nameMap.size}")
-
-        val toDelete = ArrayList<ProxyEntity>()
-        val toReplace = exists.mapNotNull { entity ->
-            val name = entity.displayName()
-            if (nameMap.contains(name)) name to entity else let {
-                toDelete.add(entity)
-                null
-            }
-        }.toMap()
-
-        Logs.d("toDelete profiles: ${toDelete.size}")
-        Logs.d("toReplace profiles: ${toReplace.size}")
-
-        val toUpdate = ArrayList<ProxyEntity>()
         val added = mutableListOf<String>()
-        val updated = mutableMapOf<String, String>()
-        val deleted = toDelete.map { it.displayName() }
-
-        var userOrder = 1L
-        var changed = toDelete.size
-        for ((name, bean) in nameMap.entries) {
-            if (toReplace.contains(name)) {
-                val entity = toReplace[name]!!
-                val existsBean = entity.requireBean()
-                // 更新订阅，保留自定义覆写设置
-                bean.customOutboundJson = existsBean.customOutboundJson
-                bean.customConfigJson = existsBean.customConfigJson
-                when {
-                    existsBean != bean -> {
+        val updated = linkedMapOf<String, String>()
+        val deleted = mutableListOf<String>()
+        val changedIds = mutableListOf<Long>()
+        val deletedIds = mutableSetOf<Long>()
+        var changed = 0
+        var reordered = false
+        // RouteProfiles uses its monitor before taking the Room transaction.
+        // Use the same lock order when checking inactive route snapshots.
+        synchronized(RouteProfiles) {
+        SagerDatabase.instance.runInTransaction {
+            // Re-read after network I/O. Do not resurrect a deleted group or
+            // overwrite settings edited while the refresh was in progress.
+            val current = SagerDatabase.groupDao.getById(proxyGroup.id)
+                ?: error("Subscription group no longer exists")
+            val settings = current.subscription ?: error("Group is no longer a subscription")
+            require(settings.link == link && settings.forceResolve == subscription.forceResolve &&
+                settings.deduplication == subscription.deduplication) {
+                "Subscription settings changed during update; refresh again"
+            }
+            val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+            val localChains = exists.filter { it.chainBean != null }
+            val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
+            if (plan.removed.isNotEmpty()) {
+                val selectedRoute = RouteProfiles.selectedId()
+                val inactiveRules = RouteProfiles.all().filter { it.id != selectedRoute }
+                    .flatMap { snapshot -> snapshot.rules.map { snapshot.name to it } }
+                val conflicts = SubscriptionDependencyPolicy.conflicts(
+                    plan.removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(),
+                    SagerDatabase.rulesDao.allRules().map { "Active routing profile" to it } + inactiveRules)
+                require(conflicts.isEmpty()) {
+                    "Subscription update would remove referenced profiles. Change these dependencies first: " +
+                        conflicts.take(8).joinToString("; ") +
+                        if (conflicts.size > 8) " (+${conflicts.size - 8} more)" else ""
+                }
+            }
+            val toUpdate = ArrayList<ProxyEntity>()
+            for ((index, entry) in plan.entries.withIndex()) {
+                val order = index + 1L
+                val bean = entry.bean
+                val entity = entry.previous
+                if (entity == null) {
+                    val newId = SagerDatabase.proxyDao.addProxy(
+                        ProxyEntity(groupId = proxyGroup.id, userOrder = order).putBean(bean))
+                    changed++
+                    changedIds.add(newId)
+                    added.add(bean.displayName())
+                } else {
+                    val old = entity.requireBean()
+                    val oldName = old.displayName()
+                    SubscriptionRefreshPolicy.preserveLocalOptions(old, bean)
+                    val modified = !io.nekohasekai.sagernet.fmt.KryoConverters.serialize(old)
+                        .contentEquals(io.nekohasekai.sagernet.fmt.KryoConverters.serialize(bean))
+                    if (modified) {
                         changed++
+                        changedIds.add(entity.id)
                         entity.putBean(bean)
-                        toUpdate.add(entity)
-                        updated[entity.displayName()] = name
-
-                        Logs.d("Updated profile: $name")
+                        updated[oldName] = bean.displayName()
                     }
-
-                    entity.userOrder != userOrder -> {
-                        entity.putBean(bean)
+                    if (modified || entity.userOrder != order) {
+                        if (entity.userOrder != order) reordered = true
+                        entity.userOrder = order
                         toUpdate.add(entity)
-                        entity.userOrder = userOrder
-
-                        Logs.d("Reordered profile: $name")
-                    }
-
-                    else -> {
-                        Logs.d("Ignored profile: $name")
                     }
                 }
-            } else {
-                changed++
-                SagerDatabase.proxyDao.addProxy(
-                    ProxyEntity(
-                        groupId = proxyGroup.id, userOrder = userOrder
-                    ).apply {
-                        putBean(bean)
-                    })
-                added.add(name)
-                Logs.d("Inserted profile: $name")
             }
-            userOrder++
+            // Local chain definitions are not subscription entries.
+            for ((index, entity) in localChains.withIndex()) {
+                val order = plan.entries.size + index + 1L
+                if (entity.userOrder != order) {
+                    reordered = true
+                    entity.userOrder = order
+                    toUpdate.add(entity)
+                }
+            }
+            if (toUpdate.isNotEmpty()) SagerDatabase.proxyDao.updateProxy(toUpdate)
+            if (plan.removed.isNotEmpty()) SagerDatabase.proxyDao.deleteProxy(plan.removed)
+            for (entity in plan.removed) {
+                deleted.add(entity.displayName())
+                deletedIds.add(entity.id)
+                changedIds.add(entity.id)
+                changed++
+            }
+            check(SagerDatabase.proxyDao.countByGroup(proxyGroup.id) ==
+                (plan.entries.size + localChains.size).toLong()) { "Subscription profile count mismatch" }
+
+            // Keep user edits to group name and settings made during download.
+            if (current.name == previousGroupName) current.name = proxyGroup.name
+            settings.subscriptionUserinfo = subscription.subscriptionUserinfo
+            settings.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
+            SagerDatabase.groupDao.updateGroup(current)
+            proxyGroup.name = current.name
+            proxyGroup.subscription = settings
         }
-
-        SagerDatabase.proxyDao.updateProxy(toUpdate).also {
-            Logs.d("Updated profiles: $it")
         }
-
-        SagerDatabase.proxyDao.deleteProxy(toDelete).also {
-            Logs.d("Deleted profiles: $it")
-        }
-
-        val existCount = SagerDatabase.proxyDao.countByGroup(proxyGroup.id).toInt()
-
-        if (existCount != proxies.size) {
-            Logs.e("Exist profiles: $existCount, new profiles: ${proxies.size}")
-        }
-
-        subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-        SagerDatabase.groupDao.updateGroup(proxyGroup)
+        if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
+        if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
+            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds)
         finishUpdate(proxyGroup)
 
         userInterface?.onUpdateSuccess(
@@ -224,9 +201,38 @@ object RawUpdater : GroupUpdater() {
     }
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun parseRaw(text: String, fileName: String = ""): List<AbstractBean>? {
+    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? {
 
         val proxies = mutableListOf<AbstractBean>()
+
+        val normalized = text.trim().removePrefix("\uFEFF").trim()
+        if (normalized.startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX)) {
+            require(onXrayChains != null) { "SN chain bundles require managed profile import" }
+            val bundle = io.nekohasekai.sagernet.fmt.PortableChainBundle.parse(normalized)
+            onXrayChains(bundle.chains)
+            return bundle.beans
+        }
+        require(!normalized.lineSequence().any { it.trim().startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX) }) {
+            "Import SN chain bundles separately"
+        }
+        // A single VLESS URI is unambiguous. Keep its parse error instead of
+        // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
+        if (normalized.startsWith("vless://", ignoreCase = true) &&
+            !normalized.contains('\n') && !normalized.contains('\r') &&
+            !Regex("\\s+[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(normalized)) {
+            val bean = parseV2Ray(normalized)
+            bean.initializeDefaultValues()
+            return listOf(bean)
+        }
+
+        // Detect Xray before generic JSON/YAML and preserve its validation errors.
+        // JSONTokener also accepts bare words; only structured JSON is a config.
+        val jsonCandidate = if (normalized.startsWith("{") || normalized.startsWith("[")) {
+            runCatching { JSONTokener(normalized).nextValue() }.getOrNull()
+        } else null
+        if (XrayJsonImport.recognizes(jsonCandidate)) {
+            return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
+        }
 
         if (text.contains("proxies:")) {
 
@@ -379,6 +385,9 @@ object RawUpdater : GroupUpdater() {
 
                                                 "short-id" -> bean.realityShortId =
                                                     realityOpt.value?.toString()
+
+                                                "mldsa65-verify", "mldsa65Verify", "mldsa65_verify", "pqv" -> bean.realityMldsa65Verify =
+                                                    io.nekohasekai.sagernet.fmt.v2ray.validateRealityMldsa65(realityOpt.value?.toString().orEmpty())
                                             }
                                         }
                                     }
@@ -676,11 +685,11 @@ object RawUpdater : GroupUpdater() {
             } catch (e: YAMLException) {
                 Logs.w(e)
             }
-        } else if (text.contains("[Interface]")) {
+        } else if (text.contains("[Interface]", ignoreCase = true)) {
             // wireguard
             try {
                 proxies.addAll(parseWireGuard(text).map {
-                    if (fileName.isNotBlank()) it.name = fileName.removeSuffix(".conf")
+                    if (it.name.isNullOrBlank()) it.name = ProfileJsonNames.fileName(fileName).orEmpty()
                     it
                 })
                 return proxies
@@ -689,24 +698,21 @@ object RawUpdater : GroupUpdater() {
             }
         }
 
-        try {
-            val json = JSONTokener(text).nextValue()
-            return parseJSON(json)
-        } catch (ignored: Exception) {
+        if (jsonCandidate is JSONObject || jsonCandidate is JSONArray) {
+            try {
+                parseJSON(jsonCandidate, fileName).takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (ignored: Exception) {
+            }
         }
 
-        try {
-            return parseProxies(text.decodeBase64UrlSafe()).takeIf { it.isNotEmpty() }
-                ?: error("Not found")
-        } catch (e: Exception) {
-            Logs.w(e)
-        }
+        // Plain share links must not depend on Base64 decoding. Only try
+        // decoding when the original text did not contain importable links.
+        parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
 
-        try {
-            return parseProxies(text).takeIf { it.isNotEmpty() } ?: error("Not found")
-        } catch (e: SubscriptionFoundException) {
-            throw e
-        } catch (ignored: Exception) {
+        val decoded = runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
+        if (!decoded.isNullOrBlank() && decoded != normalized) {
+            parseProxies(decoded.trim().removePrefix("\uFEFF").trim())
+                .takeIf { it.isNotEmpty() }?.let { return it }
         }
 
         return null
@@ -720,119 +726,51 @@ object RawUpdater : GroupUpdater() {
     }
 
     fun parseWireGuard(conf: String): List<WireGuardBean> {
-        val ini = Ini(StringReader(conf))
-        val iface = ini["Interface"] ?: error("Missing 'Interface' selection")
-        val bean = WireGuardBean().applyDefaultValues()
-        val localAddresses = iface.getAll("Address")
-        if (localAddresses.isNullOrEmpty()) error("Empty address in 'Interface' selection")
-        bean.localAddress = localAddresses.flatMap { it.split(",") }.joinToString("\n")
-        bean.privateKey = iface["PrivateKey"]
-        bean.mtu = iface["MTU"]?.toIntOrNull() ?: 1280 // as in Throne: Android clients use 1280 when .conf has no MTU
-        // AmneziaWG obfuscation parameters (awg-quick .conf, [Interface] section)
-        fun awgInt(key: String) = iface[key]?.trim()?.toIntOrNull() ?: 0
-        fun awgStr(key: String) = iface[key]?.trim() ?: ""
-        bean.awgJc = awgInt("Jc")
-        bean.awgJmin = awgInt("Jmin")
-        bean.awgJmax = awgInt("Jmax")
-        bean.awgS1 = awgInt("S1")
-        bean.awgS2 = awgInt("S2")
-        bean.awgS3 = awgInt("S3")
-        bean.awgS4 = awgInt("S4")
-        bean.awgH1 = awgStr("H1")
-        bean.awgH2 = awgStr("H2")
-        bean.awgH3 = awgStr("H3")
-        bean.awgH4 = awgStr("H4")
-        bean.awgI1 = awgStr("I1")
-        bean.awgI2 = awgStr("I2")
-        bean.awgI3 = awgStr("I3")
-        bean.awgI4 = awgStr("I4")
-        bean.awgI5 = awgStr("I5")
-        bean.awgHpk = awgStr("HeaderProtectionKey").ifEmpty { awgStr("header_protection_key") }
-        bean.awgCpa = awgStr("ContentPaddingAddition").ifEmpty { awgStr("content_padding_addition") }
-        bean.awgRekeyAfter = awgStr("RekeyAfterTime").ifEmpty { awgStr("rekey_after_time") }
-        bean.awgRekeyTimeout = awgStr("RekeyTimeout").ifEmpty { awgStr("rekey_timeout") }
-        bean.awgRejectAfter = awgStr("RejectAfterTime").ifEmpty { awgStr("reject_after_time") }
-        bean.awgKeepaliveTimeout = awgStr("KeepaliveTimeout").ifEmpty { awgStr("keepalive_timeout") }
-        bean.awgMaxHandshake = awgStr("MaxHandshakeAttempts").ifEmpty { awgStr("max_handshake_attempts") }
-        bean.awgRandomTrailers = awgStr("RandomTrailers").ifEmpty { awgStr("random_trailers") }.equals("true", true)
-        bean.awgDisableCookies = awgStr("DisableCookies").ifEmpty { awgStr("disable_cookies") }.equals("true", true)
-        val peers = ini.getAll("Peer")
-        if (peers.isNullOrEmpty()) error("Missing 'Peer' selections")
-        val beans = mutableListOf<WireGuardBean>()
-        for (peer in peers) {
-            val endpoint = peer["Endpoint"]
-            if (endpoint.isNullOrBlank() || !endpoint.contains(":")) {
-                continue
-            }
-
-            val peerBean = bean.clone()
-            peerBean.serverAddress = endpoint.substringBeforeLast(":")
-            peerBean.serverPort = endpoint.substringAfterLast(":").toIntOrNull() ?: continue
-            peerBean.peerPublicKey = peer["PublicKey"] ?: continue
-            peerBean.peerPreSharedKey = peer["PresharedKey"]
-            beans.add(peerBean.applyDefaultValues())
-        }
-        if (beans.isEmpty()) error("Empty available peer list")
-        return beans
+        val result = io.nekohasekai.sagernet.fmt.wireguard.WireGuardConf.parseWithWarnings(conf)
+        result.warnings.forEach { Logs.w(it) }
+        return listOf(result.bean)
     }
 
-    fun parseJSON(json: Any): List<AbstractBean> {
-        val proxies = ArrayList<AbstractBean>()
-
+    fun parseJSON(json: Any, fileName: String = ""): List<AbstractBean> {
+        if (XrayJsonImport.recognizes(json)) return XrayJsonImport.parse(json, fileName)
+        fun named(bean: AbstractBean, source: JSONObject): AbstractBean {
+            bean.initializeDefaultValues()
+            bean.name = ProfileJsonNames.metadata(source)
+                ?: bean.name.takeIf { it.isNotBlank() }
+                ?: ProfileJsonNames.fileName(fileName).orEmpty()
+            return bean
+        }
+        fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): ConfigBean =
+            ConfigBean().applyDefaultValues().apply {
+                type = 1
+                config = ProfileJsonNames.cleanOutbound(node).toStringPretty()
+                name = ProfileJsonNames.importedName(node, container, fileName, single)
+            }
         if (json is JSONObject) {
-            when {
-                json.has("server") && (json.has("up") || json.has("up_mbps")) -> {
-                    return listOf(json.parseHysteria1Json())
+            return when {
+                json.has("outbounds") || json.has("endpoints") -> {
+                    val nodes = ProfileJsonNames.proxies(json)
+                    nodes.map { outbound(it, json, nodes.size == 1) }
                 }
-
-                json.has("method") -> {
-                    return listOf(json.parseShadowsocks())
-                }
-
-                json.has("remote_addr") -> {
-                    return listOf(json.parseTrojanGo())
-                }
-
-                json.has("outbounds") -> {
-                    return json.getJSONArray("outbounds")
-                        .filterIsInstance<JSONObject>()
-                        .mapNotNull {
-                            val ty = it.getStr("type")
-                            if (ty == null || ty == "" ||
-                                ty == "dns" || ty == "block" || ty == "direct" || ty == "selector" || ty == "urltest"
-                            ) {
-                                null
-                            } else {
-                                it
-                            }
-                        }.map {
-                            ConfigBean().apply {
-                                applyDefaultValues()
-                                type = 1
-                                config = it.toStringPretty()
-                                name = it.getStr("tag")
-                            }
-                        }
-                }
-
-                json.has("server") && json.has("server_port") -> {
-                    return listOf(ConfigBean().applyDefaultValues().apply {
-                        type = 1
-                        config = json.toStringPretty()
-                    })
-                }
+                ProfileJsonNames.isEndpoint(json) ||
+                    (json.has("type") && json.has("server") && json.has("server_port")) ->
+                    listOf(outbound(json))
+                json.has("server") && !json.has("type") && !json.has("server_port") && (json.has("up") || json.has("up_mbps")) ->
+                    listOf(named(json.parseHysteria1Json(), json))
+                json.has("method") -> listOf(named(json.parseShadowsocks(), json))
+                json.has("remote_addr") -> listOf(named(json.parseTrojanGo(), json))
+                json.has("server") && json.has("server_port") -> listOf(outbound(json))
+                else -> emptyList()
             }
-        } else {
-            json as JSONArray
-            json.forEach { _, it ->
-                if (isJsonObjectValid(it)) {
-                    proxies.addAll(parseJSON(it))
+        }
+        if (json is JSONArray) {
+            return (0 until json.length()).flatMap { i ->
+                when (val item = json.opt(i)) {
+                    is JSONObject, is JSONArray -> parseJSON(item, if (json.length() == 1) fileName else "")
+                    else -> emptyList()
                 }
             }
         }
-
-        proxies.forEach { it.initializeDefaultValues() }
-        return proxies
+        return emptyList()
     }
-
 }

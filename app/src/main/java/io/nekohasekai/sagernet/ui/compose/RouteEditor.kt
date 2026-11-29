@@ -25,14 +25,18 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                     Row(Modifier.height(56.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { activity.onBackPressed() }) { Icon(painterResource(R.drawable.ic_navigation_close), stringResource(android.R.string.cancel)) }
+                        IconButton(onClick = { activity.onBackPressedDispatcher.onBackPressed() }) { Icon(painterResource(R.drawable.ic_navigation_close), stringResource(android.R.string.cancel)) }
                         Text(stringResource(R.string.cag_route), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                         if (DataStore.editingId != 0L) TextButton(onClick = { activity.editorDelete() }) { Text("Delete") }
                         IconButton(onClick = { activity.editorSave() }) { Text("✓", style = MaterialTheme.typography.headlineSmall) }
                     }
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         RouteField("Rule name", DataStore.routeName) { DataStore.routeName = it }
-                        RouteField("Custom configuration", DataStore.serverConfig) { DataStore.serverConfig = it }
+                        var custom by remember { mutableStateOf(DataStore.serverConfig) }
+                        OutlinedTextField(custom, { custom = it; DataStore.serverConfig = it },
+                            Modifier.fillMaxWidth(), label = { Text("Custom configuration") })
+                        AdvancedRouteConditions(custom) { custom = it; DataStore.serverConfig = it }
+                        LogicalMatchChoice(custom) { custom = it; DataStore.serverConfig = it }
                         Text(stringResource(R.string.cag_route), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                         key(revision) {
                             OutlinedButton(onClick = { activity.selectAppList.launch(Intent(activity, AppListActivity::class.java)) }, modifier = Modifier.fillMaxWidth()) {
@@ -44,7 +48,8 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
                             RouteField("Destination ports", DataStore.routePort, "Remote service ports or port ranges") { DataStore.routePort = it }
                             RouteField("Source IP addresses", DataStore.routeSource, "Client IP addresses or CIDR ranges") { DataStore.routeSource = it }
                             RouteField("Source ports", DataStore.routeSourcePort, "Client ports or port ranges") { DataStore.routeSourcePort = it }
-                            RouteChoice("Network type", activity.resources.getStringArray(R.array.route_protocol_entry), activity.resources.getStringArray(R.array.route_protocol_value), DataStore.routeNetwork) {
+                            RouteChoice("Transport protocol", arrayOf("Any", "TCP", "UDP", "ICMP (VPN / ROOT TUN)"),
+                                arrayOf("", "tcp", "udp", "icmp"), DataStore.routeNetwork) {
                                 DataStore.routeNetwork = it; activity.refreshEditor()
                             }
                             RouteField("Protocol", DataStore.routeProtocol, "Application-layer protocol") { DataStore.routeProtocol = it }
@@ -52,6 +57,23 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
                                 if (it == "3") activity.selectProfileForAdd.launch(Intent(activity, ProfileSelectActivity::class.java))
                                 else { it.toIntOrNull()?.let { value -> DataStore.routeOutbound = value }; activity.refreshEditor() }
                             }
+                            RouteDnsTargetChoice(custom) { custom = it; DataStore.serverConfig = it }
+                            OutlinedButton(onClick = {
+                                val ip = DataStore.routeIP
+                                val other = listOf(DataStore.routeDomain, DataStore.routePort, DataStore.routeSourcePort,
+                                    DataStore.routeSource, DataStore.routeNetwork, DataStore.routeProtocol, DataStore.routePackages)
+                                if (DataStore.dnsEngineMode != "modern") {
+                                    android.widget.Toast.makeText(activity, "Requires Modern DNS", android.widget.Toast.LENGTH_SHORT).show()
+                                } else if (ip.isBlank() || other.any { it.isNotBlank() } || DataStore.serverConfig.isNotBlank()) {
+                                    android.widget.Toast.makeText(activity, "Use a destination IP-only rule without custom conditions", android.widget.Toast.LENGTH_LONG).show()
+                                } else {
+                                    activity.startActivity(Intent(activity, io.nekohasekai.sagernet.ui.DnsRulesActivity::class.java)
+                                        .putExtra(io.nekohasekai.sagernet.ui.DnsRulesActivity.EXTRA_IP_RULE_NAME, DataStore.routeName)
+                                        .putExtra(io.nekohasekai.sagernet.ui.DnsRulesActivity.EXTRA_IP_RULE_VALUES, ip)
+                                        .putExtra(io.nekohasekai.sagernet.ui.DnsRulesActivity.EXTRA_IP_PROFILE,
+                                            io.nekohasekai.sagernet.database.RouteProfiles.selectedId()))
+                                }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("DNS by destination IP (Modern)") }
                         }
                     }
                 }
@@ -78,4 +100,87 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
             }
         }
     }
+}
+
+@Composable private fun AdvancedRouteConditions(config: String, change: (String) -> Unit) {
+    var draft by remember { mutableStateOf<io.nekohasekai.sagernet.fmt.RouteAdvancedConditions.Fields?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val active = io.nekohasekai.sagernet.fmt.RouteAdvancedConditions.hasConditions(config)
+    OutlinedButton(onClick = {
+        try {
+            draft = io.nekohasekai.sagernet.fmt.RouteAdvancedConditions.read(config)
+            error = null
+        } catch (e: Exception) {
+            error = e.message ?: "Invalid custom configuration"
+        }
+    }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Advanced conditions · configured" else "Advanced conditions") }
+    if (draft == null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    draft?.let { fields ->
+        AlertDialog(onDismissRequest = { draft = null; error = null },
+            title = { Text("Advanced conditions") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RouteChoice("IP version", arrayOf("Any", "IPv4", "IPv6"), arrayOf("", "4", "6"), fields.ipVersion) {
+                        draft = fields.copy(ipVersion = it)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Private destination IP", Modifier.weight(1f))
+                        Switch(fields.destinationPrivate, { draft = fields.copy(destinationPrivate = it) })
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Private source IP", Modifier.weight(1f))
+                        Switch(fields.sourcePrivate, { draft = fields.copy(sourcePrivate = it) })
+                    }
+                    OutlinedTextField(fields.packageRegex, { draft = fields.copy(packageRegex = it) },
+                        label = { Text("Package name regex") },
+                        supportingText = { Text("One expression per line. Ordinary VPN only; the rule is paused in ROOT modes.") })
+                    Text("Advanced traffic conditions do not generate DNS rules. Use DNS Rules for separate DNS policy.",
+                        style = MaterialTheme.typography.bodySmall)
+                    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    try {
+                        change(io.nekohasekai.sagernet.fmt.RouteAdvancedConditions.update(config, fields))
+                        draft = null; error = null
+                    } catch (e: Exception) { error = e.message ?: "Invalid condition" }
+                }) { Text("Apply") }
+            },
+            dismissButton = { TextButton(onClick = { draft = null; error = null }) { Text("Cancel") } })
+    }
+}
+
+@Composable private fun LogicalMatchChoice(config: String, change: (String) -> Unit) {
+    val policy = io.nekohasekai.sagernet.fmt.LogicalRulePolicy
+    var error by remember { mutableStateOf<String?>(null) }
+    RouteChoice("Match logic", policy.labels.toTypedArray(), policy.modes.toTypedArray(), policy.mode(config)) {
+        try { change(policy.update(config, it)); error = null }
+        catch (e: Exception) { error = e.message ?: "Invalid logical rule" }
+    }
+    if (policy.mode(config).isNotEmpty()) Text(
+        "Combine match categories. Values within a category are alternatives. NOT negates the AND group. Define DNS policy separately.",
+        style = MaterialTheme.typography.bodySmall)
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+}
+
+@Composable private fun RouteDnsTargetChoice(config: String, change: (String) -> Unit) {
+    val policy = io.nekohasekai.sagernet.fmt.RouteDnsChoice
+    var error by remember { mutableStateOf<String?>(null) }
+    RouteChoice("DNS target", policy.choices.map { it.second }.toTypedArray(),
+        policy.choices.map { it.first }.toTypedArray(), policy.read(config)) {
+        try { change(policy.update(config, it)); error = null }
+        catch (e: Exception) { error = e.message ?: "Invalid DNS target" }
+    }
+    Text("Automatic follows the existing DNS routing policy. Explicit targets are for domain and application rules without traffic-only conditions.",
+        style = MaterialTheme.typography.bodySmall)
+    if (policy.read(config) == "dns-remote" && DataStore.dnsMain == "direct_only")
+        Text("Remote DNS is unavailable in Direct Only; this DNS override is paused.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system")
+        Text("Bootstrap currently uses System DNS.", style = MaterialTheme.typography.bodySmall)
+    if (DataStore.serviceMode != io.nekohasekai.sagernet.Key.MODE_VPN &&
+        (policy.read(config) == "dns-local" || policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system"))
+        Text("ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed. Prefer a configured Direct DNS until ROOT system DNS is verified.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

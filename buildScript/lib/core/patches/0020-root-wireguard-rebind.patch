@@ -1,0 +1,330 @@
+diff --git a/protocol/wireguard/endpoint.go b/protocol/wireguard/endpoint.go
+--- a/protocol/wireguard/endpoint.go
++++ b/protocol/wireguard/endpoint.go
+@@ -45,7 +45,10 @@
+ 	localAddresses []netip.Prefix
+ 	endpoint       *wireguard.Endpoint
+ 	bindAccess     sync.Mutex
+-	started        atomic.Bool
++	started        atomic.Bool
++	nfRootRebind   bool
++	nfRootNetwork  nfRootBindNetwork
++	nfRootDirty    bool
+ }
+ 
+ func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.WireGuardEndpointOptions) (adapter.Endpoint, error) {
+@@ -107,7 +110,12 @@
+ 			DisableCookies:         options.Amnezia.DisableCookies,
+ 		}
+ 	}
+-	networkManager := service.FromContext[adapter.NetworkManager](ctx)
++	networkManager := service.FromContext[adapter.NetworkManager](ctx)
++	// Only direct Android CLI endpoints with automatic interface selection.
++	ep.nfRootRebind = C.IsAndroid && service.FromContext[adapter.PlatformInterface](ctx) == nil &&
++		networkManager.AutoDetectInterface() && networkManager.DefaultOptions().BindInterface == "" &&
++		options.Detour == "" && options.BindInterface == "" && options.NetNs == "" &&
++		options.Inet4BindAddress == nil && options.Inet6BindAddress == nil
+ 	wgEndpoint, err := wireguard.NewEndpoint(wireguard.EndpointOptions{
+ 		Context:         ctx,
+ 		Logger:          logger,
+@@ -170,8 +178,11 @@
+ 	switch stage {
+ 	case adapter.StartStateInitialize:
+ 		scope.Add(w.endpoint.Close)
+-	case adapter.StartStateStart:
+-		return w.endpoint.Start(false)
++	case adapter.StartStateStart:
++		if w.nfRootRebind {
++			w.nfRootNetwork = w.nfCurrentBindNetwork()
++		}
++		return w.endpoint.Start(false)
+ 	case adapter.StartStatePostStart:
+ 		err := w.endpoint.Start(true)
+ 		if err != nil {
+@@ -201,13 +212,50 @@
+ 	if ctx.Err() != nil || !w.started.Load() {
+ 		return
+ 	}
+-	err := w.endpoint.BindUpdate()
+-	if err != nil {
+-		w.logger.Error(E.Cause(err, "update bind"))
+-	}
++	if !w.nfRootRebind {
++		if err := w.endpoint.BindUpdate(); err != nil {
++			w.logger.Error(E.Cause(err, "update bind"))
++		}
++		return
++	}
++	network := w.nfCurrentBindNetwork()
++	if !nfRootBindNeedsReset(w.nfRootNetwork, network, w.nfRootDirty) {
++		return
++	}
++	start := time.Now()
++	w.nfRootDirty = true
++	w.logger.Info("ROOT WireGuard restart: ", w.nfRootNetwork.name, " -> ", network.name)
++	attempts, err := nfRetryRootBind(ctx, func() error {
++		if w.nfCurrentBindNetwork() != network {
++			return context.Canceled
++		}
++		return w.endpoint.RestartAfterInterfaceChange()
++	}, nfRootBindWait)
++	if ctx.Err() != nil || !w.started.Load() {
++		return
++	}
++	if err != nil {
++		w.logger.Error(E.Cause(err, "ROOT WireGuard restart failed after ", attempts, " attempts"))
++		return
++	}
++	w.nfRootNetwork = network
++	w.nfRootDirty = false
++	w.logger.Info("ROOT WireGuard restart: device restarted; handshake requested; attempts=", attempts, " elapsed=", time.Since(start))
+ }
+ 
+-func (w *Endpoint) PreMatchFlow(network string, destination netip.Addr) adapter.PreMatchAction {
++func (w *Endpoint) nfCurrentBindNetwork() nfRootBindNetwork {
++	manager := service.FromContext[adapter.NetworkManager](w.ctx)
++	if manager == nil || manager.InterfaceMonitor() == nil {
++		return nfRootBindNetwork{}
++	}
++	iif := manager.InterfaceMonitor().DefaultInterface()
++	if iif == nil {
++		return nfRootBindNetwork{}
++	}
++	return nfRootBindNetwork{name: iif.Name, index: iif.Index}
++}
++
++func (w *Endpoint) PreMatchFlow(network string, destination netip.Addr) adapter.PreMatchAction {
+ 	return adapter.PreMatchFlow
+ }
+ 
+diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
+--- a/transport/wireguard/endpoint.go
++++ b/transport/wireguard/endpoint.go
+@@ -9,7 +9,8 @@
+ 	"net/netip"
+ 	"os"
+ 	"strconv"
+-	"strings"
++	"strings"
++	"sync"
+ 
+ 	"github.com/sagernet/sing-box/common/dialer"
+ 	"github.com/sagernet/sing-tun"
+@@ -37,7 +38,8 @@
+ 	allowedIPs     *device.AllowedIPs
+ 	egressPool     *tun.UDPEgressPool
+ 	pause          pause.Manager
+-	pauseCallback  *list.Element[pause.Callback]
++	pauseCallback  *list.Element[pause.Callback]
++	nfStateAccess  sync.Mutex
+ }
+ 
+ func NewEndpoint(options EndpointOptions) (*Endpoint, error) {
+@@ -315,9 +317,12 @@
+ func (e *Endpoint) Close() error {
+ 	if e.pauseCallback != nil {
+ 		e.pause.UnregisterCallback(e.pauseCallback)
+-		e.pauseCallback = nil
+-	}
+-	if e.egressPool != nil {
++		e.pauseCallback = nil
++	}
++	// Unregister before taking the state lock: pause callbacks run under the manager lock.
++	e.nfStateAccess.Lock()
++	defer e.nfStateAccess.Unlock()
++	if e.egressPool != nil {
+ 		e.egressPool.Close()
+ 		e.egressPool = nil
+ 	}
+@@ -344,8 +349,46 @@
+ 	return e.device.BindUpdate()
+ }
+ 
+-func (e *Endpoint) onPauseUpdated(event int) {
+-	switch event {
++// Restart only the WireGuard device, retaining the sing-box endpoint and TUN stack.
++// Down stops peers and clears keypairs/handshake state; Up opens the new sockets.
++func (e *Endpoint) RestartAfterInterfaceChange() error {
++	e.nfStateAccess.Lock()
++	defer e.nfStateAccess.Unlock()
++	if e.device == nil {
++		return net.ErrClosed
++	}
++	if e.pause != nil && e.pause.IsNetworkPaused() {
++		return tun.ErrNoRoute
++	}
++	if err := e.device.Down(); err != nil {
++		// Down has transitioned the device even on a close error. Attempt Up below.
++		e.options.Logger.Warn(E.Cause(err, "ROOT WireGuard down"))
++	}
++	if err := e.options.Context.Err(); err != nil {
++		return err
++	}
++	if e.pause != nil && e.pause.IsNetworkPaused() {
++		return tun.ErrNoRoute // NetworkWake will bring the device back up.
++	}
++	if err := e.device.Up(); err != nil {
++		return err
++	}
++	// Request a fresh handshake even with persistent_keepalive disabled.
++	for _, configured := range e.peers {
++		var key device.NoisePublicKey
++		if key.FromHex(configured.publicKeyHex) == nil {
++			if peer := e.device.LookupPeer(key); peer != nil {
++				peer.SendKeepalive()
++			}
++		}
++	}
++	return nil
++}
++
++func (e *Endpoint) onPauseUpdated(event int) {
++	e.nfStateAccess.Lock()
++	defer e.nfStateAccess.Unlock()
++	switch event {
+ 	case pause.EventNetworkPause:
+ 		e.device.Down()
+ 	case pause.EventNetworkWake:
+diff --git a/protocol/wireguard/nf_root_bind.go b/protocol/wireguard/nf_root_bind.go
+new file mode 100644
+--- /dev/null
++++ b/protocol/wireguard/nf_root_bind.go
+@@ -0,0 +1,58 @@
++package wireguard
++
++import (
++	"context"
++	"errors"
++	"syscall"
++	"time"
++
++	"github.com/sagernet/sing-tun"
++)
++
++func nfRootBindWait(ctx context.Context, delay time.Duration) error {
++	timer := time.NewTimer(delay)
++	defer timer.Stop()
++	select {
++	case <-ctx.Done():
++		return ctx.Err()
++	case <-timer.C:
++		return ctx.Err()
++	}
++}
++
++func nfRootBindTransient(err error) bool {
++	return errors.Is(err, tun.ErrNoRoute) || errors.Is(err, syscall.ENETUNREACH) ||
++		errors.Is(err, syscall.EHOSTUNREACH) || errors.Is(err, syscall.ENODEV) ||
++		errors.Is(err, syscall.EADDRNOTAVAIL) || errors.Is(err, syscall.ENETDOWN)
++}
++
++// Wait for routes to settle. Reopen only on a transient bind failure.
++func nfRetryRootBind(ctx context.Context, update func() error, wait func(context.Context, time.Duration) error) (int, error) {
++	delays := [...]time.Duration{150 * time.Millisecond, 250 * time.Millisecond, 500 * time.Millisecond, time.Second}
++	var err error
++	for i, delay := range delays {
++		if e := ctx.Err(); e != nil {
++			return i, e
++		}
++		if e := wait(ctx, delay); e != nil {
++			return i, e
++		}
++		if e := ctx.Err(); e != nil {
++			return i, e
++		}
++		err = update()
++		if err == nil || !nfRootBindTransient(err) {
++			return i + 1, err
++		}
++	}
++	return len(delays), err
++}
++
++type nfRootBindNetwork struct {
++	name  string
++	index int
++}
++
++func nfRootBindNeedsReset(previous, current nfRootBindNetwork, dirty bool) bool {
++	return current.name != "" && current.index > 0 && (dirty || previous != current)
++}
+diff --git a/protocol/wireguard/nf_root_bind_test.go b/protocol/wireguard/nf_root_bind_test.go
+new file mode 100644
+--- /dev/null
++++ b/protocol/wireguard/nf_root_bind_test.go
+@@ -0,0 +1,75 @@
++package wireguard
++
++import (
++	"context"
++	"errors"
++	"fmt"
++	"syscall"
++	"testing"
++	"time"
++)
++
++func TestNieFiggerRootBindRetry(t *testing.T) {
++	attempts := 0
++	n, err := nfRetryRootBind(context.Background(), func() error {
++		attempts++
++		if attempts < 3 {
++			return fmt.Errorf("bind: %w", syscall.ENETUNREACH)
++		}
++		return nil
++	}, func(context.Context, time.Duration) error { return nil })
++	if err != nil || n != 3 || attempts != 3 {
++		t.Fatalf("attempts=%d calls=%d error=%v", n, attempts, err)
++	}
++}
++
++func TestNieFiggerRootBindPermanentFailure(t *testing.T) {
++	n, err := nfRetryRootBind(context.Background(), func() error { return syscall.EACCES },
++		func(context.Context, time.Duration) error { return nil })
++	if n != 1 || !errors.Is(err, syscall.EACCES) {
++		t.Fatalf("attempts=%d error=%v", n, err)
++	}
++}
++
++func TestNieFiggerRootBindLimit(t *testing.T) {
++	n, err := nfRetryRootBind(context.Background(), func() error { return syscall.ENODEV },
++		func(context.Context, time.Duration) error { return nil })
++	if n != 4 || !errors.Is(err, syscall.ENODEV) {
++		t.Fatalf("attempts=%d error=%v", n, err)
++	}
++}
++
++func TestNieFiggerRootBindCancelled(t *testing.T) {
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	n, err := nfRetryRootBind(ctx, func() error {
++		t.Fatal("cancelled handover must not reopen a socket")
++		return nil
++	}, func(context.Context, time.Duration) error {
++		cancel()
++		return nil
++	})
++	if n != 0 || !errors.Is(err, context.Canceled) {
++		t.Fatalf("attempts=%d error=%v", n, err)
++	}
++}
++
++func TestNieFiggerRootBindNetworkChange(t *testing.T) {
++	wifi := nfRootBindNetwork{name: "wlan0", index: 23}
++	mobile := nfRootBindNetwork{name: "rmnet_data3", index: 26}
++	if nfRootBindNeedsReset(wifi, wifi, false) {
++		t.Fatal("same interface must not reset a healthy device")
++	}
++	if !nfRootBindNeedsReset(wifi, mobile, false) || !nfRootBindNeedsReset(mobile, wifi, false) {
++		t.Fatal("both directions of handover must reset")
++	}
++	if !nfRootBindNeedsReset(wifi, wifi, true) {
++		t.Fatal("failed or cancelled reset must remain recoverable")
++	}
++	if nfRootBindNeedsReset(wifi, nfRootBindNetwork{}, true) {
++		t.Fatal("missing default interface must not restart")
++	}
++	if !nfRootBindNeedsReset(wifi, nfRootBindNetwork{name: "wlan0", index: 24}, false) {
++		t.Fatal("recreated interface must reset")
++	}
++}

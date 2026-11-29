@@ -55,7 +55,7 @@ class BackupFragment : NamedFragment() {
 
     var content = ""
     private val exportSettings =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { data ->
             if (data != null) {
                 runOnDefaultDispatcher {
                     try {
@@ -220,15 +220,20 @@ class BackupFragment : NamedFragment() {
                 })
             }
             if (rule) {
+                val snapshot = RouteProfiles.backupSnapshot()
+                val active = snapshot.profiles.first { it.id == snapshot.selected }
+                // Keep the active-only fields for older readers of version 1.
+                put("routingProfilesV1", JSONObject(RouteProfiles.encodeBackup(snapshot)))
+                put("dnsRulesV1", JSONArray(active.dnsRulesJson ?: "[]"))
                 put("rules", JSONArray().apply {
-                    SagerDatabase.rulesDao.allRules().forEach {
+                    active.rules.forEach {
                         put(it.toBase64Str())
                     }
                 })
             }
             if (setting) {
                 put("settings", JSONArray().apply {
-                    PublicDatabase.kvPairDao.all().forEach {
+                    PublicDatabase.kvPairDao.all().filterNot { it.key == "activeDnsRulesV1" }.forEach {
                         put(it.toBase64Str())
                     }
                 })
@@ -334,6 +339,16 @@ class BackupFragment : NamedFragment() {
     fun finishImport(
         content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
     ) {
+        val previousDnsRules = DataStore.activeDnsRulesJson
+        // Validate every DNS snapshot before any destructive database operation.
+        val routingBackup = if (rule && content.has("rules") && content.has("routingProfilesV1")) {
+            RouteProfiles.decodeBackup(content.getJSONObject("routingProfilesV1").toString())
+        } else null
+        val importedDnsRules = if (routingBackup == null && rule && content.has("rules")) {
+            (if (content.has("dnsRulesV1")) content.getJSONArray("dnsRulesV1").toString() else "[]").also {
+                io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(it)
+            }
+        } else previousDnsRules
         if (profile && content.has("profiles")) {
             val profiles = mutableListOf<ProxyEntity>()
             val jsonProfiles = content.getJSONArray("profiles")
@@ -361,7 +376,7 @@ class BackupFragment : NamedFragment() {
             SagerDatabase.groupDao.reset()
             SagerDatabase.groupDao.insert(groups)
         }
-        if (rule && content.has("rules")) {
+        if (routingBackup == null && rule && content.has("rules")) {
             val rules = mutableListOf<RuleEntity>()
             val jsonRules = content.getJSONArray("rules")
             for (i in 0 until jsonRules.length()) {
@@ -372,8 +387,10 @@ class BackupFragment : NamedFragment() {
                 rules.add(ParcelizeBridge.createRule(parcel))
                 parcel.recycle()
             }
-            SagerDatabase.rulesDao.reset()
-            SagerDatabase.rulesDao.insert(rules)
+            SagerDatabase.instance.runInTransaction {
+                SagerDatabase.rulesDao.reset()
+                SagerDatabase.rulesDao.insert(rules)
+            }
         }
         if (setting && content.has("settings")) {
             val settings = mutableListOf<KeyValuePair>()
@@ -386,8 +403,18 @@ class BackupFragment : NamedFragment() {
                 settings.add(KeyValuePair.CREATOR.createFromParcel(parcel))
                 parcel.recycle()
             }
-            PublicDatabase.kvPairDao.reset()
-            PublicDatabase.kvPairDao.insert(settings)
+            // DNS rules belong to Rules, not Settings, including old backups.
+            PublicDatabase.instance.runInTransaction {
+                PublicDatabase.kvPairDao.reset()
+                PublicDatabase.kvPairDao.insert(settings.filterNot { it.key == "activeDnsRulesV1" })
+                PublicDatabase.kvPairDao.put(KeyValuePair("activeDnsRulesV1").put(previousDnsRules))
+            }
+        }
+        if (routingBackup != null) {
+            // Apply the profile's routeFinal/dnsMain after global settings.
+            RouteProfiles.restoreBackup(routingBackup)
+        } else {
+            DataStore.activeDnsRulesJson = importedDnsRules
         }
     }
 

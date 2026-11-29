@@ -9,8 +9,45 @@ source "buildScript/lib/core/get_source_env.sh"
 ROOT="$(pwd)"
 SB="$ROOT/../sing-box"
 TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
+# Only Android builds get Cronet. Host-side tests keep the existing tags
+# and do not require the Linux Chromium toolchain.
+ANDROID_TAGS="$TAGS,nf_root_android_dns"
+if [ "${NATIVE_NAIVE:-0}" = 1 ]; then
+  ANDROID_TAGS="$ANDROID_TAGS,with_naive_outbound"
+fi
 API=24
 TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+
+# Verify the actual module selected by Go and its serialized ClientHello.
+bash "$ROOT/libcore/verify_utls.sh" "$SB"
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFigger(FirefoxFingerprint|RealityHybridOffer|RealityHybridRequiredRejectsUnsupportedFingerprint|RealityMldsa65)$' -v ./common/tls )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -run '^TestNieFiggerVlessRecordBounds$' -v ./protocol/vless/encryption )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerXHTTPAutoMode$' -v ./transport/v2rayxhttp )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^(TestNieFigger(NetworkPauseRecovery|PlatformMonitorNoPause)|TestDisconnectedTCPHalfClose)$' -v ./route )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerRootDial' -v ./common/dialer )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerRootBind' -v ./protocol/wireguard )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerAndroidNetworkRefresh' -v ./adapter )
+
+# Exercise the host-side wire codec and relay generation table before packaging
+# an experimental native core. This is not an Android device stress test.
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
+  go test -race -count=1 -v ./common/androidcli/flowmeta )
+
+# Build the embedded network observer.
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+test -n "$SDK" || { echo "Android SDK missing" >&2; exit 1; }
+ANDROID_JAR="$(find "$SDK/platforms" -name android.jar -type f | sort -V | tail -n 1)"
+D8="$(find "$SDK/build-tools" -name d8 -type f | sort -V | tail -n 1)"
+test -f "$ANDROID_JAR" && test -x "$D8" || { echo "Android platform or D8 missing" >&2; exit 1; }
+DNS_STAGE="$(mktemp -d)"
+trap 'rm -rf "$DNS_STAGE"' EXIT
+mkdir -p "$DNS_STAGE/classes" "$DNS_STAGE/dex"
+javac --release 8 -classpath "$ANDROID_JAR" -d "$DNS_STAGE/classes" "$ROOT/buildScript/lib/core/systemdns/SystemDnsHelper.java"
+"$D8" --release --min-api 26 --lib "$ANDROID_JAR" --output "$DNS_STAGE/dex" $(find "$DNS_STAGE/classes" -name '*.class')
+test -f "$DNS_STAGE/dex/classes.dex" && test "$(find "$DNS_STAGE/dex" -name '*.dex' | wc -l)" = 1
+cp "$DNS_STAGE/dex/classes.dex" "$SB/common/androidcli/manageddns/helper.dex"
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -v ./common/androidcli/manageddns ./dns/transport/local/systemconfig )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -tags "$TAGS" -run '^TestNieFiggerManagedDNSCache' -v ./dns )
 
 # ROOTCORE_ABIS="arm64-v8a" builds a single ABI (fast CI); empty = all
 build() { # abi goarch cc-prefix [GOARM]
@@ -20,7 +57,7 @@ build() { # abi goarch cc-prefix [GOARM]
   ( cd "$SB" && \
     CGO_ENABLED=1 GOOS=android GOARCH=$goarch GOARM=$goarm \
     CC="$TOOLCHAIN/${cc}${API}-clang" \
-    go build -trimpath -buildvcs=false -tags "$TAGS" \
+    go build -trimpath -buildvcs=false -tags "$ANDROID_TAGS" \
       -ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=${SING_BOX_TAG#v}" \
       -o "$ROOT/app/src/main/jniLibs/$abi/libsingbox.so" ./cmd/sing-box )
 }

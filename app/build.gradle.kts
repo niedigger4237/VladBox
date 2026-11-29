@@ -19,6 +19,17 @@ android {
         }
     }
     defaultConfig {
+        val nativeNaive = providers.gradleProperty("nativeNaive").orNull == "true"
+        buildConfigField("boolean", "NATIVE_NAIVE", nativeNaive.toString())
+        if (nativeNaive) {
+            minSdk = 24
+            // APK builds use splits.abi; only the bundle build uses ndk filters.
+            if (providers.gradleProperty("nativeBundle").orNull == "true") {
+                ndk {
+                    abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
+                }
+            }
+        }
         // Версия переопределяется только если переданы -PappVersionName / -PappVersionCode
         // (release workflow). Иначе остаются значения из nb4a.properties (задаются в setupApp()).
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
@@ -56,6 +67,7 @@ android {
 dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     implementation(fileTree("libs"))
 
@@ -88,6 +100,8 @@ dependencies {
     implementation("com.google.code.gson:gson:2.9.0")
 
     implementation("com.github.jenly1314:zxing-lite:2.1.1")
+    // QR mask selection requires the modern ZXing Core API; keep CameraScan wrapper unchanged.
+    implementation("com.google.zxing:core:3.5.3")
     implementation("com.blacksquircle.ui:editorkit:2.6.0")
     implementation("com.blacksquircle.ui:language-base:2.6.0")
     implementation("com.blacksquircle.ui:language-json:2.6.0")

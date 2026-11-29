@@ -1,6 +1,6 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
-import android.text.TextUtils
+import java.util.Base64
 import com.google.gson.Gson
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.http.HttpBean
@@ -29,9 +29,12 @@ data class VmessQRCode(
     var sni: String = "",
     var alpn: String = "",
     var fp: String = "",
+    var insecure: String = "",
     var pinSHA256: String = "",
     var pbk: String = "",
     var sid: String = "",
+    var pqv: String? = null,
+    var supportX25519MLKEM768: String? = null,
     var mode: String = "",
     var extra: String = "",
     var packetEncoding: String = "",
@@ -49,6 +52,12 @@ fun StandardV2RayBean.setTLS(boolean: Boolean) {
     security = if (boolean) "tls" else ""
 }
 
+private fun decodeVmessPayload(link: String): String =
+    Base64.getDecoder().decode(link.substringAfter("://").replace('-', '+').replace('_', '/')
+        .filterNot { it.isWhitespace() }).toString(Charsets.UTF_8)
+
+private class MissingRealityKey : IllegalArgumentException("Missing REALITY public key")
+
 fun parseV2Ray(link: String): StandardV2RayBean {
     if (link.startsWith("vless://", ignoreCase = true)) {
         val url = ("https://" + link.substringAfter("://")).toHttpUrl()
@@ -61,6 +70,10 @@ fun parseV2Ray(link: String): StandardV2RayBean {
         try {
             return parseV2RayN(link)
         } catch (e: Exception) {
+            // Recognized VMess JSON must not fall back to unrelated URI formats.
+            if (e is MissingRealityKey || runCatching {
+                    decodeVmessPayload(link).trimStart().startsWith("{")
+                }.getOrDefault(false)) throw e
             Logs.i("try v2rayN: " + e.readableMessage)
         }
     }
@@ -153,6 +166,21 @@ fun parseV2Ray(link: String): StandardV2RayBean {
 }
 
 // https://github.com/XTLS/Xray-core/issues/91
+internal fun readShareInsecure(url: HttpUrl): Boolean? {
+    val flags = listOf("insecure", "allowInsecure", "allow_insecure")
+        .flatMap { url.queryParameterValues(it) }
+        .filterNot { it.isNullOrBlank() }
+        .map {
+            when (it!!.lowercase()) {
+                "1", "true" -> true
+                "0", "false" -> false
+                else -> throw IllegalArgumentException("Invalid TLS verification flag")
+            }
+        }.distinct()
+    require(flags.size <= 1) { "Conflicting TLS verification flags" }
+    return flags.singleOrNull()
+}
+
 fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
     serverAddress = url.host
     serverPort = url.port
@@ -169,20 +197,24 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
         path = url.pathSegments.joinToString("/")
     }
 
-    type = url.queryParameter("type") ?: "tcp"
-    if (type == "h2" || url.queryParameter("headerType") == "http") type = "http"
+    type = when (val transport = url.queryParameter("type") ?: "tcp") {
+        "splithttp" -> "xhttp"
+        "raw" -> "tcp"
+        else -> transport
+    }
+    if (type == "h2" || (type == "tcp" && url.queryParameter("headerType") == "http")) type = "http"
 
     security = url.queryParameter("security")
     if (security.isNullOrBlank()) {
         security = if (this is TrojanBean) "tls" else "none"
     }
 
+    if (security == "reality" && url.queryParameter("pbk").isNullOrBlank()) throw MissingRealityKey()
+
     when (security) {
         "tls", "reality" -> {
             security = "tls"
-            url.queryParameter("allowInsecure")?.let {
-                allowInsecure = it == "1" || it == "true"
-            }
+            readShareInsecure(url)?.let { allowInsecure = it }
             url.queryParameter("sni")?.let {
                 sni = it
             }
@@ -201,10 +233,10 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
             url.queryParameter("sid")?.let {
                 realityShortId = it
             }
-            (url.queryParameter("support-x25519mlkem768")
-                ?: url.queryParameter("support_x25519mlkem768"))?.let {
-                realityHybrid = it == "1" || it.equals("true", ignoreCase = true)
-            }
+            realityMldsa65Verify = validateRealityMldsa65(url.queryParameter("pqv").orEmpty())
+            require(realityMldsa65Verify.isEmpty() || !realityPubKey.isNullOrBlank()) { "pqv requires REALITY public key" }
+            realityHybridMode = parseRealityHybridMode(url.queryParameter("support-x25519mlkem768")
+                ?: url.queryParameter("support_x25519mlkem768"))
         }
     }
 
@@ -274,6 +306,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
 
     url.queryParameter("packetEncoding")?.let {
         when (it) {
+            "", "none" -> packetEncoding = 0
             "packet", "packetaddr" -> packetEncoding = 1
             "xudp" -> packetEncoding = 2
         }
@@ -344,7 +377,7 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
 // SagerNet's
 // Do not support some format and then throw exception
 fun parseV2RayN(link: String): VMessBean {
-    val result = link.substringAfter("vmess://").decodeBase64UrlSafe()
+    val result = decodeVmessPayload(link)
     if (result.contains("= vmess")) {
         return parseCsvVMess(result)
     }
@@ -352,10 +385,10 @@ fun parseV2RayN(link: String): VMessBean {
     val vmessQRCode = Gson().fromJson(result, VmessQRCode::class.java)
 
     // Although VmessQRCode fields are non null, looks like Gson may still create null fields
-    if (TextUtils.isEmpty(vmessQRCode.add)
-        || TextUtils.isEmpty(vmessQRCode.port)
-        || TextUtils.isEmpty(vmessQRCode.id)
-        || TextUtils.isEmpty(vmessQRCode.net)
+    if (vmessQRCode.add.isNullOrBlank()
+        || vmessQRCode.port.isNullOrBlank()
+        || vmessQRCode.id.isNullOrBlank()
+        || vmessQRCode.net.isNullOrBlank()
     ) {
         throw Exception("invalid VmessQRCode")
     }
@@ -366,20 +399,36 @@ fun parseV2RayN(link: String): VMessBean {
     bean.encryption = vmessQRCode.scy
     bean.uuid = vmessQRCode.id
     bean.alterId = vmessQRCode.aid.toIntOrNull()
-    bean.type = vmessQRCode.net
+    bean.type = when (vmessQRCode.net) {
+        "splithttp" -> "xhttp"
+        "raw" -> "tcp"
+        "mkcp" -> "kcp"
+        else -> vmessQRCode.net
+    }
     bean.host = vmessQRCode.host
     bean.path = vmessQRCode.path
     val headerType = vmessQRCode.type
     bean.tlsPubKeySha256 = vmessQRCode.pinSHA256.orEmpty()
     bean.realityPubKey = vmessQRCode.pbk.orEmpty()
+    if (vmessQRCode.tls == "reality" && bean.realityPubKey.isBlank()) throw MissingRealityKey()
     bean.realityShortId = vmessQRCode.sid.orEmpty()
+    bean.realityMldsa65Verify = validateRealityMldsa65(vmessQRCode.pqv.orEmpty())
+    require(bean.realityMldsa65Verify.isEmpty() || bean.realityPubKey.isNotBlank()) { "pqv requires REALITY public key" }
+    bean.realityHybridMode = parseRealityHybridMode(vmessQRCode.supportX25519MLKEM768)
     bean.xhttpMode = vmessQRCode.mode.orEmpty()
     bean.xhttpExtra = vmessQRCode.extra.orEmpty()
     bean.vlessNetwork = vmessQRCode.network.orEmpty()
     bean.wsMaxEarlyData = vmessQRCode.ed.coerceAtLeast(0)
     bean.earlyDataHeaderName = vmessQRCode.eh.orEmpty()
     bean.packetEncoding = when (vmessQRCode.packetEncoding) { "packet", "packetaddr" -> 1; "xudp" -> 2; else -> 0 }
-    if (bean.type == "kcp") { bean.kcpHeader = headerType.orEmpty(); bean.kcpSeed = vmessQRCode.seed.orEmpty() }
+    if (bean.type == "kcp") {
+        bean.kcpHeader = headerType.orEmpty()
+        val seed = vmessQRCode.seed.orEmpty()
+        val legacySeed = vmessQRCode.path.orEmpty()
+        require(seed.isBlank() || legacySeed.isBlank() || seed == legacySeed) { "Conflicting VMess mKCP seeds" }
+        bean.kcpSeed = seed.ifBlank { legacySeed }
+        bean.path = ""
+    }
 
     when (bean.type) {
         "", "tcp", "raw" -> {
@@ -395,6 +444,7 @@ fun parseV2RayN(link: String): VMessBean {
             if (bean.sni.isNullOrBlank()) bean.sni = bean.host
             bean.alpn = vmessQRCode.alpn
             bean.utlsFingerprint = vmessQRCode.fp
+            bean.allowInsecure = vmessQRCode.insecure.orEmpty() in setOf("1", "true")
         }
     }
 
@@ -469,15 +519,18 @@ fun VMessBean.toV2rayN(): String {
         sni = bean.sni
         alpn = bean.alpn.replace("\n", ",")
         fp = bean.utlsFingerprint
-        if (bean.isTLS()) pinSHA256 = bean.tlsPubKeySha256
-        if (bean.isTLS() && bean.realityPubKey.isNotBlank()) { pbk = bean.realityPubKey; sid = bean.realityShortId }
-        if (net == "xhttp") { mode = bean.xhttpMode; extra = bean.xhttpExtra }
-        if (net == "kcp") { type = bean.kcpHeader; seed = bean.kcpSeed }
+        if (bean.isTLS()) {
+            pinSHA256 = bean.tlsPubKeySha256
+            insecure = if (bean.allowInsecure) "1" else "0"
+        }
+        if (bean.isTLS() && bean.realityPubKey.isNotBlank()) { pbk = bean.realityPubKey; sid = bean.realityShortId; pqv = bean.realityMldsa65Verify?.takeIf { it.isNotBlank() }; supportX25519MLKEM768 = realityHybridQueryValue(bean.effectiveRealityHybridMode()) }
+        if (net == "xhttp") { mode = bean.xhttpMode; extra = XhttpExtra.toShareExtra(bean.xhttpExtra, bean.xhttpMode, bean.isTLS() && bean.realityPubKey.isNotBlank()) }
+        if (net == "kcp") { type = bean.kcpHeader; seed = bean.kcpSeed; path = bean.kcpSeed }
         if (net == "ws") { ed = bean.wsMaxEarlyData; eh = bean.earlyDataHeaderName }
         network = bean.vlessNetwork
         packetEncoding = when (bean.packetEncoding) { 1 -> "packetaddr"; 2 -> "xudp"; else -> "" }
     }.let {
-        NGUtil.encode(Gson().toJson(it))
+        Base64.getEncoder().encodeToString(Gson().toJson(it).toByteArray(Charsets.UTF_8))
     }
 }
 
@@ -541,10 +594,11 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
             if (xhttpMode.isNotBlank() && xhttpMode != "auto") {
                 builder.addQueryParameter("mode", xhttpMode)
             }
-            if (xhttpExtra.isNotBlank()) builder.addQueryParameter("extra", xhttpExtra)
+            if (xhttpExtra.isNotBlank()) builder.addQueryParameter("extra", XhttpExtra.toShareExtra(xhttpExtra, xhttpMode, isTLS() && realityPubKey.isNotBlank()))
         }
     }
 
+    if (isTrojan && security == "none") builder.addQueryParameter("security", "none")
     if (security.isNotBlank() && security != "none") {
         builder.addQueryParameter("security", security)
         when (security) {
@@ -559,9 +613,11 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
                     builder.addQueryParameter("cert", certificates)
                 }
                 if (tlsPubKeySha256.isNotBlank()) builder.addQueryParameter("pinSHA256", tlsPubKeySha256)
-                if (allowInsecure) {
-                    builder.addQueryParameter("allowInsecure", "1")
-                }
+                if (realityPubKey.isBlank()) {
+                    val flag = if (allowInsecure) "1" else "0"
+                    builder.addQueryParameter("allowInsecure", flag)
+                    builder.addQueryParameter("insecure", flag)
+                } else if (allowInsecure) builder.addQueryParameter("allowInsecure", "1")
                 if (utlsFingerprint.isNotBlank()) {
                     builder.addQueryParameter("fp", utlsFingerprint)
                 }
@@ -569,13 +625,15 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
                     builder.setQueryParameter("security", "reality")
                     builder.addQueryParameter("pbk", realityPubKey)
                     builder.addQueryParameter("sid", realityShortId)
-                    if (realityHybrid) builder.addQueryParameter("support-x25519mlkem768", "true")
+                    realityMldsa65Verify?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("pqv", it) }
+                    realityHybridQueryValue(effectiveRealityHybridMode())?.let { builder.addQueryParameter("support-x25519mlkem768", it) }
                 }
             }
         }
     }
 
     when (packetEncoding) {
+        0 -> if (isVLESS) builder.addQueryParameter("packetEncoding", "none")
         1 -> {
             builder.addQueryParameter("packetEncoding", "packetaddr")
         }
@@ -686,8 +744,11 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
                 type = "xhttp"
                 if (bean.host.isNotBlank()) host = bean.host
                 path = bean.path.takeIf { it.isNotBlank() } ?: "/"
-                mode = bean.xhttpMode.takeIf { it.isNotBlank() } ?: "auto"
-                XhttpExtra.toSingBox(bean.xhttpExtra, mode).forEach { (k, v) ->
+                val requestedMode = bean.xhttpMode.takeIf { it.isNotBlank() } ?: "auto"
+                val reality = bean.isTLS() && bean.realityPubKey.isNotBlank()
+                val extra = XhttpExtra.toSingBox(bean.xhttpExtra, requestedMode, reality)
+                mode = XhttpExtra.resolveMode(requestedMode, reality, extra.containsKey("download"))
+                extra.forEach { (k, v) ->
                     _hack_config_map[k] = v
                 }
             }
@@ -768,7 +829,10 @@ fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
                 enabled = true
                 public_key = bean.realityPubKey
                 short_id = bean.realityShortId
-                if (bean.realityHybrid) _hack_config_map["support_x25519mlkem768"] = true
+                validateRealityMldsa65(bean.realityMldsa65Verify.orEmpty()).takeIf { it.isNotEmpty() }?.let { _hack_config_map["mldsa65_verify"] = it }
+                val mode = bean.effectiveRealityHybridMode()
+                _hack_config_map["support_x25519mlkem768"] = mode != "disabled"
+                if (mode == "enabled") _hack_config_map["require_x25519mlkem768"] = true
             }
             if (fp.isNullOrBlank()) fp = "chrome"
         }

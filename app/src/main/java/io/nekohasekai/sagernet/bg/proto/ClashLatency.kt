@@ -12,28 +12,71 @@ import kotlin.coroutines.resumeWithException
 import java.net.HttpURLConnection
 import java.net.Proxy
 import java.net.URL
-import java.util.concurrent.Executors
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.FutureTask
 import java.util.concurrent.atomic.AtomicReference
 import org.json.JSONObject
 
-internal const val LATENCY_TEST_TIMEOUT_MS = 5000
-internal const val LATENCY_REQUEST_TIMEOUT_MS = 20000L
-internal const val GROUP_LATENCY_TEST_TIMEOUT_MS = 10000
-private const val GROUP_LATENCY_REQUEST_TIMEOUT_MS = 32000L
+internal const val LATENCY_TEST_TIMEOUT_MS = LatencyPolicy.PROBE_TIMEOUT_MS
+internal const val LATENCY_REQUEST_TIMEOUT_MS = LatencyPolicy.API_REQUEST_TIMEOUT_MS
+// A group has one shared deadline for all its members, not a per-node deadline.
+internal const val GROUP_LATENCY_TEST_TIMEOUT_MS = LatencyPolicy.GROUP_TIMEOUT_MS
+private const val GROUP_LATENCY_REQUEST_TIMEOUT_MS = LatencyPolicy.GROUP_REQUEST_TIMEOUT_MS
+
+internal class LatencyControlException(message: String, cause: Throwable? = null) :
+    IllegalStateException(message, cause)
 
 internal class ClashHttpException(val status: Int, message: String) : IllegalStateException(message)
+
+internal class RootApiProcessException(val exitCode: Int) : IllegalStateException("Root API request failed (exit $exitCode)")
+
+/** Check the authenticated local control plane, not the remote test URL.
+ * Only the initial automatic ROOT probe uses this bounded readiness check. */
+internal suspend fun awaitRootLatencyApi(sameSession: () -> Boolean) {
+    for (attempt in 0..2) {
+        if (!sameSession()) throw ActiveProfileChangedException()
+        try {
+            val response = kotlinx.coroutines.withTimeoutOrNull(1200L) {
+                clashRequest("version", readTimeoutMs = 1000)
+            } ?: throw LatencyControlException("Local API readiness timed out")
+            check(response.optString("version").isNotBlank()) { "Local API version response missing" }
+            if (!sameSession()) throw ActiveProfileChangedException()
+            return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (e is ActiveProfileChangedException || e is ClashHttpException || attempt == 2) throw e
+        }
+        kotlinx.coroutines.delay(if (attempt == 0) 100L else 200L)
+    }
+}
 
 internal fun io.nekohasekai.sagernet.database.ProxyEntity.isRawCoreConfig(): Boolean =
     type == io.nekohasekai.sagernet.database.ProxyEntity.TYPE_CONFIG && configBean?.type == 0
 
 internal suspend fun clashDelay(tag: String = TAG_PROXY, url: String = DataStore.connectionTestURL): Int {
     require(url.startsWith("https://", true) || url.startsWith("http://", true)) { "Invalid connection test URL" }
-    val result = kotlinx.coroutines.withTimeoutOrNull(LATENCY_REQUEST_TIMEOUT_MS) {
-        clashRequest("proxies/" + Uri.encode(tag) + "/delay?timeout=" + LATENCY_TEST_TIMEOUT_MS + "&url=" + Uri.encode(url))
-    } ?: throw java.net.SocketTimeoutException("Clash API latency request timed out")
-    val delay = result.optInt("delay", -1)
-    check(delay > 0) { result.optString("message").ifBlank { "No valid latency returned" } }
-    return delay
+    val result = try {
+        kotlinx.coroutines.withTimeoutOrNull(LATENCY_REQUEST_TIMEOUT_MS) {
+            clashRequest("proxies/" + Uri.encode(tag) + "/delay?timeout=" + LATENCY_TEST_TIMEOUT_MS + "&url=" + Uri.encode(url))
+        } ?: throw LatencyControlException("Clash API latency request timed out")
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: ClashHttpException) {
+        when (LatencyPolicy.httpFailure(e.status)) {
+            LatencyPolicy.HttpFailure.TIMEOUT -> throw java.net.SocketTimeoutException("Latency probe timed out")
+            LatencyPolicy.HttpFailure.PROBE -> throw e
+            LatencyPolicy.HttpFailure.CONTROL -> throw LatencyControlException("Local latency API HTTP ${e.status}", e)
+        }
+    } catch (e: LatencyControlException) {
+        throw e
+    } catch (e: Exception) {
+        throw LatencyControlException("Local latency API unavailable", e)
+    }
+    return LatencyPolicy.requirePositive(result.optInt("delay", -1))
 }
 
 /** Native group API returns a map of successful outbound tags to milliseconds.
@@ -47,37 +90,87 @@ internal suspend fun clashGroupDelay(group: String, tags: List<String>, url: Str
         val result = kotlinx.coroutines.withTimeoutOrNull(GROUP_LATENCY_REQUEST_TIMEOUT_MS) {
             clashRequest("group/" + Uri.encode(group) + "/delay?timeout=" + GROUP_LATENCY_TEST_TIMEOUT_MS + "&url=" + Uri.encode(url),
                 readTimeoutMs = GROUP_LATENCY_TEST_TIMEOUT_MS + 3000)
-        } ?: throw java.net.SocketTimeoutException("Clash group latency request timed out")
+        } ?: throw LatencyControlException("Clash group latency request timed out")
         return distinct.mapNotNull { tag -> result.optInt(tag, -1).takeIf { it > 0 }?.let { tag to it } }.toMap()
     } catch (e: ClashHttpException) {
-        if (e.status !in listOf(404, 405, 501)) throw e
+        if (e.status == 504 || e.status == 408)
+            throw java.net.SocketTimeoutException("Group latency probe timed out")
+        if (e.status !in listOf(404, 405, 501))
+            throw LatencyControlException("Local group latency API HTTP ${e.status}", e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: LatencyControlException) {
+        throw e
+    } catch (e: java.net.SocketTimeoutException) {
+        throw LatencyControlException("Local group latency API unavailable", e)
+    } catch (e: Exception) {
+        throw LatencyControlException("Local group latency API unavailable", e)
     }
-    // Some cores expose a synthetic GLOBAL in /proxies but no matching real group.
-    // Limit concurrency and preserve cancellation; never retry real group timeouts.
-    return kotlinx.coroutines.coroutineScope {
-        val results = linkedMapOf<String, Int>()
-        for (chunk in distinct.chunked(5)) {
-            val batch = chunk.map { tag ->
-                async {
-                    try { tag to clashDelay(tag, url) }
-                    catch (e: CancellationException) { throw e }
-                    catch (_: Exception) { null }
-                }
-            }.awaitAll()
-            batch.filterNotNull().forEach { (tag, delay) -> results[tag] = delay }
-        }
-        results
-    }
+    // Some cores expose a group in /proxies without a matching group endpoint.
+    // Never retry a real group timeout.
+    return clashOutboundDelays(distinct, url)
 }
 
-internal suspend fun activeProfileDelay(expectedProfile: Long = DataStore.currentProfile, url: String = DataStore.connectionTestURL): Int {
-    check(DataStore.serviceState.connected && expectedProfile > 0 && DataStore.currentProfile == expectedProfile) { "Active profile changed or disconnected" }
-    val delay = clashDelay(url = url)
-    check(DataStore.serviceState.connected && DataStore.currentProfile == expectedProfile) { "Active profile changed during test" }
+/** Test explicit outbounds on the running core, without invoking group fan-out. */
+internal suspend fun clashOutboundDelays(
+    tags: List<String>,
+    url: String = DataStore.connectionTestURL,
+    verifySession: suspend () -> Unit = {}
+): Map<String, Int> = kotlinx.coroutines.coroutineScope {
+    val results = linkedMapOf<String, Int>()
+    for (chunk in tags.distinct().chunked(ClashRequestPolicy.PROBE_WORKERS)) {
+        verifySession()
+        val batch = chunk.map { tag ->
+            async {
+                verifySession()
+                try { tag to clashDelay(tag, url) }
+                catch (e: CancellationException) { throw e }
+                catch (e: LatencyControlException) { throw e }
+                catch (_: Exception) { null }
+            }
+        }.awaitAll()
+        verifySession()
+        batch.filterNotNull().forEach { (tag, delay) -> results[tag] = delay }
+    }
+    results
+}
+
+internal class ActiveProfileChangedException : IllegalStateException("Active profile changed or disconnected during test")
+
+internal suspend fun activeProfileDelay(
+    expectedProfile: Long = DataStore.currentProfile,
+    url: String = DataStore.connectionTestURL,
+    sameSession: suspend () -> Boolean = { true }
+): Int {
+    suspend fun verify() {
+        if (!DataStore.serviceState.connected || expectedProfile <= 0 ||
+            DataStore.currentProfile != expectedProfile || !sameSession())
+            throw ActiveProfileChangedException()
+    }
+    verify()
+    val delay = try {
+        clashDelay(url = url)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        verify()
+        throw e
+    }
+    verify()
     return delay
 }
 
-private val dashboardExecutor = Executors.newCachedThreadPool()
+// Keep ordinary reads and selection commands responsive during mass URL tests.
+private fun clashExecutor(workers: Int, capacity: Int, name: String) = ThreadPoolExecutor(
+    workers, workers, 30L, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(capacity),
+    { task -> Thread(task, name).apply { isDaemon = true } },
+).apply { allowCoreThreadTimeOut(true) }
+
+private val dashboardExecutor = clashExecutor(ClashRequestPolicy.CONTROL_WORKERS, 8, "clash-control")
+private val latencyExecutor = clashExecutor(ClashRequestPolicy.PROBE_WORKERS, 16, "clash-probe")
+
+private data class RootApiHint(val mode: String, val profile: Long, val expires: Long)
+@Volatile private var rootApiHint: RootApiHint? = null
 
 private class DashboardRequestHandle {
     val connection = AtomicReference<HttpURLConnection?>()
@@ -88,7 +181,9 @@ private class DashboardRequestHandle {
         cancelled = true
         process.getAndSet(null)?.destroy()
         connection.getAndSet(null)?.let { conn ->
-            dashboardExecutor.execute { conn.disconnect() }
+            // Do not enqueue cleanup behind the blocked request workers.
+            Thread({ runCatching { conn.disconnect() } }, "clash-api-close")
+                .apply { isDaemon = true }.start()
         }
     }
 
@@ -101,24 +196,58 @@ internal suspend fun clashRequest(path: String, method: String = "GET", body: JS
     readTimeoutMs: Int = LATENCY_TEST_TIMEOUT_MS + 3000): JSONObject =
     suspendCancellableCoroutine { continuation ->
         val handle = DashboardRequestHandle()
-        continuation.invokeOnCancellation { handle.cancel() }
-        dashboardExecutor.execute {
+        val executor = if (ClashRequestPolicy.isProbe(path, method)) latencyExecutor else dashboardExecutor
+        val task = FutureTask<Unit> {
             try {
                 handle.checkActive()
                 val rootMode = io.nekohasekai.sagernet.database.DataStore.serviceMode in listOf(
                     io.nekohasekai.sagernet.Key.MODE_ROOT_TUN, io.nekohasekai.sagernet.Key.MODE_ROOT_TPROXY,
                     io.nekohasekai.sagernet.Key.MODE_ROOT_TUN2SOCKS, io.nekohasekai.sagernet.Key.MODE_ROOT_BPF2SOCKS)
-                val result = try {
+                val mode = DataStore.serviceMode
+                val profile = DataStore.currentProfile
+                val hint = rootApiHint
+                val useRoot = rootMode && hint != null && hint.mode == mode && hint.profile == profile &&
+                    android.os.SystemClock.elapsedRealtime() < hint.expires
+                val result = if (useRoot) {
+                    dashboardRoot(path, method, body, handle, readTimeoutMs)
+                } else try {
                     dashboardDirect(path, method, body, handle, readTimeoutMs)
                 } catch (e: java.io.IOException) {
                     handle.checkActive()
-                    if (!rootMode) throw e
-                    dashboardRoot(path, method, body, handle, readTimeoutMs)
+                    // A failed read after PUT may still mean the core applied
+                    // the mutation. Never blindly replay it through root.
+                    if (!rootMode || method != "GET") throw e
+                    // Once a latency request reaches the core, a failed read
+                    // must not launch another expensive probe via su.
+                    if (ClashRequestPolicy.isProbe(path, method) && e !is java.net.ConnectException &&
+                        e !is java.net.NoRouteToHostException &&
+                        !(e is java.net.SocketTimeoutException &&
+                            e.message.orEmpty().contains("connect", ignoreCase = true))) throw e
+                    dashboardRoot(path, method, body, handle, readTimeoutMs).also {
+                        handle.checkActive()
+                        rootApiHint = RootApiHint(mode, profile, android.os.SystemClock.elapsedRealtime() + 15000L)
+                    }
                 }
+                handle.checkActive()
                 if (continuation.isActive) continuation.resume(result)
             } catch (e: Exception) {
                 if (continuation.isActive) continuation.resumeWithException(e)
             }
+        }
+        continuation.invokeOnCancellation {
+            task.cancel(true)
+            executor.remove(task)
+            handle.cancel()
+        }
+        try {
+            if (continuation.isActive) {
+                executor.execute(task)
+                // Cancellation can race the initial enqueue.
+                if (!continuation.isActive) executor.remove(task)
+            }
+        } catch (e: RejectedExecutionException) {
+            if (continuation.isActive) continuation.resumeWithException(
+                IllegalStateException("Local API request queue is full"))
         }
     }
 
@@ -171,7 +300,8 @@ private fun dashboardRoot(path: String, method: String, body: JSONObject?, handl
     try {
         handle.checkActive()
         val response = process.inputStream.bufferedReader().use { it.readText() }
-        check(process.waitFor() == 0) { "Root API request failed" }
+        val exitCode = process.waitFor()
+        if (exitCode != 0) throw RootApiProcessException(exitCode)
         val status = response.lineSequence().firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull()
         val content = response.substringAfter("\r\n\r\n", response.substringAfter("\n\n", ""))
         if (status == null || status !in 200..299) {

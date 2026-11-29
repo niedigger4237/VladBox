@@ -1,5 +1,6 @@
 package io.nekohasekai.sagernet.ui
 
+import io.nekohasekai.sagernet.ktx.parcelableCompat
 import androidx.compose.runtime.collectAsState
 
 import android.annotation.SuppressLint
@@ -61,6 +62,8 @@ import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeLi
 import io.nekohasekai.sagernet.databinding.LayoutProfileListBinding
 import io.nekohasekai.sagernet.databinding.LayoutProgressListBinding
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonExport
 import io.nekohasekai.sagernet.fmt.toUniversalLink
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.group.RawUpdater
@@ -307,67 +310,87 @@ class ConfigurationFragment @JvmOverloads constructor(
         return super.onKeyDown(ketCode, event)
     }
 
+    // Imports may finish after navigation or Activity recreation. Never call
+    // requireActivity/requireContext from their asynchronous result handlers.
+    private fun showImportMessage(message: CharSequence) {
+        val host = activity as? MainActivity
+        if (isAdded && view != null && host != null && !host.isFinishing && !host.isDestroyed) {
+            host.snackbar(message).show()
+        } else {
+            android.widget.Toast.makeText(app, message, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+
     private val importFile =
         registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
-            if (file != null) runOnDefaultDispatcher {
-                try {
-                    val fileName =
-                        requireContext().contentResolver.query(file, null, null, null, null)
-                            ?.use { cursor ->
-                                cursor.moveToFirst()
-                                cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME)
-                                    .let(cursor::getString)
-                            }
-                    val proxies = mutableListOf<AbstractBean>()
-                    if (fileName != null && fileName.endsWith(".zip")) {
-                        // try parse wireguard zip
-                        val zip =
-                            ZipInputStream(requireContext().contentResolver.openInputStream(file)!!)
-                        while (true) {
-                            val entry = zip.nextEntry ?: break
-                            if (entry.isDirectory) continue
-                            val fileText = zip.bufferedReader().readText()
-                            RawUpdater.parseRaw(fileText, entry.name)
-                                ?.let { pl -> proxies.addAll(pl) }
-                            zip.closeEntry()
+            if (file != null) {
+                // Capture a resolver while the picker result is delivered.
+                val resolver = app.contentResolver
+                runOnDefaultDispatcher {
+                    try {
+                        val fileName = resolver.query(file, null, null, null, null)?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val column = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                if (column >= 0) cursor.getString(column) else null
+                            } else null
                         }
-                        zip.closeQuietly()
-                    } else {
-                        val fileText =
-                            requireContext().contentResolver.openInputStream(file)!!.use {
+                        val proxies = mutableListOf<AbstractBean>()
+                        var xrayProfiles = false
+                        val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
+                        if (fileName?.endsWith(".zip", ignoreCase = true) == true) {
+                            ZipInputStream(requireNotNull(resolver.openInputStream(file))).use { zip ->
+                                while (true) {
+                                    val entry = zip.nextEntry ?: break
+                                    try {
+                                        if (!entry.isDirectory) {
+                                            val fileText = zip.bufferedReader().readText()
+                                            RawUpdater.parseRaw(fileText, entry.name, { xrayChains.addAll(it) }) { xrayProfiles = true }
+                                                ?.let { proxies.addAll(it) }
+                                        }
+                                    } finally {
+                                        zip.closeEntry()
+                                    }
+                                }
+                            }
+                        } else {
+                            val fileText = requireNotNull(resolver.openInputStream(file)).use {
                                 it.bufferedReader().readText()
                             }
-                        RawUpdater.parseRaw(fileText, fileName ?: "")
-                            ?.let { pl -> proxies.addAll(pl) }
-                    }
-                    if (proxies.isEmpty()) onMainDispatcher {
-                        snackbar(getString(R.string.no_proxies_found_in_file)).show()
-                    } else import(proxies)
-                } catch (e: SubscriptionFoundException) {
-                    (requireActivity() as MainActivity).importSubscription(e.link.toUri())
-                } catch (e: Exception) {
-                    Logs.w(e)
-                    onMainDispatcher {
-                        snackbar(e.readableMessage).show()
+                            RawUpdater.parseRaw(fileText, fileName ?: "", { xrayChains.addAll(it) }) { xrayProfiles = true }
+                                ?.let { proxies.addAll(it) }
+                        }
+                        if (proxies.isEmpty()) onMainDispatcher {
+                            showImportMessage(app.getString(R.string.no_proxies_found_in_file))
+                        } else import(proxies, xrayProfiles, xrayChains)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: SubscriptionFoundException) {
+                        onMainDispatcher {
+                            (activity as? MainActivity)?.takeUnless { it.isFinishing || it.isDestroyed }?.importSubscription(e.link.toUri())
+                        }
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                        onMainDispatcher {
+                            showImportMessage(e.readableMessage)
+                        }
                     }
                 }
             }
         }
 
-    suspend fun import(proxies: List<AbstractBean>) {
+    suspend fun import(proxies: List<AbstractBean>, xrayProfiles: Boolean = false, xrayChains: List<XrayJsonImport.ImportedChain> = emptyList()) {
         val targetId = DataStore.selectedGroupForImport()
-        for (proxy in proxies) {
-            ProfileManager.createProfile(targetId, proxy)
+        if (xrayChains.isNotEmpty()) {
+            ProfileManager.createImportedChains(targetId, proxies, xrayChains)
+        } else {
+            for (proxy in proxies) ProfileManager.createProfile(targetId, proxy)
         }
         onMainDispatcher {
             DataStore.editingGroup = targetId
-            snackbar(
-                requireContext().resources.getQuantityString(
-                    R.plurals.added, proxies.size, proxies.size
-                )
-            ).show()
+            val count = proxies.size + xrayChains.size
+            val added = app.resources.getQuantityString(R.plurals.added, count, count)
+            showImportMessage(if (xrayProfiles) "$added. ${app.getString(R.string.xray_import_profiles_only)}" else added)
         }
-
     }
 
     override fun onMenuItemClick(item: MenuItem): Boolean = onProfileAction(item.itemId)
@@ -399,17 +422,22 @@ class ConfigurationFragment @JvmOverloads constructor(
                     snackbar(getString(R.string.clipboard_empty)).show()
                 } else runOnDefaultDispatcher {
                     try {
-                        val proxies = RawUpdater.parseRaw(text)
+                        var xrayProfiles = false
+                        val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
+                        val proxies = RawUpdater.parseRaw(text, onXrayChains = { xrayChains.addAll(it) }) { xrayProfiles = true }
                         if (proxies.isNullOrEmpty()) onMainDispatcher {
-                            snackbar(getString(R.string.no_proxies_found_in_clipboard)).show()
-                        } else import(proxies)
+                            showImportMessage(app.getString(R.string.no_proxies_found_in_clipboard))
+                        } else import(proxies, xrayProfiles, xrayChains)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
                     } catch (e: SubscriptionFoundException) {
-                        (requireActivity() as MainActivity).importSubscription(e.link.toUri())
+                        onMainDispatcher {
+                            (activity as? MainActivity)?.takeUnless { it.isFinishing || it.isDestroyed }?.importSubscription(e.link.toUri())
+                        }
                     } catch (e: Exception) {
                         Logs.w(e)
-
                         onMainDispatcher {
-                            snackbar(e.readableMessage).show()
+                            showImportMessage(e.readableMessage)
                         }
                     }
                 }
@@ -895,34 +923,57 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 urlTestPending.value = profiles.map { it.id }.toSet()
                 val queue = ConcurrentLinkedQueue(profiles)
+                // Freeze URL and concurrency for this batch instead of reading
+                // changing preferences independently in every worker.
+                val tester = UrlTest((activity as? MainActivity)?.connection?.service)
+                val workerCount = io.nekohasekai.sagernet.bg.proto.TestConcurrencyPolicy.workerCount(
+                    DataStore.connectionTestConcurrent, profiles.size,
+                    io.nekohasekai.sagernet.bg.proto.TestCoreAdmission.lowRamDevice
+                )
                 coroutineScope {
-                    repeat(DataStore.connectionTestConcurrent.coerceAtLeast(1).coerceAtMost(profiles.size)) {
+                    repeat(workerCount) {
                         launch {
-                            val tester = UrlTest()
                             while (isActive) {
                                 val profile = queue.poll() ?: break
                                 try {
+                                    // Snapshot before the builder mutates runtime-only bean fields.
+                                    val testedBean = profile.requireBean().clone()
                                     val result = withContext(Dispatchers.IO) {
                                         try {
                                             Triple(1, tester.doTest(profile), null)
+                                        } catch (e: io.nekohasekai.sagernet.bg.proto.ActiveProfileChangedException) {
+                                            null
                                         } catch (e: PluginManager.PluginNotFoundException) {
                                             Triple(2, 0, e.readableMessage)
-                                        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-                                            Triple(2, 0, app.getString(R.string.connection_test_timeout))
                                         } catch (e: kotlinx.coroutines.CancellationException) {
                                             throw e
-                                        } catch (e: java.net.SocketTimeoutException) {
-                                            Triple(2, 0, app.getString(R.string.connection_test_timeout))
+                                        } catch (e: io.nekohasekai.sagernet.bg.proto.LatencyControlException) {
+                                            // A broken local controller says nothing about the server.
+                                            Logs.w(e)
+                                            null
                                         } catch (e: Exception) {
-                                            Triple(3, 0, e.readableMessage)
+                                            when (io.nekohasekai.sagernet.bg.proto.LatencyPolicy.failure(e)) {
+                                                io.nekohasekai.sagernet.bg.proto.LatencyPolicy.Failure.TIMEOUT ->
+                                                    Triple(2, 0, app.getString(R.string.connection_test_timeout))
+                                                io.nekohasekai.sagernet.bg.proto.LatencyPolicy.Failure.REFUSED ->
+                                                    Triple(2, 0, app.getString(R.string.connection_test_refused))
+                                                else -> Triple(3, 0, e.readableMessage)
+                                            }
                                         }
                                     }
                                     ensureActive()
-                                    withContext(Dispatchers.IO) {
+                                    if (result != null) withContext(Dispatchers.IO) {
                                         val (status, ping, error) = result
-                                        if (SagerDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0) {
-                                            ProfileManager.postUpdate(profile.id)
-                                        }
+                                        // A subscription refresh or edit can replace the bean
+                                        // while a latency probe is running. Commit only against
+                                        // the same configuration, atomically with the comparison.
+                                        val stored = SagerDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+                                            val latest = SagerDatabase.proxyDao.getById(profile.id)
+                                            latest != null && latest.groupId == groupId &&
+                                                latest.type == profile.type && latest.requireBean() == testedBean &&
+                                                SagerDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0
+                                        })
+                                        if (stored) ProfileManager.postUpdate(profile.id)
                                     }
                                 } catch (e: kotlinx.coroutines.CancellationException) {
                                     throw e
@@ -1112,7 +1163,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         override fun onViewStateRestored(savedInstanceState: Bundle?) {
             super.onViewStateRestored(savedInstanceState)
 
-            savedInstanceState?.getParcelable<ProxyGroup>("proxyGroup")?.also {
+            savedInstanceState?.parcelableCompat("proxyGroup", ProxyGroup::class.java)?.also {
                 proxyGroup = it
                 onViewCreated(requireView(), null)
             }
@@ -1378,6 +1429,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     for ((_, item) in actions) {
                         SagerDatabase.proxyDao.addProxy(item)
                     }
+                    SagerNet.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
                     for ((index, item) in actions) {
                         configurationListView.post {
                             configurationList[item.id] = item
@@ -1516,9 +1568,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         }
 
-        val profileAccess = Mutex()
-        val reloadAccess = Mutex()
-
+ 
         inner class ConfigurationHolder(val view: View) : RecyclerView.ViewHolder(view),
             PopupMenu.OnMenuItemClickListener {
 
@@ -1568,36 +1618,31 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 entity = proxyEntity
 
-                if (select) {
+                val legacyNeko = proxyEntity.type == ProxyEntity.TYPE_NEKO
+                if (legacyNeko) {
+                    view.setOnClickListener { alert(ProxyEntity.LEGACY_NEKO_UNSUPPORTED).tryToShow() }
+                } else if (select) {
                     view.setOnClickListener {
                         (requireActivity() as SelectCallback).returnProfile(proxyEntity.id)
                     }
                 } else {
                     view.setOnClickListener {
-                        runOnDefaultDispatcher {
-                            var update: Boolean
-                            var lastSelected: Long
-                            profileAccess.withLock {
-                                update = DataStore.selectedProxy != proxyEntity.id
-                                lastSelected = DataStore.selectedProxy
-                                DataStore.selectedProxy = proxyEntity.id
-                                onMainDispatcher {
-                                    if (entity.id == proxyEntity.id) renderSelection(true)
-                                }
+                        // Clicks arrive on Main. Persist in click order, not in
+                        // independently scheduled background coroutines.
+                        val lastSelected = DataStore.selectedProxy
+                        if (lastSelected != proxyEntity.id) {
+                            DataStore.selectedProxy = proxyEntity.id
+                            if (entity.id == proxyEntity.id) renderSelection(true)
+                            SagerNet.requestProfileSelection()
+                            runOnDefaultDispatcher {
+                                ProfileManager.postUpdate(lastSelected, true)
+                                ProfileManager.postUpdate(proxyEntity.id, true)
                             }
-
-                            if (update) {
-                                ProfileManager.postUpdate(lastSelected)
-                                if (DataStore.serviceState.canStop && reloadAccess.tryLock()) {
-                                    SagerNet.reloadService()
-                                    reloadAccess.unlock()
-                                }
-                            } else if (SagerNet.isTv) {
-                                if (DataStore.serviceState.started) {
-                                    SagerNet.stopService()
-                                } else {
-                                    SagerNet.startService()
-                                }
+                        } else if (SagerNet.isTv) {
+                            if (DataStore.serviceState.started) {
+                                SagerNet.stopService()
+                            } else {
+                                SagerNet.startService()
                             }
                         }
 
@@ -1611,15 +1656,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                     Formatter.formatFileSize(view.context, rx)
                 ) else ""
                 val address = proxyEntity.displayAddress()
-                val errorDetail = if (proxyEntity.status == 3) proxyEntity.error ?: "<?>" else null
-                val status = when (proxyEntity.status) {
+                val errorDetail = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else if (proxyEntity.status == 3) proxyEntity.error ?: "<?>" else null
+                val status = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else when (proxyEntity.status) {
                     1 -> getString(R.string.available, proxyEntity.ping)
                     2 -> proxyEntity.error.orEmpty()
                     3 -> Protocols.genFriendlyMsg(errorDetail!!).let { if (it != errorDetail) it else getString(R.string.unavailable) }
                     else -> ""
                 }
                 editAction = {
-                    if (!DataStore.serviceState.started || DataStore.currentProfile != proxyEntity.id) {
+                    if (!legacyNeko && (!DataStore.serviceState.started || DataStore.currentProfile != proxyEntity.id)) {
                         view.context.startActivity(proxyEntity.settingIntent(view.context, proxyGroup.type == GroupType.SUBSCRIPTION))
                     }
                 }
@@ -1636,11 +1681,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 cardState.value = io.nekohasekai.sagernet.ui.compose.ProfileUiState(
                     id = proxyEntity.id, name = proxyEntity.displayName().orEmpty(),
                     protocol = proxyEntity.displayType().orEmpty(), address = address,
-                    traffic = traffic, status = status, statusCode = proxyEntity.status,
+                    traffic = traffic, status = status, statusCode = if (legacyNeko) 3 else proxyEntity.status,
                     errorDetail = errorDetail,
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
-                    editEnabled = !(DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id),
-                    canShare = !select && proxyEntity.type != ProxyEntity.TYPE_CHAIN && proxyEntity.nekoBean == null
+                    editEnabled = !legacyNeko && !(DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id),
+                    canShare = !select && proxyEntity.nekoBean == null
                 )
                 shareAction = {}
                 runOnDefaultDispatcher {
@@ -1656,7 +1701,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 )
                             }
 
-                            !proxyEntity.haveLink() -> {
+                            !proxyEntity.haveLink() && proxyEntity.type != ProxyEntity.TYPE_CHAIN -> {
                                 popup.menu.removeItem(R.id.action_group_qr)
                                 popup.menu.removeItem(R.id.action_group_clipboard)
                             }
@@ -1664,6 +1709,22 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
+                        } else {
+                            val bean = proxyEntity.requireBean()
+                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.MODERN)) {
+                                popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
+                                popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
+                                    removeItem(R.id.action_xray_export_clipboard)
+                                    removeItem(R.id.action_xray_export_file)
+                                }
+                            }
+                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.LEGACY)) {
+                                popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_legacy_qr)
+                                popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
+                                    removeItem(R.id.action_xray_legacy_clipboard)
+                                    removeItem(R.id.action_xray_legacy_file)
+                                }
+                            }
                         }
 
                         popup.setOnMenuItemClickListener(this@ConfigurationHolder)
@@ -1694,18 +1755,51 @@ class ConfigurationFragment @JvmOverloads constructor(
                     currentName = entity.displayName()!!
                     when (item.itemId) {
                         R.id.action_standard_qr -> showCode(entity.toStdLink())
-                        R.id.action_standard_clipboard -> export(entity.toStdLink())
-                        R.id.action_universal_qr -> showCode(entity.requireBean().toUniversalLink())
-                        R.id.action_universal_clipboard -> export(
-                            entity.requireBean().toUniversalLink()
+                        R.id.action_xray_qr, R.id.action_xray_legacy_qr -> showCode(
+                            XrayJsonExport.build(entity.requireBean(),
+                                if (item.itemId == R.id.action_xray_legacy_qr) XrayJsonExport.Format.LEGACY
+                                else XrayJsonExport.Format.MODERN).toString()
                         )
+                        R.id.action_standard_clipboard -> export(entity.toStdLink())
+                        R.id.action_universal_qr, R.id.action_universal_clipboard -> {
+                            if (entity.type == ProxyEntity.TYPE_CHAIN) {
+                                val selected = entity
+                                val qr = item.itemId == R.id.action_universal_qr
+                                runOnDefaultDispatcher {
+                                    try {
+                                        val group = SagerDatabase.groupDao.getById(selected.groupId)
+                                        require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
+                                            "Group front/landing proxies cannot be represented by portable chain export"
+                                        }
+                                        val link = io.nekohasekai.sagernet.fmt.PortableChainBundle.export(listOf(selected)) {
+                                            ProfileManager.getProfile(it)
+                                        }
+                                        onMainDispatcher { if (qr) showCode(link) else export(link) }
+                                    } catch (e: Exception) {
+                                        onMainDispatcher { (activity as? MainActivity)?.snackbar(e.readableMessage)?.show() }
+                                    }
+                                }
+                            } else if (item.itemId == R.id.action_universal_qr) showCode(entity.requireBean().toUniversalLink())
+                            else export(entity.requireBean().toUniversalLink())
+                        }
 
                         R.id.action_config_export_clipboard -> export(entity.exportConfig().first)
-                        R.id.action_config_export_file -> {
-                            val cfg = entity.exportConfig()
+                        R.id.action_xray_export_clipboard, R.id.action_xray_legacy_clipboard -> export(
+                            XrayJsonExport.export(entity.requireBean(),
+                                if (item.itemId == R.id.action_xray_legacy_clipboard) XrayJsonExport.Format.LEGACY
+                                else XrayJsonExport.Format.MODERN).first
+                        )
+                        R.id.action_config_export_file, R.id.action_xray_export_file, R.id.action_xray_legacy_file -> {
+                            val cfg = when (item.itemId) {
+                                R.id.action_xray_export_file -> XrayJsonExport.export(entity.requireBean(), XrayJsonExport.Format.MODERN)
+                                R.id.action_xray_legacy_file -> XrayJsonExport.export(entity.requireBean(), XrayJsonExport.Format.LEGACY)
+                                else -> entity.exportConfig()
+                            }
                             DataStore.serverConfig = cfg.first
                             startFilesForResult(
-                                (parentFragment as ConfigurationFragment).exportConfig, cfg.second
+                                (parentFragment as ConfigurationFragment).let { parent ->
+                                    if (cfg.second.endsWith(".json", ignoreCase = true)) parent.exportConfig else parent.exportConfigText
+                                }, cfg.second
                             )
                         }
                     }
@@ -1721,7 +1815,11 @@ class ConfigurationFragment @JvmOverloads constructor(
     }
 
     private val exportConfig =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/json"), ::writeExportedConfig)
+    private val exportConfigText =
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain"), ::writeExportedConfig)
+
+    private fun writeExportedConfig(data: android.net.Uri?) {
             if (data != null) {
                 runOnDefaultDispatcher {
                     try {

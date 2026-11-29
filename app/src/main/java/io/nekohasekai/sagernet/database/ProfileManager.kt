@@ -1,7 +1,10 @@
 package io.nekohasekai.sagernet.database
 
 import android.database.sqlite.SQLiteCantOpenDatabaseException
+import io.nekohasekai.sagernet.fmt.internal.ChainBean
+import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.aidl.TrafficData
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.ktx.Logs
@@ -81,17 +84,68 @@ object ProfileManager {
             userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
         }
         profile.id = SagerDatabase.proxyDao.addProxy(profile)
+        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profile.id))
         iterator { onAdd(profile) }
         return profile
     }
 
+    /** Insert chain members and resolve their actual database IDs atomically.
+     * Use identity, not AbstractBean.equals (which ignores profile names).
+     * Do not notify UI listeners until the transaction has committed.
+     */
+    suspend fun createImportedChains(
+        groupId: Long, beans: List<AbstractBean>, chains: List<XrayJsonImport.ImportedChain>
+    ) {
+        val group = SagerDatabase.groupDao.getById(groupId) ?: error("Import group not found")
+        require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
+            "Import chains into a group without front or landing proxies"
+        }
+        val ids = java.util.IdentityHashMap<AbstractBean, Long>()
+        val created = ArrayList<ProxyEntity>()
+        SagerDatabase.instance.runInTransaction {
+            fun insert(bean: AbstractBean): ProxyEntity {
+                bean.applyDefaultValues()
+                val entity = ProxyEntity(groupId = groupId).apply {
+                    putBean(bean)
+                    userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
+                }
+                entity.id = SagerDatabase.proxyDao.addProxy(entity)
+                created.add(entity)
+                return entity
+            }
+            for (bean in beans) ids[bean] = insert(bean).id
+            for (chain in chains) {
+                require(chain.hops.size >= 2) { "Incomplete imported proxy chain" }
+                val entity = insert(ChainBean().apply {
+                    name = chain.name
+                    proxies = chain.hops.map { ids[it] ?: error("Missing imported proxy hop") }
+                })
+                chain.source?.let { ids[it] = entity.id }
+            }
+        }
+        SagerNet.notifySelectorChanged(listOf(groupId), created.map { it.id })
+        for (entity in created) iterator { onAdd(entity) }
+    }
+
+    private fun configurationChanged(old: ProxyEntity?, updated: ProxyEntity): Boolean =
+        old == null || old.groupId != updated.groupId || old.type != updated.type ||
+            old.displayName() != updated.displayName() || old.requireBean() != updated.requireBean()
+
     suspend fun updateProfile(profile: ProxyEntity) {
+        val old = SagerDatabase.proxyDao.getById(profile.id)
         SagerDatabase.proxyDao.updateProxy(profile)
+        if (configurationChanged(old, profile))
+            SagerNet.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
         iterator { onUpdated(profile, false) }
     }
 
     suspend fun updateProfile(profiles: List<ProxyEntity>) {
+        if (profiles.isEmpty()) return
+        val old = SagerDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
+        val changed = profiles.filter { configurationChanged(old[it.id], it) }
         SagerDatabase.proxyDao.updateProxy(profiles)
+        SagerNet.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
+            changed.map { it.id })
         profiles.forEach {
             iterator { onUpdated(it, false) }
         }
@@ -102,6 +156,7 @@ object ProfileManager {
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }
+        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profileId))
     }
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {
@@ -109,6 +164,7 @@ object ProfileManager {
         if (DataStore.selectedProxy == profileId) {
             DataStore.selectedProxy = 0L
         }
+        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profileId))
         iterator { onRemoved(groupId, profileId) }
         if (SagerDatabase.proxyDao.countByGroup(groupId) > 1) {
             GroupManager.rearrange(groupId)

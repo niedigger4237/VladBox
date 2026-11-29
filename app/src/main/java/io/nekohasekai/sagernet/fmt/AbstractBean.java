@@ -95,6 +95,7 @@ public abstract class AbstractBean extends Serializable {
         deserialize(input);
 
         int extraVersion = input.readInt();
+        KryoConverters.checkShareVersion(input, extraVersion, 1);
 
         name = input.readString();
         customOutboundJson = input.readString();

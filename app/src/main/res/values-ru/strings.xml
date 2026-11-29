@@ -57,7 +57,7 @@
 <string name="backup_import_summary">При импорте существующие данные будут перезаписаны.</string>
 <string name="backup_importing">Импортирование…</string>
 <string name="backup_not_file">Не файл резервной копии: ожидался .json, а не %s</string>
-<string name="backup_rules">Правила маршрутизации</string>
+<string name="backup_rules">Профили маршрутизации и правила DNS</string>
 <string name="backup_settings">Настройки</string>
 <string name="backup_summary">Если правила маршрутизации резервируются без конфигураций, то пользовательские исходящие соединения будут потеряны.</string>
 <string name="bottomsheet_action_collapse">Свернуть нижний экран</string>
@@ -237,6 +237,8 @@
 <string name="license">Лицензия</string>
 <string name="lines">%d строк</string>
 <string name="log_level">Тип журнала</string>
+<string name="clear_logs_on_connect">Очищать журнал при подключении</string>
+<string name="clear_logs_on_connect_summary">Удалять предыдущий журнал приложения перед запуском новой VPN или ROOT-сессии. Системный журнал Android не очищается.</string>
 <string name="log_level_help">Удерживайте для настройки размера буфера.</string>
 <string name="logcat">Экспорт отладочной информации</string>
 <string name="mal_close">Закрыть</string>
@@ -289,6 +291,8 @@
 <string name="need_restart">Перезапустите приложение для применения изменений</string>
 <string name="network">Сеть</string>
 <string name="network_change_reset_connections">Сбросить исходящие соединения при изменении сети</string>
+<string name="vpn_in_place_network_refresh">Не перезапускать VPN при смене сети</string>
+<string name="vpn_in_place_network_refresh_summary">Обновлять соединения встроенного ядра при смене сети, сохраняя VPN. Для внешних плагинов и пользовательских JSON используется перезапуск.</string>
 <string name="night_mode">Ночной режим</string>
 <string name="no">Нет</string>
 <string name="no_proxies_found">В ссылке не найдено прокси-серверов</string>
@@ -556,7 +560,10 @@
     <string name="socks_port">Порт SOCKS5 (tun2socks / bpf2socks)</string>
     <string name="socks_port_sum">Отдельный SOCKS5-вход для root-помощников</string>
     <string name="bpf_bridge_port">Порт моста BPF2SOCKS</string>
-    <string name="cat_tethering">Тетеринг (root)</string>
+    <string name="cat_tethering">Тетеринг (Root)</string>
+    <string name="vpn_tether_ipv4_warning">Раздача VPN через ROOT: для IPv6 требуется подходящая клиентская подсеть и поддержка NAT66. Иначе IPv6 блокируется на обнаруженных интерфейсах раздачи. Проверьте защиту от утечек на устройстве.</string>
+    <string name="root_access_checking">Проверка доступа ROOT…</string>
+    <string name="root_access_unknown">Доступ ROOT не подтверждён. Откройте настройки повторно для проверки.</string>
     <string name="tether_wifi">Точка доступа Wi-Fi</string>
     <string name="tether_bluetooth">Bluetooth-модем</string>
     <string name="tether_usb">USB-модем</string>
@@ -599,4 +606,27 @@
     <string name="connection_panel_connected">Подключено</string>
     <string name="connection_panel_location">Локация VPN</string>
     <string name="connection_panel_refresh_country">Обновить страну</string>
+    <string name="root_tun_interfaces">Интерфейсы раздачи TUN</string>
+    <string name="root_tun_interfaces_sum">Дополнительные точные имена (например wlan1, rndis0). Автовыбор учитывает включённые типы раздачи при подключении. Не указывайте интерфейс подключения к интернету.</string>
+    <string name="root_tun_bypass_rulesets">Исключения TUN по SRS</string>
+    <string name="root_tun_bypass_rulesets_sum">Выбранные GeoIP SRS обходят маршрутизацию TUN напрямую. Применяются после переподключения.</string>
+    <string name="root_tun_bypass_empty">Сначала установите GeoIP SRS в Assets.</string>
+    <string name="root_ignored_interfaces">Исключаемые интерфейсы</string>
+    <string name="root_ignored_interfaces_sum">Точные имена или префиксы с + через пробел или новую строку.</string>
+    <string name="root_disable_ipv6">Отключать системный IPv6</string>
+    <string name="root_disable_ipv6_sum">Если IPv6 отключён в настройках сервиса, также отключать системный IPv6 во время ROOT. Может влиять на другие приложения и клиентов раздачи.</string>
+    <string name="root_hev_multiqueue">HEV Multi Queue</string>
+    <string name="root_hev_tfo">HEV TCP Fast Open</string>
+    <string name="root_flow_metadata">Flow Metadata</string>
+    <string name="root_flow_metadata_sum">Сохранять исходные адреса и доступные UID приложений во встроенных ROOT-режимах с помощниками.</string>
+    <string name="root_ebpf_matcher">eBPF matcher</string>
+    <string name="root_ebpf_matcher_sum">Фильтрация приложений в ядре при наличии поддержки, иначе через iptables.</string>
+    <string name="tun_address_mode">Адресация TUN</string>
+    <string name="tun_address_automatic">Автоматическая</string>
+    <string name="tun_address_manual">Ручная</string>
+    <string name="tun_ipv4_subnet">Подсеть TUN IPv4</string>
+    <string name="tun_ipv6_subnet">Подсеть TUN IPv6</string>
+    <string name="tun_ipv4_subnet_hint">Частная подсеть CIDR (/24–/30), например 172.19.0.0/28. TUN и DNS используют первые два адреса хостов.</string>
+    <string name="tun_ipv6_subnet_hint">Локальная подсеть IPv6 (fd00::/8, /64–/126), например fdfe:dcba:9876::/126.</string>
+    <string name="tun_subnet_invalid">Введите корректную частную подсеть CIDR с нулевыми битами хоста.</string>
 </resources>

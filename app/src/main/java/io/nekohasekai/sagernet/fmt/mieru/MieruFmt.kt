@@ -18,37 +18,68 @@
 
 package io.nekohasekai.sagernet.fmt.mieru
 
-import io.nekohasekai.sagernet.ktx.toStringPretty
-import org.json.JSONArray
-import org.json.JSONObject
+import io.nekohasekai.sagernet.ktx.linkBuilder
+import io.nekohasekai.sagernet.ktx.toLink
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
-fun MieruBean.buildMieruConfig(port: Int): String {
-    val serverInfo = JSONArray().apply {
-        put(JSONObject().apply {
-            put("ipAddress", finalAddress)
-            put("portBindings", JSONArray().apply {
-                put(JSONObject().apply {
-                    put("port", finalPort)
-                    put("protocol", protocol)
-                })
-            })
-        })
+/** Native Mieru is registered by the pinned extended core without build tags.
+ * Preserve the existing bean and its serialized format. */
+fun buildSingBoxOutboundMieruBean(bean: MieruBean): moe.matsuri.nb4a.SingBoxOptions.Outbound {
+    return moe.matsuri.nb4a.SingBoxOptions.Outbound().apply {
+        require(bean.serverAddress.isNotBlank() && bean.serverPort in 1..65535) { "Invalid Mieru server" }
+        require(bean.protocol in listOf("TCP", "UDP")) { "Invalid Mieru transport" }
+        require(bean.username.isNotEmpty() && bean.password.isNotEmpty()) { "Mieru requires username and password" }
+        type = "mieru"
+        _hack_config_map["server"] = bean.serverAddress
+        _hack_config_map["server_port"] = bean.serverPort
+        _hack_config_map["transport"] = bean.protocol
+        _hack_config_map["username"] = bean.username
+        _hack_config_map["password"] = bean.password
+        require(bean.mtu > 0) { "Invalid Mieru MTU" }
+        _hack_config_map["mtu"] = bean.mtu
     }
-    return JSONObject().apply {
-        put("activeProfile", "default")
-        put("socks5Port", port)
-        // TODO: follow NekoBox logging level.
-        put("loggingLevel", "INFO")
-        put("profiles", JSONArray().apply {
-            put(JSONObject().apply {
-                put("profileName", "default")
-                put("user", JSONObject().apply {
-                    put("name", username)
-                    put("password", password)
-                })
-                put("servers", serverInfo)
-                put("mtu", mtu)
-            })
-        })
-    }.toStringPretty()
 }
+
+/** Human-readable mierus:// format. Reject features not representable by MieruBean. */
+fun parseMieruSimple(link: String): MieruBean {
+    require(link.startsWith("mierus://")) { "Unsupported Mieru link format" }
+    val url = ("https://" + link.substringAfter("://")).toHttpUrlOrNull()
+        ?: error("Invalid Mieru link")
+    val ports = url.queryParameterValues("port")
+    val transports = url.queryParameterValues("protocol")
+    require(ports.size == 1 && transports.size == 1) {
+        "Mieru profiles currently support one port binding"
+    }
+    val port = ports.single()?.toIntOrNull()
+    require(port != null && port in 1..65535) { "Unsupported Mieru port or range" }
+    val transport = transports.single()
+    require(transport in listOf("TCP", "UDP")) { "Invalid Mieru transport" }
+    require(url.username.isNotEmpty() && url.password.isNotEmpty()) { "Mieru requires username and password" }
+    require(url.queryParameterNames.all { it in setOf("profile", "port", "protocol", "mtu") }) {
+        "Mieru link contains unsupported advanced settings"
+    }
+    val profileName = url.queryParameter("profile").orEmpty()
+    require(profileName.isNotBlank()) { "Missing Mieru profile name" }
+    val mtu = url.queryParameter("mtu")?.let { it.toIntOrNull() ?: error("Invalid Mieru MTU") } ?: 1400
+    require(mtu > 0 && (transport == "UDP" || mtu == 1400)) { "Unsupported Mieru MTU" }
+    return MieruBean().apply {
+        serverAddress = url.host
+        serverPort = port
+        protocol = transport!!
+        username = url.username
+        password = url.password
+        name = profileName
+        this.mtu = mtu
+        initializeDefaultValues()
+    }
+}
+
+fun MieruBean.toUri(): String = linkBuilder()
+    .host(serverAddress)
+    .username(username)
+    .password(password)
+    .addQueryParameter("profile", name.ifBlank { displayName() })
+    .addQueryParameter("port", serverPort.toString())
+    .addQueryParameter("protocol", protocol)
+    .apply { if (protocol == "UDP") addQueryParameter("mtu", mtu.toString()) }
+    .toLink("mierus", false)

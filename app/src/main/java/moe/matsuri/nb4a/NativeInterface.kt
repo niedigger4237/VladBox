@@ -1,21 +1,18 @@
 package moe.matsuri.nb4a
 
 import android.content.Context
-import android.net.ConnectivityManager
 import android.net.wifi.WifiManager
 import android.os.Build
-import android.os.Build.VERSION_CODES
+import android.os.ParcelFileDescriptor
+import android.net.NetworkCapabilities
+import java.io.IOException
 import androidx.annotation.RequiresApi
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.ServiceNotification
 import io.nekohasekai.sagernet.database.DataStore
-import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher
 import io.nekohasekai.sagernet.utils.PackageCache
 import libcore.BoxPlatformInterface
-import libcore.Libcore
 import libcore.NB4AInterface
 import java.net.InetSocketAddress
 
@@ -25,6 +22,31 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
 
     override fun autoDetectInterfaceControl(fd: Int) {
         DataStore.vpnService?.protect(fd)
+    }
+
+    // Called only for direct WG/AWG UDP listener sockets in the embedded core.
+    // Duplicate the fd: ParcelFileDescriptor owns its copy, not the native socket.
+    override fun bindAndroidWireGuardSocket(fd: Int) {
+        val vpn = DataStore.vpnService ?: return
+        val network = SagerNet.underlyingNetwork
+        if (network == null) {
+            // Initial startup may precede the first physical network callback.
+            if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
+            Logs.w("VPN WireGuard socket: physical network not known; protected only")
+            return
+        }
+        val caps = SagerNet.connectivity.getNetworkCapabilities(network)
+        if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
+            throw IOException("WG socket cannot bind to a VPN network")
+        }
+        ParcelFileDescriptor.fromFd(fd).use { copy ->
+            network.bindSocket(copy.fileDescriptor)
+        }
+        if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
+        if (SagerNet.underlyingNetwork != network || DataStore.vpnService !== vpn) {
+            throw IOException("WG socket network changed during bind")
+        }
+        Logs.i("VPN WireGuard socket: bound and protected on network=$network")
     }
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
@@ -82,28 +104,12 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     }
 
     override fun selector_OnProxySelected(selectorTag: String, tag: String) {
-        if (selectorTag != "proxy") {
-            Logs.d("other selector: $selectorTag")
-            return
-        }
-        Libcore.resetAllConnections(true)
-        DataStore.baseService?.apply {
-            runOnDefaultDispatcher {
-                val id = data.proxy!!.config.profileTagMap
-                    .filterValues { it == tag }.keys.firstOrNull() ?: -1
-                val ent = SagerDatabase.proxyDao.getById(id) ?: return@runOnDefaultDispatcher
-                // traffic & title
-                data.proxy?.apply {
-                    looper?.selectMain(id)
-                    displayProfileName = ServiceNotification.genTitle(ent)
-                    data.notification?.postNotificationTitle(displayProfileName)
-                }
-                // post binder
-                data.binder.broadcast { b ->
-                    b.cbSelectorUpdate(id)
-                }
-            }
-        }
+        // This native callback has no session identity and may be emitted by
+        // a temporary/test core. Managed selection is confirmed synchronously
+        // by BaseService only after selectOutbound succeeds.
+        // Traffic accounting follows routed outbound tags, not active profile.
+        // Never mutate service state or reset global connections here.
+        Logs.d("Selector notification: $selectorTag -> $tag")
     }
 
 }

@@ -482,6 +482,9 @@ class RouteSettingsActivity(
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        installBackGuard({ needSave() }) {
+            UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
+        }
         if (!nativeEditor) setSupportActionBar(findViewById(R.id.toolbar))
         supportActionBar?.apply {
             setTitle(R.string.cag_route)
@@ -554,6 +557,58 @@ class RouteSettingsActivity(
             return
         }
 
+        val outbound = when (DataStore.routeOutbound) {
+            0 -> 0L
+            1 -> -1L
+            2 -> -2L
+            else -> DataStore.routeOutboundRule
+        }
+        if (DataStore.routeNetwork == "icmp" && outbound !in setOf(-1L, -2L)) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage("ICMP rules currently support only Bypass or Block. Choose one of these actions.")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+
+        val dnsChoice = io.nekohasekai.sagernet.fmt.RouteDnsChoice
+        val selectedDns = dnsChoice.read(DataStore.serverConfig)
+        if (selectedDns.isNotEmpty() &&
+            (dnsChoice.choices.none { it.first == selectedDns } ||
+                !dnsChoice.eligible(DataStore.serverConfig, DataStore.routeDomain,
+                    DataStore.routePackages.lines().filter { it.isNotBlank() },
+                    DataStore.routeIP, DataStore.routePort, DataStore.routeSourcePort,
+                    DataStore.routeNetwork, DataStore.routeSource, DataStore.routeProtocol))) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage("Choose Automatic DNS for traffic-only or custom conditions, or use a domain/application-only rule. Advanced DNS matching is available in DNS Rules.")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+
+        val logical = io.nekohasekai.sagernet.fmt.LogicalRulePolicy
+        if (logical.mode(DataStore.serverConfig).isNotEmpty()) {
+            val validation = runCatching {
+                logical.clean(DataStore.serverConfig)
+                require(listOf(DataStore.routeDomain, DataStore.routeIP, DataStore.routePort,
+                    DataStore.routeSourcePort, DataStore.routeNetwork, DataStore.routeSource,
+                    DataStore.routeProtocol, DataStore.routePackages).any { it.isNotBlank() } ||
+                    io.nekohasekai.sagernet.fmt.RouteAdvancedConditions.hasConditions(DataStore.serverConfig)) {
+                    "Logical rule requires at least one condition"
+                }
+            }
+            if (validation.isFailure) {
+                onMainDispatcher {
+                    MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                        .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+                return
+            }
+        }
+
         if (!skipSrsWarning) {
             val missing = missingRouteSrs()
             if (missing.isNotEmpty()) {
@@ -605,11 +660,6 @@ class RouteSettingsActivity(
 
     override fun onOptionsItemSelected(item: MenuItem) = child.onOptionsItemSelected(item)
 
-    override fun onBackPressed() {
-        if (needSave()) {
-            UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
-        } else super.onBackPressed()
-    }
 
     override fun onSupportNavigateUp(): Boolean {
         if (!super.onSupportNavigateUp()) finish()

@@ -9,9 +9,33 @@ object WireGuardConf {
     private val awgInts = mapOf("jc" to "awgJc","jmin" to "awgJmin","jmax" to "awgJmax","s1" to "awgS1","s2" to "awgS2","s3" to "awgS3","s4" to "awgS4")
     private val awgStrings = mapOf("h1" to "awgH1","h2" to "awgH2","h3" to "awgH3","h4" to "awgH4","i1" to "awgI1","i2" to "awgI2","i3" to "awgI3","i4" to "awgI4","i5" to "awgI5","hpk" to "awgHpk","cpa" to "awgCpa","header_protection_key" to "awgHpk","content_padding_addition" to "awgCpa","rekey_after_time" to "awgRekeyAfter","rekey_timeout" to "awgRekeyTimeout","reject_after_time" to "awgRejectAfter","keepalive_timeout" to "awgKeepaliveTimeout","max_handshake_attempts" to "awgMaxHandshake")
     private val awgBools = mapOf("random_trailers" to "awgRandomTrailers","disable_cookies" to "awgDisableCookies")
+    // Official AWG INI uses CamelCase; accept historical aliases as well.
+    private val officialAwgNames = mapOf(
+        "headerprotectionkey" to "hpk", "contentpaddingaddition" to "cpa",
+        "rekeyaftertime" to "rekey_after_time", "rekeytimeout" to "rekey_timeout",
+        "rejectaftertime" to "reject_after_time", "keepalivetimeout" to "keepalive_timeout",
+        "maxhandshakeattempts" to "max_handshake_attempts",
+        "randomtrailers" to "random_trailers", "disablecookies" to "disable_cookies"
+    )
+    private val awgExportNames = mapOf(
+        "hpk" to "HeaderProtectionKey", "cpa" to "ContentPaddingAddition",
+        "rekey_after_time" to "RekeyAfterTime", "rekey_timeout" to "RekeyTimeout",
+        "reject_after_time" to "RejectAfterTime", "keepalive_timeout" to "KeepaliveTimeout",
+        "max_handshake_attempts" to "MaxHandshakeAttempts",
+        "random_trailers" to "RandomTrailers", "disable_cookies" to "DisableCookies"
+    )
     fun parse(text: String): WireGuardBean = parseWithWarnings(text).bean
     fun parseWithWarnings(text: String): ImportResult {
         val warnings = mutableListOf<String>()
+        // A comment is valid in wg-quick/awg-quick and carries display metadata.
+        val profileName = text.lineSequence().firstNotNullOfOrNull { raw ->
+            val line = raw.trim().removePrefix("\uFEFF")
+            if (!line.startsWith("# Name:")) null else {
+                val value = line.substringAfter("# Name:").trim()
+                (runCatching { org.json.JSONTokener(value).nextValue() }.getOrNull() as? String)
+                    ?: value.takeIf { it.isNotBlank() }
+            }
+        }.orEmpty()
         val iface = linkedMapOf<String, String>()
         val peers = mutableListOf<MutableMap<String, String>>()
         var section: MutableMap<String, String>? = null
@@ -23,7 +47,8 @@ object WireGuardConf {
                 "[peer]" -> { section = linkedMapOf(); peers.add(section); continue }
             }
             require('=' in line && section != null) { "Invalid WireGuard configuration" }
-            val key = line.substringBefore('=').trim().lowercase()
+            val rawKey = line.substringBefore('=').trim().lowercase()
+            val key = if (section === iface) officialAwgNames[rawKey] ?: rawKey else rawKey
             val value = line.substringAfter('=').trim()
             val target = requireNotNull(section)
             val allowed = if (target === iface) setOf("privatekey","address","mtu","listenport","reserved") + awgInts.keys + awgStrings.keys + awgBools.keys
@@ -50,6 +75,7 @@ object WireGuardConf {
         val first = peer(peers.first())
         val bean = WireGuardBean().apply {
             initializeDefaultValues()
+            name = profileName
             privateKey = required(iface,"privatekey")
             localAddress = required(iface,"address")
             mtu = number(iface,"mtu",1280,1..65535)
@@ -71,9 +97,8 @@ object WireGuardConf {
                 WireGuardBean::class.java.getField(field).set(this,value)
             }
             if (isAmnezia) {
+                AwgValidation.requireValid(this)
                 require(peers.size == 1) { "Multiple AmneziaWG peers are not supported by the current editor" }
-                require(wgAllowedIps.split(',').map { it.trim() }.toSet() == setOf("0.0.0.0/0","::/0")) { "AmneziaWG custom AllowedIPs are not supported by the current generator" }
-                if (wgListenPort > 0) warnings.add("AmneziaWG ListenPort is not applied by the current generator.")
             }
         }
         return ImportResult(bean,warnings.distinct())
@@ -81,14 +106,16 @@ object WireGuardConf {
 
     fun export(bean: WireGuardBean): String {
         require(bean.privateKey.isNotBlank() && bean.localAddress.isNotBlank() && bean.peerPublicKey.isNotBlank()) { "Required WireGuard fields are missing" }
+        if (bean.isAmnezia) AwgValidation.requireValid(bean)
         fun clean(value: String): String = value.trim().also { require('\n' !in it && '\r' !in it) }
         fun list(value: String) = value.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
         return buildString {
+            if (bean.name.isNotBlank()) appendLine("# Name: " + JSONObject.quote(bean.name))
             appendLine("[Interface]")
             appendLine("PrivateKey = ${clean(bean.privateKey)}")
             appendLine("Address = ${list(bean.localAddress)}")
             appendLine("MTU = ${bean.mtu}")
-            if (!bean.isAmnezia && bean.wgListenPort > 0) appendLine("ListenPort = ${bean.wgListenPort}")
+            if (bean.wgListenPort > 0) appendLine("ListenPort = ${bean.wgListenPort}")
             if (bean.reserved.isNotBlank()) appendLine("Reserved = ${clean(bean.reserved)}")
             if (bean.isAmnezia) {
                 for ((key, field) in awgInts) {
@@ -98,10 +125,10 @@ object WireGuardConf {
                 }
                 for ((key, field) in awgStrings.entries.distinctBy { it.value }) {
                     val value = WireGuardBean::class.java.getField(field).get(bean) as String
-                    if (value.isNotBlank()) appendLine("${key.replaceFirstChar { it.uppercaseChar() }} = ${clean(value)}")
+                    if (value.isNotBlank()) appendLine("${awgExportNames[key] ?: key.replaceFirstChar { it.uppercaseChar() }} = ${clean(value)}")
                 }
                 for ((key, field) in awgBools) {
-                    if (WireGuardBean::class.java.getField(field).get(bean) == true) appendLine("$key = true")
+                    if (WireGuardBean::class.java.getField(field).get(bean) == true) appendLine("${awgExportNames[key] ?: key} = true")
                 }
             }
             fun addPeer(host: String, port: Int, key: String, psk: String, ips: String, keepalive: Int) {
@@ -113,7 +140,7 @@ object WireGuardConf {
                 appendLine("AllowedIPs = ${list(ips)}")
                 if (keepalive > 0) appendLine("PersistentKeepalive = $keepalive")
             }
-            addPeer(bean.serverAddress,bean.serverPort,bean.peerPublicKey,bean.peerPreSharedKey,if (bean.isAmnezia) "0.0.0.0/0, ::/0" else bean.wgAllowedIps,bean.persistentKeepalive)
+            addPeer(bean.serverAddress,bean.serverPort,bean.peerPublicKey,bean.peerPreSharedKey,bean.wgAllowedIps,bean.persistentKeepalive)
             val extra = JSONArray(if (bean.isAmnezia) "[]" else bean.wgExtraPeers.ifBlank { "[]" })
             for (i in 0 until extra.length()) {
                 val p = extra.getJSONObject(i)

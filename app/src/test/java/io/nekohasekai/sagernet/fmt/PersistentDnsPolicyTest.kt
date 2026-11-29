@@ -1,0 +1,65 @@
+package io.nekohasekai.sagernet.fmt
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class PersistentDnsPolicyTest {
+    private val config = """{"dns":{"servers":[{"tag":"dns-direct","type":"https","server":"1.1.1.1"}]},"outbounds":[{"type":"vless","tag":"proxy","server":"example.org"}]}"""
+
+    @Test fun scopeChangesWithProviderAndProfile() {
+        val a = PersistentDnsPolicy.scope(config, 1, "default", "")
+        assertNotNull(a)
+        assertEquals(a, PersistentDnsPolicy.scope(config, 1, "default", ""))
+        assertNotEquals(a, PersistentDnsPolicy.scope(config.replace("1.1.1.1", "9.9.9.9"), 1, "default", ""))
+        assertNotEquals(a, PersistentDnsPolicy.scope(config, 2, "default", ""))
+        assertNotEquals(a, PersistentDnsPolicy.scope(config, 1, "other", ""))
+        assertNotEquals(a, PersistentDnsPolicy.scope(config, 1, "default", "clear"))
+    }
+
+    @Test fun explicitCacheAndDynamicOutboundsExcluded() {
+        assertNull(PersistentDnsPolicy.scope(config.dropLast(1) + ""","experimental":{"cache_file":{"enabled":true}}}""", 1, "default", ""))
+        assertNull(PersistentDnsPolicy.scope(config.replace("vless", "selector"), 1, "default", ""))
+        assertNull(PersistentDnsPolicy.scope(config.replace("vless", "urltest"), 1, "default", ""))
+    }
+
+    @Test fun scopeChangesWhenLocalRuleSetIsReplacedAtSamePath() {
+        val file = java.nio.file.Files.createTempFile("dns-scope-", ".srs").toFile()
+        try {
+            val root = com.google.gson.JsonParser.parseString(config).asJsonObject
+            root.add("route", com.google.gson.JsonObject().apply {
+                add("rule_set", com.google.gson.JsonArray().apply {
+                    add(com.google.gson.JsonObject().apply {
+                        addProperty("type", "local")
+                        addProperty("tag", "geoip:ru")
+                        addProperty("format", "binary")
+                        addProperty("path", file.absolutePath)
+                    })
+                })
+            })
+            file.writeText("abc")
+            val before = PersistentDnsPolicy.scope(root.toString(), 1, "default", "")
+            assertNotNull(before)
+            assertNull(PersistentDnsPolicy.scope(root.toString(), 1, "default", "", autonomousRestart = true))
+            assertEquals(before, PersistentDnsPolicy.scope(root.toString(), 1, "default", ""))
+            val stamp = file.lastModified()
+            file.writeText("xyz")
+            file.setLastModified(stamp)
+            val after = PersistentDnsPolicy.scope(root.toString(), 1, "default", "")
+            assertNotNull(after)
+            assertNotEquals(before, after)
+            assertTrue(file.delete())
+            assertNull(PersistentDnsPolicy.scope(root.toString(), 1, "default", ""))
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test fun remoteRuleSetsUseMemoryAndInlineRuleSetsRemainSupported() {
+        val remote = config.dropLast(1) + ""","route":{"rule_set":[{"type":"remote","tag":"dynamic","url":"https://example.org/rules.srs","format":"binary"}]}}"""
+        assertNull(PersistentDnsPolicy.scope(remote, 1, "default", ""))
+        val inline = config.dropLast(1) + ""","route":{"rule_set":[{"type":"inline","tag":"static","rules":[{"domain_suffix":["example.org"]}]}]}}"""
+        assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", ""))
+        assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", "", autonomousRestart = true))
+        assertNotNull(PersistentDnsPolicy.scope(config, 1, "default", "", autonomousRestart = true))
+    }
+}

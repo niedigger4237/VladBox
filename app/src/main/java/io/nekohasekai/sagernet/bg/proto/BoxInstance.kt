@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.bg.proto
 
-import android.os.SystemClock
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.AbstractInstance
 import io.nekohasekai.sagernet.bg.GuardedProcessPool
@@ -10,10 +9,6 @@ import io.nekohasekai.sagernet.fmt.ConfigBuildResult
 import io.nekohasekai.sagernet.fmt.buildConfig
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.hysteria.buildHysteria1Config
-import io.nekohasekai.sagernet.fmt.mieru.MieruBean
-import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
-import io.nekohasekai.sagernet.fmt.naive.NaiveBean
-import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
 import io.nekohasekai.sagernet.ktx.*
@@ -37,7 +32,16 @@ abstract class BoxInstance(
     val pluginConfigs = hashMapOf<Int, Pair<Int, String>>()
     val externalInstances = hashMapOf<Int, AbstractInstance>()
     open lateinit var processes: GuardedProcessPool
-    private var cacheFiles = ArrayList<File>()
+    private val cacheFiles = ArrayList<File>()
+
+    private fun newPluginFile(prefix: String, suffix: String): File {
+        val directory = File(SagerNet.application.cacheDir, "tmpcfg")
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
+            "Cannot create plugin configuration directory"
+        }
+        // Atomically allocate a unique name and track it before writing secrets.
+        return File.createTempFile(prefix, suffix, directory).also { cacheFiles.add(it) }
+    }
     fun isInitialized(): Boolean {
         return ::config.isInitialized && ::box.isInitialized
     }
@@ -57,32 +61,17 @@ abstract class BoxInstance(
     open suspend fun init() {
         buildConfig()
         for ((chain) in config.externalIndex) {
-            chain.entries.forEachIndexed { index, (port, profile) ->
+            chain.entries.forEach { (port, profile) ->
                 when (val bean = profile.requireBean()) {
                     is TrojanGoBean -> {
                         initPlugin("trojan-go-plugin")
                         pluginConfigs[port] = profile.type to bean.buildTrojanGoConfig(port)
                     }
 
-                    is MieruBean -> {
-                        initPlugin("mieru-plugin")
-                        pluginConfigs[port] = profile.type to bean.buildMieruConfig(port)
-                    }
-
-                    is NaiveBean -> {
-                        initPlugin("naive-plugin")
-                        pluginConfigs[port] = profile.type to bean.buildNaiveConfig(port)
-                    }
-
                     is HysteriaBean -> {
                         initPlugin("hysteria-plugin")
                         pluginConfigs[port] = profile.type to bean.buildHysteria1Config(port) {
-                            File(
-                                app.cacheDir, "hysteria_" + SystemClock.elapsedRealtime() + ".ca"
-                            ).apply {
-                                parentFile?.mkdirs()
-                                cacheFiles.add(this)
-                            }
+                            newPluginFile("hysteria_", ".ca")
                         }
                     }
                 }
@@ -92,15 +81,17 @@ abstract class BoxInstance(
     }
 
     override fun launch() {
-        // TODO move, this is not box
-        val cacheDir = File(SagerNet.application.cacheDir, "tmpcfg")
-        cacheDir.mkdirs()
+        launchPlugins()
+        startCore()
+    }
 
+    /** External plugin setup remains on the service thread. ROOT can start its
+     * blocking native daemon separately, without moving the plugin pool off Main. */
+    protected fun launchPlugins() {
         for ((chain) in config.externalIndex) {
-            chain.entries.forEachIndexed { index, (port, profile) ->
+            chain.entries.forEach { (port, profile) ->
                 val bean = profile.requireBean()
-                val needChain = index != chain.size - 1
-                val (profileType, config) = pluginConfigs[port] ?: (0 to "")
+                val config = pluginConfigs[port]?.second.orEmpty()
 
                 when {
                     externalInstances.containsKey(port) -> {
@@ -108,12 +99,8 @@ abstract class BoxInstance(
                     }
 
                     bean is TrojanGoBean -> {
-                        val configFile = File(
-                            cacheDir, "trojan_go_" + SystemClock.elapsedRealtime() + ".json"
-                        )
-                        configFile.parentFile?.mkdirs()
+                        val configFile = newPluginFile("trojan_go_", ".json")
                         configFile.writeText(config)
-                        cacheFiles.add(configFile)
 
                         val commands = mutableListOf(
                             initPlugin("trojan-go-plugin").path, "-config", configFile.absolutePath
@@ -122,64 +109,9 @@ abstract class BoxInstance(
                         processes.start(commands)
                     }
 
-                    bean is MieruBean -> {
-                        val configFile = File(
-                            cacheDir, "mieru_" + SystemClock.elapsedRealtime() + ".json"
-                        )
-
-                        configFile.parentFile?.mkdirs()
-                        configFile.writeText(config)
-                        cacheFiles.add(configFile)
-
-                        val envMap = mutableMapOf<String, String>()
-                        envMap["MIERU_CONFIG_JSON_FILE"] = configFile.absolutePath
-                        envMap["MIERU_PROTECT_PATH"] = "protect_path"
-
-                        val commands = mutableListOf(
-                            initPlugin("mieru-plugin").path, "run",
-                        )
-
-                        processes.start(commands, envMap)
-                    }
-
-                    bean is NaiveBean -> {
-                        val configFile = File(
-                            cacheDir, "naive_" + SystemClock.elapsedRealtime() + ".json"
-                        )
-
-                        configFile.parentFile?.mkdirs()
-                        configFile.writeText(config)
-                        cacheFiles.add(configFile)
-
-                        val envMap = mutableMapOf<String, String>()
-
-                        if (bean.certificates.isNotBlank()) {
-                            val certFile = File(
-                                cacheDir, "naive_" + SystemClock.elapsedRealtime() + ".crt"
-                            )
-
-                            certFile.parentFile?.mkdirs()
-                            certFile.writeText(bean.certificates)
-                            cacheFiles.add(certFile)
-
-                            envMap["SSL_CERT_FILE"] = certFile.absolutePath
-                        }
-
-                        val commands = mutableListOf(
-                            initPlugin("naive-plugin").path, configFile.absolutePath
-                        )
-
-                        processes.start(commands, envMap)
-                    }
-
                     bean is HysteriaBean -> {
-                        val configFile = File(
-                            cacheDir, "hysteria_" + SystemClock.elapsedRealtime() + ".json"
-                        )
-
-                        configFile.parentFile?.mkdirs()
+                        val configFile = newPluginFile("hysteria_", ".json")
                         configFile.writeText(config)
-                        cacheFiles.add(configFile)
 
                         val commands = mutableListOf(
                             initPlugin("hysteria-plugin").path,
@@ -201,7 +133,6 @@ abstract class BoxInstance(
             }
         }
 
-        startCore()
     }
 
     /** Starts the sing-box core. Root modes override this to run an external binary. */
@@ -217,12 +148,17 @@ abstract class BoxInstance(
             }
         }
 
-        cacheFiles.removeAll { it.delete(); true }
-
-        if (::processes.isInitialized) processes.close(GlobalScope + Dispatchers.IO)
-
-        if (::box.isInitialized) {
-            box.close()
+        try {
+            if (::processes.isInitialized) processes.close(processCoroutineScope + Dispatchers.IO)
+            if (::box.isInitialized) box.close()
+        } finally {
+            cacheFiles.forEach { file ->
+                if (!file.delete() && file.exists()) Logs.w("Temporary plugin file could not be removed")
+            }
+            cacheFiles.clear()
+            pluginConfigs.clear()
+            pluginPath.clear()
+            externalInstances.clear()
         }
     }
 

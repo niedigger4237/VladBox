@@ -48,7 +48,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
                             .setPositiveButton("Export") { _, _ -> exportConf.launch(if (DataStore.profileCacheStore.getBoolean("awgEnabled",false)) "amneziawg.conf" else "wireguard.conf") }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     },
-                    onClose = { this@WireGuardSettingsActivity.onBackPressed() },
+                    onClose = { this@WireGuardSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions,
                     onSave = {
                         io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher { saveAndExit() }
@@ -65,7 +65,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
                 val result = io.nekohasekai.sagernet.fmt.wireguard.WireGuardConf.parseWithWarnings(text)
                 val bean = result.bean
                 val current = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
-                bean.name = current.name
+                if (bean.name.isBlank()) bean.name = current.name
                 val protocol = if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
                     .setTitle("Detected protocol: " + protocol)

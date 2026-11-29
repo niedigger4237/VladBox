@@ -55,7 +55,7 @@ class ServiceNotification(
 
     @Volatile private var destroyed = false
     private val lifecycleLock = Any()
-    @Volatile var listenPostSpeed = true
+    @Volatile var listenPostSpeed = SagerNet.power.isInteractive
 
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         useBuilder {
@@ -92,6 +92,15 @@ class ServiceNotification(
                     Formatter.formatFileSize(service, stats.rxTotal)
                 )
             )
+        }
+        update()
+    }
+
+    suspend fun postServiceControlWaiting(waiting: Boolean) {
+        useBuilder {
+            it.setStyle(null)
+            it.setContentText((service as Context).getString(if (waiting) R.string.sc_waiting else R.string.vpn_connected))
+            it.setSubText(null)
         }
         update()
     }
@@ -183,8 +192,12 @@ class ServiceNotification(
     }
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (service.data.state == BaseService.State.Connected) {
-            listenPostSpeed = intent.action == Intent.ACTION_SCREEN_ON
+        // Track screen changes even while connecting or waiting for Service Control.
+        if (!destroyed) {
+            when (intent.action) {
+                Intent.ACTION_SCREEN_ON -> listenPostSpeed = true
+                Intent.ACTION_SCREEN_OFF -> listenPostSpeed = false
+            }
         }
     }
 
@@ -220,11 +233,7 @@ class ServiceNotification(
             destroyed = true
             listenPostSpeed = false
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                    (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
-                } else {
-                    (service as Service).stopForeground(true)
-                }
+                (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
             } finally {
                 try {
                     NotificationManagerCompat.from(service as Service).cancel(notificationId)

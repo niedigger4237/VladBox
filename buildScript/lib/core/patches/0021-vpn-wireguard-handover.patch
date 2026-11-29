@@ -1,0 +1,201 @@
+diff --git a/protocol/wireguard/endpoint.go b/protocol/wireguard/endpoint.go
+--- a/protocol/wireguard/endpoint.go
++++ b/protocol/wireguard/endpoint.go
+@@ -49,6 +49,7 @@
+ 	nfRootRebind   bool
+ 	nfRootNetwork  nfRootBindNetwork
+ 	nfRootDirty    bool
++	nfVPNRestart   bool
+ }
+ 
+ func NewEndpoint(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.WireGuardEndpointOptions) (adapter.Endpoint, error) {
+@@ -116,9 +117,21 @@
+ 		networkManager.AutoDetectInterface() && networkManager.DefaultOptions().BindInterface == "" &&
+ 		options.Detour == "" && options.BindInterface == "" && options.NetNs == "" &&
+ 		options.Inet4BindAddress == nil && options.Inet6BindAddress == nil
++	platform := service.FromContext[adapter.PlatformInterface](ctx)
++	ep.nfVPNRestart = C.IsAndroid && platform != nil && platform.UsePlatformDefaultInterfaceMonitor() &&
++		networkManager.AutoDetectInterface() && networkManager.DefaultOptions().BindInterface == "" &&
++		options.Detour == "" && options.BindInterface == "" && options.NetNs == "" &&
++		options.Inet4BindAddress == nil && options.Inet6BindAddress == nil
++	var androidSocketControl func(int) error
++	if ep.nfVPNRestart {
++		if binder, ok := platform.(interface{ BindAndroidWireGuardSocket(int) error }); ok {
++			androidSocketControl = binder.BindAndroidWireGuardSocket
++		}
++	}
+ 	wgEndpoint, err := wireguard.NewEndpoint(wireguard.EndpointOptions{
+ 		Context:         ctx,
+ 		Logger:          logger,
++		AndroidSocketControl: androidSocketControl,
+ 		System:          options.System,
+ 		Handler:         ep,
+ 		UDPTimeout:      udpTimeout,
+@@ -200,6 +213,10 @@
+ }
+ 
+ func (w *Endpoint) InterfaceUpdated(ctx context.Context) {
++	// The embedded core handles these explicitly, once per endpoint, after resetting other connections.
++	if _, ok := adapter.AndroidNetworkRefreshFromContext(ctx); ok && w.nfVPNRestart {
++		return
++	}
+ 	if !w.started.Load() {
+ 		return
+ 	}
+@@ -243,6 +260,31 @@
+ 	w.logger.Info("ROOT WireGuard restart: device restarted; handshake requested; attempts=", attempts, " elapsed=", time.Since(start))
+ }
+ 
++// RefreshAndroidNetwork is called synchronously by the embedded core, whose platform monitor
++// has no default interface. A DNS-only refresh must not tear down the WireGuard session.
++func (w *Endpoint) RefreshAndroidNetwork(ctx context.Context) error {
++	refresh, ok := adapter.AndroidNetworkRefreshFromContext(ctx)
++	if !ok || !w.nfVPNRestart || !refresh.PhysicalChanged {
++		return nil
++	}
++	w.bindAccess.Lock()
++	defer w.bindAccess.Unlock()
++	if err := ctx.Err(); err != nil {
++		return err
++	}
++	if !w.started.Load() {
++		return net.ErrClosed
++	}
++	start := time.Now()
++	w.logger.Info("VPN WireGuard restart: network=", refresh.NetworkID, " interface=", refresh.InterfaceName)
++	attempts, err := nfRetryRootBind(ctx, w.endpoint.RestartAndroidAfterInterfaceChange, nfRootBindWait)
++	if err != nil {
++		return E.Cause(err, "VPN WireGuard restart after ", attempts, " attempts")
++	}
++	w.logger.Info("VPN WireGuard restart: device restarted; handshake requested; attempts=", attempts, " elapsed=", time.Since(start))
++	return ctx.Err()
++}
++
+ func (w *Endpoint) nfCurrentBindNetwork() nfRootBindNetwork {
+ 	manager := service.FromContext[adapter.NetworkManager](w.ctx)
+ 	if manager == nil || manager.InterfaceMonitor() == nil {
+diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
+--- a/transport/wireguard/endpoint.go
++++ b/transport/wireguard/endpoint.go
+@@ -11,10 +11,12 @@
+ 	"strconv"
+ 	"strings"
+ 	"sync"
++	"syscall"
+ 
+ 	"github.com/sagernet/sing-box/common/dialer"
+ 	"github.com/sagernet/sing-tun"
+ 	"github.com/sagernet/sing/common"
++	"github.com/sagernet/sing/common/control"
+ 	E "github.com/sagernet/sing/common/exceptions"
+ 	F "github.com/sagernet/sing/common/format"
+ 	M "github.com/sagernet/sing/common/metadata"
+@@ -139,6 +141,13 @@
+ 	udpListener, isUDPListener := common.Cast[dialer.UDPListener](e.options.Dialer)
+ 	if isUDPListener {
+ 		listenerControl, _ := udpListener.UDPListenerControl()
++		if e.options.AndroidSocketControl != nil {
++			listenerControl = control.Append(listenerControl, func(network, address string, raw syscall.RawConn) error {
++				return control.Raw(raw, func(fd uintptr) error {
++					return e.options.AndroidSocketControl(int(fd))
++				})
++			})
++		}
+ 		bind = conn.NewDefaultBind(listenerControl)
+ 	} else {
+ 		var (
+@@ -352,6 +361,16 @@
+ // Restart only the WireGuard device, retaining the sing-box endpoint and TUN stack.
+ // Down stops peers and clears keypairs/handshake state; Up opens the new sockets.
+ func (e *Endpoint) RestartAfterInterfaceChange() error {
++	return e.restartAfterInterfaceChange(false)
++}
++
++// Embedded Android VPN additionally requests a fresh ephemeral local port.
++// Explicit listen_port values and the native ROOT restart path are preserved.
++func (e *Endpoint) RestartAndroidAfterInterfaceChange() error {
++	return e.restartAfterInterfaceChange(e.options.ListenPort == 0)
++}
++
++func (e *Endpoint) restartAfterInterfaceChange(rotatePort bool) error {
+ 	e.nfStateAccess.Lock()
+ 	defer e.nfStateAccess.Unlock()
+ 	if e.device == nil {
+@@ -370,6 +389,12 @@
+ 	if e.pause != nil && e.pause.IsNetworkPaused() {
+ 		return tun.ErrNoRoute // NetworkWake will bring the device back up.
+ 	}
++	if rotatePort {
++		if err := e.device.IpcSet("listen_port=0\n"); err != nil {
++			return E.Cause(err, "reset ephemeral WireGuard listen port")
++		}
++		e.options.Logger.Info("VPN WireGuard restart: fresh ephemeral UDP port requested")
++	}
+ 	if err := e.device.Up(); err != nil {
+ 		return err
+ 	}
+diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpoint_options.go
+--- a/transport/wireguard/endpoint_options.go
++++ b/transport/wireguard/endpoint_options.go
+@@ -27,6 +27,7 @@
+ 	InterfaceFinder            control.InterfaceFinder
+ 	EgressPoolOptions          tun.UDPEgressPoolOptions
+ 	Dialer                     N.Dialer
++	AndroidSocketControl       func(fd int) error
+ 	CreateDialer               func(interfaceName string) N.Dialer
+ 	Tag                        string
+ 	Name                       string
+diff --git a/adapter/nf_android_network_refresh.go b/adapter/nf_android_network_refresh.go
+new file mode 100644
+--- /dev/null
++++ b/adapter/nf_android_network_refresh.go
+@@ -0,0 +1,22 @@
++package adapter
++
++import "context"
++
++// AndroidNetworkRefresh describes an explicit physical-network handover or
++// DNS-only refresh from Android's VpnService. It is scoped to one reset.
++type AndroidNetworkRefresh struct {
++	NetworkID       string
++	InterfaceName   string
++	PhysicalChanged bool
++}
++
++type androidNetworkRefreshKey struct{}
++
++func WithAndroidNetworkRefresh(ctx context.Context, refresh AndroidNetworkRefresh) context.Context {
++	return context.WithValue(ctx, androidNetworkRefreshKey{}, refresh)
++}
++
++func AndroidNetworkRefreshFromContext(ctx context.Context) (AndroidNetworkRefresh, bool) {
++	refresh, ok := ctx.Value(androidNetworkRefreshKey{}).(AndroidNetworkRefresh)
++	return refresh, ok
++}
+diff --git a/adapter/nf_android_network_refresh_test.go b/adapter/nf_android_network_refresh_test.go
+new file mode 100644
+--- /dev/null
++++ b/adapter/nf_android_network_refresh_test.go
+@@ -0,0 +1,22 @@
++package adapter
++
++import (
++	"context"
++	"testing"
++)
++
++func TestNieFiggerAndroidNetworkRefreshScope(t *testing.T) {
++	parent := context.Background()
++	refresh := AndroidNetworkRefresh{NetworkID: "203", InterfaceName: "rmnet_data3", PhysicalChanged: true}
++	ctx := WithAndroidNetworkRefresh(parent, refresh)
++	if got, ok := AndroidNetworkRefreshFromContext(ctx); !ok || got != refresh {
++		t.Fatalf("refresh=%+v present=%t", got, ok)
++	}
++	if _, ok := AndroidNetworkRefreshFromContext(parent); ok {
++		t.Fatal("refresh must not leak to unrelated network resets")
++	}
++	dnsOnly := WithAndroidNetworkRefresh(parent, AndroidNetworkRefresh{NetworkID: "203", InterfaceName: "rmnet_data3"})
++	if got, ok := AndroidNetworkRefreshFromContext(dnsOnly); !ok || got.PhysicalChanged {
++		t.Fatal("DNS-only update must remain distinct from physical handover")
++	}
++}

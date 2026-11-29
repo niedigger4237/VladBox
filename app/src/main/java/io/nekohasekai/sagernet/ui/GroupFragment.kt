@@ -21,6 +21,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.databinding.LayoutGroupItemBinding
 import io.nekohasekai.sagernet.fmt.toUniversalLink
+import io.nekohasekai.sagernet.fmt.PortableChainBundle
 import io.nekohasekai.sagernet.group.GroupUpdater
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.ListListener
@@ -143,13 +144,20 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
     private lateinit var selectedGroup: ProxyGroup
 
+    private fun exportGroupProfiles(group: ProxyGroup): String {
+        val profiles = SagerDatabase.proxyDao.getByGroup(group.id)
+        require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
+            "Group front/landing proxies cannot be represented by portable profile export"
+        }
+        return PortableChainBundle.exportGroup(profiles) { ProfileManager.getProfile(it) }
+    }
+
     private val exportProfiles =
-        registerForActivityResult(ActivityResultContracts.CreateDocument()) { data ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { data ->
             if (data != null) {
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
-                    val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
                     try {
+                        val links = exportGroupProfiles(selectedGroup)
                         (requireActivity() as MainActivity).contentResolver.openOutputStream(
                             data
                         )!!.bufferedWriter().use {
@@ -367,11 +375,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
                 R.id.action_export_clipboard -> {
                     runOnDefaultDispatcher {
-                        val profiles = SagerDatabase.proxyDao.getByGroup(selectedGroup.id)
-                        val links = profiles.joinToString("\n") { it.toStdLink(compact = true) }
-                        onMainDispatcher {
-                            SagerNet.trySetPrimaryClip(links)
-                            snackbar(getString(R.string.copy_toast_msg)).show()
+                        try {
+                            val links = exportGroupProfiles(proxyGroup)
+                            onMainDispatcher {
+                                val success = SagerNet.trySetPrimaryClip(links)
+                                snackbar(getString(if (success) R.string.copy_toast_msg else R.string.action_export_err)).show()
+                            }
+                        } catch (e: Exception) {
+                            onMainDispatcher { snackbar(e.readableMessage).show() }
                         }
                     }
                 }

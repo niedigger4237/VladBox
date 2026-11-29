@@ -24,9 +24,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.ui.compose.*
 import kotlinx.coroutines.delay
 
@@ -35,12 +37,23 @@ class DashboardFragment : ToolbarFragment() {
 
     override fun onResume() {
         super.onResume()
-        dashboardVisible = true
+        dashboardVisible = !isHidden
     }
 
     override fun onPause() {
         dashboardVisible = false
         super.onPause()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        dashboardVisible = !hidden &&
+            lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    }
+
+    override fun onDestroyView() {
+        dashboardVisible = false
+        super.onDestroyView()
     }
 
     override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View {
@@ -55,14 +68,15 @@ class DashboardFragment : ToolbarFragment() {
                     var tab by rememberSaveable { mutableStateOf(0) }
                     var searchOpen by rememberSaveable { mutableStateOf(false) }
                     var menuOpen by remember { mutableStateOf(false) }
-                    val history = remember { mutableStateListOf<Pair<Long, Long>>() }
-                    LaunchedEffect(connected, dashboardVisible) {
-                        history.clear()
-                        while (connected && dashboardVisible) {
-                            val current = model.state.value
-                            if (history.size >= 60) history.removeAt(0)
-                            history.add(current.rxBytes to current.txBytes)
-                            delay(1000)
+                    // History is fed by the existing service speed callbacks.
+                    // The clock only ages the visible chart; it never polls the core.
+                    var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+                    LaunchedEffect(connected, dashboardVisible, tab) {
+                        if (tab == 0 && connected && dashboardVisible) {
+                            while (true) {
+                                chartNow = android.os.SystemClock.elapsedRealtime()
+                                delay(1000)
+                            }
                         }
                     }
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -102,8 +116,15 @@ class DashboardFragment : ToolbarFragment() {
                                 }
                             }
                         }
-                        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(key(tab) { rememberScrollState() }).padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (tab == 0) {
+                        val tabScroll = key(tab) { rememberScrollState() }
+                        // Connections owns a LazyColumn and must receive a finite height.
+                        val contentModifier = Modifier.weight(1f).fillMaxWidth().let {
+                            if (tab != 0) it else it.verticalScroll(tabScroll)
+                        }.padding(10.dp)
+                        Column(contentModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            if (!dashboardVisible) {
+                                // Dispose all tab-specific effects and scopes while hidden or paused.
+                            } else if (tab == 0) {
                                 val green = Color(0xFF81D99A)
                                 OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
                                     colors = CardDefaults.outlinedCardColors(containerColor = if (connected) green.copy(alpha = .14f) else MaterialTheme.colorScheme.surfaceVariant),
@@ -111,7 +132,16 @@ class DashboardFragment : ToolbarFragment() {
                                     Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         Icon(painterResource(if (connected) R.drawable.ic_dash_symbol_check_circle else R.drawable.ic_dashboard_idle), null, tint = if (connected) green else MaterialTheme.colorScheme.onSurfaceVariant)
                                         Column {
-                                            Text(if (connected) "Service active" else "Service inactive", style = MaterialTheme.typography.titleMedium)
+                                            Text(
+                                                when (ui.serviceState) {
+                                                    BaseService.State.Connected -> "Service active"
+                                                    BaseService.State.Waiting -> stringResource(R.string.sc_waiting)
+                                                    BaseService.State.Connecting -> stringResource(R.string.connecting)
+                                                    BaseService.State.Stopping -> stringResource(R.string.stopping)
+                                                    else -> "Service inactive"
+                                                },
+                                                style = MaterialTheme.typography.titleMedium
+                                            )
                                             Text(ui.mode + " · sing-box", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
@@ -128,8 +158,10 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                         val primary = MaterialTheme.colorScheme.primary
                                         val grid = MaterialTheme.colorScheme.outlineVariant
-                                        val samples = history.toList()
-                                        val rawPeak = maxOf(125L, samples.maxOfOrNull { maxOf(it.first, it.second) } ?: 0L)
+                                        val now = maxOf(chartNow, ui.trafficHistory.lastOrNull()?.elapsedMs ?: 0L)
+                                        val samples = DashboardTrafficHistory.visible(ui.trafficHistory, now)
+                                        val segments = DashboardTrafficHistory.segments(samples)
+                                        val rawPeak = maxOf(125L, samples.maxOfOrNull { maxOf(it.rx, it.tx) } ?: 0L)
                                         val magnitude = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(rawPeak.toDouble())))
                                         val peak = (kotlin.math.ceil(rawPeak / magnitude) * magnitude).toLong().coerceAtLeast(rawPeak)
                                         val divisor = if (peak >= 125000) 1000000.0 else 1000.0
@@ -145,29 +177,33 @@ class DashboardFragment : ToolbarFragment() {
                                             }
                                             for (series in 0..1) {
                                                 val tint = if (series == 0) green else primary
-                                                val path = Path()
-                                                samples.forEachIndexed { index, pair ->
-                                                    val x = size.width * (60 - samples.size + index) / 59f
-                                                    val value = if (series == 0) pair.first else pair.second
-                                                    val y = size.height * (1f - value.toFloat() / peak)
-                                                    if (index == 0) path.moveTo(x,y) else {
-                                                        val prev = samples[index - 1]
-                                                        val px = size.width * (59 - samples.size + index) / 59f
-                                                        val py = size.height * (1f - (if (series == 0) prev.first else prev.second).toFloat() / peak)
-                                                        val mid = (px + x) / 2
-                                                        path.cubicTo(mid, py, mid, y, x, y)
+                                                // A missing callback is a gap, not zero traffic.
+                                                fun x(sample: DashboardTrafficSample): Float =
+                                                    size.width * DashboardTrafficHistory.position(sample.elapsedMs, now)
+                                                fun y(sample: DashboardTrafficSample): Float =
+                                                    size.height * (1f - (if (series == 0) sample.rx else sample.tx).toFloat() / peak)
+                                                for (segment in segments) {
+                                                    val path = Path()
+                                                    segment.forEachIndexed { index, sample ->
+                                                        if (index == 0) path.moveTo(x(sample), y(sample)) else {
+                                                            val prev = segment[index - 1]
+                                                            val mid = (x(prev) + x(sample)) / 2
+                                                            path.cubicTo(mid, y(prev), mid, y(sample), x(sample), y(sample))
+                                                        }
+                                                    }
+                                                    if (segment.size == 1) {
+                                                        drawCircle(tint, radius = 2.dp.toPx(), center = Offset(x(segment.first()), y(segment.first())))
+                                                    } else {
+                                                        val area = Path().apply {
+                                                            addPath(path)
+                                                            lineTo(x(segment.last()), size.height)
+                                                            lineTo(x(segment.first()), size.height)
+                                                            close()
+                                                        }
+                                                        drawPath(area, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = .32f), tint.copy(alpha = .03f))))
+                                                        drawPath(path, tint, style = Stroke(width = 2.dp.toPx()))
                                                     }
                                                 }
-                                                if (samples.size > 1) {
-                                                    val area = Path().apply {
-                                                        addPath(path)
-                                                        lineTo(size.width, size.height)
-                                                        lineTo(size.width * (60 - samples.size) / 59f, size.height)
-                                                        close()
-                                                    }
-                                                    drawPath(area, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = .32f), tint.copy(alpha = .03f))))
-                                                }
-                                                drawPath(path, tint, style = Stroke(width = 2.dp.toPx()))
                                             }
                                         }
                                         }
@@ -178,15 +214,13 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                     }
                                 }
-                                DashboardMemory(dashboardVisible, connected, ui.mode)
-                            } else if (!dashboardVisible) {
-                                // Remove live tabs from composition while paused.
+                                DashboardMemory(dashboardVisible, connected, ui.mode) { activity.connection.service }
                             } else if (tab == 2) {
-                                DashboardLiveProxies(connected)
+                                DashboardLiveProxies(connected) { activity.connection.service }
                             } else if (tab == 3) {
-                                DashboardLiveRules(connected, searchOpen, { searchOpen = it })
+                                DashboardLiveRules(connected, searchOpen, { searchOpen = it }) { activity.connection.service }
                             } else {
-                                DashboardLiveTab(tab, connected, searchOpen, { searchOpen = it })
+                                DashboardLiveTab(tab, connected, searchOpen, { searchOpen = it }) { activity.connection.service }
                             }
                         }
                     }
@@ -221,23 +255,29 @@ private fun DashboardTabIcon(index: Int) {
 }
 
 @Composable
-private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String) {
-    val context = androidx.compose.ui.platform.LocalContext.current.applicationContext
+private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String,
+    service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     val rootMode = mode.contains("root", ignoreCase = true) || mode.contains("tproxy", ignoreCase = true)
     var sample by remember(connected, mode) { mutableStateOf<DashboardMemorySample?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(visible, connected, mode) {
+    LaunchedEffect(visible, connected, mode, expanded) {
         while (visible) {
-            sample = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val binder = service()
+            val measured = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                val session = runCatching { binder?.selectorSessionId }.getOrNull()
                 val info = android.os.Debug.MemoryInfo()
                 android.os.Debug.getMemoryInfo(info)
                 val runtime = Runtime.getRuntime()
+                val servicePss = runCatching { binder?.servicePssBytes?.takeIf { it > 0L } }.getOrNull()
+                val corePss = if (connected && rootMode && session != null && session != 0L) dashboardRootPss() else null
+                val confirmed = runCatching { binder?.selectorSessionId }.getOrNull()
                 DashboardMemorySample(info.totalPss.toLong() * 1024,
                     runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory(),
-                    android.os.Debug.getNativeHeapAllocatedSize(), dashboardBackgroundPss(context),
-                    if (connected && rootMode) dashboardRootPss() else null)
+                    android.os.Debug.getNativeHeapAllocatedSize(), servicePss,
+                    corePss.takeIf { session == confirmed })
             }
-            delay(5000)
+            sample = if (service() === binder) measured else null
+            delay(if (expanded) 10000L else 30000L)
         }
     }
     val colors = MaterialTheme.colorScheme
@@ -270,9 +310,9 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String) 
                 "Background service (PSS)" to mb(current?.backgroundPss),
                 "ROOT core (PSS)" to if (rootMode && connected) mb(current?.rootPss) else "—")
             val pssValues = listOfNotNull(current?.pss, current?.backgroundPss, current?.rootPss)
-            val complete = current != null && (!connected || current.backgroundPss != null) && (!connected || !rootMode || current.rootPss != null)
+            val complete = current != null && current.backgroundPss != null && (!connected || !rootMode || current.rootPss != null)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (complete) "Process PSS total" else "Measured process PSS", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(if (complete) "UI + service + core PSS" else "Measured process PSS", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Text(mb(pssValues.takeIf { it.isNotEmpty() }?.sum()), style = MaterialTheme.typography.titleMedium)
             }
             if (expanded) rows.forEach { (label, value) ->
@@ -287,9 +327,9 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String) 
                     Text("Java heap · " + mb(current.javaUsed) + " / " + mb(current.javaLimit), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     Text(String.format(java.util.Locale.getDefault(), "%.1f%%", ratio * 100), style = MaterialTheme.typography.labelLarge)
                 }
-                LinearProgressIndicator(progress = ratio, modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
             }
-            if (expanded) Text("Process PSS values are separate; heap values overlap app PSS. — means unavailable or inactive.",
+            if (expanded) Text("Measured UI, service and ROOT core only; helper processes are not included. Heap values overlap PSS. — means unavailable or inactive.",
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
@@ -297,24 +337,17 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String) 
 
 private data class DashboardMemorySample(val pss: Long, val javaUsed: Long, val javaLimit: Long, val nativeAllocated: Long, val backgroundPss: Long?, val rootPss: Long?)
 
-private fun dashboardBackgroundPss(context: android.content.Context): Long? = runCatching {
-    val manager = context.getSystemService(android.content.Context.ACTIVITY_SERVICE) as android.app.ActivityManager
-    val process = manager.runningAppProcesses?.firstOrNull {
-        it.uid == android.os.Process.myUid() && it.processName == context.packageName + ":bg"
-    } ?: return@runCatching null
-    manager.getProcessMemoryInfo(intArrayOf(process.pid)).firstOrNull()?.totalPss
-        ?.takeIf { it > 0 }?.toLong()?.times(1024)
-}.getOrNull()
-
 private fun dashboardRootPss(): Long? {
-    val config = io.nekohasekai.sagernet.bg.root.RootDaemon.configPath
-    val quoted = io.nekohasekai.sagernet.bg.root.RootShell.q(config)
+    val configs = listOf(io.nekohasekai.sagernet.bg.root.RootDaemon.configPath,
+        io.nekohasekai.sagernet.bg.root.RootBoot.bootCoreConfigPath,
+        io.nekohasekai.sagernet.bg.root.RootBoot.runtimeBootCorePath)
+    val quoted = configs.joinToString(" ") { "-e " + io.nekohasekai.sagernet.bg.root.RootShell.q(it) }
     val script = """
         for p in /proc/[0-9]*; do
             [ -r "${'$'}p/cmdline" ] || continue
             exe=${'$'}(readlink "${'$'}p/exe" 2>/dev/null) || continue
             case "${'$'}exe" in */sing-box|*/libsingbox.so) ;; *) continue ;; esac
-            tr '\000' '\n' < "${'$'}p/cmdline" | grep -Fx -- $quoted >/dev/null || continue
+            tr '\000' '\n' < "${'$'}p/cmdline" | grep -Fx $quoted >/dev/null || continue
             awk '/^Pss:/ {print ${'$'}2; exit}' "${'$'}p/smaps_rollup" 2>/dev/null
         done
     """.trimIndent()

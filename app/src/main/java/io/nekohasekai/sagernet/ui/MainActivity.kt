@@ -184,11 +184,7 @@ class MainActivity : ThemedActivity(),
         } else {
             val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return
             try {
-                group = KryoConverters.deserialize(
-                    ProxyGroup().apply { export = true }, Util.zlibDecompress(Util.b64Decode(data))
-                ).apply {
-                    export = false
-                }
+                group = io.nekohasekai.sagernet.fmt.parseUniversalSubscription(data)
             } catch (e: Exception) {
                 onMainDispatcher {
                     alert(e.readableMessage).show()
@@ -228,6 +224,33 @@ class MainActivity : ThemedActivity(),
     }
 
     suspend fun importProfile(uri: Uri) {
+        if (uri.scheme == "sn" && uri.host == "bundle") {
+            val bundle = try {
+                io.nekohasekai.sagernet.fmt.PortableChainBundle.parse(uri.toString())
+            } catch (e: Exception) {
+                onMainDispatcher { alert(e.readableMessage).show() }
+                return
+            }
+            val count = bundle.beans.size + bundle.chains.size
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.profile_import)
+                    .setMessage(resources.getQuantityString(R.plurals.added, count, count))
+                    .setPositiveButton(R.string.yes) { _, _ ->
+                        runOnDefaultDispatcher {
+                            try {
+                                ProfileManager.createImportedChains(DataStore.selectedGroupForImport(), bundle.beans, bundle.chains)
+                                onMainDispatcher {
+                                    displayFragmentWithId(R.id.nav_configuration)
+                                    snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()
+                                }
+                            } catch (e: Exception) {
+                                onMainDispatcher { alert(e.readableMessage).show() }
+                            }
+                        }
+                    }.setNegativeButton(android.R.string.cancel, null).show()
+            }
+            return
+        }
         val profile = try {
             parseProxies(uri.toString()).getOrNull(0) ?: error(getString(R.string.no_proxies_found))
         } catch (e: Exception) {
@@ -396,13 +419,15 @@ class MainActivity : ThemedActivity(),
     }
 
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
-    override fun onServiceConnected(service: ISagerNetService) = changeState(
-        try {
+    override fun onServiceConnected(service: ISagerNetService) {
+        val state = try {
             BaseService.State.values()[service.state]
         } catch (_: RemoteException) {
             BaseService.State.Idle
         }
-    )
+        changeState(state)
+        refreshSelectorSelection(DataStore.selectedProxy)
+    }
 
     override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
     override fun onBinderDied() {
@@ -426,15 +451,23 @@ class MainActivity : ThemedActivity(),
         }
     }
 
-    override fun cbSelectorUpdate(id: Long) {
-        val old = DataStore.selectedProxy
-        DataStore.selectedProxy = id
-        DataStore.currentProfile = id
+    private var lastDisplayedProfileId = DataStore.selectedProxy
+
+    private fun refreshSelectorSelection(id: Long) {
+        val old = lastDisplayedProfileId
+        lastDisplayedProfileId = id
         binding.stats.post { binding.stats.refreshConnectionCountry() }
+        // The service owns persisted selection. Never write a delayed callback back to it.
         runOnDefaultDispatcher {
-            ProfileManager.postUpdate(old, true)
-            ProfileManager.postUpdate(id, true)
+            if (old != id && old > 0) ProfileManager.postUpdate(old, true)
+            if (id > 0) ProfileManager.postUpdate(id, true)
         }
+    }
+
+    override fun cbSelectorUpdate(id: Long) {
+        // A delayed callback must not replace a more recent selection on resume.
+        if (DataStore.currentProfile == id && DataStore.serviceState.started)
+            refreshSelectorSelection(DataStore.selectedProxy)
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
@@ -453,6 +486,9 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        // The Room-backed preference may have changed in the service process
+        // while this activity was stopped; a local preference listener is insufficient.
+        refreshSelectorSelection(DataStore.selectedProxy)
     }
 
     override fun onStop() {

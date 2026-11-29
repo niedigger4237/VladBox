@@ -90,6 +90,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
 
     var allowInsecureOnRequest by configurationStore.boolean(Key.ALLOW_INSECURE_ON_REQUEST)
     var networkChangeResetConnections by configurationStore.boolean(Key.NETWORK_CHANGE_RESET_CONNECTIONS) { true }
+    var vpnInPlaceNetworkRefresh by configurationStore.boolean(Key.VPN_IN_PLACE_NETWORK_REFRESH) { true }
     var wakeResetConnections by configurationStore.boolean(Key.WAKE_RESET_CONNECTIONS)
 
     //
@@ -98,16 +99,30 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var appTheme by configurationStore.int(Key.APP_THEME)
     var nightTheme by configurationStore.stringToInt(Key.NIGHT_THEME) { 1 }
     var serviceMode by configurationStore.string(Key.SERVICE_MODE) { Key.MODE_VPN }
+    var tunAddressMode by configurationStore.string("tunAddressMode") { "automatic" }
+    var tunIpv4Subnet by configurationStore.string("tunIpv4Subnet") { "172.19.0.0/28" }
+    var tunIpv6Subnet by configurationStore.string("tunIpv6Subnet") { "fdfe:dcba:9876::/126" }
     var socksPort by configurationStore.stringToInt("socksPort") { 10809 }
     var bpfBridgePort by configurationStore.stringToInt("bpfBridgePort") { 9899 }
     var remoteDnsPreset by configurationStore.string("remoteDnsPreset") { "google" }
     var directDnsPreset by configurationStore.string("directDnsPreset") { "quad9" }
     var hijackDns by configurationStore.string("hijackDns") { "both" }
+    var tetherDnsHijack by configurationStore.boolean("tetherDnsHijack") { false }
+    var tetherHevDnsHijack by configurationStore.boolean("tetherHevDnsHijack") { false }
     var tetherWifi by configurationStore.boolean("tetherWifi")
     var tetherBluetooth by configurationStore.boolean("tetherBluetooth")
     var tetherUsb by configurationStore.boolean("tetherUsb")
     var tetherEthernet by configurationStore.boolean("tetherEthernet")
     var tetherCustom by configurationStore.string("tetherCustom") { "" }
+    // ROOT TUN uses exact downstream names, not the other modes' iptables selectors.
+    var rootTunInterfaces by configurationStore.string("rootTunInterfaces") { "" }
+    var rootTunBypassRuleSets by configurationStore.string("rootTunBypassRuleSets") { "" }
+    var rootIgnoredInterfaces by configurationStore.string("rootIgnoredInterfaces") { "" }
+    var rootDisableSystemIpv6 by configurationStore.boolean("rootDisableSystemIpv6") { true }
+    var rootHevMultiQueue by configurationStore.boolean("rootHevMultiQueue") { true }
+    var rootHevTcpFastOpen by configurationStore.boolean("rootHevTcpFastOpen") { true }
+    var rootFlowMetadata by configurationStore.boolean("rootFlowMetadata") { false }
+    var rootEbpfMatcher by configurationStore.boolean("rootEbpfMatcher") { true }
     var rootTproxyPort by configurationStore.stringToInt(Key.ROOT_TPROXY_PORT) { 9898 }
 
     var trafficSniffing by configurationStore.stringToInt(Key.TRAFFIC_SNIFFING) { 1 }
@@ -129,6 +144,19 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     /** outbound for traffic no rule matches: "proxy" or "direct" */
     var routeFinal by configurationStore.string(Key.ROUTE_FINAL) { "proxy" }
     var dnsMain by configurationStore.string(Key.DNS_MAIN) { "direct" }
+    var dnsEngineMode by configurationStore.string(Key.DNS_ENGINE_MODE) { "modern" }
+    var activeDnsRulesJson by configurationStore.string("activeDnsRulesV1") { "[]" }
+    var dnsGlobalStrategy by configurationStore.string(Key.DNS_GLOBAL_STRATEGY) { "auto" }
+    var dnsOptimisticWindow by configurationStore.string(Key.DNS_OPTIMISTIC_WINDOW) { "72h" }
+    var dnsQueryTimeout by configurationStore.string(Key.DNS_QUERY_TIMEOUT) { "default" }
+    var dnsCacheCapacity by configurationStore.string(Key.DNS_CACHE_CAPACITY) { "4096" }
+    var dnsCacheStorage by configurationStore.string(Key.DNS_CACHE_STORAGE) { "memory" }
+    var dnsCacheGeneration by configurationStore.string(Key.DNS_CACHE_GENERATION) { "" }
+    var dnsRootCacheStorage by configurationStore.string(Key.ROOT_DNS_CACHE_STORAGE) { "memory" }
+    var dnsRootCacheGeneration by configurationStore.string(Key.ROOT_DNS_CACHE_GENERATION) { "" }
+    var dnsBootstrapPreset by configurationStore.string(Key.DNS_BOOTSTRAP_PRESET) { "system" }
+    var dnsBootstrapAddress by configurationStore.string(Key.DNS_BOOTSTRAP_ADDRESS) { "https://1.1.1.1/dns-query" }
+    var dnsBootstrapTlsName by configurationStore.string(Key.DNS_BOOTSTRAP_TLS_NAME) { "" }
     var directDns by configurationStore.string(Key.DIRECT_DNS) { "https://1.1.1.1/dns-query" }
     var enableDnsRouting by configurationStore.boolean(Key.ENABLE_DNS_ROUTING) { true }
     var enableFakeDns by configurationStore.boolean(Key.ENABLE_FAKEDNS) { false }
@@ -138,6 +166,7 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var geositeSrsSource by configurationStore.string("geositeSrsSource")
     var logLevel by configurationStore.stringToInt(Key.LOG_LEVEL) { 2 }
     var logBufSize by configurationStore.int(Key.LOG_BUF_SIZE) { 0 }
+    var clearLogsOnConnect by configurationStore.boolean(Key.CLEAR_LOGS_ON_CONNECT) { true }
     var acquireWakeLock by configurationStore.boolean(Key.ACQUIRE_WAKE_LOCK)
 
     // hopefully hashCode = mHandle doesn't change, currently this is true from KitKat to Nougat

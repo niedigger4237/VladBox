@@ -2,9 +2,13 @@ package io.nekohasekai.sagernet.fmt.shadowsocks
 
 import io.nekohasekai.sagernet.ktx.*
 import moe.matsuri.nb4a.SingBoxOptions
-import moe.matsuri.nb4a.utils.Util
+import java.util.Base64
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
+
+private fun String.decodeSsPayload(): String =
+    Base64.getDecoder().decode(replace('-', '+').replace('_', '/')
+        .filterNot { it.isWhitespace() }).toString(Charsets.UTF_8)
 
 fun ShadowsocksBean.fixPluginName() {
     if (plugin.startsWith("simple-obfs")) {
@@ -22,7 +26,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
         if (link.username.isBlank()) { // fix justmysocks's shit link
             link = (("https://" + url.substringAfter("ss://")
                 .substringBefore("#")
-                .decodeBase64UrlSafe()).toHttpUrlOrNull()
+                .decodeSsPayload()).toHttpUrlOrNull()
                 ?: error("invalid jms link $url")
                     ).newBuilder().fragment(url.substringAfter("#")).build()
         }
@@ -41,7 +45,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
             }
         }
 
-        val methodAndPswd = link.username.decodeBase64UrlSafe()
+        val methodAndPswd = link.username.decodeSsPayload()
 
         return ShadowsocksBean().apply {
             serverAddress = link.host
@@ -59,7 +63,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
         if (v2Url.contains("#")) v2Url = v2Url.substringBefore("#")
 
         val link = ("https://" + v2Url.substringAfter("ss://")
-            .decodeBase64UrlSafe()).toHttpUrlOrNull() ?: error("invalid v2rayN link $url")
+            .decodeSsPayload()).toHttpUrlOrNull() ?: error("invalid v2rayN link $url")
 
         return ShadowsocksBean().apply {
             serverAddress = link.host
@@ -81,7 +85,7 @@ fun ShadowsocksBean.toUri(): String {
         .port(serverPort)
 
     if (method.startsWith("2022-")) builder.username(method).password(password)
-    else builder.username(Util.b64EncodeUrlSafe("$method:$password"))
+    else builder.username(Base64.getUrlEncoder().withoutPadding().encodeToString("$method:$password".toByteArray(Charsets.UTF_8)))
 
     if (plugin.isNotBlank()) {
         builder.addQueryParameter("plugin", plugin)

@@ -59,6 +59,46 @@ public class KryoConverters {
         return bean;
     }
 
+    // External SN links must not use the forgiving database migration path.
+    private static final class StrictShareInput extends ByteBufferInput {
+        StrictShareInput(byte[] bytes) { super(bytes); }
+    }
+
+    public static void checkShareVersion(ByteBufferInput input, int version, int maxVersion) {
+        if (input instanceof StrictShareInput && (version < 0 || version > maxVersion)) {
+            throw new IllegalArgumentException("Unsupported SN serialization version");
+        }
+    }
+
+    public static <T extends Serializable> T deserializeShare(T bean, byte[] bytes, int maxVersion) {
+        if (bytes == null || bytes.length < 4) throw new IllegalArgumentException("Empty or truncated SN profile");
+        StrictShareInput input = new StrictShareInput(bytes);
+        try {
+            checkShareVersion(input, input.readInt(), maxVersion);
+            input.setPosition(0);
+            bean.deserializeFromBuffer(input);
+            if (input.position() != bytes.length) {
+                throw new IllegalArgumentException("Trailing SN profile data");
+            }
+            // Do not let defaults conceal an empty or invalid endpoint.
+            if (bean instanceof AbstractBean) {
+                AbstractBean profile = (AbstractBean) bean;
+                if (profile.serverAddress == null || profile.serverAddress.trim().isEmpty()
+                        || profile.serverPort == null || profile.serverPort < 1 || profile.serverPort > 65535) {
+                    // Hysteria uses serverPorts instead of serverPort.
+                    if (!(profile instanceof HysteriaBean) || profile.serverAddress == null
+                            || profile.serverAddress.trim().isEmpty()) {
+                        throw new IllegalArgumentException("Invalid SN profile endpoint");
+                    }
+                }
+            }
+            bean.initializeDefaultValues();
+            return bean;
+        } finally {
+            input.close();
+        }
+    }
+
     @TypeConverter
     public static SOCKSBean socksDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;

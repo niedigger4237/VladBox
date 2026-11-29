@@ -8,11 +8,10 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
-import io.nekohasekai.sagernet.ktx.use
+import io.nekohasekai.sagernet.ktx.LogRedactor
 import io.nekohasekai.sagernet.utils.CrashHandler
 import java.io.File
 import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.io.IOException
 
 object SendLog {
@@ -30,11 +29,17 @@ object SendLog {
         logFile.writeText(report)
 
         try {
-            Runtime.getRuntime().exec(arrayOf("logcat", "-d")).inputStream.use(
-                FileOutputStream(
-                    logFile, true
-                )
-            )
+            // Restrict the exported logcat to this app UID. Never fall back to raw system logs.
+            val process = ProcessBuilder("logcat", "-d", "--uid=${android.os.Process.myUid()}")
+                .redirectErrorStream(true).start()
+            try {
+                val redactor = LogRedactor.Stream()
+                java.io.FileOutputStream(logFile, true).bufferedWriter(Charsets.UTF_8).use { output ->
+                    process.inputStream.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                        lines.take(20000).forEach { output.appendLine(redactor.redact(it)) }
+                    }
+                }
+            } finally { process.destroy() }
             logFile.appendText("\n")
         } catch (e: IOException) {
             Logs.w(e)
@@ -69,14 +74,27 @@ object SendLog {
                 SagerNet.application.cacheDir,
                 "neko.log"
             )
-            val len = file.length()
-            val stream = FileInputStream(file)
-            if (max in 1 until len) {
-                stream.skip(len - max) // TODO string?
+            // Process the available log from its beginning. Starting at an
+            // arbitrary byte can bypass a credential/PEM marker and cut UTF-8.
+            val redactor = LogRedactor.Stream()
+            val tail = java.util.ArrayDeque<ByteArray>()
+            var size = 0L
+            val full = if (max <= 0) java.io.ByteArrayOutputStream() else null
+            FileInputStream(file).bufferedReader(Charsets.UTF_8).useLines { lines ->
+                lines.forEach { line ->
+                    val safe = (redactor.redact(line) + "\n").toByteArray(Charsets.UTF_8)
+                    if (full != null) full.write(safe)
+                    else {
+                        tail.addLast(safe)
+                        size += safe.size
+                        while (size > max && tail.isNotEmpty()) size -= tail.removeFirst().size
+                    }
+                }
             }
-            stream.use { it.readBytes() }
+            if (full != null) full.toByteArray()
+            else java.io.ByteArrayOutputStream().apply { tail.forEach { write(it) } }.toByteArray()
         } catch (e: Exception) {
-            e.stackTraceToString().toByteArray()
+            LogRedactor.text(e.stackTraceToString()).toByteArray(Charsets.UTF_8)
         }
     }
 }

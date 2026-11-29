@@ -306,6 +306,11 @@ public class SingBoxOptions {
 
     public static class DNSOptions extends SingBoxOption {
 
+        // sing-box >= 1.14: boolean or {enabled, timeout}.
+        public Object optimistic;
+        public String timeout;
+        public Integer cache_capacity;
+
         public List<DNSServerOptions> servers;
 
         public List<DNSRule> rules;
@@ -2355,6 +2360,8 @@ public class SingBoxOptions {
 
         public Boolean strict_route;
 
+        public List<String> route_exclude_address_set;
+
         // Generate note: Listable
         public List<String> inet4_route_address;
 
@@ -2859,6 +2866,8 @@ public class SingBoxOptions {
         public Boolean auto_redirect;
 
         public Boolean strict_route;
+
+        public List<String> route_exclude_address_set;
 
         // Generate note: Listable
         public List<String> inet4_route_address;
@@ -4609,6 +4618,9 @@ public class SingBoxOptions {
         public String strategy;
 
         public String timeout;
+
+        // action = sniff; null keeps the core's default sniffers.
+        public List<String> sniffer;
 
     }
 

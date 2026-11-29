@@ -12,9 +12,8 @@ import io.nekohasekai.sagernet.fmt.http.toUri
 import io.nekohasekai.sagernet.fmt.hysteria.*
 import io.nekohasekai.sagernet.fmt.internal.ChainBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
-import io.nekohasekai.sagernet.fmt.mieru.buildMieruConfig
+import io.nekohasekai.sagernet.fmt.mieru.toUri
 import io.nekohasekai.sagernet.fmt.naive.NaiveBean
-import io.nekohasekai.sagernet.fmt.naive.buildNaiveConfig
 import io.nekohasekai.sagernet.fmt.naive.toUri
 import io.nekohasekai.sagernet.fmt.shadowsocks.*
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
@@ -24,6 +23,7 @@ import io.nekohasekai.sagernet.fmt.ssh.SSHBean
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.trojan_go.buildTrojanGoConfig
+import io.nekohasekai.sagernet.fmt.trojan_go.canUseNativeTrojan
 import io.nekohasekai.sagernet.fmt.trojan_go.toUri
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.tuic.toUri
@@ -94,7 +94,9 @@ data class ProxyEntity(
         const val TYPE_ANYTLS = 22
 
         const val TYPE_CONFIG = 998
+        // Reserved for decoding old databases and backups. Not a runnable protocol.
         const val TYPE_NEKO = 999
+        const val LEGACY_NEKO_UNSUPPORTED = "Legacy Neko plugin profiles are no longer supported"
 
         const val TYPE_CHAIN = 8
 
@@ -221,7 +223,7 @@ data class ProxyEntity(
         TYPE_SHADOWTLS -> ProtocolDetails("ShadowTLS")
         TYPE_ANYTLS -> ProtocolDetails("AnyTLS", security = "tls")
         TYPE_CHAIN -> ProtocolDetails(chainName)
-        TYPE_NEKO -> ProtocolDetails(nekoBean!!.displayType())
+        TYPE_NEKO -> ProtocolDetails("Legacy Neko (unsupported)")
         TYPE_CONFIG -> ProtocolDetails(configBean!!.displayType())
         else -> ProtocolDetails("Undefined type $type")
     }
@@ -256,23 +258,21 @@ data class ProxyEntity(
 
     fun haveLink(): Boolean {
         return when (type) {
-            TYPE_CHAIN -> false
+            TYPE_CHAIN, TYPE_NEKO -> false
             else -> true
         }
     }
 
-    fun haveStandardLink(): Boolean {
-        return when (requireBean()) {
-            is SSHBean -> false
-            is WireGuardBean -> false
-            is ShadowTLSBean -> false
-            is NekoBean -> false
-            is ConfigBean -> false
-            else -> true
-        }
-    }
+    fun haveStandardLink(): Boolean = haveLink() && StandardLinkPolicy.supports(requireBean())
 
     fun toStdLink(compact: Boolean = false): String = with(requireBean()) {
+        require(haveLink()) { "Profile has no standalone share link" }
+        // Group exports have no per-profile share-format picker. Preserve
+        // advanced options that the standard URL cannot represent.
+        if (haveLink() && !haveStandardLink()) {
+            if (compact) return toUniversalLink()
+            error("Standard Link cannot preserve this profile; use SN Link")
+        }
         when (this) {
             is SOCKSBean -> toUri()
             is HttpBean -> toUri()
@@ -280,6 +280,7 @@ data class ProxyEntity(
             is VMessBean -> toUriVMessVLESSTrojan(false)
             is TrojanBean -> toUriVMessVLESSTrojan(true)
             is TrojanGoBean -> toUri()
+            is MieruBean -> toUri()
             is NaiveBean -> toUri()
             is HysteriaBean -> toUri()
             is TuicBean -> toUri()
@@ -298,25 +299,15 @@ data class ProxyEntity(
                 append(config.config)
 
                 if (!config.externalIndex.all { it.chain.isEmpty() }) {
-                    name = "profiles.txt"
+                    name = "${requireBean().displayName()}.txt"
                 }
 
                 for ((chain) in config.externalIndex) {
-                    chain.entries.forEachIndexed { index, (port, profile) ->
+                    chain.entries.forEach { (port, profile) ->
                         when (val bean = profile.requireBean()) {
                             is TrojanGoBean -> {
                                 append("\n\n")
                                 append(bean.buildTrojanGoConfig(port))
-                            }
-
-                            is MieruBean -> {
-                                append("\n\n")
-                                append(bean.buildMieruConfig(port))
-                            }
-
-                            is NaiveBean -> {
-                                append("\n\n")
-                                append(bean.buildNaiveConfig(port))
                             }
 
                             is HysteriaBean -> {
@@ -332,11 +323,8 @@ data class ProxyEntity(
 
     fun needExternal(): Boolean {
         return when (type) {
-            TYPE_TROJAN_GO -> true
-            TYPE_MIERU -> true
-            TYPE_NAIVE -> true
+            TYPE_TROJAN_GO -> !trojanGoBean!!.canUseNativeTrojan()
             TYPE_HYSTERIA -> !hysteriaBean!!.canUseSingBox()
-            TYPE_NEKO -> true
             else -> false
         }
     }
@@ -564,6 +552,9 @@ data class ProxyEntity(
 
         @Query("UPDATE proxy_entities SET status = :status, ping = :ping, error = :error WHERE id = :profileId AND groupId = :groupId")
         fun updateTestResult(profileId: Long, groupId: Long, status: Int, ping: Int, error: String?): Int
+
+        @Query("UPDATE proxy_entities SET rx = rx + :rxDelta, tx = tx + :txDelta WHERE id = :id")
+        fun addTraffic(id: Long, rxDelta: Long, txDelta: Long): Int
 
         @Update
         fun updateProxy(proxy: ProxyEntity): Int
