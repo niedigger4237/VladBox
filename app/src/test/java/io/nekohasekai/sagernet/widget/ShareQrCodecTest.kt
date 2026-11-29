@@ -119,7 +119,10 @@ class ShareQrCodecTest {
             "socks" to SOCKSBean(),
             "http" to HttpBean(),
             "wireguard" to WireGuardBean().apply {
-                privateKey = "test"; peerPublicKey = "test"; localAddress = "10.0.0.2/32"
+                // Xray export now validates 32-byte WireGuard keys.
+                privateKey = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { (it + 1).toByte() })
+                peerPublicKey = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { (it + 33).toByte() })
+                localAddress = "10.0.0.2/32"
             },
             "hysteria" to HysteriaBean().apply {
                 protocolVersion = 2; serverPorts = "443"; authPayload = "test"
