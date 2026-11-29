@@ -148,4 +148,21 @@ class ManagedDnsRulesTest {
         val scoped = response.copy(responseIp = "private", queries = "A, AAAA")
         assertEquals(listOf("A", "AAAA"), ManagedDnsRules.options(listOf(evaluate, scoped), true).last().query_type)
     }
+
+    @Test fun ipWizardUpdatesExistingPairInPlace() {
+        val input = "geoip:ru\ngeoip:private"
+        val pair = ManagedDnsRules.fromDestinationIp("Direct IP", input, "dns-direct", "dns-local")
+        val original = listOf(pair.first().copy(queryTimeout = "5s"), pair.last().copy(rewriteTtl = 60L))
+        val updated = ManagedDnsRules.saveDestinationIp(original, "Direct IP", "geoip:private, geoip:ru", "dns-remote", "dns-direct")
+        assertEquals(listOf(original.first().copy(target = "dns-remote"), original.last().copy(target = "dns-direct")), updated)
+        assertEquals(updated, ManagedDnsRules.saveDestinationIp(updated, "Direct IP", input, "dns-remote", "dns-direct"))
+    }
+
+    @Test fun ipWizardRejectsAmbiguousOrChangedPairs() {
+        val pair = ManagedDnsRules.fromDestinationIp("Direct IP", "geoip:ru", "dns-direct", "dns-local")
+        val duplicate = ManagedDnsRules.fromDestinationIp("Direct IP", "geoip:ru", "dns-direct", "dns-local")
+        assertTrue(runCatching { ManagedDnsRules.existingDestinationIpPair(pair + duplicate, "Direct IP", "geoip:ru") }.isFailure)
+        assertTrue(runCatching { ManagedDnsRules.existingDestinationIpPair(pair, "Direct IP", "geoip:private") }.isFailure)
+        assertTrue(runCatching { ManagedDnsRules.existingDestinationIpPair(pair.take(1), "Direct IP", "geoip:ru") }.isFailure)
+    }
 }

@@ -183,35 +183,44 @@ class DnsRulesActivity : ThemedActivity() {
             }
         }
         if (ipWizard) {
-            var initialTarget by remember { mutableStateOf("dns-direct") }
-            var matchedTarget by remember { mutableStateOf("dns-local") }
+            val name = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
+            val input = intent.getStringExtra(EXTRA_IP_RULE_VALUES).orEmpty()
+            val lookup = remember(rules, name, input) {
+                runCatching { ManagedDnsRules.existingDestinationIpPair(rules, name, input) }
+            }
+            val existing = lookup.getOrNull()
+            var initialTarget by remember { mutableStateOf(existing?.first()?.target ?: "dns-direct") }
+            var matchedTarget by remember { mutableStateOf(existing?.last()?.target ?: "dns-local") }
             var wizardError by remember { mutableStateOf<String?>(null) }
             val available = ManagedDnsRules.targets.filter { (tag, _) ->
                 (tag != "dns-remote" || remote) && (tag != "dns-bootstrap" || bootstrapAvailable)
             }
-            val name = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
-            val input = intent.getStringExtra(EXTRA_IP_RULE_VALUES).orEmpty()
+            fun choices(current: String, original: String?) = available + ManagedDnsRules.targets
+                .filter { (tag, _) -> tag == current && tag == original && available.none { it.first == tag } }
+                .map { (tag, label) -> tag to "$label (paused)" }
             AlertDialog(onDismissRequest = { if (!busy) ipWizard = false },
                 title = { Text("DNS by destination IP") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(name, style = MaterialTheme.typography.titleMedium)
                         Text(input, style = MaterialTheme.typography.bodySmall)
-                        Choice("Evaluate DNS", initialTarget, available.filter { it.first != "block" }) { initialTarget = it }
-                        Choice("DNS on IP match", matchedTarget, available) { matchedTarget = it }
-                        Text("Creates two independent DNS rules for A/AAAA queries, after existing explicit DNS rules. On mismatch, normal DNS processing continues. Matching queries may require a second lookup. The traffic rule is unchanged; edits to it are not synced.")
-                        (wizardError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                        Choice("Evaluate DNS", initialTarget, choices(initialTarget, existing?.first()?.target).filter { it.first != "block" }) { initialTarget = it }
+                        Choice("DNS on IP match", matchedTarget, choices(matchedTarget, existing?.last()?.target)) { matchedTarget = it }
+                        Text(if (existing != null) "Updates the existing DNS rules in place. Their order, IDs and other settings are preserved."
+                            else "Creates two independent DNS rules for A/AAAA queries, after existing explicit DNS rules. On mismatch, normal DNS processing continues. Matching queries may require a second lookup. The traffic rule is unchanged; edits to it are not synced.")
+                        (lookup.exceptionOrNull()?.message ?: wizardError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
-                confirmButton = { TextButton(enabled = !busy && rules.size <= 254, onClick = {
+                confirmButton = { TextButton(enabled = !busy && lookup.isSuccess && (existing != null || rules.size <= 254), onClick = {
                     try {
-                        val pair = ManagedDnsRules.fromDestinationIp(name, input, initialTarget, matchedTarget)
+                        val next = ManagedDnsRules.saveDestinationIp(rules, name, input, initialTarget, matchedTarget)
+                        val pair = requireNotNull(ManagedDnsRules.existingDestinationIpPair(next, name, input))
                         val missing = pair.flatMap { ManagedDnsRules.responseRuleSets(it) }.filterNot { it in installedGeoIp }
                         require(missing.isEmpty()) { "Install missing GeoIP SRS in Assets: ${missing.joinToString()}" }
                         wizardError = null
-                        save(rules + pair)
+                        save(next)
                     } catch (e: Exception) { wizardError = e.message ?: "Invalid IP rule" }
-                }) { Text("Create DNS rules") } },
+                }) { Text(if (existing != null) "Save DNS rules" else "Create DNS rules") } },
                 dismissButton = { TextButton(enabled = !busy, onClick = { ipWizard = false }) { Text("Cancel") } })
         }
         if (copyPicker) {

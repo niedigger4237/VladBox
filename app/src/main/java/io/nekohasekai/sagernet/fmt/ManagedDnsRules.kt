@@ -91,6 +91,52 @@ internal object ManagedDnsRules {
         return listOf(eval, match).also { validateOrder(it) }
     }
 
+    /** Find the wizard's existing pair by name, linked Evaluate ID and
+     * IP conditions. Do not guess if duplicates or edited/incomplete pairs exist.
+     * Older saved wizard rules need no schema migration.
+     */
+    fun existingDestinationIpPair(rules: List<Rule>, name: String, input: String): List<Rule>? {
+        val evals = rules.filter { it.name == "$name · Evaluate" }
+        val matches = rules.filter { it.name == "$name · Match response" }
+        if (evals.isEmpty() && matches.isEmpty()) return null
+        require(evals.size == 1 && matches.size == 1) {
+            "Multiple or incomplete IP DNS rules found. Review existing DNS Rules first."
+        }
+        val eval = evals.single()
+        val match = matches.single()
+        val entries = tokens(input).toSet()
+        require(operation(eval) == "evaluate" && operation(match) == "route" &&
+            responseId(match) == eval.id &&
+            rules.indexOf(eval) < rules.indexOf(match) &&
+            queries(eval).toSet() == setOf("A", "AAAA") &&
+            queries(match).toSet() == setOf("A", "AAAA") &&
+            match.responseIp.isNullOrEmpty() &&
+            (responseRuleSets(match) + cidrs(match)).toSet() == entries) {
+            "Existing IP DNS rules differ from this routing rule. Review them in DNS Rules."
+        }
+        return listOf(eval, match)
+    }
+
+    fun saveDestinationIp(rules: List<Rule>, name: String, input: String,
+                          evaluateTarget: String, matchedTarget: String): List<Rule> {
+        val existing = existingDestinationIpPair(rules, name, input)
+        if (existing == null) {
+            require(rules.size <= 254) { "DNS rule limit reached" }
+            return (rules + fromDestinationIp(name, input, evaluateTarget, matchedTarget)).also { validateOrder(it) }
+        }
+        val (eval, match) = existing
+        require(evaluateTarget == eval.target || rules.none {
+            it.id != match.id && responseId(it) == eval.id
+        }) { "Evaluate is shared by other DNS rules. Change its target in DNS Rules instead." }
+        return rules.map {
+            when (it.id) {
+                eval.id -> it.copy(target = evaluateTarget)
+                match.id -> it.copy(target = matchedTarget)
+                else -> it
+            }
+        }.also { validateOrder(it) }
+    }
+
     /** Copy only the domain part, not transport/IP/application predicates or actions.
      * The user reviews the new independent DNS rule before saving it.
      */
