@@ -225,7 +225,8 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextPost) {
                         nextPost = now + interval.toLong()
-                        post(handle, SpeedDisplayData(up, down, 0L, 0L, txTotal, rxTotal))
+                        post(handle, SpeedDisplayData(up, down, 0L, 0L, txTotal, rxTotal,
+                            data.selectorSessionId, now))
                     }
                 }
             } catch (e: CancellationException) {
@@ -243,10 +244,13 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
         sc.launch(Dispatchers.Main.immediate) {
             // Samples queued before a policy pause must not overwrite the
             // waiting notification or statistics from a resumed session.
-            if (stream !== handle || data.state != BaseService.State.Connected) return@launch
+            if (stream !== handle || data.state != BaseService.State.Connected ||
+                speed.sessionId == 0L || data.selectorSessionId != speed.sessionId) return@launch
             if (data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 data.binder.broadcast { b ->
-                    if (data.binder.callbackIdMap[b] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
+                    if (stream === handle && data.state == BaseService.State.Connected &&
+                        data.selectorSessionId == speed.sessionId &&
+                        data.binder.callbackIdMap[b] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                         b.cbSpeedUpdate(speed)
                     }
                 }

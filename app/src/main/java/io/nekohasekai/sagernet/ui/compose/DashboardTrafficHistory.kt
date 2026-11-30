@@ -8,6 +8,12 @@ internal object DashboardTrafficHistory {
     private const val GAP_MS = 3000L
     private const val MAX_SAMPLES = 120
 
+    fun sameSession(previous: Long, current: Long): Boolean = previous > 0L && previous == current
+
+    fun accepts(expected: Long, received: Long, lastSampleMs: Long?, sampledAtMs: Long): Boolean =
+        sameSession(expected, received) && sampledAtMs > 0L &&
+            (lastSampleMs == null || sampledAtMs > lastSampleMs)
+
     fun visible(samples: List<DashboardTrafficSample>, now: Long): List<DashboardTrafficSample> =
         samples.filter { it.elapsedMs in (now - WINDOW_MS)..now }
 

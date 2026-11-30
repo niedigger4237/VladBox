@@ -15,4 +15,8 @@ data class SpeedDisplayData(
     // Outbound "bypass" usage is not counted
     var txTotal: Long = 0L,
     var rxTotal: Long = 0L,
+
+    // Identity and monotonic measurement time of the producing core session.
+    val sessionId: Long = 0L,
+    val sampledAtMs: Long = 0L,
 ) : Parcelable

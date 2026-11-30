@@ -18,6 +18,23 @@ class DashboardTrafficHistoryTest {
         assertEquals(listOf(DashboardTrafficSample(1200, 0, 42)), next)
     }
 
+    @Test fun sessionBoundaryRejectsOldAndUnidentifiedSamples() {
+        assertTrue(DashboardTrafficHistory.sameSession(10L, 10L))
+        assertFalse(DashboardTrafficHistory.sameSession(10L, 11L))
+        assertFalse(DashboardTrafficHistory.sameSession(0L, 0L))
+        assertFalse(DashboardTrafficHistory.accepts(11L, 10L, null, 2000L))
+        assertFalse(DashboardTrafficHistory.accepts(0L, 10L, null, 2000L))
+        assertFalse(DashboardTrafficHistory.accepts(11L, 0L, null, 2000L))
+        assertTrue(DashboardTrafficHistory.accepts(11L, 11L, null, 2000L))
+    }
+
+    @Test fun sampleTimeRejectsDelayedOrDuplicateEvents() {
+        assertFalse(DashboardTrafficHistory.accepts(11L, 11L, 2000L, 1000L))
+        assertFalse(DashboardTrafficHistory.accepts(11L, 11L, 2000L, 2000L))
+        assertFalse(DashboardTrafficHistory.accepts(11L, 11L, null, 0L))
+        assertTrue(DashboardTrafficHistory.accepts(11L, 11L, 2000L, 2001L))
+    }
+
     @Test fun gapsAreNotInterpolated() {
         val samples = listOf(DashboardTrafficSample(1000, 1, 2), DashboardTrafficSample(2000, 1, 2), DashboardTrafficSample(10_000, 1, 2))
         assertEquals(listOf(2, 1), DashboardTrafficHistory.segments(samples).map { it.size })

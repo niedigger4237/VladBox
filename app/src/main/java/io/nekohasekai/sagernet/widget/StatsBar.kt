@@ -315,7 +315,7 @@ class StatsBar @JvmOverloads constructor(
     }
 
     @SuppressLint("SetTextI18n")
-    fun updateSpeed(txRate: Long, rxRate: Long) {
+    fun updateSpeed(txRate: Long, rxRate: Long, sessionId: Long = 0L, sampledAtMs: Long = 0L) {
         val tx = "▲  ${
             context.getString(
                 R.string.speed, Formatter.formatFileSize(context, txRate)
@@ -326,7 +326,7 @@ class StatsBar @JvmOverloads constructor(
                 R.string.speed, Formatter.formatFileSize(context, rxRate)
             )
         }"
-        model.updateSpeed(tx, rx, txRate, rxRate)
+        model.updateSpeed(tx, rx, txRate, rxRate, sessionId, sampledAtMs)
     }
 
     private var connectionTestJob: kotlinx.coroutines.Job? = null

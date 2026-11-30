@@ -14,6 +14,7 @@ data class ConnectionUiState(
     val txBytes: Long = 0,
     val rxBytes: Long = 0,
     val trafficHistory: List<DashboardTrafficSample> = emptyList(),
+    val trafficSessionId: Long = 0L,
     val serviceState: io.nekohasekai.sagernet.bg.BaseService.State = io.nekohasekai.sagernet.bg.BaseService.State.Stopped
 )
 
@@ -21,23 +22,29 @@ class ConnectionViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(ConnectionUiState())
     val state = mutableState.asStateFlow()
 
-    fun updateServiceState(value: io.nekohasekai.sagernet.bg.BaseService.State) {
+    fun updateServiceState(value: io.nekohasekai.sagernet.bg.BaseService.State, sessionId: Long = 0L) {
         mutableState.update {
-            if (!value.connected || !it.serviceState.connected)
-                it.copy(serviceState = value, trafficHistory = emptyList(), txBytes = 0, rxBytes = 0)
+            val current = if (value.connected) sessionId else 0L
+            if (!DashboardTrafficHistory.sameSession(it.trafficSessionId, current))
+                it.copy(serviceState = value, trafficSessionId = current, trafficHistory = emptyList(),
+                    txBytes = 0, rxBytes = 0, tx = "", rx = "")
             else it.copy(serviceState = value)
         }
     }
     fun updateStatus(value: String) { mutableState.update { it.copy(status = value) } }
     fun updateMode(value: String) { mutableState.update { it.copy(mode = value) } }
     fun updateConnected(value: Boolean) { mutableState.update { it.copy(connected = value) } }
-    fun updateSpeed(tx: String, rx: String, txBytes: Long = 0, rxBytes: Long = 0) {
-        val now = android.os.SystemClock.elapsedRealtime()
+    fun updateSpeed(tx: String, rx: String, txBytes: Long = 0, rxBytes: Long = 0,
+                    sessionId: Long = 0L, sampledAtMs: Long = 0L) {
         mutableState.update {
-            val history = if (it.serviceState.connected)
-                DashboardTrafficHistory.append(it.trafficHistory, now, rxBytes, txBytes)
-            else emptyList()
-            it.copy(tx = tx, rx = rx, txBytes = txBytes, rxBytes = rxBytes, trafficHistory = history)
+            if (!it.serviceState.connected) {
+                // The local StatsBar reset is allowed; delayed service samples are not.
+                if (sessionId == 0L) it.copy(tx = tx, rx = rx, txBytes = 0, rxBytes = 0) else it
+            } else if (DashboardTrafficHistory.accepts(it.trafficSessionId, sessionId,
+                    it.trafficHistory.lastOrNull()?.elapsedMs, sampledAtMs)) {
+                it.copy(tx = tx, rx = rx, txBytes = txBytes, rxBytes = rxBytes,
+                    trafficHistory = DashboardTrafficHistory.append(it.trafficHistory, sampledAtMs, rxBytes, txBytes))
+            } else it
         }
     }
 }

@@ -46,6 +46,9 @@ class SagerConnection(
         fun cbSelectorUpdate(id: Long) {}
 
         fun stateChanged(state: BaseService.State, profileName: String?, msg: String?)
+        fun stateChangedWithSession(state: BaseService.State, profileName: String?, msg: String?, sessionId: Long) {
+            stateChanged(state, profileName, msg)
+        }
 
         fun missingPlugin(profileName: String, pluginName: String) {}
 
@@ -63,13 +66,13 @@ class SagerConnection(
     private var callback: Callback? = null
     private val serviceCallback = object : ISagerNetServiceCallback.Stub() {
 
-        override fun stateChanged(state: Int, profileName: String?, msg: String?) {
+        override fun stateChanged(state: Int, profileName: String?, msg: String?, sessionId: Long) {
             if (state < 0) return // skip private
             val s = BaseService.State.values()[state]
             DataStore.serviceState = s
             val callback = callback ?: return
             runOnMainDispatcher {
-                callback.stateChanged(s, profileName, msg)
+                callback.stateChangedWithSession(s, profileName, msg, sessionId)
             }
         }
 

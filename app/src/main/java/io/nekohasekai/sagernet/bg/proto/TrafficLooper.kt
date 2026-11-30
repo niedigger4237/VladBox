@@ -71,6 +71,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         val activeLedger = ledger ?: return
         if (delayMs <= 0) return
         while (currentCoroutineContext().isActive && data.proxy === preparedOwner) {
+            val sessionId = data.selectorSessionId
             activeUpdater.updateAll()
             currentCoroutineContext().ensureActive()
             val bytes = totals()
@@ -83,15 +84,18 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 rates.tx, rates.rx,
                 if (DataStore.showDirectSpeed) bypass?.txRate ?: 0L else 0L,
                 if (DataStore.showDirectSpeed) bypass?.rxRate ?: 0L else 0L,
-                session.tx, session.rx
+                session.tx, session.rx, sessionId, android.os.SystemClock.elapsedRealtime()
             )
-            if (data.state == BaseService.State.Connected &&
+            if (data.state == BaseService.State.Connected && sessionId != 0L &&
+                data.selectorSessionId == sessionId && data.proxy === preparedOwner &&
                 data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 // The full per-profile totals are only consumed by the foreground
                 // activity. Keep polling native counters for final persistence.
                 val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
                 data.binder.broadcast { callback ->
-                    if (data.binder.callbackIdMap[callback] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
+                    if (data.selectorSessionId == sessionId && data.state == BaseService.State.Connected &&
+                        data.proxy === preparedOwner &&
+                        data.binder.callbackIdMap[callback] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                         callback.cbSpeedUpdate(speed)
                         profileTotals.forEach { (id, total) ->
                             callback.cbTrafficUpdate(TrafficData(id = id, rx = total.rx, tx = total.tx))

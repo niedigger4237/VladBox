@@ -350,9 +350,12 @@ class BaseService {
             }
         }
 
-        fun stateChanged(s: State, msg: String?) = launch {
-            val profileName = profileName
-            broadcast { it.stateChanged(s.ordinal, profileName, msg) }
+        fun stateChanged(s: State, msg: String?) {
+            val sessionId = if (s.connected) data?.selectorSessionId ?: 0L else 0L
+            launch {
+                val profileName = profileName
+                broadcast { it.stateChanged(s.ordinal, profileName, msg, sessionId) }
+            }
         }
 
         fun selectorUpdated(id: Long) = launch {

@@ -4,7 +4,7 @@ import io.nekohasekai.sagernet.aidl.SpeedDisplayData;
 import io.nekohasekai.sagernet.aidl.TrafficData;
 
 oneway interface ISagerNetServiceCallback {
-  void stateChanged(int state, String profileName, String msg);
+  void stateChanged(int state, String profileName, String msg, long sessionId);
   void missingPlugin(String profileName, String pluginName);
   void cbSpeedUpdate(in SpeedDisplayData stats);
   void cbTrafficUpdate(in TrafficData stats);

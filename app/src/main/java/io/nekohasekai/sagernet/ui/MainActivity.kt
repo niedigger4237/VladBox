@@ -397,10 +397,11 @@ class MainActivity : ThemedActivity(),
         state: BaseService.State,
         msg: String? = null,
         animate: Boolean = false,
+        sessionId: Long = 0L,
     ) {
         DataStore.serviceState = state
 
-        androidx.lifecycle.ViewModelProvider(this)[io.nekohasekai.sagernet.ui.compose.ConnectionViewModel::class.java].updateServiceState(state)
+        androidx.lifecycle.ViewModelProvider(this)[io.nekohasekai.sagernet.ui.compose.ConnectionViewModel::class.java].updateServiceState(state, sessionId)
         binding.stats.changeState(state)
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
     }
@@ -418,6 +419,10 @@ class MainActivity : ThemedActivity(),
         changeState(state, msg, true)
     }
 
+    override fun stateChangedWithSession(state: BaseService.State, profileName: String?, msg: String?, sessionId: Long) {
+        changeState(state, msg, true, sessionId)
+    }
+
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
     override fun onServiceConnected(service: ISagerNetService) {
         val state = try {
@@ -425,12 +430,17 @@ class MainActivity : ThemedActivity(),
         } catch (_: RemoteException) {
             BaseService.State.Idle
         }
-        changeState(state)
+        // One read on binding, not on every speed callback.
+        val sessionId = if (state.connected) try {
+            service.selectorSessionId
+        } catch (_: RemoteException) { 0L } else 0L
+        changeState(state, sessionId = sessionId)
         refreshSelectorSelection(DataStore.selectedProxy)
     }
 
     override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
     override fun onBinderDied() {
+        changeState(BaseService.State.Idle)
         connection.disconnect(this)
         connection.connect(this, this)
     }
@@ -442,7 +452,7 @@ class MainActivity : ThemedActivity(),
     // may NOT called when app is in background
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy)
+        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy, stats.sessionId, stats.sampledAtMs)
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
