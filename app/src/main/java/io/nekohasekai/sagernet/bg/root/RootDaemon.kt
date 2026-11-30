@@ -314,6 +314,10 @@ object RootDaemon {
     // response as a confirmed crash. Paused service-control sessions are not failures.
     internal fun health(): RootHealth = RootHealth.parse(control("status", 5000), OWNER)
 
+    // Read-only PID hint from the pinned asteriskd control snapshot.
+    internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
+        RootMemoryPolicy.process(control("status", 3000), OWNER)
+
     // Use the same lock as shutdown so a late watchdog cannot reinstall rules
     // after the session has been invalidated. Identity distinguishes restarts
     // whose downstream names and addresses happen to be unchanged.

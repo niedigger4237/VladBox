@@ -212,7 +212,7 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                     }
                                 }
-                                DashboardMemory(dashboardVisible, connected, ui.mode, tabs) { activity.connection.service }
+                                DashboardMemory(dashboardVisible, connected, ui.mode, tabs, ui.trafficSessionId) { activity.connection.service }
                             } else if (tab == 2) {
                                 key(ui.trafficSessionId) {
                                     DashboardLiveProxies(connected, ui.trafficSessionId, model.dashboardCache, tabs) { activity.connection.service }
@@ -259,12 +259,13 @@ private fun DashboardTabIcon(index: Int) {
 }
 
 @Composable
-private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState,
+private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState, sessionId: Long,
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     val rootMode = mode.contains("root", ignoreCase = true) || mode.contains("tproxy", ignoreCase = true)
-    var sample by remember(connected, mode) { mutableStateOf<DashboardMemorySample?>(null) }
+    var sample by remember(connected, mode, sessionId) { mutableStateOf<DashboardMemorySample?>(null) }
+    val rootSampler = remember(mode, sessionId) { io.nekohasekai.sagernet.bg.root.RootMemorySampler() }
     val expanded = tabs.memoryExpanded
-    LaunchedEffect(visible, connected, mode, expanded) {
+    LaunchedEffect(visible, connected, mode, sessionId, expanded) {
         while (visible) {
             val binder = service()
             val measured = kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
@@ -273,12 +274,13 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, 
                 android.os.Debug.getMemoryInfo(info)
                 val runtime = Runtime.getRuntime()
                 val servicePss = runCatching { binder?.servicePssBytes?.takeIf { it > 0L } }.getOrNull()
-                val corePss = if (connected && rootMode && session != null && session != 0L) dashboardRootPss() else null
+                val corePss = if (connected && rootMode && sessionId != 0L && session == sessionId)
+                    rootSampler.read() else null
                 val confirmed = runCatching { binder?.selectorSessionId }.getOrNull()
                 DashboardMemorySample(info.totalPss.toLong() * 1024,
                     runtime.totalMemory() - runtime.freeMemory(), runtime.maxMemory(),
                     android.os.Debug.getNativeHeapAllocatedSize(), servicePss,
-                    corePss.takeIf { session == confirmed })
+                    corePss.takeIf { session == confirmed && session == sessionId })
             }
             sample = if (service() === binder) measured else null
             delay(if (expanded) 10000L else 30000L)
@@ -340,26 +342,6 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, 
 }
 
 private data class DashboardMemorySample(val pss: Long, val javaUsed: Long, val javaLimit: Long, val nativeAllocated: Long, val backgroundPss: Long?, val rootPss: Long?)
-
-private fun dashboardRootPss(): Long? {
-    val configs = listOf(io.nekohasekai.sagernet.bg.root.RootDaemon.configPath,
-        io.nekohasekai.sagernet.bg.root.RootBoot.bootCoreConfigPath,
-        io.nekohasekai.sagernet.bg.root.RootBoot.runtimeBootCorePath)
-    val quoted = configs.joinToString(" ") { "-e " + io.nekohasekai.sagernet.bg.root.RootShell.q(it) }
-    val script = """
-        for p in /proc/[0-9]*; do
-            [ -r "${'$'}p/cmdline" ] || continue
-            exe=${'$'}(readlink "${'$'}p/exe" 2>/dev/null) || continue
-            case "${'$'}exe" in */sing-box|*/libsingbox.so) ;; *) continue ;; esac
-            tr '\000' '\n' < "${'$'}p/cmdline" | grep -Fx $quoted >/dev/null || continue
-            awk '/^Pss:/ {print ${'$'}2; exit}' "${'$'}p/smaps_rollup" 2>/dev/null
-        done
-    """.trimIndent()
-    val result = io.nekohasekai.sagernet.bg.root.RootShell.run(script, timeoutMs = 3000)
-    if (!result.ok) return null
-    val values = result.out.lines().mapNotNull { it.trim().toLongOrNull()?.takeIf { value -> value > 0 } }
-    return values.singleOrNull()?.times(1024)
-}
 
 @Composable
 private fun DashboardOverviewIcon(kind: Int, tint: Color) {
