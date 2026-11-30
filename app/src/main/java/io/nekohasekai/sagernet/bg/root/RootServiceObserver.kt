@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -32,6 +33,7 @@ internal class RootServiceObserver(
     private val confirmation = RootHealthConfirmation()
     private var job: Job? = null
     private var closed = false
+    private var lastStatus = RootHealth.UNKNOWN
 
     // The service lifecycle calls start/stop on Main. A closed instance is
     // never restarted or shared with the next ROOT session.
@@ -53,7 +55,8 @@ internal class RootServiceObserver(
     }
 
     private suspend fun checkStatus(): Boolean {
-        val state = RootDaemon.sessionHealth(pid, mode)
+        val state = runInterruptible(Dispatchers.IO) { RootDaemon.sessionHealth(pid, mode) }
+        lastStatus = state
         publish(state)
         if (!confirmation.observe(state)) return false
         val stopped = withContext(Dispatchers.Main) { onTerminal(state) }
@@ -70,20 +73,21 @@ internal class RootServiceObserver(
             return
         }
 
-        var retryMs = 2_000L
+        var retryMs = RootWatchRetryPolicy.MIN_RETRY_MS
         while (currentCoroutineContext().isActive) {
             var received = false
+            val watchStarted = SystemClock.elapsedRealtime()
             coroutineScope {
                 val events = RootWatch.events(binary, pid, mode).produceIn(this)
                 try {
                     while (true) {
-                        val next = withTimeoutOrNull(if (received) 130_000L else 8_000L) {
+                        val next = withTimeoutOrNull(if (received) RootWatchRetryPolicy.QUIET_TIMEOUT_MS else RootWatchRetryPolicy.INITIAL_TIMEOUT_MS) {
                             events.receiveCatching().getOrNull()
                         } ?: break
-                        received = true
                         // Watch is a hint for terminal states. Only separate
                         // status observations can confirm a crash.
                         if (next == RootHealth.ABSENT || next == RootHealth.FAILED) break
+                        received = true
                         confirmation.reset()
                         publish(next)
                     }
@@ -91,14 +95,19 @@ internal class RootServiceObserver(
                     events.cancel()
                 }
             }
+            val duration = SystemClock.elapsedRealtime() - watchStarted
             if (checkStatus()) return
-            if (received) retryMs = 2_000L
+            retryMs = RootWatchRetryPolicy.retryAfter(retryMs, received, duration)
             val until = SystemClock.elapsedRealtime() + retryMs
-            do {
-                delay(2_000L)
+            while (currentCoroutineContext().isActive) {
+                val remaining = until - SystemClock.elapsedRealtime()
+                if (remaining <= 0L) break
+                // Slow down stable fallback telemetry. Terminal and transition
+                // observations still get prompt independent confirmation.
+                val interval = RootWatchRetryPolicy.statusInterval(lastStatus)
+                delay(minOf(remaining, interval))
                 if (checkStatus()) return
-            } while (SystemClock.elapsedRealtime() < until)
-            if (!received) retryMs = (retryMs * 2).coerceAtMost(60_000L)
+            }
         }
     }
 }

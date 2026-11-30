@@ -32,6 +32,23 @@ class RootWatchDecoderTest {
         assertNull(decoder.accept(event(5, "running", 999)))
     }
 
+    @Test fun invalidEventDoesNotConsumeSequence() {
+        val decoder = RootWatchDecoder(123, "tun")
+        assertEquals(RootHealth.RUNNING, decoder.accept(initial("running")))
+        assertNull(decoder.accept(event(8, "paused", 999)))
+        assertEquals(RootHealth.INACTIVE, decoder.accept(event(1, "paused")))
+    }
+
+    @Test fun retryBacksOffOnShortStreamsAndResetsAfterStableLease() {
+        var retry = RootWatchRetryPolicy.MIN_RETRY_MS
+        repeat(10) { retry = RootWatchRetryPolicy.retryAfter(retry, true, 50L) }
+        assertEquals(60_000L, retry)
+        assertEquals(2_000L, RootWatchRetryPolicy.retryAfter(retry, true, 300_000L))
+        assertEquals(60_000L, RootWatchRetryPolicy.retryAfter(retry, false, 300_000L))
+        assertEquals(2_000L, RootWatchRetryPolicy.statusInterval(RootHealth.FAILED))
+        assertEquals(5_000L, RootWatchRetryPolicy.statusInterval(RootHealth.RUNNING))
+    }
+
     @Test fun explicitAbsentAndFailedRequireExternalConfirmation() {
         val decoder = RootWatchDecoder(123, "tun")
         assertEquals(RootHealth.ABSENT, decoder.accept("""{"protocolVersion":2,"requestId":"watch","result":{"code":"not_running"}}"""))

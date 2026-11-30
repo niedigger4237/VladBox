@@ -8,7 +8,10 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
 import java.io.File
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -24,6 +27,7 @@ internal class RootWatchDecoder(private val expectedPid: Int, private val expect
         val root = JsonParser.parseString(line).asJsonObject
         if (number(root, "protocolVersion") != 2L) return null
         val snapshot: JsonObject
+        var nextSequence = sequence
         if (!initial) {
             if (root.get("requestId")?.asString != "watch") return null
             val result = root.getAsJsonObject("result") ?: return null
@@ -43,7 +47,7 @@ internal class RootWatchDecoder(private val expectedPid: Int, private val expect
                     "stopped", "core-exited", "helper-failed", "failed", "paused")) return null
             snapshot = event.getAsJsonObject("snapshot") ?: return null
             if (type in setOf("stopped", "failed") && snapshot.get("phase")?.asString != type) return null
-            sequence = next
+            nextSequence = next
         }
         if (number(snapshot, "supervisorPid") != expectedPid.toLong() ||
             snapshot.get("mode")?.asString != expectedMode ||
@@ -54,6 +58,7 @@ internal class RootWatchDecoder(private val expectedPid: Int, private val expect
         }, "asteriskbox")
         if (health == RootHealth.UNKNOWN) return null
         initial = true
+        sequence = nextSequence
         health
     }.getOrNull()
 
@@ -64,29 +69,59 @@ internal class RootWatchDecoder(private val expectedPid: Int, private val expect
     companion object { const val MAX_LINE = 65536 }
 }
 
-/** One isolated streaming command per owner, not the shared telemetry shell.
- * Closing the collector destroys its local process. The root-side timeout
- * also bounds the lifetime if su fails to propagate termination to its child.
- * No root mutation, automatic core restart, or new per-event reader thread. */
+/** Retry policy: an initial snapshot alone does not prove a healthy stream.
+ * Back off on short-lived connections while keeping terminal confirmation fast. */
+internal object RootWatchRetryPolicy {
+    const val LEASE_SECONDS = 300L
+    const val INITIAL_TIMEOUT_MS = 8_000L
+    const val QUIET_TIMEOUT_MS = (LEASE_SECONDS + 10L) * 1000L
+    const val MIN_RETRY_MS = 2_000L
+    const val MAX_RETRY_MS = 60_000L
+    private const val STABLE_MS = 30_000L
+
+    fun retryAfter(previous: Long, received: Boolean, durationMs: Long): Long =
+        if (received && durationMs >= STABLE_MS) MIN_RETRY_MS
+        else (previous * 2).coerceIn(MIN_RETRY_MS, MAX_RETRY_MS)
+
+    fun statusInterval(state: RootHealth): Long =
+        if (state == RootHealth.ABSENT || state == RootHealth.FAILED ||
+            state == RootHealth.TRANSITIONING) 2_000L else 5_000L
+}
+
+/** An isolated stream, never queued on the shared read-only shell. One local
+ * reader at a time and one root-side flock lease, including across app-process
+ * replacement. No control mutation; never kill a supervisor by PID/name. */
 internal object RootWatch {
+    private val readerGate = Mutex()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     fun events(binary: File, pid: Int, mode: String): Flow<RootHealth> = callbackFlow {
         val process = AtomicReference<Process?>()
         val closed = AtomicBoolean(false)
         val reader = launch(Dispatchers.IO) {
+            if (!readerGate.tryLock()) {
+                close()
+                return@launch
+            }
             var p: Process? = null
             try {
-                val active = ProcessBuilder("su", "-c",
-                    "exec timeout -k 1s 120s ${RootShell.q(binary)} watch")
-                    .redirectErrorStream(true).start()
+                val dir = RootShell.q(RootDaemon.runDir)
+                val lock = RootShell.q("${RootDaemon.runDir}/nf-watch.lock")
+                // The lock descriptor is inherited by timeout and the watch
+                // client. A detached child cannot overlap another watch.
+                val command = "umask 077; test -d $dir && test ! -L $dir && " +
+                    "test \"\$(stat -c %u $dir)\" = 0 && test ! -L $lock || exit 1; " +
+                    "exec 9>$lock; flock -n -x 9 || exit 75; " +
+                    "exec timeout -k 1s ${RootWatchRetryPolicy.LEASE_SECONDS}s ${RootShell.q(binary)} watch"
+                val active = ProcessBuilder("su", "-c", command)
+                    .redirectError(File("/dev/null")).start()
                 p = active
                 process.set(active)
                 if (closed.get()) return@launch
                 active.outputStream.close()
                 val decoder = RootWatchDecoder(pid, mode)
-                active.inputStream.bufferedReader().use { input ->
+                active.inputStream.bufferedReader(Charsets.UTF_8).use { input ->
                     while (!closed.get()) {
-                        // Bound each line before allocating a full JSON response.
                         val line = StringBuilder()
                         while (true) {
                             val c = input.read()
@@ -96,23 +131,36 @@ internal object RootWatch {
                             line.append(c.toChar())
                         }
                         val health = decoder.accept(line.toString()) ?: break
-                        if (!trySend(health).isSuccess) break
+                        // Bounded channel backpressure, not an unbounded queue
+                        // or a new task/thread per event.
+                        send(health)
                         if (health == RootHealth.ABSENT || health == RootHealth.FAILED) break
                     }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
                 // The caller falls back to an independent status check.
             } catch (_: OutOfMemoryError) {
-                // Do not restart the app merely because telemetry cannot start.
+                // Telemetry resource exhaustion must not restart the app.
             } finally {
                 process.compareAndSet(p, null)
-                runCatching { p?.destroyForcibly() }
+                p?.let { child ->
+                    runCatching { if (child.isAlive) child.destroyForcibly() }
+                    runCatching { child.outputStream.close() }
+                    runCatching { child.inputStream.close() }
+                    runCatching { child.errorStream.close() }
+                    runCatching { child.waitFor(1L, TimeUnit.SECONDS) }
+                }
+                readerGate.unlock()
                 close()
             }
         }
         awaitClose {
             closed.set(true)
-            runCatching { process.getAndSet(null)?.destroyForcibly() }
+            // Unblock a blocking reader before cancelling. The reader owns
+            // final stream closure and bounded wait for the local su process.
+            runCatching { process.get()?.destroyForcibly() }
             reader.cancel()
         }
     }
