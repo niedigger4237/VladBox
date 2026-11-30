@@ -16,4 +16,6 @@ go mod edit \
   -require=github.com/ulikunitz/xz@v0.5.15 \
   -require=golang.org/x/mobile@v0.0.0-20231108233038-35478a0c49da
 go mod edit -replace=github.com/metacubex/utls=../../utls-lx
+# Same patched dependency as the ROOT core.
+go mod edit -replace=github.com/sagernet/wireguard-go=../../wireguard-nf
 go mod tidy

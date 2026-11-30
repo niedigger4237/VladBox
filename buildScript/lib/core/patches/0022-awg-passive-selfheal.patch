@@ -1,0 +1,34 @@
+diff --git a/protocol/wireguard/endpoint.go b/protocol/wireguard/endpoint.go
+--- a/protocol/wireguard/endpoint.go
++++ b/protocol/wireguard/endpoint.go
+@@ -132,6 +132,7 @@
+ 		Context:         ctx,
+ 		Logger:          logger,
+ 		AndroidSocketControl: androidSocketControl,
++		AndroidSelfHeal: ep.nfRootRebind || ep.nfVPNRestart,
+ 		System:          options.System,
+ 		Handler:         ep,
+ 		UDPTimeout:      udpTimeout,
+diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
+--- a/transport/wireguard/endpoint.go
++++ b/transport/wireguard/endpoint.go
+@@ -194,6 +194,8 @@
+ 		},
+ 	}
+ 	wgDevice := device.NewDevice(e.options.Context, e.returnDevice, bind, logger, e.options.Workers, e.options.PreallocatedBuffersPerPool, e.options.DisablePauses)
++	// Experimental recovery is limited to direct single-peer AWG on Android.
++	wgDevice.SetNieFiggerSelfHeal(e.options.AndroidSelfHeal && isUDPListener && len(e.peers) == 1 && e.options.Amnezia != nil, e.options.ListenPort == 0)
+ 	if e.options.Amnezia != nil {
+ 		// Register before IpcSet creates/starts peers. The upstream callback
+ 		// reports session transitions; an established session is not an HTTP probe.
+diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpoint_options.go
+--- a/transport/wireguard/endpoint_options.go
++++ b/transport/wireguard/endpoint_options.go
+@@ -28,6 +28,7 @@
+ 	EgressPoolOptions          tun.UDPEgressPoolOptions
+ 	Dialer                     N.Dialer
+ 	AndroidSocketControl       func(fd int) error
++	AndroidSelfHeal            bool
+ 	CreateDialer               func(interfaceName string) N.Dialer
+ 	Tag                        string
+ 	Name                       string

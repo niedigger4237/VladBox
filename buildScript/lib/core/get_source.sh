@@ -27,6 +27,21 @@ for p in "$PATCH_DIR"/*.patch; do
   echo ">> apply $(basename "$p")"
   git apply --whitespace=nowarn "$p"
 done
+
+# Patch the exact WireGuard-go dependency selected by upstream go.mod.
+# Download through Go checksum verification; never modify the module cache.
+WG_MODULE=github.com/shtorm-7/wireguard-go
+WG_VERSION=v0.0.8-extended-1.6.2
+grep -Fx "replace github.com/sagernet/wireguard-go => $WG_MODULE $WG_VERSION" go.mod >/dev/null
+grep -Fx "$WG_MODULE $WG_VERSION h1:C/mw74RjTzE/sCRP+WvSFMDcMwhTSU729GunME9wnTk=" go.sum >/dev/null
+go mod download "$WG_MODULE@$WG_VERSION"
+WG_CACHE="$(go env GOMODCACHE)/$WG_MODULE@$WG_VERSION"
+rm -rf ../wireguard-nf
+mkdir ../wireguard-nf
+cp -a "$WG_CACHE/." ../wireguard-nf/
+chmod -R u+w ../wireguard-nf
+( cd ../wireguard-nf && git apply --check "$ROOT/buildScript/lib/core/wireguard-patches/0001-passive-selfheal.patch" && git apply "$ROOT/buildScript/lib/core/wireguard-patches/0001-passive-selfheal.patch" )
+go mod edit -replace=github.com/sagernet/wireguard-go=../wireguard-nf
 popd
 
 ####  MetaCubeX uTLS upstream (Firefox 148, Safari 26.3)
