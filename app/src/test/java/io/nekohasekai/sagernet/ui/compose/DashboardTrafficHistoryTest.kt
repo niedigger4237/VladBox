@@ -35,6 +35,15 @@ class DashboardTrafficHistoryTest {
         assertTrue(DashboardTrafficHistory.accepts(11L, 11L, 2000L, 2001L))
     }
 
+    @Test fun restoreMergesLiveCallbacksAndPrunesExpiredSamples() {
+        val packed = longArrayOf(1000, 1, 2, 2000, 3, 4, 60000, 5, 6, 61200, 7, 8)
+        val live = listOf(DashboardTrafficSample(61500, 9, 10), DashboardTrafficSample(62000, 11, 12))
+        assertEquals(listOf(DashboardTrafficSample(60000, 5, 6),
+            DashboardTrafficSample(61500, 9, 10), DashboardTrafficSample(62000, 11, 12)),
+            DashboardTrafficHistory.merge(live, packed, 63000L))
+        assertEquals(live, DashboardTrafficHistory.merge(live, longArrayOf(1, 2), 63000L))
+    }
+
     @Test fun gapsAreNotInterpolated() {
         val samples = listOf(DashboardTrafficSample(1000, 1, 2), DashboardTrafficSample(2000, 1, 2), DashboardTrafficSample(10_000, 1, 2))
         assertEquals(listOf(2, 1), DashboardTrafficHistory.segments(samples).map { it.size })

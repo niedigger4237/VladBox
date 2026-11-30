@@ -16,6 +16,12 @@ import androidx.activity.addCallback
 import androidx.annotation.IdRes
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -401,8 +407,12 @@ class MainActivity : ThemedActivity(),
     ) {
         DataStore.serviceState = state
 
-        androidx.lifecycle.ViewModelProvider(this)[io.nekohasekai.sagernet.ui.compose.ConnectionViewModel::class.java].updateServiceState(state, sessionId)
+        val previousSession = trafficModel.state.value.trafficSessionId
+        trafficModel.updateServiceState(state, sessionId)
         binding.stats.changeState(state)
+        if (!state.connected) trafficRestoreJob?.cancel()
+        else if (previousSession != sessionId && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            restoreDashboardHistory()
         if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
     }
 
@@ -424,6 +434,26 @@ class MainActivity : ThemedActivity(),
     }
 
     val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
+    private val trafficModel by lazy {
+        androidx.lifecycle.ViewModelProvider(this)[io.nekohasekai.sagernet.ui.compose.ConnectionViewModel::class.java]
+    }
+    private var trafficRestoreJob: Job? = null
+
+    private fun restoreDashboardHistory() {
+        trafficRestoreJob?.cancel()
+        val binder = connection.service ?: return
+        val sessionId = trafficModel.state.value.trafficSessionId
+        if (sessionId == 0L) return
+        trafficRestoreJob = lifecycleScope.launch {
+            val packed = withContext(Dispatchers.IO) {
+                try { binder.getDashboardTrafficHistory(sessionId) }
+                catch (_: RemoteException) { null }
+            } ?: return@launch
+            if (connection.service === binder && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+                trafficModel.restoreTrafficHistory(sessionId, packed)
+        }
+    }
+
     override fun onServiceConnected(service: ISagerNetService) {
         val state = try {
             BaseService.State.values()[service.state]
@@ -496,12 +526,14 @@ class MainActivity : ThemedActivity(),
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        restoreDashboardHistory()
         // The Room-backed preference may have changed in the service process
         // while this activity was stopped; a local preference listener is insufficient.
         refreshSelectorSelection(DataStore.selectedProxy)
     }
 
     override fun onStop() {
+        trafficRestoreJob?.cancel()
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }

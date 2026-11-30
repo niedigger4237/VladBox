@@ -99,6 +99,7 @@ class BaseService {
         @Volatile var restartAfterStop = false
         var nextRootStartWaiting: Boolean? = null
         @Volatile var selectorSessionId: Long = 0L
+        internal val trafficHistory = io.nekohasekai.sagernet.bg.proto.SessionTrafficBuffer()
 
         private fun applyProfileSelection() {
             if (destroyed || !state.canStop) return
@@ -230,6 +231,7 @@ class BaseService {
             if (s == State.Waiting) selectorSessionId = 0L
             if (s == State.Connected && selectorSessionId == 0L)
                 selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+            trafficHistory.setSession(if (s.connected) selectorSessionId else 0L)
             state = s
             DataStore.serviceState = s
             binder.stateChanged(s, msg)
@@ -289,6 +291,14 @@ class BaseService {
         override fun getSelectorSessionId(): Long =
             runBlocking(Dispatchers.Main.immediate) {
                 data?.takeIf { it.state == State.Connected && !it.destroyed }?.selectorSessionId ?: 0L
+            }
+
+        override fun getDashboardTrafficHistory(sessionId: Long): LongArray =
+            runBlocking(Dispatchers.Main.immediate) {
+                val current = data?.takeIf { it.state == State.Connected && !it.destroyed &&
+                    it.selectorSessionId == sessionId && sessionId != 0L }
+                current?.trafficHistory?.snapshot(sessionId, android.os.SystemClock.elapsedRealtime())
+                    ?: LongArray(0)
             }
 
         override fun getServicePssBytes(): Long {
@@ -571,6 +581,7 @@ class BaseService {
 
         fun cleanupOnDestroy(deferProcessCleanup: Boolean = false) {
             data.selectorSessionId = 0L
+            data.trafficHistory.setSession(0L)
             data.restartAfterStop = false
             data.networkReconnectJob?.cancel()
             data.networkReconnectJob = null

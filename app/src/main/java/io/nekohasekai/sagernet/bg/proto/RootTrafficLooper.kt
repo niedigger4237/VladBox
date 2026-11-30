@@ -246,6 +246,7 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
             // waiting notification or statistics from a resumed session.
             if (stream !== handle || data.state != BaseService.State.Connected ||
                 speed.sessionId == 0L || data.selectorSessionId != speed.sessionId) return@launch
+            data.trafficHistory.record(speed.sessionId, speed.sampledAtMs, speed.rxRateProxy, speed.txRateProxy)
             if (data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 data.binder.broadcast { b ->
                     if (stream === handle && data.state == BaseService.State.Connected &&

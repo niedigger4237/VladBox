@@ -26,6 +26,20 @@ internal object DashboardTrafficHistory {
         return (kept + sample).takeLast(MAX_SAMPLES)
     }
 
+    /** Merge a resume snapshot with live callbacks received while Binder was in flight. */
+    fun merge(samples: List<DashboardTrafficSample>, packed: LongArray, now: Long): List<DashboardTrafficSample> {
+        if (packed.size % 3 != 0 || packed.size > MAX_SAMPLES * 3) return samples
+        val restored = (packed.indices step 3).map { i ->
+            DashboardTrafficSample(packed[i], packed[i + 1].coerceAtLeast(0), packed[i + 2].coerceAtLeast(0))
+        }
+        val ordered = visible(restored + samples, now)
+            .filter { it.elapsedMs > 0L }
+            .sortedBy { it.elapsedMs }
+        // Last actual measurement wins within each second, including a live
+        // callback at exactly the same timestamp as a snapshot measurement.
+        return ordered.associateBy { it.elapsedMs / 1000 }.values.toList().takeLast(MAX_SAMPLES)
+    }
+
     fun position(timestamp: Long, now: Long): Float =
         (1f - (now - timestamp).toFloat() / WINDOW_MS).coerceIn(0f, 1f)
 

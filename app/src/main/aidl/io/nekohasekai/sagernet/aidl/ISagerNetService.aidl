@@ -19,4 +19,6 @@ interface ISagerNetService {
   String getDashboardProfiles(long sessionId);
   // Self-measured PSS, or -1 if unavailable / same process as caller.
   long getServicePssBytes();
+  // Recent actual speed samples: timestamp/rx/tx triples for the requested session.
+  long[] getDashboardTrafficHistory(long sessionId);
 }

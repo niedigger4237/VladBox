@@ -31,6 +31,14 @@ class ConnectionViewModel : ViewModel() {
             else it.copy(serviceState = value)
         }
     }
+    fun restoreTrafficHistory(sessionId: Long, packed: LongArray) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        mutableState.update {
+            if (!it.serviceState.connected || !DashboardTrafficHistory.sameSession(it.trafficSessionId, sessionId)) it
+            else it.copy(trafficHistory = DashboardTrafficHistory.merge(it.trafficHistory, packed, now))
+        }
+    }
+
     fun updateStatus(value: String) { mutableState.update { it.copy(status = value) } }
     fun updateMode(value: String) { mutableState.update { it.copy(mode = value) } }
     fun updateConnected(value: Boolean) { mutableState.update { it.copy(connected = value) } }

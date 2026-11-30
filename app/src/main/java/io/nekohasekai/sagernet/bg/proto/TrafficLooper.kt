@@ -87,6 +87,10 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 session.tx, session.rx, sessionId, android.os.SystemClock.elapsedRealtime()
             )
             if (data.state == BaseService.State.Connected && sessionId != 0L &&
+                data.selectorSessionId == sessionId && data.proxy === preparedOwner) {
+                data.trafficHistory.record(sessionId, speed.sampledAtMs, speed.rxRateProxy, speed.txRateProxy)
+            }
+            if (data.state == BaseService.State.Connected && sessionId != 0L &&
                 data.selectorSessionId == sessionId && data.proxy === preparedOwner &&
                 data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 // The full per-profile totals are only consumed by the foreground
