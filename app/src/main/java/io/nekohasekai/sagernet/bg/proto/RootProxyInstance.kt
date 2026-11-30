@@ -74,6 +74,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val policy = ServiceControl.toJson()
         val monitorOnly = startWaitingOverride ?: ServiceControl.monitorRequested()
         // Preserve the actual start intent if a Reload cancels startup later.
+        Logs.i("ROOT startup policy: monitorOnly=$monitorOnly inheritedWaiting=$startWaitingOverride serviceControl=${policy.get("enabled").asBoolean}")
         startWaitingOverride = monitorOnly
         if (monitorOnly && !ServiceControl.hasStartRule(policy))
             throw IllegalStateException("Service Control requires at least one valid start condition")

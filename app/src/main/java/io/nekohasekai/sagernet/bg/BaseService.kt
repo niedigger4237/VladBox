@@ -639,9 +639,11 @@ class BaseService {
                     if (root && resume) {
                         // Revalidate the latest policy after cleanup, not only
                         // the preferences seen when Reload was requested.
+                        val sameService = SagerConnection.serviceClass == this@Interface.javaClass
+                        val hasStartRule = ServiceControl.hasStartRule(ServiceControl.toJson())
                         resume = RootLifecyclePolicy.canRestart(
-                            data.nextRootStartWaiting, ServiceControl.hasStartRule(ServiceControl.toJson()),
-                            SagerConnection.serviceClass == javaClass)
+                            data.nextRootStartWaiting, hasStartRule, sameService)
+                        Logs.i("ROOT reload: restart=$resume waiting=${data.nextRootStartWaiting} sameService=$sameService hasStartRule=$hasStartRule")
                     }
                     data.restartAfterStop = false
                     if (!resume) data.nextRootStartWaiting = null
