@@ -33,6 +33,23 @@ class WireGuardCompatibilityTest {
         assertEquals(bean.persistentKeepalive, restored.persistentKeepalive)
     }
 
+    @Test fun reservedBytesAndRuntimeMapping() {
+        assertEquals(listOf(1, 2, 255), reservedBytes("[1, 2, 255]"))
+        assertEquals(listOf(1, 2, 255), reservedBytes("AQL/"))
+        assertNull(reservedBytes("1, bad, 2, 3"))
+        assertNull(reservedBytes("1, 2, 256"))
+        assertNull(reservedBytes("1, 2"))
+        val bean = WireGuardConf.parse(conf)
+        bean.clearAmnezia()
+        bean.reserved = "1, 2, 255"
+        assertEquals(listOf(1, 2, 255), buildSingBoxEndpointWireguardBean(bean).peers.first().reserved)
+        assertEquals(listOf(1, 2, 255), reservedBytes(WireGuardConf.parse(WireGuardConf.export(bean)).reserved))
+        bean.reserved = "0, 0, 0"
+        assertNull(buildSingBoxEndpointWireguardBean(bean).peers.first().reserved)
+        bean.reserved = "1, 2, 256"
+        assertTrue(runCatching { buildSingBoxEndpointWireguardBean(bean) }.isFailure)
+    }
+
     @Test fun runtimeHonorsConfiguredPeerSettings() {
         val bean = WireGuardConf.parse(conf)
         val endpoint = buildSingBoxEndpointWireguardBean(bean, fastHandshakeRetry = true)

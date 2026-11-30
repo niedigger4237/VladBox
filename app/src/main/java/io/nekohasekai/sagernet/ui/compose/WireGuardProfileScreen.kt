@@ -121,7 +121,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
                 WgText("Pre-shared key",read("peerPreSharedKey"),true) { write("peerPreSharedKey",it) }
                 WgText("Allowed IPs",read("wgAllowedIps")) { write("wgAllowedIps",it) }
                 WgText("Persistent keepalive",read("persistentKeepalive")) { write("persistentKeepalive",it) }
-                WgText("Reserved (compatibility only)",read("reserved")) { write("reserved",it) }
+                WgText("Reserved (WireGuard / WARP)",read("reserved")) { write("reserved",it) }
                 if (!awg) WgPeers(read("wgExtraPeers")) { write("wgExtraPeers",it) }
             }
         }

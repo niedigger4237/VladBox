@@ -28,6 +28,9 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerRootBind' -v ./protocol/wireguard )
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerAndroidNetworkRefresh' -v ./adapter )
 
+# Test the actual selected WireGuard dependency, including byte order and packet offset.
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -run '^TestNieFiggerReserved' -v github.com/sagernet/wireguard-go/device )
+
 # Exercise the host-side wire codec and relay generation table before packaging
 # an experimental native core. This is not an Android device stress test.
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \

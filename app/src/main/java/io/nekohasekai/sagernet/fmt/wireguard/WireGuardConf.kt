@@ -89,12 +89,15 @@ object WireGuardConf {
             persistentKeepalive = first.getInt("persistent_keepalive_interval")
             wgExtraPeers = JSONArray(peers.drop(1).map { peer(it) }).toString()
             reserved = iface["reserved"].orEmpty()
-            if (reserved.isNotBlank()) warnings.add("Reserved is stored but unsupported by the current core.")
+            if (reserved.isNotBlank()) requireNotNull(reservedBytes(reserved)) { "Invalid WireGuard Reserved" }
             for ((key, field) in awgInts) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it.toInt().also { n -> require(n >= 0) }) }
             for ((key, field) in awgStrings) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it) }
             for ((key, field) in awgBools) iface[key]?.let {
                 val value = when (it.lowercase()) { "true","1" -> true; "false","0" -> false; else -> error("Invalid $key") }
                 WireGuardBean::class.java.getField(field).set(this,value)
+            }
+            if (reservedBytes(reserved)?.any { it != 0 } == true) {
+                require(!isAmnezia && peers.size == 1) { "Reserved requires plain single-peer WireGuard" }
             }
             if (isAmnezia) {
                 AwgValidation.requireValid(this)

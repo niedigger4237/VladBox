@@ -1,0 +1,145 @@
+diff --git a/device/device.go b/device/device.go
+--- a/device/device.go
++++ b/device/device.go
+@@ -53,6 +53,8 @@
+ 		rebindPending atomic.Bool
+ 	}
+ 
++	nfReserved atomic.Uint32
++
+ 	staticIdentity struct {
+ 		sync.RWMutex
+ 		privateKey NoisePrivateKey
+diff --git a/device/peer.go b/device/peer.go
+--- a/device/peer.go
++++ b/device/peer.go
+@@ -186,6 +186,7 @@
+ 	}
+ 	peer.endpoint.Unlock()
+ 
++	peer.device.nfWriteReservedBuffers(buffers)
+ 	err := peer.device.net.bind.Send(buffers, endpoint, MessageEncapsulatingTransportSize)
+ 	if err == nil {
+ 		var totalLen uint64
+@@ -468,6 +469,7 @@
+ 
+ 	var firstErr error
+ 	sent := false
++	peer.device.nfWriteReservedBuffers(buffers)
+ 	for _, endpoint := range endpoints {
+ 		err := peer.device.net.bind.Send(buffers, endpoint, MessageEncapsulatingTransportSize)
+ 		if err == nil {
+diff --git a/device/send.go b/device/send.go
+--- a/device/send.go
++++ b/device/send.go
+@@ -358,6 +358,7 @@
+ 	rand.Read(trailer)
+ 
+ 	// TODO: allocation could be avoided
++	device.nfWriteReservedBuffers([][]byte{buffer})
+ 	device.net.bind.Send([][]byte{buffer}, initiatingElem.endpoint, MessageEncapsulatingTransportSize)
+ 	return nil
+ }
+diff --git a/device/receive.go b/device/receive.go
+--- a/device/receive.go
++++ b/device/receive.go
+@@ -150,6 +150,7 @@
+ 
+ 			// check size of packet
+ 			packet := bufsArrs[i][:size]
++			nfClearReserved(packet, device.nfReserved.Load())
+ 
+ 			cip, err := device.HeaderProtectionCipher(packet[:HeaderCipherNonceSize])
+ 			if err != nil {
+diff --git a/device/nf_reserved.go b/device/nf_reserved.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_reserved.go
+@@ -0,0 +1,37 @@
++package device
++
++// SetNieFiggerReserved is called before the configured peer starts. The
++// endpoint restricts this to plain, single-peer WireGuard. The atomic value
++// lets the receive workers observe it without changing socket ownership.
++func (device *Device) SetNieFiggerReserved(value [3]byte) {
++	device.nfReserved.Store(uint32(value[0]) | uint32(value[1])<<8 | uint32(value[2])<<16)
++}
++
++// Insert reserved bytes after message authentication has been computed.
++// Keep the original buffer and encapsulation offset used by the bind.
++func nfWriteReserved(packet []byte, reserved uint32) {
++	if reserved == 0 || len(packet) < 4 || packet[0] < 1 || packet[0] > 4 {
++		return
++	}
++	packet[1] = byte(reserved)
++	packet[2] = byte(reserved >> 8)
++	packet[3] = byte(reserved >> 16)
++}
++
++func nfClearReserved(packet []byte, reserved uint32) {
++	if reserved != 0 && len(packet) >= 4 && packet[0] >= 1 && packet[0] <= 4 {
++		clear(packet[1:4])
++	}
++}
++
++func (device *Device) nfWriteReservedBuffers(buffers [][]byte) {
++	reserved := device.nfReserved.Load()
++	if reserved == 0 {
++		return
++	}
++	for _, buffer := range buffers {
++		if len(buffer) >= MessageEncapsulatingTransportSize {
++			nfWriteReserved(buffer[MessageEncapsulatingTransportSize:], reserved)
++		}
++	}
++}
+diff --git a/device/nf_reserved_test.go b/device/nf_reserved_test.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_reserved_test.go
+@@ -0,0 +1,45 @@
++package device
++
++import (
++	"bytes"
++	"testing"
++)
++
++func TestNieFiggerReservedBytes(t *testing.T) {
++	for kind := byte(1); kind <= 4; kind++ {
++		p := []byte{kind, 0, 0, 0, 99}
++		nfWriteReserved(p, 0xff0201)
++		if !bytes.Equal(p, []byte{kind, 1, 2, 255, 99}) {
++			t.Fatal("wrong reserved encoding", p)
++		}
++		nfClearReserved(p, 0xff0201)
++		if !bytes.Equal(p, []byte{kind, 0, 0, 0, 99}) {
++			t.Fatal("wrong reserved normalization", p)
++		}
++	}
++	for _, p := range [][]byte{{}, {1, 2}, {9, 1, 2, 3}, {1, 4, 5, 6}} {
++		before := bytes.Clone(p)
++		nfWriteReserved(p, 0)
++		nfClearReserved(p, 0)
++		if !bytes.Equal(p, before) {
++			t.Fatal("disabled feature changed bytes")
++		}
++	}
++}
++
++func TestNieFiggerReservedOffset(t *testing.T) {
++	var d Device
++	d.SetNieFiggerReserved([3]byte{7, 8, 9})
++	buf := make([]byte, MessageEncapsulatingTransportSize+5)
++	for i := 0; i < MessageEncapsulatingTransportSize; i++ {
++		buf[i] = 42
++	}
++	copy(buf[MessageEncapsulatingTransportSize:], []byte{4, 0, 0, 0, 99})
++	d.nfWriteReservedBuffers([][]byte{buf})
++	if !bytes.Equal(buf[MessageEncapsulatingTransportSize:], []byte{4, 7, 8, 9, 99}) {
++		t.Fatal("wrong payload", buf)
++	}
++	for _, v := range buf[:MessageEncapsulatingTransportSize] {
++		if v != 42 { t.Fatal("encapsulation prefix changed") }
++	}
++}
