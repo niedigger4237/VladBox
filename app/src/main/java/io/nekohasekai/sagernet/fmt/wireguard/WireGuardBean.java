@@ -16,6 +16,7 @@ public class WireGuardBean extends AbstractBean {
     public String privateKey;
     public String peerPublicKey;
     public String peerPreSharedKey;
+    // 0 = automatic initial tunnel MTU; positive values are explicit.
     public Integer mtu;
     public String reserved;
 

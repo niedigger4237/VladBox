@@ -10,6 +10,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.wireguard.automaticWireGuardMtu
+import io.nekohasekai.sagernet.fmt.wireguard.wireGuardReservedError
 
 @Composable
 fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>> = emptyList()) {
@@ -20,6 +22,10 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
     fun checked(key: String): Boolean { revision; return store.getBoolean(key,false) }
     fun toggle(key: String, value: Boolean) { store.putBoolean(key,value); revision++ }
     val awg = checked("awgEnabled")
+    val autoMtu = read("mtu").toIntOrNull() == 0
+    val s4 = read("awgS4").toIntOrNull() ?: 0
+    val estimatedMtu = automaticWireGuardMtu(awg, s4)
+    val reservedError = if (awg) null else wireGuardReservedError(read("reserved"), read("wgExtraPeers"))
     val awgNumbers = listOf("awgJc","awgJmin","awgJmax","awgS1","awgS2","awgS3","awgS4")
     val awgTexts = (1..4).map { "awgH$it" } + (1..5).map { "awgI$it" } + listOf("awgHpk","awgCpa","awgRekeyAfter","awgRekeyTimeout","awgRejectAfter","awgKeepaliveTimeout","awgMaxHandshake")
     fun validKey(key: String, optional: Boolean = false): Boolean {
@@ -38,13 +44,14 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
         )
     } else null
     val error = when {
+        reservedError != null -> reservedError
         !validKey("privateKey") -> "Private key must contain 32 bytes in Base64."
         !validKey("peerPublicKey") -> "Public key must contain 32 bytes in Base64."
         !validKey("peerPreSharedKey",true) -> "Invalid pre-shared key."
         read("localAddress").isBlank() -> "Local address is required."
         read("serverAddress").isBlank() -> "Endpoint address is required."
         read("serverPort").toIntOrNull()?.let { it in 1..65535 } != true -> "Invalid endpoint port."
-        read("mtu").toIntOrNull()?.let { it in 1..65535 } != true -> "Invalid MTU."
+        read("mtu").toIntOrNull()?.let { it in 0..65535 } != true -> "Invalid MTU."
         read("workers").toIntOrNull()?.let { it >= 0 } != true -> "Invalid workers value."
         read("persistentKeepalive").toIntOrNull()?.let { it in 0..65535 } != true -> "Invalid keepalive."
         !awg && runCatching { org.json.JSONObject(read("wgDialer").ifBlank { "{}" }) }.isFailure -> "Invalid dialer JSON."
@@ -109,7 +116,23 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
                 WgToggle("System interface",checked("system")) { toggle("system",it) }
                 if (!awg && checked("system")) WgText("Interface name",read("wgInterfaceName")) { write("wgInterfaceName",it) }
                 WgText("Listen port",read("wgListenPort")) { write("wgListenPort",it) }
-                WgText("MTU",read("mtu")) { write("mtu",it) }
+                WgToggle("Automatic MTU", autoMtu) { enabled ->
+                    write("mtu", if (enabled) "0" else estimatedMtu.toString())
+                }
+                if (autoMtu) {
+                    OutlinedTextField(
+                        value = estimatedMtu.toString(), onValueChange = {},
+                        modifier = Modifier.fillMaxWidth(), readOnly = true,
+                        label = { Text("MTU") },
+                        supportingText = { Text("Calculated from protocol settings, not measured network MTU.") }
+                    )
+                } else {
+                    WgText("MTU",read("mtu")) { write("mtu",it) }
+                }
+                if (autoMtu && awg && s4 > 128) {
+                    Text("S4 exceeds the automatic MTU padding budget. Fragmentation may occur even at MTU 1280.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 WgText("Workers",read("workers")) { write("workers",it) }
             }
         }
@@ -121,7 +144,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
                 WgText("Pre-shared key",read("peerPreSharedKey"),true) { write("peerPreSharedKey",it) }
                 WgText("Allowed IPs",read("wgAllowedIps")) { write("wgAllowedIps",it) }
                 WgText("Persistent keepalive",read("persistentKeepalive")) { write("persistentKeepalive",it) }
-                WgText("Reserved (compatibility only)",read("reserved")) { write("reserved",it) }
+                if (!awg) WgText("Reserved (WireGuard / WARP)",read("reserved")) { write("reserved",it) }
                 if (!awg) WgPeers(read("wgExtraPeers")) { write("wgExtraPeers",it) }
             }
         }

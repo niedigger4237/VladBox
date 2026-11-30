@@ -15,6 +15,7 @@ fun genReserved(anyStr: String): String {
                     .replace("]", "")
                     .replace(" ", "")
                     .toIntOrNull() ?: return anyStr
+                if (i !in 0..255) return anyStr
                 ba[index] = i.toByte()
             }
             return Util.b64EncodeOneLine(ba)
@@ -30,12 +31,45 @@ fun genReserved(anyStr: String): String {
 fun reservedBytes(text: String): List<Int>? {
     val t = text.trim()
     if (t.isEmpty()) return null
-    val nums = t.listByLineOrComma().mapNotNull { it.replace("[", "").replace("]", "").trim().toIntOrNull() }
-    if (nums.size == 3 && nums.all { it in 0..255 }) return nums
-    return try {
-        val ba = android.util.Base64.decode(t, android.util.Base64.DEFAULT)
-        if (ba.size == 3) ba.map { it.toInt() and 0xff } else null
-    } catch (e: Exception) { null }
+    // Accept exactly three decimal bytes, with optional surrounding brackets.
+    // No filtering of invalid tokens, and no silent truncation.
+    val raw = t.removeSurrounding("[", "]")
+    val fields = raw.split(',', '\n').map { it.trim() }
+    if (fields.size == 3) {
+        val nums = fields.map { it.toIntOrNull() ?: return null }
+        return nums.takeIf { it.all { n -> n in 0..255 } }
+    }
+    // Exactly three bytes encode to four Base64 characters with no padding.
+    // Decode here so the parser works on Android API 24 and in JVM tests.
+    if (t.length != 4) return null
+    val alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    val digits = t.replace('-', '+').replace('_', '/').map { alphabet.indexOf(it) }
+    if (digits.any { it < 0 }) return null
+    return listOf((digits[0] shl 2) or (digits[1] shr 4),
+        ((digits[1] and 15) shl 4) or (digits[2] shr 2),
+        ((digits[2] and 3) shl 6) or digits[3])
+}
+
+/** A nonzero Reserved is supported only on a plain single-peer tunnel. */
+fun wireGuardReservedError(raw: String, extraPeers: String): String? {
+    if (raw.isBlank()) return null
+    val bytes = reservedBytes(raw) ?: return "Reserved must contain exactly three bytes (0–255 or Base64)."
+    if (bytes.all { it == 0 }) return null
+    val count = runCatching { org.json.JSONArray(extraPeers.ifBlank { "[]" }).length() }.getOrNull()
+        ?: return "Invalid additional peers JSON."
+    return if (count != 0) "Reserved requires a single WireGuard peer." else null
+}
+
+/** Estimate the initial tunnel MTU, not the actual path MTU.
+ * Preserve explicit values and the existing manual default (1280).
+ * S4 adds bytes to each AWG transport packet; never use stale S4 for plain WG.
+ */
+fun automaticWireGuardMtu(isAmnezia: Boolean, s4: Int): Int =
+    (1408 - if (isAmnezia) s4.coerceIn(0, 65535) else 0).coerceAtLeast(1280)
+
+fun effectiveWireGuardMtu(bean: WireGuardBean): Int {
+    require(bean.mtu in 0..65535) { "Invalid WireGuard MTU" }
+    return if (bean.mtu == 0) automaticWireGuardMtu(bean.isAmnezia, bean.awgS4) else bean.mtu
 }
 
 /** "10.0.0.2" -> "10.0.0.2/32", "fd00::2" -> "fd00::2/128"; prefixes are kept. */
@@ -49,21 +83,26 @@ private fun String.asPrefix(): String {
  * sing-box >= 1.13 removed the WireGuard outbound: WireGuard (and AmneziaWG, which is
  * the same endpoint with an `amnezia` block) is an endpoint now.
  *
- * Note: sing-box-extended's endpoint has no `reserved` (Cloudflare WARP) support.
+ * The bundled patched core supports Reserved for plain single-peer WireGuard (WARP).
  */
 fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: Boolean = false): SingBoxOptions.Endpoint_WireGuardOptions {
     return SingBoxOptions.Endpoint_WireGuardOptions().apply {
         type = "wireguard"
         address = bean.localAddress.listByLineOrComma().map { it.asPrefix() }
         private_key = bean.privateKey
-        mtu = bean.mtu
+        mtu = effectiveWireGuardMtu(bean)
         if (bean.system) system = true
         if (bean.workers > 0) workers = bean.workers
         bean.udpTimeout.trim().takeIf { it.isNotEmpty() }?.let { udp_timeout = it }
         require(bean.wgListenPort in 0..65535) { "Invalid WireGuard listen port" }
         require(bean.persistentKeepalive in 0..65535) { "Invalid WireGuard keepalive" }
         if (bean.wgListenPort > 0) _hack_config_map["listen_port"] = bean.wgListenPort
+        val warpReserved = if (bean.isAmnezia) null else {
+            wireGuardReservedError(bean.reserved, bean.wgExtraPeers)?.let { throw IllegalArgumentException(it) }
+            reservedBytes(bean.reserved)?.takeIf { it.any { n -> n != 0 } }
+        }
         peers = listOf(SingBoxOptions.Endpoint_WireGuardPeer().apply {
+            if (warpReserved != null) reserved = warpReserved
             address = bean.serverAddress
             port = bean.serverPort
             public_key = bean.peerPublicKey
