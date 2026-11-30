@@ -67,12 +67,12 @@ object SendLog {
         )
     }
 
-    // Get log bytes from neko.log
+    // Get log bytes from niefigger.log
     fun getNekoLog(max: Long): ByteArray {
         return try {
             val file = File(
                 SagerNet.application.cacheDir,
-                "neko.log"
+                "niefigger.log"
             )
             // Process the available log from its beginning. Starting at an
             // arbitrary byte can bypass a credential/PEM marker and cut UTF-8.

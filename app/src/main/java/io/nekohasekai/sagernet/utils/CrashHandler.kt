@@ -57,7 +57,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         if (allowRebirth) {
             try {
                 ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
-                    putExtra("sendLog", "NB4A Crash")
+                    putExtra("sendLog", "NieFigger-Hub Crash")
                 })
             } catch (_: Throwable) {
                 android.os.Process.killProcess(android.os.Process.myPid())

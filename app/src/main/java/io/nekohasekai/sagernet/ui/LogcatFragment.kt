@@ -156,6 +156,6 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat) {
 
     private fun shareLogs() {
         val context = requireContext()
-        runOnDefaultDispatcher { SendLog.sendLog(context, "NB4A") }
+        runOnDefaultDispatcher { SendLog.sendLog(context, "NieFigger-Hub") }
     }
 }
