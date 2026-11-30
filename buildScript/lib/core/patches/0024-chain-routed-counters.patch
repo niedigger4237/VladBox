@@ -1,0 +1,270 @@
+diff --git a/option/experimental.go b/option/experimental.go
+--- a/option/experimental.go
++++ b/option/experimental.go
+@@ -28,7 +28,9 @@
+ 	ExternalUI                       string                     `json:"external_ui,omitempty"`
+ 	ExternalUIDownloadURL            string                     `json:"external_ui_download_url,omitempty"`
+ 	ExternalUIDownloadDetour         string                     `json:"external_ui_download_detour,omitempty" reference:"outbound"`
+-	Secret                           string                     `json:"secret,omitempty"`
++	Secret                           string                     `json:"secret,omitempty"`
++	NFChainRoutes []string `json:"nf_chain_routes,omitempty"`
++	NFChainMappings map[string]string `json:"nf_chain_mappings,omitempty"`
+ 	DefaultMode                      string                     `json:"default_mode,omitempty"`
+ 	AccessControlAllowOrigin         badoption.Listable[string] `json:"access_control_allow_origin,omitempty"`
+ 	AccessControlAllowPrivateNetwork bool                       `json:"access_control_allow_private_network,omitempty"`
+diff --git a/box.go b/box.go
+--- a/box.go
++++ b/box.go
+@@ -260,7 +260,10 @@
+ 		return nil, E.Cause(err, "initialize router")
+ 	}
+ 	if needClashAPI || needAPIService {
+-		trafficManager := trafficcontrol.NewManager(outboundManager)
++		trafficManager := trafficcontrol.NewManager(outboundManager)
++		if api := experimentalOptions.ClashAPI; api != nil && api.Secret != "" {
++			trafficManager.ConfigureChainCounters(service.PtrFromContext[chainstats.Registry](ctx), api.NFChainRoutes, api.NFChainMappings)
++		}
+ 		service.MustRegisterPtr(ctx, trafficManager)
+ 		router.AppendTracker(trafficManager)
+ 		internalServices = append(internalServices, trafficManager)
+diff --git a/common/trafficcontrol/manager.go b/common/trafficcontrol/manager.go
+--- a/common/trafficcontrol/manager.go
++++ b/common/trafficcontrol/manager.go
+@@ -4,7 +4,8 @@
+ 	"sync"
+ 	"time"
+ 
+-	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/common/chainstats"
+ 	"github.com/sagernet/sing-box/common/compatible"
+ 	"github.com/sagernet/sing/common/cleanup"
+ 	"github.com/sagernet/sing/common/observable"
+@@ -35,7 +36,9 @@
+ )
+ 
+ type Manager struct {
+-	outbound adapter.OutboundManager
++	outbound adapter.OutboundManager
++	chainRoutes map[string]*chainstats.Counter
++	chainMappings map[string]chainMapping
+ 
+ 	connections             compatible.Map[uuid.UUID, Tracker]
+ 	closedConnectionsAccess sync.Mutex
+diff --git a/common/trafficcontrol/tracker.go b/common/trafficcontrol/tracker.go
+--- a/common/trafficcontrol/tracker.go
++++ b/common/trafficcontrol/tracker.go
+@@ -6,7 +6,8 @@
+ 	"sync/atomic"
+ 	"time"
+ 
+-	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/common/chainstats"
+ 	"github.com/sagernet/sing-tun"
+ 	"github.com/sagernet/sing/common"
+ 	"github.com/sagernet/sing/common/bufio"
+@@ -36,9 +37,11 @@
+ func (m *Manager) RoutedConnection(ctx context.Context, conn net.Conn, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) net.Conn {
+ 	upload := new(atomic.Int64)
+ 	download := new(atomic.Int64)
+-	tracker := &connTracker{
+-		ExtendedConn: bufio.NewInt64CounterConn(conn, []*atomic.Int64{upload}, []*atomic.Int64{download}),
+-		metadata:     m.newTrackerMetadata(metadata, matchedRule, matchOutbound, upload, download),
++	info := m.newTrackerMetadata(metadata, matchedRule, matchOutbound, upload, download)
++	up, down := m.chainCounts(info)
++	tracker := &connTracker{
++		ExtendedConn: bufio.NewInt64CounterConn(conn, up, down),
++		metadata:     info,
+ 		manager:      m,
+ 	}
+ 	m.join(tracker)
+@@ -48,9 +51,11 @@
+ func (m *Manager) RoutedPacketConnection(ctx context.Context, conn N.PacketConn, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) N.PacketConn {
+ 	upload := new(atomic.Int64)
+ 	download := new(atomic.Int64)
+-	tracker := &packetConnTracker{
+-		PacketConn: bufio.NewInt64CounterPacketConn(conn, []*atomic.Int64{upload}, nil, []*atomic.Int64{download}, nil),
+-		metadata:   m.newTrackerMetadata(metadata, matchedRule, matchOutbound, upload, download),
++	info := m.newTrackerMetadata(metadata, matchedRule, matchOutbound, upload, download)
++	up, down := m.chainCounts(info)
++	tracker := &packetConnTracker{
++		PacketConn: bufio.NewInt64CounterPacketConn(conn, up, nil, down, nil),
++		metadata:   info,
+ 		manager:    m,
+ 	}
+ 	m.join(tracker)
+@@ -58,10 +63,12 @@
+ }
+ 
+ func (m *Manager) RoutedFlow(ctx context.Context, metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound) tun.FlowTracker {
+-	return &flowTracker{
+-		metadata: m.newTrackerMetadata(metadata, matchedRule, matchOutbound, new(atomic.Int64), new(atomic.Int64)),
+-		manager:  m,
+-	}
++	info := m.newTrackerMetadata(metadata, matchedRule, matchOutbound, new(atomic.Int64), new(atomic.Int64))
++	return &flowTracker{
++		metadata: info,
++		manager:  m,
++		chainCounter: m.chainCounter(info),
++	}
+ }
+ 
+ func (m *Manager) newTrackerMetadata(metadata adapter.InboundContext, matchedRule adapter.Rule, matchOutbound adapter.Outbound, upload *atomic.Int64, download *atomic.Int64) TrackerMetadata {
+@@ -139,7 +146,8 @@
+ type flowTracker struct {
+ 	metadata TrackerMetadata
+ 	manager  *Manager
+-	handle   tun.FlowHandle
++	handle   tun.FlowHandle
++	chainCounter *chainstats.Counter
+ }
+ 
+ func (t *flowTracker) Metadata() *TrackerMetadata {
+@@ -152,11 +160,13 @@
+ }
+ 
+ func (t *flowTracker) CountForward(n int) {
+-	t.metadata.Upload.Add(int64(n))
++	t.metadata.Upload.Add(int64(n))
++	if t.chainCounter != nil { t.chainCounter.AddTX(int64(n)) }
+ }
+ 
+ func (t *flowTracker) CountReverse(n int) {
+-	t.metadata.Download.Add(int64(n))
++	t.metadata.Download.Add(int64(n))
++	if t.chainCounter != nil { t.chainCounter.AddRX(int64(n)) }
+ }
+ 
+ func (t *flowTracker) FlowEstablished() {
+diff --git a/common/chainstats/registry.go b/common/chainstats/registry.go
+--- a/common/chainstats/registry.go
++++ b/common/chainstats/registry.go
+@@ -60,7 +60,12 @@
+ 	return result
+ }
+ 
+-func (c *Counter) Conn(conn net.Conn) net.Conn {
++// Routed tracking counts inbound reads as TX and inbound writes as RX.
++func (c *Counter) RoutedCounters() (tx, rx *atomic.Int64) { return &c.tx, &c.rx }
++func (c *Counter) AddTX(n int64) { if n > 0 { c.tx.Add(n) } }
++func (c *Counter) AddRX(n int64) { if n > 0 { c.rx.Add(n) } }
++
++func (c *Counter) Conn(conn net.Conn) net.Conn {
+ 	if c == nil || conn == nil {
+ 		return conn
+ 	}
+diff --git a/common/trafficcontrol/nf_chain_counters.go b/common/trafficcontrol/nf_chain_counters.go
+new file mode 100644
+--- /dev/null
++++ b/common/trafficcontrol/nf_chain_counters.go
+@@ -0,0 +1,61 @@
++package trafficcontrol
++
++import (
++	"strings"
++	"sync/atomic"
++
++	"github.com/sagernet/sing-box/common/chainstats"
++)
++
++type chainMapping struct {
++	target string
++	counter *chainstats.Counter
++}
++
++// Called once, before the router starts. No locks or allocation on the
++// ordinary data path other than the existing tracker counter arrays.
++func (m *Manager) ConfigureChainCounters(registry *chainstats.Registry, routes []string, mappings map[string]string) {
++	if registry == nil { return }
++	if len(routes) > 0 {
++		m.chainRoutes = make(map[string]*chainstats.Counter)
++		for _, tag := range routes {
++			if tag == "" { continue }
++			if counter := registry.Register("route:" + tag); counter != nil {
++				m.chainRoutes[tag] = counter
++			}
++		}
++	}
++	if len(mappings) > 0 {
++		m.chainMappings = make(map[string]chainMapping)
++		for inbound, target := range mappings {
++			if inbound == "" || target == "" { continue }
++			if counter := registry.Register("inbound:" + inbound); counter != nil {
++				m.chainMappings[inbound] = chainMapping{target, counter}
++			}
++		}
++	}
++}
++
++func (m *Manager) chainCounter(info TrackerMetadata) *chainstats.Counter {
++	if len(m.chainRoutes) == 0 && len(m.chainMappings) == 0 { return nil }
++	inbound := info.Metadata.Inbound
++	if mapping, ok := m.chainMappings[inbound]; ok {
++		if mapping.target == info.Outbound { return mapping.counter }
++		return nil
++	}
++	// Never attribute an internal external-plugin forwarding connection
++	// to a user-visible exit, even if that mapping was not instrumented.
++	if strings.HasPrefix(inbound, "c-") && strings.Contains(inbound, "-mapping-") { return nil }
++	return m.chainRoutes[info.Outbound]
++}
++
++func (m *Manager) chainCounts(info TrackerMetadata) (up, down []*atomic.Int64) {
++	up = []*atomic.Int64{info.Upload}
++	down = []*atomic.Int64{info.Download}
++	if counter := m.chainCounter(info); counter != nil {
++		tx, rx := counter.RoutedCounters()
++		up = append(up, tx)
++		down = append(down, rx)
++	}
++	return
++}
+diff --git a/common/trafficcontrol/nf_chain_counters_test.go b/common/trafficcontrol/nf_chain_counters_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/trafficcontrol/nf_chain_counters_test.go
+@@ -0,0 +1,43 @@
++package trafficcontrol
++
++import (
++	"sync/atomic"
++	"testing"
++
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing-box/common/chainstats"
++)
++
++func TestNieFiggerChainRoutedCounters(t *testing.T) {
++	registry := chainstats.NewRegistry()
++	m := &Manager{}
++	m.ConfigureChainCounters(registry, []string{"exit", "shared"}, map[string]string{"c-1-mapping-0-7":"shared"})
++	info := func(inbound, outbound string) TrackerMetadata {
++		return TrackerMetadata{Metadata: adapter.InboundContext{Inbound:inbound}, Outbound:outbound, Upload:new(atomic.Int64), Download:new(atomic.Int64)}
++	}
++	ordinary := info("tun-in", "exit")
++	up, down := m.chainCounts(ordinary)
++	for _, c := range up { c.Add(3) }
++	for _, c := range down { c.Add(5) }
++	mapped := info("c-1-mapping-0-7", "shared")
++	up, down = m.chainCounts(mapped)
++	for _, c := range up { c.Add(11) }
++	for _, c := range down { c.Add(13) }
++	if m.chainCounter(info("c-1-mapping-0-7", "exit")) != nil || m.chainCounter(info("c-2-mapping-0-8", "exit")) != nil {
++		t.Fatal("internal forwarding traffic attributed to exit")
++	}
++	if ordinary.Upload.Load()!=3 || ordinary.Download.Load()!=5 || mapped.Upload.Load()!=11 {
++		t.Fatal("ordinary counters changed")
++	}
++	snapshot:=registry.Snapshot()
++	if snapshot["route:exit"]!=(chainstats.Bytes{RX:5,TX:3}) ||
++		snapshot["inbound:c-1-mapping-0-7"]!=(chainstats.Bytes{RX:13,TX:11}) ||
++		snapshot["route:shared"]!=(chainstats.Bytes{}) {
++		t.Fatal(snapshot)
++	}
++	// Existing optimized flow tracker follows the same directional counters.
++	flow := &flowTracker{metadata:ordinary, chainCounter:m.chainCounter(ordinary)}
++	flow.CountForward(2)
++	flow.CountReverse(4)
++	if registry.Snapshot()["route:exit"]!=(chainstats.Bytes{RX:9,TX:5}) { t.Fatal(registry.Snapshot()) }
++}

@@ -95,7 +95,10 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 }
             }.getOrNull()
         }
-        var err = RootDaemon.start(mode, core, config.config, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
+        fun runtimeConfig(active: RootCore.Active): String =
+            io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepare(
+                config.config, config.chainTrafficMappings, bundled = active.bundled)
+        var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
             allowAutonomousBoot = allowAutonomousBoot)
         if (err != null && !core.bundled && RootCore.bundled.exists()) {
@@ -103,7 +106,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
             val fallback = RootCore.Active(RootCore.bundled.absolutePath, "bundled", true)
             err = RootDaemon.start(
-                mode, fallback, config.config, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
+                mode, fallback, runtimeConfig(fallback), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
                 manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(fallback, RootCore.fingerprint(fallback.path)),
                 allowAutonomousBoot = allowAutonomousBoot
             )
