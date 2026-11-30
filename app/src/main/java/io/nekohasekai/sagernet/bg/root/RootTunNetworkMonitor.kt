@@ -136,10 +136,19 @@ internal class RootTunNetworkMonitor(
         candidate = null
         // Do not undo a stop initiated by asteriskd's own service-control policy.
         if (!freshRunning(epoch)) return
-        if (RootDaemon.tryRefreshTether(mode, applied, observed)) {
-            applied = observed
-            request("verify hot downstream refresh", 1500)
-            return
+        when (RootDaemon.tryRefreshTether(mode, applied, observed)) {
+            RootDaemon.TetherRefreshResult.APPLIED -> {
+                applied = observed
+                request("verify hot downstream refresh", 1500)
+                return
+            }
+            RootDaemon.TetherRefreshResult.DEFERRED -> {
+                // Policy may be about to pause; never force a restart from an
+                // uncertain transaction. Retry on a later stable running epoch.
+                request("deferred hot downstream refresh", 15000)
+                return
+            }
+            RootDaemon.TetherRefreshResult.FALLBACK -> Unit
         }
         if (!freshRunning(epoch)) return
         synchronized(this) {

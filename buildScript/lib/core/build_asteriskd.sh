@@ -620,6 +620,20 @@ for name, old, new, count in replacements:
     path.write_text(source.replace(old, new, count))
 NF_SERVICE_NETWORK_RECOVERY
 
+# Exact downstream updates are permitted only in a verified running policy cycle.
+# Pause/stop retains priority in the existing native reactor.
+python3 - "$SRC" <<'NF_SERVICE_TETHER_REFRESH'
+import pathlib, sys, json
+path = pathlib.Path(sys.argv[1]) / "supervisor/supervisor.c"
+source = path.read_text()
+replacements = json.loads(r'''[["        c->service_control.enabled || c->dns_enhancement || c->disable_system_ipv6 ||\n        !system->runtime->supervising || system->state.phase != ASTERISKD_PHASE_RUNNING ||","        c->dns_enhancement || c->disable_system_ipv6 ||\n        !system->runtime->supervising || system->state.phase != ASTERISKD_PHASE_RUNNING ||\n        (c->service_control.enabled && (c->nf_hev_gateway_dns_port ||\n         !system->state.rules.active || !system->service_running ||\n         !system->service_control.desired_running || system->service_pause_requested ||\n         system->service_resume_requested || system->manual_stop_pending ||\n         system->automatic_stop_pending ||\n         atomic_load_explicit(&system->runtime->lifecycle.stop_was_requested, memory_order_acquire) ||\n         (system->runtime->pending_delta.flags & (ASTERISKD_DELTA_SERVICE_PAUSE |\n          ASTERISKD_DELTA_SERVICE_RESUME | ASTERISKD_DELTA_STOP_REQUESTED |\n          ASTERISKD_DELTA_FATAL | ASTERISKD_DELTA_CHILD_EXITED)))) ||"],["static bool system_nf_tether_read(struct asteriskd_system_supervisor *system,","static void system_nf_tether_ack(struct asteriskd_system_supervisor *system,\n    const struct nf_tether_request *r, const char *result);\n\nstatic bool system_nf_tether_read(struct asteriskd_system_supervisor *system,"],["    const struct asteriskd_config *c = &system->loaded_config.config;\n    for (char *item = strtok_r(NULL, \" \\n\", &save); item != NULL;","    const struct asteriskd_config *c = &system->loaded_config.config;\n    if (c->service_control.enabled) {\n        /* Bind to the observed active rule installation and core. */\n        char *core = strtok_r(NULL, \" \\n\", &save);\n        char *generation = strtok_r(NULL, \" \\n\", &save);\n        char expected_core[32], expected_generation[32];\n        (void)snprintf(expected_core, sizeof(expected_core), \"%d\", (int)system->state.children.core.pid);\n        (void)snprintf(expected_generation, sizeof(expected_generation), \"%llu\",\n            (unsigned long long)system->state.rules.generation);\n        if (!system->state.children.core_present || !system->state.rules.active ||\n            core == NULL || generation == NULL || strcmp(core, expected_core) != 0 ||\n            strcmp(generation, expected_generation) != 0 || !system_nf_tether_allowed(system)) {\n            system_nf_tether_ack(system, r, \"deferred\");\n            return false;\n        }\n    }\n    for (char *item = strtok_r(NULL, \" \\n\", &save); item != NULL;"],["    if (!system_nf_tether_read(system, &r)) return 0;","    if (!system_nf_tether_read(system, &r)) return 0;\n    if (!system_nf_tether_allowed(system)) {\n        system_nf_tether_ack(system, &r, \"deferred\");\n        return 0;\n    }"]]''')
+for old, new in replacements:
+    if source.count(old) != 1:
+        raise SystemExit("asteriskd service tether hook mismatch: " + old[:100])
+    source = source.replace(old, new, 1)
+path.write_text(source)
+NF_SERVICE_TETHER_REFRESH
+
 SOURCES=$(cd "$SRC" && find . -name '*.c' -not -path './.git/*' | LC_ALL=C sort)
 # Compile the HEV gateway backend with the pinned supervisor. Runtime activation
 # remains gated until owned listener, conntrack and crash recovery are wired.

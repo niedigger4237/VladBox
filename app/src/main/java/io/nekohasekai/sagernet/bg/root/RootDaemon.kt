@@ -252,52 +252,67 @@ object RootDaemon {
     }
 
     // The native mailbox is scoped to the live, root-owned runtime directory.
-    // Never send a request to a raw, boot-selector or Service Control session.
+    // Service Control requests additionally bind to the observed core and rule generation.
     private var hotTetherEnabled = false
+    private var hotTetherServiceControl = false
+
+    internal enum class TetherRefreshResult { APPLIED, FALLBACK, DEFERRED }
 
     @Synchronized
-    internal fun tryRefreshTether(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot): Boolean {
-        if (!hotTetherEnabled || appliedDownstreams !== applied || !applied.canRefreshNames(mode, observed)) return false
+    internal fun tryRefreshTether(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot): TetherRefreshResult {
+        if (!hotTetherEnabled || appliedDownstreams !== applied || !applied.canRefreshNames(mode, observed))
+            return TetherRefreshResult.FALLBACK
+        // A failed/ambiguous transaction must not override an automatic pause.
+        val failure = if (hotTetherServiceControl) TetherRefreshResult.DEFERRED else TetherRefreshResult.FALLBACK
         val entries = observed.names.map { name ->
             val index = observed.identity.mapNotNull { item ->
                 val fields = item.split(':', limit = 3)
                 if (fields.size == 3 && fields[1] == name) fields[0].toLongOrNull() else null
-            }.distinct().singleOrNull()?.takeIf { it in 1..4294967295L } ?: return false
-            if (!exactInterface.matches(name) || name in internalInterfaces) return false
+            }.distinct().singleOrNull()?.takeIf { it in 1..4294967295L } ?: return failure
+            if (!exactInterface.matches(name) || name in internalInterfaces) return failure
             "$name:$index"
         }
-        val before = control("status", 5000) ?: return false
-        if (RootHealth.parse(before, OWNER) != RootHealth.RUNNING) return false
-        val pid = before.getAsJsonObject("snapshot")?.get("supervisorPid")?.asInt?.takeIf { it > 0 } ?: return false
+        val before = control("status", 5000) ?: return failure
+        if (RootHealth.parse(before, OWNER, startedSupervisorPid.takeIf { it > 0 }, mode.wire) != RootHealth.RUNNING) return failure
+        val snapshot = before.getAsJsonObject("snapshot") ?: return failure
+        val pid = snapshot.get("supervisorPid")?.asInt?.takeIf { it > 0 } ?: return failure
+        val cycle = if (hotTetherServiceControl) {
+            val core = snapshot.get("corePid")?.takeUnless { it.isJsonNull }?.asInt?.takeIf { it > 0 } ?: return failure
+            val rules = snapshot.getAsJsonObject("rules") ?: return failure
+            val generation = rules.get("generation")?.asString?.takeIf { it.matches(Regex("[1-9][0-9]{0,19}")) } ?: return failure
+            if (rules.get("active")?.asBoolean != true) return failure
+            listOf(core.toString(), generation)
+        } else emptyList()
         val token = newFlowToken()
         val request = "$runDir/nf-tether-request"
         val ack = "$runDir/nf-tether-ack"
         val temp = "$request.new"
-        val payload = (listOf(pid.toString(), token) + entries).joinToString(" ")
+        val payload = (listOf(pid.toString(), token) + cycle + entries).joinToString(" ")
         val publish = RootShell.run("set -e", "umask 077",
             "rm -f ${RootShell.q(ack)} ${RootShell.q(temp)}",
             "printf '%s\\n' ${RootShell.q(payload)} > ${RootShell.q(temp)}",
             "chmod 600 ${RootShell.q(temp)}",
             "mv -f ${RootShell.q(temp)} ${RootShell.q(request)}", timeoutMs = 5000)
-        if (!publish.ok) return false
         try {
+            if (!publish.ok) return failure
             // Status wakes the supervisor's normal reactor; it handles the request
             // outside the control callback and writes a nonce-bound acknowledgement.
             val deadline = SystemClock.elapsedRealtime() + 12000L
             while (SystemClock.elapsedRealtime() < deadline) {
-                val status = control("status", 5000) ?: return false
-                if (RootHealth.parse(status, OWNER) != RootHealth.RUNNING ||
-                    status.getAsJsonObject("snapshot")?.get("supervisorPid")?.asInt != pid) return false
+                val status = control("status", 5000)
+                // A matching ACK is authoritative even if a pause followed commit.
                 val response = RootShell.run("cat ${RootShell.q(ack)} 2>/dev/null", timeoutMs = 3000)
                 if (response.ok && response.out == "$token applied") {
                     appliedDownstreams = observed
                     Logs.i("ROOT ${mode.wire}: downstream rules refreshed without restarting core")
-                    return true
+                    return TetherRefreshResult.APPLIED
                 }
-                if (response.ok && response.out == "$token rejected") return false
-                Thread.sleep(250)
+                if (response.ok && response.out == "$token deferred") return TetherRefreshResult.DEFERRED
+                if (response.ok && response.out == "$token rejected") return failure
+                if (RootHealth.parse(status, OWNER, pid, mode.wire) != RootHealth.RUNNING) return failure
+                Thread.sleep(if (hotTetherServiceControl) 500L else 250L)
             }
-            return false
+            return failure
         } finally {
             RootShell.run("rm -f ${RootShell.q(request)} ${RootShell.q(temp)} ${RootShell.q(ack)}", timeoutMs = 3000)
         }
@@ -708,6 +723,7 @@ object RootDaemon {
         startedWaiting = false
         startedSupervisorPid = 0
         hotTetherEnabled = false
+        hotTetherServiceControl = false
         val startedAt = SystemClock.elapsedRealtime()
         var lastMark = startedAt
         fun mark(stage: String) {
@@ -951,9 +967,10 @@ object RootDaemon {
                     if (managed && mode == Mode.TUN)
                         Logs.i("ROOT boot: managed TUN starts phone-only; autonomous templates=${templateCore != null}")
                 }
+                hotTetherServiceControl = serviceControl.get("enabled")?.asBoolean == true
                 hotTetherEnabled = managed && daemonDownstreams != null &&
                     mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
-                    serviceControl.get("enabled")?.asBoolean != true
+                    (!hotTetherServiceControl || (!bootEnabled && gatewayDnsPort == null))
                 appliedDownstreams = dynamicDownstreams
                 startedWaiting = waiting
                 startedSupervisorPid = statusResult?.getAsJsonObject("snapshot")?.get("supervisorPid")?.asInt ?: 0
@@ -1050,6 +1067,7 @@ object RootDaemon {
     private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
+        hotTetherServiceControl = false
         appliedDownstreams = null
         stopTunDiagnostics()
         stopLogForward()
