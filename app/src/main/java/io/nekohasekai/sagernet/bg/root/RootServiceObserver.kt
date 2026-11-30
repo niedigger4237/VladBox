@@ -25,10 +25,11 @@ internal class RootServiceObserver(
     private val pid: Int,
     private val mode: String,
     private val serviceControlArmed: Boolean,
+    initialHealth: RootHealth,
     private val onHealth: suspend (RootHealth) -> Unit,
     private val onTerminal: (RootHealth) -> Boolean,
 ) {
-    private val mutableHealth = MutableStateFlow(RootHealth.UNKNOWN)
+    private val mutableHealth = MutableStateFlow(initialHealth)
     val health = mutableHealth.asStateFlow()
     private val confirmation = RootHealthConfirmation()
     private var job: Job? = null

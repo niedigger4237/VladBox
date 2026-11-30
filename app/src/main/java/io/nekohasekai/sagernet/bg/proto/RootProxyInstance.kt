@@ -148,6 +148,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(
             RootDaemon.binary, supervisorPid, supervisorMode, serviceControlArmed,
+            initialHealth = owner.data.rootHealth,
             onHealth = ::applyObservedHealth,
             onTerminal = ::onObservedTerminal
         ).also { it.start(scope) }

@@ -266,11 +266,12 @@ class BaseService {
         AutoCloseable {
         private val callbacks = object : RemoteCallbackList<ISagerNetServiceCallback>() {
             override fun onCallbackDied(callback: ISagerNetServiceCallback?, cookie: Any?) {
+                callbackIdMap.remove(callback)
                 super.onCallbackDied(callback, cookie)
             }
         }
 
-        val callbackIdMap = java.util.concurrent.ConcurrentHashMap<ISagerNetServiceCallback, Int>()
+        val callbackIdMap: MutableMap<ISagerNetServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
@@ -282,7 +283,7 @@ class BaseService {
                 Runtime.getRuntime().exit(0)
                 return
             }
-            if (!callbackIdMap.contains(cb)) {
+            if (!callbackIdMap.containsKey(cb)) {
                 callbacks.register(cb)
             }
             callbackIdMap[cb] = id
