@@ -508,6 +508,7 @@ object RootDaemon {
     } catch (e: Exception) { json }
 
     @Volatile private var tailer: Thread? = null
+    private var logWakeup: RootLogWakeup? = null
     @Volatile private var tunDiagnostics: Thread? = null
 
     // Read-only, bounded snapshots; no probes are transmitted and no firewall is modified.
@@ -586,15 +587,19 @@ object RootDaemon {
     }
 
     /** forwards core/daemon log lines into the in-app log (Logs -> neko.log) while the service runs */
+    @Synchronized
     fun startLogForward(mode: Mode? = null) {
         stopLogForward()
+        val files = listOf(coreLogPath, logPath, "$logDir/error.log") +
+            if (mode == Mode.TUN2SOCKS) listOf("$logDir/tun2socks.log") else emptyList()
+        val wakeup = RootLogWakeup(logDir, files.map { File(it).name }.toSet())
+        logWakeup = wakeup
         tailer = Thread({
             val offsets = HashMap<String, Long>()
             val identities = HashMap<String, String>()
             val redactors = HashMap<String, io.nekohasekai.sagernet.ktx.LogRedactor.Stream>()
-            val files = listOf(coreLogPath, logPath, "$logDir/error.log") +
-                if (mode == Mode.TUN2SOCKS) listOf("$logDir/tun2socks.log") else emptyList()
             try {
+                wakeup.start()
                 val self = Thread.currentThread()
                 val pending = HashMap<String, ByteArray>()
                 val discard = HashSet<String>()
@@ -602,7 +607,7 @@ object RootDaemon {
                 var failedPolls = 0
                 fun active() = !self.isInterrupted && tailer === self
                 while (active()) {
-                    // One su transaction for all files; frame the binary chunks
+                    // One bounded read transaction for all files; frame the binary chunks
                     // with their index, inode and starting byte offset.
                     val commands = mutableListOf<String>()
                     for ((index, f) in files.withIndex()) {
@@ -674,27 +679,42 @@ object RootDaemon {
                     // Keep offsets on failures; retry without losing unread lines.
                     failedPolls = if (result.ok) 0 else (failedPolls + 1).coerceAtMost(5)
                     idlePolls = RootIdlePolling.nextLogIdlePolls(idlePolls, result.ok, received)
-                    Thread.sleep(if (failedPolls > 0)
-                        (1500L shl failedPolls).coerceAtMost(30_000L)
-                    else RootIdlePolling.logDelayMs(idlePolls))
+                    // Backlog must drain even if the writer has gone quiet.
+                    // Event bursts never bypass the failure or active-read cadence.
+                    val waitMs = RootLogWakeupPolicy.delayMs(failedPolls, received, idlePolls, wakeup.hasEvents)
+                    if (failedPolls > 0 || received) {
+                        Thread.sleep(waitMs)
+                    } else {
+                        wakeup.awaitChange(waitMs)
+                    }
                 }
             } catch (_: InterruptedException) {
             } catch (e: Exception) {
                 Logs.w("log forward stopped: $e")
+            } catch (_: OutOfMemoryError) {
+                android.util.Log.w("RootDaemon", "ROOT log forwarding stopped: resources exhausted")
+            } finally {
+                wakeup.close()
             }
         }, "root-log-forward").apply { isDaemon = true }
         try {
             tailer?.start()
         } catch (_: OutOfMemoryError) {
             tailer = null
+            logWakeup = null
+            wakeup.close()
             android.util.Log.w("RootDaemon", "ROOT log forwarding disabled: thread resources exhausted")
         }
     }
 
+    @Synchronized
     fun stopLogForward() {
         val old = tailer
         tailer = null
+        val observer = logWakeup
+        logWakeup = null
         old?.interrupt()
+        observer?.close()
     }
 
     /**
