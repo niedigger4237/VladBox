@@ -906,6 +906,7 @@ class BaseService {
                     data.changeState(if (waiting) State.Waiting else State.Connected)
                     if (proxy.config.selectorGroupId >= 0) data.binder.selectorUpdated(profile.id)
                     if (waiting) data.notification?.postServiceControlWaiting(true)
+                    (proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)?.startMonitoring()
                     markRootStartup(if (waiting) "waiting for conditions" else "connected")
 
                     lateInit()

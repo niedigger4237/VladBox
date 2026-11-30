@@ -5,18 +5,13 @@ import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
-import io.nekohasekai.sagernet.bg.root.RootHealthConfirmation
+import io.nekohasekai.sagernet.bg.root.RootServiceObserver
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.bg.root.ServiceControl
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.produceIn
-import kotlinx.coroutines.withTimeoutOrNull
-import io.nekohasekai.sagernet.bg.root.RootWatch
 import io.nekohasekai.sagernet.bg.root.RootTunNetworkMonitor
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -127,6 +122,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     private var rootLooper: RootTrafficLooper? = null
     private var rootScope: kotlinx.coroutines.CoroutineScope? = null
+    private var observer: RootServiceObserver? = null
 
     override fun launch() {
         super.launch()
@@ -138,15 +134,20 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     internal suspend fun launchRoot() {
         launchPlugins()
         withContext(Dispatchers.IO) { startCore() }
-        startMonitoring()
+        // BaseService publishes the initial Connected/Waiting state first.
     }
 
-    private fun startMonitoring() {
+    internal fun startMonitoring() {
+        if (!started || rootScope != null) return
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         rootScope = scope
         rootLooper = service?.let { RootTrafficLooper(it.data, scope) }
         if (!waitingAtStart) rootLooper?.start()
-        if (started) scope.launch { monitorHealth() }
+        observer = RootServiceObserver(
+            RootDaemon.binary, supervisorPid, supervisorMode, serviceControlArmed,
+            onHealth = ::applyObservedHealth,
+            onTerminal = ::onObservedTerminal
+        ).also { it.start(scope) }
         val initial = RootDaemon.appliedDownstreams
         val activeMode = DataStore.serviceMode
         val mode = when (activeMode) {
@@ -176,114 +177,63 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
     }
 
-    private suspend fun monitorHealth() {
-        val confirmation = RootHealthConfirmation()
-        // Wait for BaseService to publish Connected/Waiting before processing
-        // the first watch snapshot; startup owns the initial state transition.
-        while (withContext(Dispatchers.Main) {
-            service?.data?.let { it.proxy === this@RootProxyInstance &&
-                it.state == BaseService.State.Connecting } == true
-        }) delay(100)
-        if (!serviceControlArmed || supervisorPid <= 0) {
-            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-                delay(if (serviceControlArmed) 2000L else 10000L)
-                if (observeHealth(RootDaemon.health(), confirmation)) return
-            }
-            return
-        }
-
-        var retryMs = 2_000L
-        while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-            var received = false
-            val stopped = coroutineScope {
-                val events = RootWatch.events(RootDaemon.binary, supervisorPid, supervisorMode).produceIn(this)
-                try {
-                    while (true) {
-                        // A quiet stream is normal; only initial connection needs
-                        // a short deadline. The native watch has a bounded lease.
-                        val next = withTimeoutOrNull(if (received) 130_000L else 8_000L) {
-                            events.receiveCatching().getOrNull()
-                        } ?: break
-                        received = true
-                        if (observeHealth(next, confirmation)) return@coroutineScope true
-                    }
-                    false
-                } finally {
-                    events.cancel()
-                }
-            }
-            if (stopped) return
-            // Disconnect, unsupported watch, or a terminal event is NOT proof
-            // of a failed supervisor. Independently confirm via existing status.
-            if (observeHealth(RootDaemon.health(), confirmation)) return
-            if (received) retryMs = 2_000L
-            val until = android.os.SystemClock.elapsedRealtime() + retryMs
-            do {
-                delay(2_000L)
-                if (observeHealth(RootDaemon.health(), confirmation)) return
-            } while (android.os.SystemClock.elapsedRealtime() < until)
-            if (!received) retryMs = (retryMs * 2).coerceAtMost(60_000L)
+    // Callbacks are serialized on Main by the session observer. No native
+    // start/stop is performed by the observer itself.
+    private suspend fun applyObservedHealth(state: RootHealth) {
+        if (!serviceControlArmed) return
+        val owner = service ?: return
+        if (owner.data.proxy !== this || !started || owner.data.destroyed) return
+        if (state == RootHealth.INACTIVE && owner.data.state == BaseService.State.Connected) {
+            rootLooper?.stop()
+            owner.data.changeState(BaseService.State.Waiting)
+            owner.data.notification?.postServiceControlWaiting(true)
+            Logs.i("Service Control: waiting for next start condition")
+        } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
+            owner.data.changeState(BaseService.State.Connected)
+            owner.data.notification?.postServiceControlWaiting(false)
+            rootLooper?.start()
+            tunNetworkMonitor?.onServiceResumed()
+            Logs.i("Service Control: service resumed")
         }
     }
 
-    private suspend fun observeHealth(state: RootHealth, confirmation: RootHealthConfirmation): Boolean {
-            if (serviceControlArmed && state in listOf(RootHealth.RUNNING, RootHealth.INACTIVE)) {
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
-                    val owner = service
-                    if (owner != null && owner.data.proxy === this@RootProxyInstance && started) {
-                        if (state == RootHealth.INACTIVE && owner.data.state == BaseService.State.Connected) {
-                            rootLooper?.stop()
-                            owner.data.changeState(BaseService.State.Waiting)
-                            owner.data.notification?.postServiceControlWaiting(true)
-                            Logs.i("Service Control: waiting for next start condition")
-                        } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
-                            owner.data.changeState(BaseService.State.Connected)
-                            owner.data.notification?.postServiceControlWaiting(false)
-                            rootLooper?.start()
-                            // Native policy starts the core independently of Android's
-                            // connectivity callbacks. Reconcile tethering immediately.
-                            tunNetworkMonitor?.onServiceResumed()
-                            Logs.i("Service Control: service resumed")
-                        }
-                    }
-                }
-            }
-            if (!confirmation.observe(state)) return false
-            // Never automatically resurrect a crashing core/helper, including
-            // an experimental Flow Metadata session.
-            val stopped = withContext(kotlinx.coroutines.Dispatchers.Main) {
-                val owner = service
-                if (owner != null && owner.data.proxy === this@RootProxyInstance &&
-                    started && owner.data.state in listOf(BaseService.State.Connected, BaseService.State.Waiting)) {
-                    Logs.w("ROOT supervisor health: confirmed terminal state $state")
-                    owner.stopRunner(restart = false, msg = "ROOT supervisor stopped or failed")
-                    true
-                } else false
-            }
-            if (stopped) return true
-            confirmation.reset()
-        return false
+    private fun onObservedTerminal(state: RootHealth): Boolean {
+        val owner = service ?: return false
+        if (owner.data.proxy !== this || !started || owner.data.destroyed ||
+            owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return false
+        Logs.w("ROOT supervisor health: confirmed terminal state $state")
+        owner.stopRunner(restart = false, msg = "ROOT supervisor stopped or failed")
+        return true
     }
 
     fun urlTest(url: String, timeoutMs: Int): Int = RootClashApi.urlTest(url, timeoutMs)
 
-    private fun stopMonitoring() {
+    private fun stopMonitoring(): Job? {
+        val observation = observer?.stop()
+        observer = null
         tunNetworkMonitor?.close()
         tunNetworkMonitor = null
         rootLooper?.stop()
         rootLooper = null
         rootScope?.coroutineContext?.get(kotlinx.coroutines.Job)?.cancel()
         rootScope = null
+        return observation
     }
 
     /** Stop the native session before closing the app-side plugin pool.
      * Never retry a failed native shutdown synchronously from close(). */
     internal suspend fun stopNative(): Boolean {
-        stopMonitoring()
+        val observation = stopMonitoring()
         if (!started) return true
         return withContext(Dispatchers.IO + NonCancellable) {
             try {
-                RootDaemon.shutdown()
+                // Native cleanup must still run if the telemetry pipe is stuck.
+                // Do not automatically restart over an unjoined observer.
+                val joined = observation == null ||
+                    withTimeoutOrNull(6000L) { observation.join(); true } == true
+                if (!joined) Logs.w("ROOT observer did not close within its join budget")
+                val cleaned = RootDaemon.shutdown()
+                cleaned && joined
             } finally {
                 started = false
             }

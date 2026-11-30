@@ -27,6 +27,13 @@ class RootHealthTest {
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":"bad","phase":"failed"}}"""))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"permission_denied"}"""))
     }
+    @Test fun sessionStatusRejectsOtherPidOrMode() {
+        val snapshot = JsonParser.parseString("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"mode":"tun","phase":"running"}}""").asJsonObject
+        assertEquals(RootHealth.RUNNING, RootHealth.parse(snapshot, "asteriskbox", 123, "tun"))
+        assertEquals(RootHealth.UNKNOWN, RootHealth.parse(snapshot, "asteriskbox", 124, "tun"))
+        assertEquals(RootHealth.UNKNOWN, RootHealth.parse(snapshot, "asteriskbox", 123, "bpf2socks"))
+        assertEquals(RootHealth.ABSENT, RootHealth.parse(JsonParser.parseString("""{"code":"not_running"}""").asJsonObject, "asteriskbox", 123, "tun"))
+    }
     @Test fun requiresConsecutiveTerminalObservations() {
         val c = RootHealthConfirmation()
         assertFalse(c.observe(RootHealth.FAILED))

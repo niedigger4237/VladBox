@@ -316,6 +316,10 @@ object RootDaemon {
     // response as a confirmed crash. Paused service-control sessions are not failures.
     internal fun health(): RootHealth = RootHealth.parse(control("status", 5000, telemetry = true), OWNER)
 
+    internal fun sessionHealth(pid: Int, mode: String): RootHealth =
+        RootHealth.parse(control("status", 5000, telemetry = true), OWNER,
+            expectedPid = pid.takeIf { it > 0 }, expectedMode = mode)
+
     // Read-only PID hint from the pinned asteriskd control snapshot.
     internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
         RootMemoryPolicy.process(control("status", 3000, telemetry = true), OWNER)
