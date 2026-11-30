@@ -132,41 +132,41 @@ private fun proxyFlag(countryCode: String?): String {
 
 
 @Composable
-internal fun DashboardLiveProxies(connected: Boolean, service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
+internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }
     var error by remember(connected) { mutableStateOf<String?>(null) }
     var busy by remember(connected) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val refreshLock = remember { kotlinx.coroutines.sync.Mutex() }
     var displayedSessionId by remember(connected) { mutableStateOf(0L) }
-    var metadataSession by remember(connected) { mutableStateOf(0L) }
-    var metadata by remember(connected) { mutableStateOf(org.json.JSONObject()) }
     var outcomes by remember(connected) { mutableStateOf(emptyMap<String, DashboardProxyPolicy.Outcome>()) }
     suspend fun refresh() {
         refreshLock.lock()
         try {
         val binder = service() ?: error("Service unavailable")
         val sessionId = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { binder.selectorSessionId }
-        check(sessionId != 0L) { "Service not connected" }
-        if (metadataSession != sessionId) {
+        check(sessionId != 0L && sessionId == expectedSession) { "Service session changed" }
+        val cachedMetadata = cache.profiles(sessionId)
+        val metadataSnapshot = cachedMetadata ?: run {
             val snapshot = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 binder.getDashboardProfiles(sessionId)
             }
             check(snapshot.isNotBlank()) { "Service session changed" }
-            metadata = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 org.json.JSONObject(snapshot)
             }
-            metadataSession = sessionId
-            outcomes = emptyMap()
         }
-        val metadataSnapshot = metadata
         val outcomeSnapshot = outcomes
         val response = dashboardGet("proxies")
-        val refreshed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-            DashboardProxyPolicy.snapshot(response, metadataSnapshot, outcomeSnapshot)
+        val needTypes = cache.types(sessionId, android.os.SystemClock.elapsedRealtime()) == null
+        val (refreshed, types) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DashboardProxyPolicy.snapshot(response, metadataSnapshot, outcomeSnapshot) to
+                if (needTypes) dashboardOutboundTypes(response) else null
         }
         val confirmedSession = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { binder.selectorSessionId }
         check(service() === binder && confirmedSession == sessionId) { "Service session changed" }
+        if (cachedMetadata == null) cache.putProfiles(sessionId, metadataSnapshot)
+        types?.let { cache.putTypes(sessionId, android.os.SystemClock.elapsedRealtime(), it) }
         outcomes = refreshed.outcomes
         displayedSessionId = sessionId
         groups = refreshed.groups
@@ -182,7 +182,8 @@ internal fun DashboardLiveProxies(connected: Boolean, service: () -> io.nekohase
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 displayedSessionId = 0L
-                metadataSession = 0L
+                cache.invalidateProfiles(expectedSession)
+                cache.invalidateTypes(expectedSession)
                 outcomes = emptyMap()
                 groups = emptyList()
                 error = "Local API unavailable; refresh failed"

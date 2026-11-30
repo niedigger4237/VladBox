@@ -115,7 +115,8 @@ private fun RuleTypeIcon(type: String) {
 
 
 @Composable
-internal fun DashboardLiveRules(connected: Boolean, searchOpen: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
+internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
+    searchOpen: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var rules by remember(connected) { mutableStateOf(emptyList<DashboardRule>()) }
     var status by remember(connected) { mutableStateOf<String?>("Loading…") }
@@ -124,7 +125,9 @@ internal fun DashboardLiveRules(connected: Boolean, searchOpen: Boolean = false,
         var retryMs = 5000L
         while (true) {
             try {
-                rules = dashboardSessionRead(service) {
+                val cached = cache.rules(sessionId, android.os.SystemClock.elapsedRealtime())
+                rules = dashboardSessionRead(service, sessionId) {
+                    if (cached != null) return@dashboardSessionRead cached.value
                     val response = dashboardGet("rules")
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                         // Go encodes an empty nil slice as JSON null.
@@ -140,11 +143,14 @@ internal fun DashboardLiveRules(connected: Boolean, searchOpen: Boolean = false,
                     }
                 }
                 status = null
-                retryMs = 30000L
+                val now = android.os.SystemClock.elapsedRealtime()
+                if (cached == null) cache.putRules(sessionId, now, rules)
+                retryMs = ((cached?.expiresAt ?: (now + DashboardSessionCache.TTL_MS)) - now).coerceAtLeast(1L)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 // Never leave old rules visible after a possible session change.
+                cache.invalidateRules(sessionId)
                 rules = emptyList()
                 status = "Rules unavailable from local API"
                 retryMs = (retryMs * 2).coerceIn(5000L, 30000L)

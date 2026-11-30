@@ -216,11 +216,17 @@ class DashboardFragment : ToolbarFragment() {
                                 }
                                 DashboardMemory(dashboardVisible, connected, ui.mode) { activity.connection.service }
                             } else if (tab == 2) {
-                                DashboardLiveProxies(connected) { activity.connection.service }
+                                key(ui.trafficSessionId) {
+                                    DashboardLiveProxies(connected, ui.trafficSessionId, model.dashboardCache) { activity.connection.service }
+                                }
                             } else if (tab == 3) {
-                                DashboardLiveRules(connected, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                key(ui.trafficSessionId) {
+                                    DashboardLiveRules(connected, ui.trafficSessionId, model.dashboardCache, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                }
                             } else {
-                                DashboardLiveTab(tab, connected, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                key(ui.trafficSessionId) {
+                                    DashboardLiveTab(tab, connected, ui.trafficSessionId, model.dashboardCache, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                }
                             }
                         }
                     }

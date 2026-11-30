@@ -25,12 +25,13 @@ internal suspend fun dashboardRequest(path: String, method: String = "GET", body
 // snapshot obtained from a core that restarted while the request was running.
 internal suspend fun <T> dashboardSessionRead(
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?,
+    expectedSession: Long,
     block: suspend () -> T
 ): T {
     val binder = service() ?: error("Service unavailable")
     suspend fun session() = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { binder.selectorSessionId }
     val expected = session()
-    check(expected != 0L) { "Service not connected" }
+    check(expected != 0L && expected == expectedSession) { "Service session changed" }
     val result = block()
     check(service() === binder && session() == expected) { "Service session changed" }
     return result
@@ -79,7 +80,7 @@ private fun dashboardEntries(data: JSONObject, types: Map<String, String>): List
     return entries.distinctBy { it.id }.sortedWith(compareBy<DashboardEntry> { it.start }.thenBy { it.id })
 }
 
-private fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
+internal fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
     val proxies = response.optJSONObject("proxies") ?: return emptyMap()
     return proxies.keys().asSequence().mapNotNull { tag ->
         proxies.optJSONObject(tag)?.string("type")?.takeIf { it.isNotBlank() }?.let { tag to it }
@@ -87,7 +88,8 @@ private fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
 }
 
 @Composable
-internal fun DashboardLiveTab(tab: Int, connected: Boolean, searching: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
+internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
+    searching: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var entries by remember(tab, connected) { mutableStateOf(emptyList<DashboardEntry>()) }
     var error by remember(tab, connected) { mutableStateOf<String?>(null) }
@@ -97,31 +99,29 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, searching: Boolean =
         if (!connected) return@LaunchedEffect
         val normalMs = 2000L
         var retryMs = normalMs
-        var types = emptyMap<String, String>()
-        var typesSession = 0L
-        var typesAt = Long.MIN_VALUE
+        var typesRetryAt = 0L
         while (true) {
             try {
-                entries = dashboardSessionRead(service) {
-                    val binder = service() ?: error("Service unavailable")
-                    val session = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { binder.selectorSessionId }
+                var fetchedTypes: Map<String, String>? = null
+                entries = dashboardSessionRead(service, sessionId) {
                     val now = android.os.SystemClock.elapsedRealtime()
-                    if (session != typesSession) {
-                        types = emptyMap()
-                        typesSession = session
-                        typesAt = Long.MIN_VALUE
-                    }
-                    if (typesAt == Long.MIN_VALUE || now - typesAt >= 30_000L) {
+                    val cached = cache.types(sessionId, now)
+                    val types = if (cached != null) cached.value else if (now >= typesRetryAt) {
                         try {
                             val response = dashboardGet("proxies")
-                            types = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dashboardOutboundTypes(response) }
+                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                                dashboardOutboundTypes(response)
+                            }.also { fetchedTypes = it }
                         } catch (e: CancellationException) { throw e }
-                        catch (_: Exception) { types = emptyMap() }
-                        typesAt = now
-                    }
+                        catch (_: Exception) {
+                            typesRetryAt = now + DashboardSessionCache.TTL_MS
+                            emptyMap()
+                        }
+                    } else emptyMap()
                     val response = dashboardGet("connections")
                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { dashboardEntries(response, types) }
                 }
+                fetchedTypes?.let { cache.putTypes(sessionId, android.os.SystemClock.elapsedRealtime(), it) }
                 retryMs = normalMs
                 error = null
                 loaded = true
@@ -129,8 +129,8 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, searching: Boolean =
                 throw e
             } catch (e: Exception) {
                 entries = emptyList()
-                types = emptyMap()
-                typesAt = Long.MIN_VALUE
+                cache.invalidateTypes(sessionId)
+                typesRetryAt = 0L
                 error = "Local API unavailable"
                 retryMs = (retryMs * 2).coerceAtMost(30000L)
             }
