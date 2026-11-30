@@ -168,6 +168,17 @@ class BaseService {
                 ?: org.json.JSONObject().put("managedSelector", config.selectorGroupId >= 0).toString()
         }
 
+        fun getActiveChainProfileId(sessionId: Long): Long {
+            if (state != State.Connected || destroyed || sessionId == 0L ||
+                selectorSessionId != sessionId) return 0L
+            val owner = proxy ?: return 0L
+            val ready = if (owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                owner.isStartedForProbe() else owner.isInitialized()
+            if (!ready || owner.chainStatisticsPlan == null) return 0L
+            val id = DataStore.currentProfile
+            return id.takeIf { it > 0 && owner.config.chainTrafficMappings.containsKey(it) } ?: 0L
+        }
+
         fun getChainStatisticsPlan(sessionId: Long, profileId: Long): String {
             if (state != State.Connected || destroyed || sessionId == 0L ||
                 selectorSessionId != sessionId) return ""
@@ -335,6 +346,11 @@ class BaseService {
         override fun getDashboardProfiles(sessionId: Long): String =
             runBlocking(Dispatchers.Main.immediate) {
                 data?.getDashboardProfiles(sessionId).orEmpty()
+            }
+
+        override fun getActiveChainProfileId(sessionId: Long): Long =
+            runBlocking(Dispatchers.Main.immediate) {
+                data?.getActiveChainProfileId(sessionId) ?: 0L
             }
 
         override fun getChainStatisticsPlan(sessionId: Long, profileId: Long): String =

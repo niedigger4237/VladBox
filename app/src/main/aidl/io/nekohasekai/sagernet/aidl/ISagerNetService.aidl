@@ -25,4 +25,6 @@ interface ISagerNetService {
   long[] getDashboardSessionState();
   // Read-only counter sources for one generated chain in the current session.
   String getChainStatisticsPlan(long sessionId, long profileId);
+  // Current managed chain, including hot selector switches; 0 if unavailable.
+  long getActiveChainProfileId(long sessionId);
 }

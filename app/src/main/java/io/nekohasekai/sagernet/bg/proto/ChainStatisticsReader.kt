@@ -13,6 +13,7 @@ internal data class ChainStatisticsSnapshot(
     val sampledAtMillis: Long,
     val sources: List<ChainStatisticsConfig.Source>,
     val counters: Map<String, ChainStatisticsSnapshotPolicy.Bytes>,
+    val labels: List<ChainStatisticsSnapshotPolicy.HopLabel> = emptyList(),
 )
 
 /** One demand-driven request, using the existing cancellable authenticated local
@@ -28,6 +29,7 @@ internal suspend fun readChainStatistics(
         withTimeoutOrNull(4_000L) {
             val before = plan()
             val sources = ChainStatisticsSnapshotPolicy.decodePlan(before) ?: return@withTimeoutOrNull null
+            val labels = ChainStatisticsSnapshotPolicy.decodeLabels(before, sources.size) ?: return@withTimeoutOrNull null
             val keys = sources.mapNotNull { it.key }.toSet()
             val counts = if (keys.isEmpty()) emptyMap() else {
                 val json = clashRequest("nf/chain-stats", readTimeoutMs = 1500).toString()
@@ -36,7 +38,7 @@ internal suspend fun readChainStatistics(
             val sampledAt = android.os.SystemClock.elapsedRealtime()
             // Discard stale replies after service stop, rebuild or a changed plan.
             if (plan() != before) return@withTimeoutOrNull null
-            ChainStatisticsSnapshot(sessionId, profileId, sampledAt, sources, counts)
+            ChainStatisticsSnapshot(sessionId, profileId, sampledAt, sources, counts, labels)
         }
     } catch (e: CancellationException) {
         throw e

@@ -14,6 +14,7 @@ internal object ChainStatisticsSnapshotPolicy {
     private const val MAX_RESPONSE_CHARS = 1_000_000
 
     data class Bytes(val rx: Long, val tx: Long)
+    data class HopLabel(val name: String, val protocol: String)
 
     fun encodePlan(chain: ChainTrafficMapping, plan: ChainStatisticsConfig.Plan): String {
         if (chain.hops.isEmpty() || chain.hops.size > MAX_COUNTERS) return ""
@@ -22,6 +23,8 @@ internal object ChainStatisticsSnapshotPolicy {
             val source = plan.source(chain, index)
             array.add(JsonObject().apply {
                 addProperty("kind", source.kind.name)
+                addProperty("name", chain.hops[index].name.take(200))
+                addProperty("protocol", chain.hops[index].protocol.take(100))
                 source.key?.let { addProperty("key", it) }
             })
         }
@@ -49,6 +52,21 @@ internal object ChainStatisticsSnapshotPolicy {
                 } else if (key == null || !key.startsWith(prefix) || key.length <= prefix.length ||
                     key.toByteArray(Charsets.UTF_8).size > 512 || !keys.add(key)) return null
                 ChainStatisticsConfig.Source(kind, key)
+            }
+        }.getOrNull()
+    }
+
+    fun decodeLabels(json: String, count: Int): List<HopLabel>? {
+        if (count !in 1..MAX_COUNTERS || json.toByteArray(Charsets.UTF_8).size > MAX_PLAN_BYTES) return null
+        return runCatching {
+            val array = JsonParser.parseString(json).asJsonArray
+            if (array.size() != count) return null
+            array.map { element ->
+                val obj = element.asJsonObject
+                fun field(key: String, max: Int): String =
+                    obj.get(key)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }
+                        ?.asString?.take(max).orEmpty()
+                HopLabel(field("name", 200), field("protocol", 100))
             }
         }.getOrNull()
     }

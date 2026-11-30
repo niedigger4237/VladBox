@@ -1,0 +1,154 @@
+package io.nekohasekai.sagernet.ui
+
+import android.text.format.Formatter
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.bg.proto.ChainHopStatistics
+import io.nekohasekai.sagernet.bg.proto.ChainStatisticsFrame
+import io.nekohasekai.sagernet.bg.proto.ChainStatisticsRates
+import io.nekohasekai.sagernet.bg.proto.ChainStatisticsSnapshotPolicy
+import io.nekohasekai.sagernet.bg.proto.readChainStatistics
+import io.nekohasekai.sagernet.fmt.ChainStatisticsConfig
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+
+/** Read-only details; never opens the active profile editor. The parent
+ * removes this composition on tab change, pause, disconnect or session change. */
+@Composable
+internal fun DashboardChainStatistics(sessionId: Long, service: () -> ISagerNetService?) {
+    var open by remember(sessionId) { mutableStateOf(false) }
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text("Proxy Chain", style = MaterialTheme.typography.titleMedium)
+                Text("Per-hop traffic", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            TextButton(onClick = { open = true }) { Text("Statistics") }
+        }
+    }
+    if (open) ChainStatisticsDialog(sessionId, service, onDismiss = { open = false })
+}
+
+@Composable
+private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetService?, onDismiss: () -> Unit) {
+    val currentService by rememberUpdatedState(service)
+    var frame by remember(sessionId) { mutableStateOf<ChainStatisticsFrame?>(null) }
+    var labels by remember(sessionId) { mutableStateOf(emptyList<ChainStatisticsSnapshotPolicy.HopLabel>()) }
+    var status by remember(sessionId) { mutableStateOf("Loading…") }
+    LaunchedEffect(sessionId) {
+        var activeId = 0L
+        var rates: ChainStatisticsRates? = null
+        var bound: ISagerNetService? = null
+        while (true) {
+            try {
+                val binder = currentService()
+                if (binder == null) {
+                    frame = null; labels = emptyList(); rates = null; activeId = 0L; bound = null
+                    status = "Service unavailable"
+                } else {
+                    val id = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
+                    if (id != activeId || binder !== bound) {
+                        frame = null; labels = emptyList()
+                        activeId = id; bound = binder
+                        rates = if (id > 0) ChainStatisticsRates(sessionId, id) else null
+                    }
+                    if (id <= 0L) {
+                        status = "No active managed chain"
+                    } else {
+                        val sample = readChainStatistics(binder, sessionId, id)
+                        val confirmed = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
+                        if (currentService() !== binder || confirmed != id) {
+                            frame = null; labels = emptyList(); rates = null; activeId = 0L
+                            status = "Active chain changed"
+                        } else {
+                            frame = rates?.update(sample)
+                            labels = sample?.labels.orEmpty()
+                            status = if (frame == null) "Statistics unavailable" else ""
+                        }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                rates?.update(null)
+                frame = null; labels = emptyList()
+                status = "Statistics unavailable"
+            }
+            delay(if (frame == null) 2000L else 1000L)
+        }
+    }
+    AlertDialog(onDismissRequest = onDismiss,
+        title = { Text("Proxy Chain statistics") },
+        text = {
+            val current = frame
+            if (current == null) {
+                Text(status, style = MaterialTheme.typography.bodyMedium)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Device → ingress → exit → destination",
+                        style = MaterialTheme.typography.labelMedium)
+                    Text("Counters measure different boundaries. Do not add them together.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        itemsIndexed(current.hops) { index, hop ->
+                            ChainHopCard(index, labels.getOrNull(index), hop)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+}
+
+@Composable
+private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLabel?, hop: ChainHopStatistics) {
+    val context = LocalContext.current
+    val colors = MaterialTheme.colorScheme
+    fun format(value: Long?, speed: Boolean): String =
+        value?.let { Formatter.formatShortFileSize(context, it) + if (speed) "/s" else "" } ?: "—"
+    val kind = when (hop.source.kind) {
+        ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> "Routed payload"
+        ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> "External forwarding"
+        ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM -> "WireGuard datagrams"
+        ChainStatisticsConfig.Kind.UNAVAILABLE -> "N/A"
+    }
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("${index + 1}. ${label?.name?.takeIf { it.isNotBlank() } ?: "Hop"}",
+                style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(label?.protocol?.takeIf { it.isNotBlank() }, kind).joinToString(" · "),
+                style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            if (hop.source.kind == ChainStatisticsConfig.Kind.UNAVAILABLE) {
+                Text("N/A — counter not supported", style = MaterialTheme.typography.bodySmall)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("↓ Download", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(format(hop.bytesPerSecond?.rx, true), style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                        Text("Total: " + format(hop.total?.rx, false), style = MaterialTheme.typography.bodySmall)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("↑ Upload", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(format(hop.bytesPerSecond?.tx, true), style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
+                        Text("Total: " + format(hop.total?.tx, false), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+    }
+}

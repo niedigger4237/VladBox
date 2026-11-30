@@ -213,6 +213,11 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                     }
                                 }
+                                if (connected && ui.trafficSessionId != 0L) {
+                                    key(ui.trafficSessionId) {
+                                        DashboardChainStatistics(ui.trafficSessionId) { activity.connection.service }
+                                    }
+                                }
                                 DashboardMemory(dashboardVisible, connected, ui.mode, tabs, ui.trafficSessionId) { activity.connection.service }
                             } else if (tab == 2) {
                                 key(ui.trafficSessionId) {

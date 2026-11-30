@@ -18,6 +18,11 @@ class ChainStatisticsSnapshotPolicyTest {
         val result = ChainStatisticsSnapshotPolicy.decodePlan(ChainStatisticsSnapshotPolicy.encodePlan(chain, plan))!!
         assertEquals(listOf("detour:middle", null, "route:exit"), result.map { it.key })
         assertEquals(ChainStatisticsConfig.Kind.UNAVAILABLE, result[1].kind)
+        val labels = ChainStatisticsSnapshotPolicy.decodeLabels(
+            ChainStatisticsSnapshotPolicy.encodePlan(chain, plan), 3)!!
+        assertEquals(listOf("vless", "wg", "vless"), labels.map { it.protocol })
+        assertEquals(listOf("name", "name", "name"), labels.map { it.name })
+        assertNull(ChainStatisticsSnapshotPolicy.decodeLabels("[]", 3))
         assertNull(ChainStatisticsSnapshotPolicy.decodePlan(""))
         assertNull(ChainStatisticsSnapshotPolicy.decodePlan("""[{"kind":"ROUTED_PAYLOAD","key":"detour:wrong"}]"""))
         assertNull(ChainStatisticsSnapshotPolicy.decodePlan("""[{"kind":"ROUTED_PAYLOAD","key":"route:x"},{"kind":"ROUTED_PAYLOAD","key":"route:x"}]"""))
