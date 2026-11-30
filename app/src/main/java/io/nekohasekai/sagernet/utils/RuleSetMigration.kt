@@ -44,6 +44,53 @@ internal object RuleSetMigration {
         }
     }
 
+    /** Retire only byte-identical old private copies, never an unmatched
+     * custom file. Caller must have ruled out raw/config overrides. */
+    fun retireDuplicates(sourceDir: File, destination: File) {
+        if (!File(destination, ".srs-migration-v1").isFile) return
+        val canonical = sourceDir.canonicalFile
+        for (source in canonical.listFiles().orEmpty()) {
+            if (!source.name.endsWith(".srs", true) || !regularChild(source, canonical)) continue
+            val target = File(destination, source.name)
+            if (!regularChild(target, destination) || !sameBytes(source, target)) continue
+            val stem = source.nameWithoutExtension
+            if (!source.delete()) continue
+            for (suffix in listOf(".version.txt", ".source-url.txt")) {
+                val old = File(canonical, stem + suffix)
+                val current = File(destination, stem + suffix)
+                if (regularChild(old, canonical) && regularChild(current, destination) && sameBytes(old, current))
+                    old.delete()
+            }
+        }
+        val version = File(canonical, "rule-set.version.txt")
+        val current = File(destination, version.name)
+        if (regularChild(version, canonical) && regularChild(current, destination) && sameBytes(version, current))
+            version.delete()
+    }
+
+    private fun sameBytes(a: File, b: File): Boolean {
+        if (a.length() != b.length()) return false
+        return a.inputStream().buffered().use { left ->
+            b.inputStream().buffered().use rightStream@{ right ->
+                val x = ByteArray(8192)
+                val y = ByteArray(8192)
+                while (true) {
+                    val n = left.read(x)
+                    if (n < 0) return@rightStream right.read() == -1
+                    var offset = 0
+                    while (offset < n) {
+                        val m = right.read(y, offset, n - offset)
+                        if (m <= 0) return@rightStream false
+                        offset += m
+                    }
+                    for (i in 0 until n) if (x[i] != y[i]) return@rightStream false
+                }
+                @Suppress("UNREACHABLE_CODE")
+                false
+            }
+        }
+    }
+
     private fun regularChild(file: File, parent: File): Boolean =
         file.isFile && file.canonicalFile == File(parent, file.name) && file.length() > 0L
 

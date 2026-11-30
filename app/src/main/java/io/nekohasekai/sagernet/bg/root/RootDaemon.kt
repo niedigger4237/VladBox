@@ -897,6 +897,7 @@ object RootDaemon {
                     shutdown()
                     return "ROOT tether: cannot verify IPv6 forwarding guard"
                 }
+                var bootPublished = !bootRequested
                 if (bootEnabled) {
                     // Keep boot files independent of the live JSON. A managed ROOT TUN
                     // boots with lo only until native downstream reconciliation is available.
@@ -943,10 +944,12 @@ object RootDaemon {
                             templateCore, templateDaemon?.let { gson.toJson(it) })
                     }
                         .getOrElse { it.message ?: "boot snapshot write failed" }
+                    bootPublished = bootError == null
                     bootError?.let { Logs.w("ROOT boot: snapshot not published: $it") }
                     if (managed && mode == Mode.TUN)
                         Logs.i("ROOT boot: managed TUN starts phone-only; autonomous templates=${templateCore != null}")
                 }
+                if (bootPublished && managed) retireLegacyRuntime(effectiveConfig)
                 hotTetherEnabled = managed && daemonDownstreams != null &&
                     mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
                     serviceControl.get("enabled")?.asBoolean != true
@@ -1046,6 +1049,43 @@ object RootDaemon {
             return@migrate "Legacy ROOT cleanup is not confirmed; stop the previous build before migrating"
         if (!RootCore.migrateLegacyCores()) return@migrate "Cannot migrate authorized ROOT core versions"
         null
+    }
+
+    /** Retire known old files only after a verified new ROOT start and a
+     * successful boot publication (if enabled). Never delete foreign files,
+     * unmatched cores or a configuration that could still reference old paths. */
+    private fun retireLegacyRuntime(currentConfig: String) {
+        runCatching {
+            if (!RootRuntimeLayout.migrated) return
+            val app = SagerNet.application
+            val done = File(app.noBackupFilesDir, "root-legacy-retired-v1")
+            if (done.isFile) return
+            if (currentConfig.contains(RootRuntimeLayout.LEGACY_BASE)) return
+            // Raw or overridden configs can carry arbitrary absolute paths.
+            // Preserve their old data rather than guessing how to rewrite it.
+            if (io.nekohasekai.sagernet.database.SagerDatabase.proxyDao.getAll().any { profile ->
+                    profile.type == io.nekohasekai.sagernet.database.ProxyEntity.TYPE_CONFIG ||
+                        profile.requireBean().let { !it.customConfigJson.isNullOrBlank() || !it.customOutboundJson.isNullOrBlank() }
+                }) return
+            val old = RootRuntimeLayout.LEGACY_BASE
+            val evidence = cleanupEvidence("$old/run/asteriskd.state")
+            if (evidence !in listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)) return
+            val script = app.assets.open("root/legacy-runtime-cleanup.sh").bufferedReader().use { it.readText() }
+            val result = RootShell.run(
+                "sh -c ${RootShell.q(script)} sh ${RootShell.q(old)} ${RootShell.q(RootCore.BASE)}",
+                timeoutMs = 15000
+            )
+            if (!result.ok) {
+                Logs.w("Legacy ROOT retirement deferred: old resources are not confirmed idle")
+                return
+            }
+            io.nekohasekai.sagernet.utils.RuleSetMigration.retireDuplicates(app.filesDir, RootRuntimeLayout.assets)
+            if (result.out == "retired") {
+                val tmp = File.createTempFile("legacy-retired-", ".tmp", done.parentFile)
+                try { tmp.writeText("1"); check(tmp.renameTo(done)) } finally { tmp.delete() }
+                Logs.i("Legacy ROOT paths retired; verified SRS duplicates removed")
+            } else Logs.i("Legacy ROOT cleanup retained unmatched or unknown files")
+        }.onFailure { Logs.w("Legacy runtime retirement deferred: ${it.javaClass.simpleName}") }
     }
 
     @Synchronized

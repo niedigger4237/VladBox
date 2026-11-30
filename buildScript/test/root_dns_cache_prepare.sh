@@ -39,3 +39,12 @@ if sh "$P" "$D" "$A"; then exit 1; fi
 [ "$(cat "$T/foreign")" = untouched ]; echo 'PASS hardlink refusal'
 if sh "$P" "$D" abc; then exit 1; fi
 echo 'PASS invalid scope'
+
+# The migrated parent is app-owned; the cache directory stays root-owned.
+mkdir -m 700 "$T/app"
+chown 12345 "$T/app"
+D2="$T/app/nf-dns-cache-v1"
+[ "$(sh "$P" "$D2" "$A" 12345)" = persistent ]
+[ "$(stat -c '%u:%a' "$D2")" = '0:700' ]
+if sh "$P" "$D2" "$A" 12346; then exit 1; fi
+echo 'PASS app-owned parent and owner mismatch'

@@ -21,7 +21,7 @@ internal object RootPersistentDnsCache {
             val script = SagerNet.application.assets.open("root/dns-cache-prepare.sh")
                 .bufferedReader().use { it.readText() }
             val result = RootShell.run(
-                "sh -c ${RootShell.q(script)} sh ${RootShell.q(directory)} ${RootShell.q(scope.orEmpty())}",
+                "sh -c ${RootShell.q(script)} sh ${RootShell.q(directory)} ${RootShell.q(scope.orEmpty())} ${android.os.Process.myUid()}",
                 timeoutMs = 10000
             )
             if (!result.ok || result.out != (if (scope == null) "memory" else "persistent")) {

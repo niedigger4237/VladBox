@@ -5,13 +5,15 @@ set -eu
 umask 077
 dir="$1"
 scope="$2"
+base_owner="${3:-0}"
+case "$base_owner" in ''|*[!0-9]*) exit 1;; esac
 limit=33554432
 [ "$(id -u)" = 0 ] || exit 1
 case "$dir" in /*/nf-dns-cache-v1) ;; *) exit 1 ;; esac
 case "$scope" in "" ) ;; *[!0-9a-f]* ) exit 1 ;; *) [ "${#scope}" -eq 64 ] || exit 1 ;; esac
 base="$(dirname "$dir")"
 [ -d "$base" ] && [ ! -L "$base" ] || exit 1
-[ "$(stat -c %u "$base")" = 0 ] || exit 1
+[ "$(stat -c %u "$base")" = "$base_owner" ] || exit 1
 base_mode="$(stat -c %a "$base")"
 [ "$((0$base_mode & 0022))" -eq 0 ] || exit 1
 if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
