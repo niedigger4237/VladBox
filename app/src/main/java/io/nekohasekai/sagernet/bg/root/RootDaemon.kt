@@ -8,6 +8,10 @@ import com.google.gson.JsonObject
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
+import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
+import kotlinx.coroutines.delay
+import java.io.RandomAccessFile
+import java.util.concurrent.atomic.AtomicBoolean
 import libcore.Libcore
 import java.io.File
 
@@ -949,7 +953,7 @@ object RootDaemon {
                     if (managed && mode == Mode.TUN)
                         Logs.i("ROOT boot: managed TUN starts phone-only; autonomous templates=${templateCore != null}")
                 }
-                if (bootPublished && managed) retireLegacyRuntime(effectiveConfig)
+                if (bootPublished && managed) scheduleLegacyRetirement(effectiveConfig)
                 hotTetherEnabled = managed && daemonDownstreams != null &&
                     mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
                     serviceControl.get("enabled")?.asBoolean != true
@@ -1051,41 +1055,66 @@ object RootDaemon {
         null
     }
 
-    /** Retire known old files only after a verified new ROOT start and a
-     * successful boot publication (if enabled). Never delete foreign files,
-     * unmatched cores or a configuration that could still reference old paths. */
-    private fun retireLegacyRuntime(currentConfig: String) {
-        runCatching {
-            if (!RootRuntimeLayout.migrated) return
-            val app = SagerNet.application
-            val done = File(app.noBackupFilesDir, "root-legacy-retired-v1")
-            if (done.isFile) return
-            if (currentConfig.contains(RootRuntimeLayout.LEGACY_BASE)) return
-            // Raw or overridden configs can carry arbitrary absolute paths.
-            // Preserve their old data rather than guessing how to rewrite it.
-            if (io.nekohasekai.sagernet.database.SagerDatabase.proxyDao.getAll().any { profile ->
-                    profile.type == io.nekohasekai.sagernet.database.ProxyEntity.TYPE_CONFIG ||
-                        profile.requireBean().let { !it.customConfigJson.isNullOrBlank() || !it.customOutboundJson.isNullOrBlank() }
-                }) return
-            val old = RootRuntimeLayout.LEGACY_BASE
-            val evidence = cleanupEvidence("$old/run/asteriskd.state")
-            if (evidence !in listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)) return
-            val script = app.assets.open("root/legacy-runtime-cleanup.sh").bufferedReader().use { it.readText() }
-            val result = RootShell.run(
-                "sh -c ${RootShell.q(script)} sh ${RootShell.q(old)} ${RootShell.q(RootCore.BASE)}",
-                timeoutMs = 15000
-            )
-            if (!result.ok) {
-                Logs.w("Legacy ROOT retirement deferred: old resources are not confirmed idle")
-                return
-            }
-            io.nekohasekai.sagernet.utils.RuleSetMigration.retireDuplicates(app.filesDir, RootRuntimeLayout.assets)
-            if (result.out == "retired") {
-                val tmp = File.createTempFile("legacy-retired-", ".tmp", done.parentFile)
-                try { tmp.writeText("1"); check(tmp.renameTo(done)) } finally { tmp.delete() }
-                Logs.i("Legacy ROOT paths retired; verified SRS duplicates removed")
-            } else Logs.i("Legacy ROOT cleanup retained unmatched or unknown files")
-        }.onFailure { Logs.w("Legacy runtime retirement deferred: ${it.javaClass.simpleName}") }
+    private val legacyRetirementScheduled = AtomicBoolean(false)
+
+    /** This is disk housekeeping, not the mandatory migration/recovery gate.
+     * The old boot lease and VPN recovery were already drained synchronously.
+     * Never hold up Connected/Waiting for an optional legacy directory scan. */
+    private fun scheduleLegacyRetirement(currentConfig: String) {
+        if (!RootRuntimeLayout.migrated || currentConfig.contains(RootRuntimeLayout.LEGACY_BASE)) return
+        val app = SagerNet.application
+        val done = File(app.noBackupFilesDir, "root-legacy-retired-v1")
+        val reviewed = File(app.noBackupFilesDir, "root-legacy-retirement-reviewed-v2")
+        if (done.isFile || reviewed.isFile || !legacyRetirementScheduled.compareAndSet(false, true)) return
+        runOnIoDispatcher {
+            // Give native readiness, traffic monitoring and UI state publication
+            // priority. Reuse the existing process IO dispatcher; no new pool.
+            delay(2500)
+            runCatching {
+                val lock = File(app.noBackupFilesDir, "root-legacy-retirement.lock")
+                RandomAccessFile(lock, "rw").use { file ->
+                    val lease = file.channel.tryLock() ?: return@use
+                    lease.use {
+                        if (!done.isFile && !reviewed.isFile)
+                            retireLegacyRuntime(done, reviewed)
+                    }
+                }
+            }.onFailure { Logs.w("Legacy ROOT retirement deferred: ${it.javaClass.simpleName}") }
+            // At most one attempt per process, even after a transient failure.
+            // A subsequent process start can retry; retained files are terminal
+            // for this cleanup revision and require explicit review.
+        }
+    }
+
+    /** Never delete foreign files, unmatched cores or data potentially
+     * referenced by a raw or overridden configuration. */
+    private fun retireLegacyRuntime(done: File, reviewed: File) {
+        val app = SagerNet.application
+        val start = SystemClock.elapsedRealtime()
+        if (io.nekohasekai.sagernet.database.SagerDatabase.proxyDao.getAll().any { profile ->
+                profile.type == io.nekohasekai.sagernet.database.ProxyEntity.TYPE_CONFIG ||
+                    profile.requireBean().let { !it.customConfigJson.isNullOrBlank() || !it.customOutboundJson.isNullOrBlank() }
+            }) return
+        val old = RootRuntimeLayout.LEGACY_BASE
+        val evidence = cleanupEvidence("$old/run/asteriskd.state")
+        if (evidence !in listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)) return
+        val script = app.assets.open("root/legacy-runtime-cleanup.sh").bufferedReader().use { it.readText() }
+        val result = RootShell.run(
+            "sh -c ${RootShell.q(script)} sh ${RootShell.q(old)} ${RootShell.q(RootCore.BASE)}",
+            timeoutMs = 15000
+        )
+        if (!result.ok || result.out !in setOf("retired", "retained")) {
+            Logs.w("Legacy ROOT retirement deferred: old resources are not confirmed idle")
+            return
+        }
+        io.nekohasekai.sagernet.utils.RuleSetMigration.retireDuplicates(app.filesDir, RootRuntimeLayout.assets)
+        val marker = if (result.out == "retired") done else reviewed
+        val tmp = File.createTempFile("legacy-retired-", ".tmp", marker.parentFile)
+        try { tmp.writeText(result.out); check(tmp.renameTo(marker)) } finally { tmp.delete() }
+        val elapsed = SystemClock.elapsedRealtime() - start
+        if (result.out == "retired")
+            Logs.i("Legacy ROOT paths retired; verified SRS duplicates removed (${elapsed} ms, maintenance)")
+        else Logs.i("Legacy ROOT cleanup retained unmatched or unknown files; automatic scan complete (${elapsed} ms, maintenance)")
     }
 
     @Synchronized
