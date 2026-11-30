@@ -74,7 +74,7 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 		device.GoDebug(process)
 
 		// certs
-		pem, err := os.ReadFile(externalAssetsPath + "ca.pem")
+		pem, err := os.ReadFile(filepath.Join(internalAssetsPath, "ca.pem"))
 		if err == nil {
 			updateRootCACerts(pem)
 		}

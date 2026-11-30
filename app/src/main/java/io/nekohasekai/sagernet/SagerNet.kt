@@ -49,51 +49,48 @@ class SagerNet : Application(),
 
     private val nativeInterface = NativeInterface()
 
-    // The core, Assets UI and routing must all use the same app-private directory.
-    val externalAssets: File by lazy { filesDir }
+    // Shared by the ordinary VPN, all ROOT modes, Assets UI and libcore.
+    // Keep certificates and the web dashboard in their original directory.
+    val externalAssets: File by lazy { File(filesDir.canonicalFile, "niefiggerhub/assets") }
 
     private fun migrateLegacyRuleSets() {
-        val legacy = getExternalFilesDir(null) ?: return
         val destination = externalAssets
-        if (legacy.absolutePath == destination.absolutePath || !legacy.isDirectory) return
-        val lockFile = File(destination, "srs-migration.lock")
+        val base = requireNotNull(destination.parentFile)
+        for (dir in listOf(base, destination)) {
+            check(dir.isDirectory || dir.mkdir() || dir.isDirectory) { "Cannot create ${dir.name}" }
+            check(dir.canonicalFile == dir.absoluteFile) { "Unsafe SRS directory" }
+            val stat = android.system.Os.lstat(dir.absolutePath)
+            check(android.system.OsConstants.S_ISDIR(stat.st_mode) &&
+                stat.st_uid == android.os.Process.myUid()) { "Invalid SRS directory owner" }
+            android.system.Os.chmod(dir.absolutePath, 448) // 0700
+        }
+
+        // Serialize startup migration between UI and :bg before either calls
+        // InitCore. The marker prevents deleted files reappearing from the
+        // old locations. Keep legacy copies for old boot snapshots/rollback.
+        val lockFile = File(noBackupFilesDir, "srs-private-assets-v1.lock")
+        val marker = File(destination, ".srs-migration-v1")
         try {
             RandomAccessFile(lockFile, "rw").use { raf ->
                 raf.channel.lock().use {
-                    val files = legacy.listFiles() ?: return
-                    for (source in files) {
-                        val name = source.name
-                        if (!source.isFile || !(name.endsWith(".srs", true) ||
-                                    name.endsWith(".version.txt") || name == "rule-set.version.txt")) continue
-                        val target = File(destination, name)
-                        if (name.endsWith(".srs", true) &&
-                            getSharedPreferences("deleted_srs", MODE_PRIVATE).getBoolean(name, false)) continue
-                        if (target.exists()) continue
-                        val temporary = File(destination, ".${name}.migrating")
-                        try {
-                            source.inputStream().use { input ->
-                                temporary.outputStream().use { output -> input.copyTo(output) }
-                            }
-                            if (temporary.length() != source.length() || temporary.length() == 0L) {
-                                throw java.io.IOException("Incomplete migration of $name")
-                            }
-                            if (!temporary.renameTo(target)) {
-                                throw java.io.IOException("Cannot install migrated $name")
-                            }
-                            Log.i("VladBoxSRS", "Migrated legacy SRS asset: $name")
-                        } catch (e: Exception) {
-                            Log.w("VladBoxSRS", "Cannot migrate legacy SRS asset: $name", e)
-                        } finally {
-                            temporary.delete()
-                        }
-                    }
+                    if (marker.isFile) return
+                    val deleted = getSharedPreferences("deleted_srs", MODE_PRIVATE)
+                    RuleSetMigration.copyMissing(
+                        listOfNotNull(filesDir, getExternalFilesDir(null)),
+                        destination
+                    ) { deleted.getBoolean(it, false) }
+                    val temporary = File.createTempFile("srs-migration-", ".tmp", destination)
+                    try {
+                        temporary.writeText("1")
+                        check(temporary.renameTo(marker)) { "Cannot commit SRS migration" }
+                    } finally { temporary.delete() }
                 }
             }
         } catch (e: Exception) {
-            Log.w("VladBoxSRS", "Legacy SRS migration unavailable; bundled rules will be restored", e)
+            Log.w("VladBoxSRS", "SRS migration incomplete; legacy files retained for retry", e)
         }
-        // Never delete legacy files. They remain available for manual recovery.
     }
+
     /** Install bundled SRS once; never overwrite user-updated rule sets. */
     private fun installBundledDefaultRuleSets() {
         val prefix = "sing-box/rule-set"
@@ -143,7 +140,6 @@ class SagerNet : Application(),
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
         if (isMainProcess || isBgProcess) {
-            externalAssets.mkdirs()
             migrateLegacyRuleSets()
             if (isMainProcess) installBundledDefaultRuleSets()
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
