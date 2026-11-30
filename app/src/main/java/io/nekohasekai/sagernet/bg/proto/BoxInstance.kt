@@ -55,7 +55,7 @@ abstract class BoxInstance(
     }
 
     protected open suspend fun loadConfig() {
-        val runtimeConfig = io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepare(
+        val runtimeConfig = io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepareRuntime(
             config.config, config.chainTrafficMappings, bundled = true)
         box = LibcoreBox(Libcore.newSingBoxInstance(runtimeConfig, LocalResolverImpl))
     }

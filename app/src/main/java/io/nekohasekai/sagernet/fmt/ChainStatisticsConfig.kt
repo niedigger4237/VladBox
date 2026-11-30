@@ -77,7 +77,7 @@ internal object ChainStatisticsConfig {
     /**
      * Only the exact generated WireGuard endpoint can use the ClientBind
      * counter. No protocol name heuristics and no generic detour wrapping.
-     * Keep the gate off until the native CI and device checks are complete.
+     * Explicit runtime opt-in after native CI; keep the low-level planner opt-in.
      */
     fun wireGuardPlan(base: Plan, chains: Map<Long, ChainTrafficMapping>, config: JsonObject,
                       enabled: Boolean = false): Plan {
@@ -102,6 +102,10 @@ internal object ChainStatisticsConfig {
         }
         return base.copy(wireGuardBoundaries = boundaries)
     }
+
+    /** Production session entry point for the reviewed bundled core only. */
+    fun prepareRuntime(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): String =
+        prepare(config, chains, bundled, enableWireGuardBoundaries = bundled)
 
     /** Runtime-only extension. Never send private options to an installed
      * or external ROOT core, or leak them to portable exports.

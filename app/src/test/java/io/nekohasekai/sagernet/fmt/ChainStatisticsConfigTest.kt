@@ -62,6 +62,29 @@ class ChainStatisticsConfigTest {
         assertTrue(ChainStatisticsConfig.plan(mapOf(10L to long)).routes.isEmpty())
     }
 
+    @Test fun productionRuntimeEnablesOnlyBundledVerifiedWireGuardBoundaries() {
+        val chain = chain(inbound = null)
+        val chains = mapOf(chain.profileId to chain)
+        val root = JsonParser.parseString(config).asJsonObject
+        root.add("endpoints", JsonParser.parseString("""[{"tag":"proxy","type":"wireguard","detour":"g-1"}]"""))
+        val original = root.toString()
+        val runtime = ChainStatisticsConfig.prepareRuntime(original, chains, bundled = true)
+        assertEquals("detour:proxy", JsonParser.parseString(runtime).asJsonObject
+            .getAsJsonArray("endpoints")[0].asJsonObject.get("nf_chain_counter").asString)
+        assertEquals(original, ChainStatisticsConfig.prepareRuntime(original, chains, bundled = false))
+        assertEquals(original, ChainStatisticsConfig.prepareRuntime(original, emptyMap(), bundled = true))
+        for (unsupported in listOf("vless", "hysteria2", "tuic", "naive")) {
+            val other = original.replace("\"wireguard\"", "\"$unsupported\"")
+            assertFalse(ChainStatisticsConfig.prepareRuntime(other, chains, true).contains("nf_chain_counter"))
+        }
+        for (unsafe in listOf(original.replace("127.0.0.1", "0.0.0.0"), original.replace("\"test\"", "\"\""))) {
+            assertEquals(unsafe, ChainStatisticsConfig.prepareRuntime(unsafe, chains, true))
+        }
+        val shared = chain(inbound = null, sharedExit = true)
+        assertFalse(ChainStatisticsConfig.prepareRuntime(original, mapOf(shared.profileId to shared), true)
+            .contains("nf_chain_counter"))
+    }
+
     @Test fun onlyVerifiedWireGuardEndpointCanUseNativeBoundaryCounter() {
         val chain = chain(inbound = null)
         val chains = mapOf(10L to chain)

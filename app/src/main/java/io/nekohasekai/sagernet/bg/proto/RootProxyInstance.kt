@@ -96,7 +96,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             }.getOrNull()
         }
         fun runtimeConfig(active: RootCore.Active): String =
-            io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepare(
+            io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepareRuntime(
                 config.config, config.chainTrafficMappings, bundled = active.bundled)
         var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
