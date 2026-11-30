@@ -58,6 +58,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (!RootShell.isAvailable()) throw IllegalStateException("Root access was denied")
 
         mark("su access")
+        RootDaemon.preparePrivateRuntime()?.let { throw IllegalStateException(it) }
         val core = RootCore.resolve() ?: throw IllegalStateException("No sing-box core for root mode")
         mark("resolve core")
         val fingerprint = RootCore.fingerprint(core.path)

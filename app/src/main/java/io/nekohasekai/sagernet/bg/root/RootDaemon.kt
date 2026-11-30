@@ -29,7 +29,7 @@ object RootDaemon {
     val configPath get() = "$runDir/config.json"
     val daemonConfigPath get() = "$runDir/asteriskd.json"
     val statePath get() = "$runDir/asteriskd.state"
-    val logDir get() = "$runDir/logs"
+    val logDir get() = RootRuntimeLayout.logs.absolutePath
     val logPath get() = "$logDir/asteriskd.log"
 
     enum class Mode(val wire: String) { TUN("tun"), TPROXY("tproxy"), TUN2SOCKS("tun2socks"), BPF2SOCKS("bpf2socks") }
@@ -742,6 +742,7 @@ object RootDaemon {
         if (mode == Mode.TUN2SOCKS && !File(libDir, "libhevtun.so").isFile) return "libhevtun.so (hev-socks5-tunnel) is not part of this build"
         if (mode == Mode.BPF2SOCKS && !File(libDir, "libbpf2socks.so").isFile) return "libbpf2socks.so is not part of this build"
 
+        preparePrivateRuntime()?.let { return it }
         if (!RootBoot.quiesceMonitor()) return "Autonomous ROOT monitor did not release ownership"
         mark("boot monitor handoff")
         if (!TetherVpn.prepareForRoot()) return "Previous VPN tether recovery is not confirmed"
@@ -825,6 +826,7 @@ object RootDaemon {
         portConflict(mode)?.let { return it }
         // Use the same resolved executable for the installed config and its check.
         val stagedCorePath = RootBoot.exec(File(core.path)).absolutePath
+        if (!RootRuntimeLayout.resetLogs()) return "Cannot prepare app-private ROOT logs"
         val stage = File(SagerNet.application.noBackupFilesDir, "root-stage").apply { mkdirs() }
         try {
             val cfg = File(stage, "config.json").apply { writeText(withLogFile(effectiveConfig)) }
@@ -850,8 +852,8 @@ object RootDaemon {
                 // The gateway WAL requires an owner-only runtime directory, including upgrades from 0755.
                 // All app accesses to runDir already go through su; never chmod a symlink or a foreign-owned directory.
                 if (gatewayDnsPort != null) "mkdir -p ${RootShell.q(runDir)} && test ! -L ${RootShell.q(runDir)} && test -d ${RootShell.q(runDir)} && test \"$(stat -c %u ${RootShell.q(runDir)})\" = 0 && chmod 700 ${RootShell.q(runDir)} || exit 1" else "true",
-                "mkdir -p ${RootShell.q(logDir)} && chmod 700 ${RootShell.q(logDir)}",
-                "rm -f ${RootShell.q(coreLogPath)} ${RootShell.q(logPath)} ${RootShell.q("$logDir/error.log")} ${RootShell.q("$logDir/tun2socks.log")}",
+                "mkdir -p ${RootShell.q(runDir)} && test ! -L ${RootShell.q(runDir)} && chmod 700 ${RootShell.q(runDir)}",
+                "test -d ${RootShell.q(logDir)} && test ! -L ${RootShell.q(logDir)} && test \"\$(stat -c %u ${RootShell.q(logDir)})\" = ${android.os.Process.myUid()}",
                 "rm -f ${RootShell.q(runDir)}/geoip.db ${RootShell.q(runDir)}/geosite.db",
                 "rm -f ${RootShell.q(runDir)}/nf-tether-request ${RootShell.q(runDir)}/nf-tether-request.new ${RootShell.q(runDir)}/nf-tether-ack ${RootShell.q(runDir)}/.nf-tether-ack.new",
                 "cp -f ${RootShell.q(cfg)} ${RootShell.q("$configPath.new")} && chmod 600 ${RootShell.q("$configPath.new")} && mv -f ${RootShell.q("$configPath.new")} ${RootShell.q(configPath)} || exit 1",
@@ -1012,7 +1014,8 @@ object RootDaemon {
         return null
     }
 
-    fun status(): String = RootShell.run("${RootShell.q(binary)} status 2>&1", timeoutMs = 5_000).out.trim()
+    private val controlBinary get() = File(libDir, "libasteriskd.so")
+    fun status(): String = RootShell.run("${RootShell.q(controlBinary)} status 2>&1", timeoutMs = 5_000).out.trim()
 
     fun phase(): String? = runCatching {
         val result = control("status", 5000, telemetry = true) ?: return null
@@ -1030,8 +1033,8 @@ object RootDaemon {
         // Startup, teardown, and tether transaction verification must not
         // queue behind diagnostic telemetry or a busy reusable shell.
         val response = if (telemetry && command == "status")
-            RootShell.read("${RootShell.q(binary)} status", timeoutMs = timeout)
-        else RootShell.run("${RootShell.q(binary)} $command", timeoutMs = timeout)
+            RootShell.read("${RootShell.q(controlBinary)} status", timeoutMs = timeout)
+        else RootShell.run("${RootShell.q(controlBinary)} $command", timeoutMs = timeout)
         return runCatching {
             if (response.code !in listOf(0, 3)) return null
             com.google.gson.JsonParser.parseString(response.out).asJsonObject.getAsJsonObject("result")
@@ -1045,8 +1048,8 @@ object RootDaemon {
      */
     // State is telemetry, not an ownership token. Never use its child PIDs
     // to kill processes or infer that an arbitrary kernel object is ours.
-    private fun cleanupEvidence(): RootCleanupEvidence {
-        val path = RootShell.q(statePath)
+    private fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
+        val path = RootShell.q(file)
         val result = RootShell.run(
             "if [ -L $path ]; then exit 1; elif [ -f $path ]; then cat $path; elif [ -e $path ]; then exit 1; else echo NF_STATE_ABSENT; fi",
             timeoutMs = 5000,
@@ -1061,16 +1064,31 @@ object RootDaemon {
         return forwarding && ipv6
     }
 
+    /** Admit migration only after the old boot lease and native cleanup
+     * have been verified. Never copy active state into a different directory. */
+    internal fun preparePrivateRuntime(): String? = RootRuntimeLayout.migrate {
+        if (!RootBoot.quiesceLegacy()) return@migrate "Cannot release legacy ROOT boot ownership"
+        if (!shutdownVerified(monitorAlreadyQuiesced = true, legacy = true))
+            return@migrate "Legacy ROOT cleanup is not confirmed; stop the previous build before migrating"
+        if (!RootCore.migrateLegacyCores()) return@migrate "Cannot migrate authorized ROOT core versions"
+        null
+    }
+
     @Synchronized
-    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
+                                 legacy: Boolean = !RootRuntimeLayout.migrated): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         appliedDownstreams = null
         stopTunDiagnostics()
         stopLogForward()
+        val old = RootRuntimeLayout.LEGACY_BASE
+        val evidencePath = if (legacy) "$old/run/asteriskd.state" else statePath
+        val configPaths = if (legacy) listOf("$old/run/asteriskd.json", "$old/boot/asteriskd.json", "$old/boot/runtime-asteriskd.json")
+            else listOf(daemonConfigPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
         val before = control("status", 5000) ?: return false
         if (before.get("code")?.asString == "not_running") {
-            val evidence = cleanupEvidence()
+            val evidence = cleanupEvidence(evidencePath)
             val appClean = clearAppTetherRules()
             if (!appClean) return false
             if (evidence == RootCleanupEvidence.STOPPED || evidence == RootCleanupEvidence.NO_STATE) return true
@@ -1089,7 +1107,7 @@ object RootDaemon {
             return false
         }
         val owned = RootShell.run(
-            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx -e ${RootShell.q(daemonConfigPath)} -e ${RootShell.q(RootBoot.bootConfigPath)} -e ${RootShell.q(RootBoot.runtimeBootConfigPath)} >/dev/null",
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx ${configPaths.joinToString(" ") { "-e " + RootShell.q(it) }} >/dev/null",
             timeoutMs = 3000
         )
         if (!owned.ok) {
@@ -1108,7 +1126,7 @@ object RootDaemon {
                 // Do not trust the pre-shutdown forwarding check: netd may
                 // rebuild chains while the native supervisor stops.
                 val appClean = clearAppTetherRules()
-                val evidence = cleanupEvidence()
+                val evidence = cleanupEvidence(evidencePath)
                 val confirmed = appClean && evidence == RootCleanupEvidence.STOPPED
                 if (confirmed) Logs.i("ROOT supervisor: previous session cleaned and stopped")
                 else Logs.w("ROOT supervisor: post-stop verification failed: appClean=$appClean state=$evidence")

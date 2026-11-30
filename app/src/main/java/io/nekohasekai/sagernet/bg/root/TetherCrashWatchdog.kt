@@ -10,8 +10,9 @@ import java.util.UUID
  * A live lease is never replaced. A failed handoff blocks new routing mutations.
  */
 internal object TetherCrashWatchdog {
-    private const val DIR = "${RootCore.BASE}/tether-recovery"
-    private const val BIN = "${RootCore.BASE}/bin"
+    // The independent crash recovery must survive app deletion.
+    private const val DIR = "${RootRuntimeLayout.RECOVERY_BASE}/tether-recovery"
+    private const val BIN = "${RootRuntimeLayout.RECOVERY_BASE}/bin"
     private const val EXEC = "$BIN/tether-crash-recovery.sh"
     private const val WATCH = "$BIN/tether-crash-watchdog.sh"
     private var token: String? = null

@@ -338,14 +338,14 @@ reconcile() (
     fi
     current || exit 1
     # Close the lock fd in the daemon, otherwise it would retain the lock.
-    nohup "$DAEMON" boot --config "$launch" </dev/null >>"$BASE/run/logs/boot.out" 2>&1 9>&- &
+    nohup "$DAEMON" boot --config "$launch" </dev/null >>"$BASE/logs/boot.out" 2>&1 9>&- &
     if ! wait_running; then
         # Only recover if there is positively no supervisor and manual ownership
         # has not been requested. Never kill or overwrite a foreign service.
         response=$(timeout 5 "$DAEMON" status 2>/dev/null || true)
         if current && [ "$launch" != "$CONFIG" ] &&
             printf '%s\n' "$response" | grep -Eq '"code"[[:space:]]*:[[:space:]]*"not_running"'; then
-            nohup "$DAEMON" boot --config "$CONFIG" </dev/null >>"$BASE/run/logs/boot.out" 2>&1 9>&- &
+            nohup "$DAEMON" boot --config "$CONFIG" </dev/null >>"$BASE/logs/boot.out" 2>&1 9>&- &
             wait_running || exit 1
             : > "$work/applied"
             # Preserve attempted guard ownership for the next reconcile.
@@ -408,7 +408,7 @@ while current; do
                 mv -f "$work/report" "$BOOT/downstream-status"
             fi
             if ! reconcile; then
-                printf "%s\n" "boot tether: reconciliation deferred or failed" >> "$BASE/run/logs/boot-tether.log"
+                printf "%s\n" "boot tether: reconciliation deferred or failed" >> "$BASE/logs/boot-tether.log"
             fi
         else
             cp "$work/current" "$work/candidate"

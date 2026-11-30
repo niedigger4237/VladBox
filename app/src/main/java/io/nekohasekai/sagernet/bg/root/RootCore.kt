@@ -12,9 +12,9 @@ import java.io.File
  * Manages the external sing-box binary that the root modes run.
  *
  * Layout (root owned):
- *   /data/adb/nekobox/cores/<label>/sing-box   installed versions, side by side
- *   /data/adb/nekobox/current                  text file with the active label
- *   /data/adb/nekobox/previous                 label to roll back to
+ *   files/niefiggerhub/cores/<label>/sing-box   installed versions, side by side
+ *   files/niefiggerhub/current                  text file with the active label
+ *   files/niefiggerhub/previous                 label to roll back to
  *
  * Updating never touches a running core: a new version is staged, verified
  * (`sing-box version`), then activated by atomically replacing `current`. The old
@@ -23,11 +23,11 @@ import java.io.File
  */
 object RootCore {
 
-    const val BASE = "/data/adb/nekobox"
-    private const val CORES = "$BASE/cores"
-    private const val CURRENT = "$BASE/current"
-    private const val PREVIOUS = "$BASE/previous"
-    private const val LEGACY_EXTERNAL_OPT_IN = "$BASE/external-opt-in-v1"
+    val BASE get() = RootRuntimeLayout.base.absolutePath
+    private val CORES get() = "$BASE/cores"
+    private val CURRENT get() = "$BASE/current"
+    private val PREVIOUS get() = "$BASE/previous"
+    private const val LEGACY_EXTERNAL_OPT_IN = "${RootRuntimeLayout.LEGACY_BASE}/external-opt-in-v1"
     private const val KEEP = 3
     private val labelPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
     private fun validLabel(label: String) = labelPattern.matches(label)
@@ -37,6 +37,54 @@ object RootCore {
     // consent from /data/adb: that directory survives uninstall/clear data.
     private val externalSelection: File
         get() = File(SagerNet.application.noBackupFilesDir, "root-external-selection-v2")
+
+    /** Reuse an authorized core from the current installation, not old
+     * consent or executables left by a previous installation. */
+    internal fun migrateLegacyCores(): Boolean {
+        if (selectedExternalLabel() == null) return true
+        val from = RootShell.q("${RootRuntimeLayout.LEGACY_BASE}/cores")
+        val dest = RootShell.q(CORES)
+        val legacy = RootShell.q(RootRuntimeLayout.LEGACY_BASE)
+        return RootShell.run(
+            "set -e", "umask 077",
+            "test ! -L $from || exit 1",
+            "[ -d $from ] || exit 0",
+            "mkdir -p $dest && test ! -L $dest && chmod 700 $dest",
+            """
+            for dir in $from/*; do
+                [ -d "${'$'}dir" ] && [ ! -L "${'$'}dir" ] || continue
+                label=${'$'}{dir##*/}
+                case "${'$'}label" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) continue;; esac
+                [ "${'$'}{#label}" -le 128 ] || continue
+                src="${'$'}dir/sing-box"
+                [ -f "${'$'}src" ] && [ ! -L "${'$'}src" ] || continue
+                [ "${'$'}(stat -c %u "${'$'}src")" = 0 ] || continue
+                target=$dest/"${'$'}label"
+                if [ -e "${'$'}target" ]; then
+                    [ -d "${'$'}target" ] && [ ! -L "${'$'}target" ] || exit 1
+                    continue
+                fi
+                stage="${'$'}(mktemp -d $dest/.migration.XXXXXX)" || exit 1
+                if cp "${'$'}src" "${'$'}stage/sing-box" &&
+                    chmod 700 "${'$'}stage/sing-box" &&
+                    cmp -s "${'$'}src" "${'$'}stage/sing-box" &&
+                    mv "${'$'}stage" "${'$'}target"; then :; else
+                    rm -f "${'$'}stage/sing-box"; rmdir "${'$'}stage"; exit 1
+                fi
+            done
+            for marker in current previous; do
+                src=$legacy/"${'$'}marker"; target=${RootShell.q(BASE)}/"${'$'}marker"
+                [ -f "${'$'}src" ] && [ ! -L "${'$'}src" ] && [ ! -e "${'$'}target" ] || continue
+                label=${'$'}(cat "${'$'}src")
+                case "${'$'}label" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) continue;; esac
+                [ "${'$'}{#label}" -le 128 ] && [ -x $dest/"${'$'}label"/sing-box ] || continue
+                printf '%s\n' "${'$'}label" > "${'$'}target.new"
+                mv -f "${'$'}target.new" "${'$'}target"
+            done
+            """.trimIndent(),
+            timeoutMs = 120_000
+        ).ok
+    }
 
     private fun selectedExternalLabel(): String? = runCatching {
         val file = externalSelection
@@ -250,6 +298,7 @@ object RootCore {
 
     @Synchronized
     private fun installVerified(binary: File, label: String, expectedHash: String?): Result<String> {
+        RootDaemon.preparePrivateRuntime()?.let { return Result.failure(IllegalStateException(it)) }
         val safe = label.replace(Regex("[^A-Za-z0-9._-]"), "_")
         if (!validLabel(safe) || (safe.startsWith(PATCHED_PREFIX) &&
                 (!patchedTag.matches(safe) || expectedHash == null || !validFingerprint.matches(expectedHash))))
@@ -298,6 +347,7 @@ object RootCore {
 
     @Synchronized
     fun rollback(): Boolean {
+        if (RootDaemon.preparePrivateRuntime() != null) return false
         val prev = RootShell.run("cat $PREVIOUS 2>/dev/null").out.trim()
         if (!validLabel(prev) || (prev.startsWith(PATCHED_PREFIX) && !verifiedPatched(prev, "$CORES/$prev/sing-box")) ||
             versionOf("$CORES/$prev/sing-box") == null) return false
