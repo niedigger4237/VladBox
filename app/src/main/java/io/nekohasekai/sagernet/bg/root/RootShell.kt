@@ -80,6 +80,11 @@ object RootShell {
         }
     }
 
+    /** Read-only telemetry via the reusable shell. Never use for mutations
+     * or commands that intentionally leave descendants running. */
+    fun read(vararg script: String, timeoutMs: Long = 5_000): Result =
+        RootReadShell.run(script.joinToString("\n"), timeoutMs)
+
     enum class Access { GRANTED, UNAVAILABLE, UNKNOWN }
 
     /** Distinguish confirmed lack of usable su from a delayed root-manager prompt or transient I/O error. */

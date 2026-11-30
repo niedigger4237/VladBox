@@ -98,6 +98,7 @@ dependencies {
 
     implementation("com.google.android.material:material:1.8.0")
     implementation("com.google.code.gson:gson:2.9.0")
+    implementation("com.github.topjohnwu.libsu:core:6.0.0")
 
     implementation("com.github.jenly1314:zxing-lite:2.1.1")
     // QR mask selection requires the modern ZXing Core API; keep CameraScan wrapper unchanged.

@@ -622,7 +622,7 @@ object RootDaemon {
                             fi
                         """.trimIndent()
                     }
-                    val result = RootShell.run(*commands.toTypedArray(), timeoutMs = 8000)
+                    val result = RootShell.read(*commands.toTypedArray(), timeoutMs = 8000)
                     if (!active()) break
                     var received = false
                     if (result.ok) for (line in result.out.lineSequence()) {
@@ -1002,7 +1002,9 @@ object RootDaemon {
         RootShell.run("pgrep -x libasteriskd.so >/dev/null", timeoutMs = 3_000).ok
 
     private fun control(command: String, timeout: Long): JsonObject? {
-        val response = RootShell.run("${RootShell.q(binary)} $command", timeoutMs = timeout)
+        val response = if (command == "status")
+            RootShell.read("${RootShell.q(binary)} status", timeoutMs = timeout)
+        else RootShell.run("${RootShell.q(binary)} $command", timeoutMs = timeout)
         return runCatching {
             if (response.code !in listOf(0, 3)) return null
             com.google.gson.JsonParser.parseString(response.out).asJsonObject.getAsJsonObject("result")
