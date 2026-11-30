@@ -180,12 +180,10 @@ class BaseService {
         }
 
         fun getChainStatisticsPlan(sessionId: Long, profileId: Long): String {
-            if (state != State.Connected || destroyed || sessionId == 0L ||
-                selectorSessionId != sessionId) return ""
+            // Only the currently selected managed chain may be sampled. This
+            // also invalidates an in-flight read during a selector hot switch.
+            if (profileId <= 0L || getActiveChainProfileId(sessionId) != profileId) return ""
             val owner = proxy ?: return ""
-            val ready = if (owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
-                owner.isStartedForProbe() else owner.isInitialized()
-            if (!ready) return ""
             val plan = owner.chainStatisticsPlan ?: return ""
             val chain = owner.config.chainTrafficMappings[profileId] ?: return ""
             return io.nekohasekai.sagernet.bg.proto.ChainStatisticsSnapshotPolicy.encodePlan(chain, plan)

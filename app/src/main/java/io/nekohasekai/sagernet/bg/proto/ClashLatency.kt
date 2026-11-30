@@ -218,8 +218,9 @@ internal suspend fun clashRequest(path: String, method: String = "GET", body: JS
                     // the mutation. Never blindly replay it through root.
                     if (!rootMode || method != "GET") throw e
                     // Once a latency request reaches the core, a failed read
-                    // must not launch another expensive probe via su.
-                    if (ClashRequestPolicy.isProbe(path, method) && e !is java.net.ConnectException &&
+                    // must not launch another expensive probe via su. The same
+                    // applies to frequent chain statistics reads.
+                    if ((ClashRequestPolicy.isProbe(path, method) || path == "nf/chain-stats") && e !is java.net.ConnectException &&
                         e !is java.net.NoRouteToHostException &&
                         !(e is java.net.SocketTimeoutException &&
                             e.message.orEmpty().contains("connect", ignoreCase = true))) throw e

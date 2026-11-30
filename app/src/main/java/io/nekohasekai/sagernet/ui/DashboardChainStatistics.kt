@@ -22,6 +22,8 @@ import io.nekohasekai.sagernet.fmt.ChainStatisticsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 
 /** Read-only details; never opens the active profile editor. The parent
@@ -53,7 +55,10 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
         var activeId = 0L
         var rates: ChainStatisticsRates? = null
         var bound: ISagerNetService? = null
+        val cadence = ChainStatisticsPollingPolicy()
         while (true) {
+            coroutineContext.ensureActive()
+            var outcome = ChainStatisticsPollingPolicy.Outcome.FAILURE
             try {
                 val binder = currentService()
                 if (binder == null) {
@@ -64,20 +69,31 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
                     if (id != activeId || binder !== bound) {
                         frame = null; labels = emptyList()
                         activeId = id; bound = binder
+                        cadence.reset()
                         rates = if (id > 0) ChainStatisticsRates(sessionId, id) else null
                     }
                     if (id <= 0L) {
                         status = "No active managed chain"
+                        outcome = ChainStatisticsPollingPolicy.Outcome.UNAVAILABLE
                     } else {
                         val sample = readChainStatistics(binder, sessionId, id)
                         val confirmed = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
+                        coroutineContext.ensureActive()
                         if (currentService() !== binder || confirmed != id) {
                             frame = null; labels = emptyList(); rates = null; activeId = 0L
                             status = "Active chain changed"
+                            cadence.reset()
+                            outcome = ChainStatisticsPollingPolicy.Outcome.CHANGED
                         } else {
                             frame = rates?.update(sample)
                             labels = sample?.labels.orEmpty()
                             status = if (frame == null) "Statistics unavailable" else ""
+                            outcome = when {
+                                frame == null -> ChainStatisticsPollingPolicy.Outcome.FAILURE
+                                sample?.sources?.none { it.key != null } == true -> ChainStatisticsPollingPolicy.Outcome.UNAVAILABLE
+                                sample?.counters.isNullOrEmpty() -> ChainStatisticsPollingPolicy.Outcome.FAILURE
+                                else -> ChainStatisticsPollingPolicy.Outcome.LIVE
+                            }
                         }
                     }
                 }
@@ -88,7 +104,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
                 frame = null; labels = emptyList()
                 status = "Statistics unavailable"
             }
-            delay(if (frame == null) 2000L else 1000L)
+            delay(cadence.nextDelay(outcome))
         }
     }
     AlertDialog(onDismissRequest = onDismiss,

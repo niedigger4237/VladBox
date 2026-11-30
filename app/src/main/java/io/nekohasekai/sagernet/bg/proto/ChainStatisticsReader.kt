@@ -4,6 +4,8 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.fmt.ChainStatisticsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -28,6 +30,7 @@ internal suspend fun readChainStatistics(
     return try {
         withTimeoutOrNull(4_000L) {
             val before = plan()
+            coroutineContext.ensureActive()
             val sources = ChainStatisticsSnapshotPolicy.decodePlan(before) ?: return@withTimeoutOrNull null
             val labels = ChainStatisticsSnapshotPolicy.decodeLabels(before, sources.size) ?: return@withTimeoutOrNull null
             val keys = sources.mapNotNull { it.key }.toSet()
@@ -38,6 +41,7 @@ internal suspend fun readChainStatistics(
             val sampledAt = android.os.SystemClock.elapsedRealtime()
             // Discard stale replies after service stop, rebuild or a changed plan.
             if (plan() != before) return@withTimeoutOrNull null
+            coroutineContext.ensureActive()
             ChainStatisticsSnapshot(sessionId, profileId, sampledAt, sources, counts, labels)
         }
     } catch (e: CancellationException) {
