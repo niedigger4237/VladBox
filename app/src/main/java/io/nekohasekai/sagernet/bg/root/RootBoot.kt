@@ -86,11 +86,15 @@ BASE=${RootShell.q(RootCore.BASE)}
 until [ "${'$'}(getprop sys.boot_completed)" = "1" ]; do sleep 2; done
 # Credential-encrypted runtime is available after the owning user unlocks.
 while :; do
-    UNLOCKED="${'$'}(cmd user is-user-unlocked ${android.os.Process.myUid() / 100000} 2>/dev/null)"
-    [ "${'$'}UNLOCKED" = true ] && break
-    [ "${'$'}UNLOCKED" = false ] || { [ -d "${'$'}BASE" ] && break; exit 0; }
-    sleep 5
+    USER_STATE="${'$'}(am get-started-user-state ${android.os.Process.myUid() / 100000} 2>/dev/null)"
+    case "${'$'}USER_STATE" in
+        RUNNING_UNLOCKED) break;;
+        BOOTING|RUNNING_LOCKED|RUNNING_UNLOCKING) sleep 5;;
+        *) exit 0;;
+    esac
 done
+[ -d "${'$'}BASE" ] && [ ! -L "${'$'}BASE" ] &&
+    [ "${'$'}(stat -c %u "${'$'}BASE")" = "${android.os.Process.myUid()}" ] || exit 0
 [ -f "${'$'}BASE/boot/ready" ] && [ -f "${'$'}BASE/boot/asteriskd.json" ] && [ -f "${'$'}BASE/boot/config.json" ] || exit 0
 [ -d "${'$'}BASE/logs" ] && [ ! -L "${'$'}BASE/logs" ] || exit 1
 # Serialize initial launch with interactive ownership handoff.

@@ -826,7 +826,7 @@ object RootDaemon {
                 // The gateway WAL requires an owner-only runtime directory, including upgrades from 0755.
                 // All app accesses to runDir already go through su; never chmod a symlink or a foreign-owned directory.
                 if (gatewayDnsPort != null) "mkdir -p ${RootShell.q(runDir)} && test ! -L ${RootShell.q(runDir)} && test -d ${RootShell.q(runDir)} && test \"$(stat -c %u ${RootShell.q(runDir)})\" = 0 && chmod 700 ${RootShell.q(runDir)} || exit 1" else "true",
-                "mkdir -p ${RootShell.q(runDir)} && test ! -L ${RootShell.q(runDir)} && chmod 700 ${RootShell.q(runDir)}",
+                "mkdir -p ${RootShell.q(runDir)} && test ! -L ${RootShell.q(runDir)} && test -d ${RootShell.q(runDir)} && test \"\$(stat -c %u ${RootShell.q(runDir)})\" = 0 && chmod 700 ${RootShell.q(runDir)}",
                 "test -d ${RootShell.q(logDir)} && test ! -L ${RootShell.q(logDir)} && test \"\$(stat -c %u ${RootShell.q(logDir)})\" = ${android.os.Process.myUid()}",
                 "rm -f ${RootShell.q(runDir)}/geoip.db ${RootShell.q(runDir)}/geosite.db",
                 "rm -f ${RootShell.q(runDir)}/nf-tether-request ${RootShell.q(runDir)}/nf-tether-request.new ${RootShell.q(runDir)}/nf-tether-ack ${RootShell.q(runDir)}/.nf-tether-ack.new",

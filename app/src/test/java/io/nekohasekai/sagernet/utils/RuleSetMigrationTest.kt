@@ -36,6 +36,18 @@ class RuleSetMigrationTest {
         assertTrue(File(old, "geoip-ru.srs").exists())
     }
 
+    @Test fun corruptLegacyFileDoesNotBecomeInstalled() {
+        val old = temp.newFolder("old")
+        val target = temp.newFolder("assets").canonicalFile
+        val source = File(old, "geosite-corrupt.srs")
+        source.writeText("bad")
+        assertTrue(runCatching {
+            RuleSetMigration.copyMissing(listOf(old), target) { false }
+        }.isFailure)
+        assertFalse(File(target, source.name).exists())
+        assertTrue(source.exists())
+    }
+
     @Test fun retryNeverOverwritesAnInstalledFile() {
         val old = temp.newFolder("old")
         val target = temp.newFolder("assets").canonicalFile

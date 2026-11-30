@@ -20,7 +20,10 @@ internal object RuleSetMigration {
                 if (!name.endsWith(".srs", ignoreCase = true) || deleted(name) ||
                     !regularChild(source, canonical)) continue
                 val target = File(destination, name)
-                if (target.exists()) continue
+                if (target.exists()) {
+                    check(regularChild(target, destination)) { "Invalid installed SRS: $name" }
+                    continue
+                }
                 // Metadata belongs to the same source as the SRS. Copy it
                 // first; a retry after interruption can finish the binary.
                 val stem = source.nameWithoutExtension
@@ -28,6 +31,12 @@ internal object RuleSetMigration {
                     val metadata = File(canonical, stem + suffix)
                     if (regularChild(metadata, canonical)) copyAtomic(metadata, File(destination, metadata.name))
                 }
+                // A partial or corrupt legacy binary must not become the
+                // authoritative file in the new directory.
+                val valid = source.inputStream().use {
+                    it.read() == 0x53 && it.read() == 0x52 && it.read() == 0x53
+                }
+                check(valid) { "Invalid legacy SRS: $name" }
                 copyAtomic(source, target)
             }
             val version = File(canonical, "rule-set.version.txt")

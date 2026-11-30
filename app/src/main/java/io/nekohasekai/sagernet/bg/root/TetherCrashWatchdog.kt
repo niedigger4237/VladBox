@@ -66,12 +66,13 @@ internal object TetherCrashWatchdog {
                     [ ! -L ${RootShell.q(RootRuntimeLayout.LEGACY_BASE)} ] &&
                     [ -d $old ] && [ ! -L $old ] &&
                     [ "${'$'}(stat -c %u $old)" = 0 ] || exit 1
+                    [ ! -L $old/lock ] || exit 1
                     (
                         timeout 8 flock -x 9 || exit 1
                         # A queued/starting old worker may not own the lock yet.
                         # Do not touch journals if its exact owner is still alive.
+                        [ ! -L $old/lease ] && [ ! -L $old/lock ] || exit 1
                         if [ -f $old/lease ]; then
-                            [ ! -L $old/lease ] || exit 1
                             read -r id boot pid started extra < $old/lease || exit 1
                             case "${'$'}pid" in ''|0|1|*[!0-9]*) exit 1;; esac
                             if [ "${'$'}boot" = "${'$'}(cat /proc/sys/kernel/random/boot_id)" ] &&
@@ -91,12 +92,13 @@ internal object TetherCrashWatchdog {
                                     *) exit 1;;
                                 esac
                                 timeout 8 sh $executor --recover "${'$'}src" || exit 1
-                                mv -f "${'$'}src" $old/"recovered-${'$'}kind"
+                                mv -f "${'$'}src" $old/"recovered-${'$'}kind" || exit 1
                             fi
                             receipt=$old/"recovered-${'$'}kind"
                             dest=$target/"recovered-${'$'}kind"
                             [ ! -L "${'$'}receipt" ] && [ ! -L "${'$'}dest" ] || exit 1
-                            if [ -f "${'$'}receipt" ]; then
+                            if [ -e "${'$'}receipt" ]; then
+                                [ -f "${'$'}receipt" ] || exit 1
                                 [ "${'$'}(stat -c %u "${'$'}receipt")" = 0 ] || exit 1
                                 sh $executor --validate "${'$'}receipt" || exit 1
                                 if [ -e "${'$'}dest" ]; then
@@ -108,6 +110,7 @@ internal object TetherCrashWatchdog {
                             fi
                         done
                     ) 9>$old/lock || exit 1
+                    [ ! -e $old/ipv4 ] && [ ! -e $old/ipv6 ] && [ ! -e $old/guard ] || exit 1
                 fi
                 printf '%s\n' 1 > $marker.new && mv -f $marker.new $marker
             ) 8>$target/lock

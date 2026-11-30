@@ -14,6 +14,7 @@ internal object RootRuntimeLayout {
     const val legacyRecovery = "$LEGACY_BASE/tether-recovery"
     private val app get() = SagerNet.application
     val base: File get() = File(app.filesDir.canonicalFile, "niefiggerhub")
+    val assets: File get() = File(base, "assets")
     val logs: File get() = File(base, "logs")
     val recovery: File get() = File(base, "recovery")
     private val marker get() = File(app.noBackupFilesDir, "root-private-runtime-v1")
@@ -26,6 +27,10 @@ internal object RootRuntimeLayout {
             file.canonicalFile != file.absoluteFile) return false
         Os.chmod(file.absolutePath, 448) // 0700
         true
+    }.getOrDefault(false)
+
+    fun ensureAssets(): Boolean = runCatching {
+        privateDirectory(base) && privateDirectory(assets)
     }.getOrDefault(false)
 
     fun ensure(): Boolean = runCatching {

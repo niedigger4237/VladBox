@@ -18,6 +18,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import go.Seq
 import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.bg.root.RootRuntimeLayout
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ktx.Logs
@@ -51,19 +52,11 @@ class SagerNet : Application(),
 
     // Shared by the ordinary VPN, all ROOT modes, Assets UI and libcore.
     // Keep certificates and the web dashboard in their original directory.
-    val externalAssets: File by lazy { File(filesDir.canonicalFile, "niefiggerhub/assets") }
+    val externalAssets: File by lazy { RootRuntimeLayout.assets }
 
     private fun migrateLegacyRuleSets() {
         val destination = externalAssets
-        val base = requireNotNull(destination.parentFile)
-        for (dir in listOf(base, destination)) {
-            check(dir.isDirectory || dir.mkdir() || dir.isDirectory) { "Cannot create ${dir.name}" }
-            check(dir.canonicalFile == dir.absoluteFile) { "Unsafe SRS directory" }
-            val stat = android.system.Os.lstat(dir.absolutePath)
-            check(android.system.OsConstants.S_ISDIR(stat.st_mode) &&
-                stat.st_uid == android.os.Process.myUid()) { "Invalid SRS directory owner" }
-            android.system.Os.chmod(dir.absolutePath, 448) // 0700
-        }
+        check(RootRuntimeLayout.ensureAssets()) { "Cannot create private SRS directory" }
 
         // Serialize startup migration between UI and :bg before either calls
         // InitCore. The marker prevents deleted files reappearing from the
@@ -87,7 +80,10 @@ class SagerNet : Application(),
                 }
             }
         } catch (e: Exception) {
-            Log.w("VladBoxSRS", "SRS migration incomplete; legacy files retained for retry", e)
+            // Do not initialize libcore or restore bundled defaults over a
+            // partially migrated user collection. Retry on the next startup.
+            Log.e("VladBoxSRS", "SRS migration incomplete; legacy files retained for retry", e)
+            throw IllegalStateException("Cannot migrate private SRS assets", e)
         }
     }
 
