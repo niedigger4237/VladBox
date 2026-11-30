@@ -14,6 +14,8 @@ if [ ! -e "$old" ] && [ ! -L "$old" ]; then echo retired; exit 0; fi
 # Do not remove files if a legacy binary or monitor still has an old path
 # as a command-line argument. Never signal or kill those processes.
 for proc in /proc/[0-9]*/cmdline; do
+    # The cleanup process itself receives the old path as an argument.
+    [ "$proc" != "/proc/$$/cmdline" ] || continue
     [ -r "$proc" ] || continue
     if tr '\000' '\n' < "$proc" 2>/dev/null | awk -v p="$old" '$0==p || index($0,p"/")==1 {found=1} END{exit !found}'; then exit 1; fi
 done
@@ -85,6 +87,12 @@ dblock="$old/nf-dns-cache-v1/cache.db"; [ -f "$dblock" ] || dblock=/dev/null
         src="$old/$n"; dst="$new/$n"
         if safe_file "$src" && safe_file "$dst" && cmp -s "$src" "$dst"; then rm -- "$src"; fi
     done
+    # Obsolete consent is no longer authoritative; remove it only once
+    # no downloaded legacy core/selection remains.
+    if [ ! -e "$old/current" ] && [ ! -e "$old/previous" ] &&
+        { [ ! -d "$old/cores" ] || [ -z "$(ls -A "$old/cores")" ]; }; then
+        remove_known "$old/external-opt-in-v1" || exit 1
+    fi
     # Keep state/config when unrecognized runtime recovery artifacts exist.
     if [ -d "$old/run" ]; then
         unknown=0
