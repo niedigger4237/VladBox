@@ -14,10 +14,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.bg.proto.ChainHopStatistics
-import io.nekohasekai.sagernet.bg.proto.ChainStatisticsFrame
 import io.nekohasekai.sagernet.bg.proto.ChainStatisticsRates
 import io.nekohasekai.sagernet.bg.proto.ChainStatisticsSnapshotPolicy
-import io.nekohasekai.sagernet.bg.proto.readChainStatistics
+import io.nekohasekai.sagernet.bg.proto.ChainStatisticsReader
 import io.nekohasekai.sagernet.fmt.ChainStatisticsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -48,12 +47,13 @@ internal fun DashboardChainStatistics(sessionId: Long, service: () -> ISagerNetS
 @Composable
 private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetService?, onDismiss: () -> Unit) {
     val currentService by rememberUpdatedState(service)
-    var frame by remember(sessionId) { mutableStateOf<ChainStatisticsFrame?>(null) }
+    var hops by remember(sessionId) { mutableStateOf<List<ChainHopStatistics>?>(null) }
     var labels by remember(sessionId) { mutableStateOf(emptyList<ChainStatisticsSnapshotPolicy.HopLabel>()) }
     var status by remember(sessionId) { mutableStateOf("Loading…") }
     LaunchedEffect(sessionId) {
         var activeId = 0L
         var rates: ChainStatisticsRates? = null
+        var reader: ChainStatisticsReader? = null
         var bound: ISagerNetService? = null
         val cadence = ChainStatisticsPollingPolicy()
         while (true) {
@@ -62,30 +62,32 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
             try {
                 val binder = currentService()
                 if (binder == null) {
-                    frame = null; labels = emptyList(); rates = null; activeId = 0L; bound = null
+                    hops = null; labels = emptyList(); rates = null; reader = null; activeId = 0L; bound = null
                     status = "Service unavailable"
                 } else {
                     val id = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
                     if (id != activeId || binder !== bound) {
-                        frame = null; labels = emptyList()
+                        hops = null; labels = emptyList()
                         activeId = id; bound = binder
                         cadence.reset()
                         rates = if (id > 0) ChainStatisticsRates(sessionId, id) else null
+                        reader = if (id > 0) ChainStatisticsReader(sessionId, id) else null
                     }
                     if (id <= 0L) {
                         status = "No active managed chain"
                         outcome = ChainStatisticsPollingPolicy.Outcome.UNAVAILABLE
                     } else {
-                        val sample = readChainStatistics(binder, sessionId, id)
+                        val sample = reader?.read(binder)
                         val confirmed = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
                         coroutineContext.ensureActive()
                         if (currentService() !== binder || confirmed != id) {
-                            frame = null; labels = emptyList(); rates = null; activeId = 0L
+                            hops = null; labels = emptyList(); rates = null; reader = null; activeId = 0L
                             status = "Active chain changed"
                             cadence.reset()
                             outcome = ChainStatisticsPollingPolicy.Outcome.CHANGED
                         } else {
-                            frame = rates?.update(sample)
+                            val frame = rates?.update(sample)
+                            hops = frame?.hops
                             labels = sample?.labels.orEmpty()
                             status = if (frame == null) "Statistics unavailable" else ""
                             outcome = when {
@@ -101,7 +103,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
                 throw e
             } catch (_: Exception) {
                 rates?.update(null)
-                frame = null; labels = emptyList()
+                hops = null; labels = emptyList()
                 status = "Statistics unavailable"
             }
             delay(cadence.nextDelay(outcome))
@@ -110,7 +112,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
     AlertDialog(onDismissRequest = onDismiss,
         title = { Text("Proxy Chain statistics") },
         text = {
-            val current = frame
+            val current = hops
             if (current == null) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
             } else {
@@ -121,7 +123,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        itemsIndexed(current.hops) { index, hop ->
+                        itemsIndexed(current) { index, hop ->
                             ChainHopCard(index, labels.getOrNull(index), hop)
                         }
                     }
@@ -137,6 +139,10 @@ private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLab
     val colors = MaterialTheme.colorScheme
     fun format(value: Long?, speed: Boolean): String =
         value?.let { Formatter.formatShortFileSize(context, it) + if (speed) "/s" else "" } ?: "—"
+    val rxSpeed = remember(context, hop.bytesPerSecond?.rx) { format(hop.bytesPerSecond?.rx, true) }
+    val txSpeed = remember(context, hop.bytesPerSecond?.tx) { format(hop.bytesPerSecond?.tx, true) }
+    val rxTotal = remember(context, hop.total?.rx) { format(hop.total?.rx, false) }
+    val txTotal = remember(context, hop.total?.tx) { format(hop.total?.tx, false) }
     val kind = when (hop.source.kind) {
         ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> "Routed payload"
         ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> "External forwarding"
@@ -155,13 +161,13 @@ private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLab
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text("↓ Download", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        Text(format(hop.bytesPerSecond?.rx, true), style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                        Text("Total: " + format(hop.total?.rx, false), style = MaterialTheme.typography.bodySmall)
+                        Text(rxSpeed, style = MaterialTheme.typography.titleSmall, color = colors.primary)
+                        Text("Total: " + rxTotal, style = MaterialTheme.typography.bodySmall)
                     }
                     Column(Modifier.weight(1f)) {
                         Text("↑ Upload", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-                        Text(format(hop.bytesPerSecond?.tx, true), style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
-                        Text("Total: " + format(hop.total?.tx, false), style = MaterialTheme.typography.bodySmall)
+                        Text(txSpeed, style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
+                        Text("Total: " + txTotal, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

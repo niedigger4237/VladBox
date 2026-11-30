@@ -28,6 +28,22 @@ class ChainStatisticsSnapshotPolicyTest {
         assertNull(ChainStatisticsSnapshotPolicy.decodePlan("""[{"kind":"ROUTED_PAYLOAD","key":"route:x"},{"kind":"ROUTED_PAYLOAD","key":"route:x"}]"""))
     }
 
+    @Test fun planCacheReusesOnlyValidImmutablePlan() = kotlinx.coroutines.runBlocking {
+        val cache = ChainStatisticsPlanCache()
+        var calls = 0
+        assertNull(cache.resolve { calls++; "" })
+        val first = cache.resolve {
+            calls++
+            """[{"kind":"ROUTED_PAYLOAD","key":"route:exit","name":"Exit","protocol":"WG"}]"""
+        }!!
+        assertSame(first, cache.resolve { calls++; error("cached plan should not be fetched") })
+        assertEquals(2, calls)
+        assertEquals(setOf("route:exit"), first.keys)
+        assertEquals("Exit", first.labels.single().name)
+        val fresh = ChainStatisticsPlanCache()
+        assertNull(fresh.resolve { "" })
+    }
+
     @Test fun onlyExpectedValidCountersAreReturnedAndMissingIsNotZero() {
         val result = ChainStatisticsSnapshotPolicy.decodeCounters(
             """{"version":1,"counters":{"route:exit":{"rx":0,"tx":9223372036854775807},"detour:bad":{"rx":-1,"tx":5},"detour:string":{"rx":"1","tx":5},"detour:fraction":{"rx":1.5,"tx":5},"detour:overflow":{"rx":9223372036854775808,"tx":5},"route:other":{"rx":1,"tx":2}}}""",

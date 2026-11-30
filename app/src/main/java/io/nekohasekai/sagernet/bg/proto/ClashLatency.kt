@@ -273,6 +273,7 @@ private fun dashboardDirect(path: String, method: String, body: JSONObject?, han
             val message = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
             throw ClashHttpException(code, if (message.isBlank()) "Clash API HTTP $code" else "Clash API HTTP $code: $message")
         }
+        if (path == "nf/chain-stats") check(response.length <= ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS) { "Chain statistics response too large" }
         return if (response.isBlank()) JSONObject() else JSONObject(response)
     } finally {
         handle.connection.compareAndSet(connection, null)
@@ -309,6 +310,7 @@ private fun dashboardRoot(path: String, method: String, body: JSONObject?, handl
             val message = runCatching { JSONObject(content).optString("message") }.getOrNull().orEmpty()
             throw ClashHttpException(status ?: -1, if (message.isBlank()) "Root API HTTP ${status ?: "unknown"}" else "Root API HTTP $status: $message")
         }
+        if (path == "nf/chain-stats") check(content.length <= ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS) { "Chain statistics response too large" }
         return if (content.isBlank()) JSONObject() else JSONObject(content)
     } finally {
         handle.process.compareAndSet(process, null)

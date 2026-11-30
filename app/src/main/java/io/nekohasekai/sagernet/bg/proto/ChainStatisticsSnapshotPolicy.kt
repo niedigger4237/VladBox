@@ -1,17 +1,17 @@
 package io.nekohasekai.sagernet.bg.proto
 
 import com.google.gson.JsonArray
-import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.nekohasekai.sagernet.fmt.ChainStatisticsConfig
 import io.nekohasekai.sagernet.fmt.ChainTrafficMapping
+import org.json.JSONObject
 
 /** Pure decoding policy: no guessed zeros, no cross-chain or unknown counter keys. */
 internal object ChainStatisticsSnapshotPolicy {
     private const val MAX_COUNTERS = 1024
     private const val MAX_PLAN_BYTES = 160_000
-    private const val MAX_RESPONSE_CHARS = 1_000_000
+    const val MAX_RESPONSE_CHARS = 1_000_000
 
     data class Bytes(val rx: Long, val tx: Long)
     data class HopLabel(val name: String, val protocol: String)
@@ -71,25 +71,28 @@ internal object ChainStatisticsSnapshotPolicy {
         }.getOrNull()
     }
 
-    private fun nonNegativeLong(value: JsonElement?): Long? {
-        if (value == null || !value.isJsonPrimitive || !value.asJsonPrimitive.isNumber) return null
-        return value.asString.toLongOrNull()?.takeIf { it >= 0 }
+    private fun nonNegativeLong(value: Any?): Long? = when (value) {
+        is Int -> value.toLong().takeIf { it >= 0 }
+        is Long -> value.takeIf { it >= 0 }
+        else -> null
     }
 
     fun decodeCounters(json: String, expected: Set<String>): Map<String, Bytes>? {
-        if (expected.size > MAX_COUNTERS || json.length > MAX_RESPONSE_CHARS) return null
-        return runCatching {
-            val root = JsonParser.parseString(json).asJsonObject
-            if (nonNegativeLong(root.get("version")) != 1L) return null
-            val counters = root.getAsJsonObject("counters") ?: return null
-            if (counters.size() > MAX_COUNTERS) return null
-            expected.mapNotNull { key ->
-                val entry = counters.get(key)?.takeIf { it.isJsonObject }?.asJsonObject
-                    ?: return@mapNotNull null
-                val rx = nonNegativeLong(entry.get("rx")) ?: return@mapNotNull null
-                val tx = nonNegativeLong(entry.get("tx")) ?: return@mapNotNull null
-                key to Bytes(rx, tx)
-            }.toMap()
-        }.getOrNull()
+        if (json.length > MAX_RESPONSE_CHARS) return null
+        return runCatching { decodeCounters(JSONObject(json), expected) }.getOrNull()
+    }
+
+    // The authenticated control client has already parsed the response. Avoid
+    // serializing the entire registry and parsing it again on the UI thread.
+    fun decodeCounters(root: JSONObject, expected: Set<String>): Map<String, Bytes>? {
+        if (expected.size > MAX_COUNTERS || nonNegativeLong(root.opt("version")) != 1L) return null
+        val counters = root.optJSONObject("counters") ?: return null
+        if (counters.length() > MAX_COUNTERS) return null
+        return expected.mapNotNull { key ->
+            val entry = counters.optJSONObject(key) ?: return@mapNotNull null
+            val rx = nonNegativeLong(entry.opt("rx")) ?: return@mapNotNull null
+            val tx = nonNegativeLong(entry.opt("tx")) ?: return@mapNotNull null
+            key to Bytes(rx, tx)
+        }.toMap()
     }
 }
