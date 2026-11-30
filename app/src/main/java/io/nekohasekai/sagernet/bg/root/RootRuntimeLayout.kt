@@ -7,14 +7,15 @@ import io.nekohasekai.sagernet.SagerNet
 import java.io.File
 import java.io.RandomAccessFile
 
-/** Only the uninstall-safe VPN recovery anchor and service.d entry point
- * remain outside the app's credential-encrypted private storage. */
+/** All live ROOT and VPN recovery files are in private app storage.
+ * The service.d entry point and legacy migration source remain outside. */
 internal object RootRuntimeLayout {
     const val LEGACY_BASE = "/data/adb/nekobox"
-    const val RECOVERY_BASE = LEGACY_BASE
+    const val legacyRecovery = "$LEGACY_BASE/tether-recovery"
     private val app get() = SagerNet.application
     val base: File get() = File(app.filesDir.canonicalFile, "niefiggerhub")
     val logs: File get() = File(base, "logs")
+    val recovery: File get() = File(base, "recovery")
     private val marker get() = File(app.noBackupFilesDir, "root-private-runtime-v1")
     val migrated: Boolean get() = marker.isFile
 

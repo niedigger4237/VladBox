@@ -10,11 +10,10 @@ import java.util.UUID
  * A live lease is never replaced. A failed handoff blocks new routing mutations.
  */
 internal object TetherCrashWatchdog {
-    // The independent crash recovery must survive app deletion.
-    private const val DIR = "${RootRuntimeLayout.RECOVERY_BASE}/tether-recovery"
-    private const val BIN = "${RootRuntimeLayout.RECOVERY_BASE}/bin"
-    private const val EXEC = "$BIN/tether-crash-recovery.sh"
-    private const val WATCH = "$BIN/tether-crash-watchdog.sh"
+    // The worker is independent of the app process, not of app-data deletion.
+    private val DIR get() = RootRuntimeLayout.recovery.absolutePath
+    private val EXEC get() = "$DIR/tether-crash-recovery.sh"
+    private val WATCH get() = "$DIR/tether-crash-watchdog.sh"
     private var token: String? = null
 
     private fun name(kind: String): String {
@@ -35,9 +34,94 @@ internal object TetherCrashWatchdog {
         names.distinct().sorted().forEach { appendLine("iface $it") }
     }
 
+    /** Drain the old worker before switching its journal directory. Recover
+     * outstanding legacy records using the shipped validator/executor, never
+     * replay shell from the journal. Preserve receipts for AtomicFile journals.
+     * Failure leaves remaining records in place and blocks new mutations. */
+    private fun migrateLegacy(): Boolean {
+        if (!RootRuntimeLayout.ensure()) return false
+        val old = RootShell.q(RootRuntimeLayout.legacyRecovery)
+        val target = RootShell.q(DIR)
+        val executor = RootShell.q(EXEC)
+        val marker = RootShell.q("$DIR/.legacy-recovery-v1")
+        val prep = RootShell.run(
+            "set -e", "umask 077",
+            "mkdir -p $target && test ! -L $target && test -d $target",
+            "test \"\$(stat -c %u $target)\" = 0 && chmod 700 $target",
+            "if [ -f $marker ] && [ ! -L $marker ]; then echo migrated; fi",
+            timeoutMs = 5000
+        )
+        if (!prep.ok) return false
+        if (prep.out == "migrated") return true
+        if (!install("tether-crash-recovery.sh")) return false
+        val result = RootShell.run(
+            "set -e", "umask 077",
+            "command -v flock >/dev/null && command -v timeout >/dev/null",
+            """
+            (
+                timeout 8 flock -x 8 || exit 1
+                [ ! -L $marker ] || exit 1
+                [ ! -f $marker ] || exit 0
+                if [ -e $old ] || [ -L $old ]; then
+                    [ ! -L ${RootShell.q(RootRuntimeLayout.LEGACY_BASE)} ] &&
+                    [ -d $old ] && [ ! -L $old ] &&
+                    [ "${'$'}(stat -c %u $old)" = 0 ] || exit 1
+                    (
+                        timeout 8 flock -x 9 || exit 1
+                        # A queued/starting old worker may not own the lock yet.
+                        # Do not touch journals if its exact owner is still alive.
+                        if [ -f $old/lease ]; then
+                            [ ! -L $old/lease ] || exit 1
+                            read -r id boot pid started extra < $old/lease || exit 1
+                            case "${'$'}pid" in ''|0|1|*[!0-9]*) exit 1;; esac
+                            if [ "${'$'}boot" = "${'$'}(cat /proc/sys/kernel/random/boot_id)" ] &&
+                                [ -d "/proc/${'$'}pid" ]; then
+                                actual=${'$'}(sed 's/^.*) //' "/proc/${'$'}pid/stat" | awk '{print ${'$'}20}')
+                                [ -n "${'$'}actual" ] && [ "${'$'}actual" != "${'$'}started" ] || exit 1
+                            fi
+                        fi
+                        # Keep guard until both route families are recovered.
+                        for kind in ipv4 ipv6 guard; do
+                            src=$old/"${'$'}kind"
+                            [ ! -L "${'$'}src" ] || exit 1
+                            if [ -e "${'$'}src" ]; then
+                                [ -f "${'$'}src" ] && [ "${'$'}(stat -c %u "${'$'}src")" = 0 ] || exit 1
+                                case "${'$'}kind:${'$'}(head -n 1 "${'$'}src")" in
+                                    'ipv4:route 4 '*|'ipv6:route 6 '*|'guard:guard '*) ;;
+                                    *) exit 1;;
+                                esac
+                                timeout 8 sh $executor --recover "${'$'}src" || exit 1
+                                mv -f "${'$'}src" $old/"recovered-${'$'}kind"
+                            fi
+                            receipt=$old/"recovered-${'$'}kind"
+                            dest=$target/"recovered-${'$'}kind"
+                            [ ! -L "${'$'}receipt" ] && [ ! -L "${'$'}dest" ] || exit 1
+                            if [ -f "${'$'}receipt" ]; then
+                                [ "${'$'}(stat -c %u "${'$'}receipt")" = 0 ] || exit 1
+                                sh $executor --validate "${'$'}receipt" || exit 1
+                                if [ -e "${'$'}dest" ]; then
+                                    cmp -s "${'$'}receipt" "${'$'}dest" || exit 1
+                                else
+                                    cp "${'$'}receipt" "${'$'}dest.new" && chmod 600 "${'$'}dest.new" &&
+                                    mv -f "${'$'}dest.new" "${'$'}dest" || exit 1
+                                fi
+                            fi
+                        done
+                    ) 9>$old/lock || exit 1
+                fi
+                printf '%s\n' 1 > $marker.new && mv -f $marker.new $marker
+            ) 8>$target/lock
+            """.trimIndent(),
+            timeoutMs = 40_000
+        )
+        if (!result.ok) Logs.w("VPN tether: legacy recovery migration not confirmed")
+        return result.ok
+    }
+
     /** Old watcher holds this lock for its whole lifetime. Do not race it. */
     fun awaitPrevious(): Boolean {
         if (token != null) return true
+        if (!migrateLegacy()) return false
         val result = RootShell.run(
             "set -e", "umask 077",
             "mkdir -p ${RootShell.q(DIR)} && chmod 700 ${RootShell.q(DIR)}",
@@ -55,8 +139,9 @@ internal object TetherCrashWatchdog {
             SagerNet.application.assets.open("root/$asset").use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
             }
-            val target = "$BIN/$asset"
-            RootShell.run("set -e", "umask 077", "mkdir -p ${RootShell.q(BIN)}",
+            val target = "$DIR/$asset"
+            RootShell.run("set -e", "umask 077",
+                "mkdir -p ${RootShell.q(DIR)} && test ! -L ${RootShell.q(DIR)} && chmod 700 ${RootShell.q(DIR)}",
                 "cp ${RootShell.q(tmp)} ${RootShell.q(target + ".new")}",
                 "chmod 700 ${RootShell.q(target + ".new")}",
                 "mv -f ${RootShell.q(target + ".new")} ${RootShell.q(target)}").ok
@@ -91,7 +176,7 @@ internal object TetherCrashWatchdog {
             "printf '%s %s %s %s\\n' ${RootShell.q(id)} ${RootShell.q(boot)} $pid \"\$started\" > ${RootShell.q("$DIR/lease.new")}",
             "mv -f ${RootShell.q("$DIR/lease.new")} ${RootShell.q("$DIR/lease")}",
             ") 9>${RootShell.q("$DIR/lock")}",
-            "nohup sh ${RootShell.q(WATCH)} ${RootShell.q(id)} </dev/null >/dev/null 2>&1 &",
+            "nohup sh ${RootShell.q(WATCH)} ${RootShell.q(DIR)} ${RootShell.q(id)} </dev/null >/dev/null 2>&1 &",
             timeoutMs = 10000,
         )
         if (!r.ok) return false
@@ -170,6 +255,7 @@ internal object TetherCrashWatchdog {
     fun awaitIdleForRoot(): Boolean {
         // The VPN worker must release its own lease before ROOT handoff.
         if (token != null) return false
+        if (!migrateLegacy()) return false
         // Check records while holding the same lock that the watchdog uses.
         // This replaces three separate su calls without caching cleanup evidence.
         val result = RootShell.run(

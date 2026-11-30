@@ -4,10 +4,13 @@
 # new VPN/ROOT sessions out until the worker acknowledges handoff.
 set -eu
 umask 077
-DIR=/data/adb/nekobox/tether-recovery
-EXEC=/data/adb/nekobox/bin/tether-crash-recovery.sh
-[ "$#" -eq 1 ] || exit 2
-token=$1
+[ "$#" -eq 2 ] || exit 2
+DIR=$1
+token=$2
+case "$DIR" in /*/files/niefiggerhub/recovery) ;; *) exit 2;; esac
+[ ! -L "$DIR" ] && [ "$(stat -c %u "$DIR")" = 0 ] || exit 1
+EXEC=$DIR/tether-crash-recovery.sh
+[ ! -L "$EXEC" ] || exit 1
 case "$token" in *[!0-9a-f]*|"") exit 2;; esac
 [ "${#token}" -eq 32 ] || exit 2
 [ "$(id -u)" = 0 ] || exit 1
