@@ -16,6 +16,8 @@ import java.util.concurrent.TimeUnit
 internal class RootTunNetworkMonitor(
     private val mode: RootDaemon.Mode,
     @Volatile private var applied: RootDaemon.DownstreamSnapshot,
+    private val supervisorPid: Int,
+    initialHealth: RootHealth,
     private val restart: (RootDaemon.DownstreamSnapshot) -> Boolean,
 ) {
     private val main = Handler(Looper.getMainLooper())
@@ -30,6 +32,7 @@ internal class RootTunNetworkMonitor(
     private var watchdog: ScheduledFuture<*>? = null
     @Volatile private var closed = false
     @Volatile private var restartPending = false
+    private val healthGate = RootTetherHealthGate(initialHealth)
     private var candidate: RootDaemon.DownstreamSnapshot? = null
     private var candidateSince = 0L
 
@@ -46,21 +49,47 @@ internal class RootTunNetworkMonitor(
         request("initial")
     }
 
-    /** Native Service Control can resume without any Android network event. */
-    fun onServiceResumed() {
-        request("service control resumed", 0)
+    /** Native state changes are delivered on Main by the session observer.
+     * Invalidate queued confirmations on every change, including UNKNOWN.
+     * A resumed cycle must take a fresh downstream snapshot. */
+    @Synchronized
+    fun onServiceHealth(health: RootHealth) {
+        if (closed || !healthGate.update(health)) return
+        requestId++
+        pending?.cancel(false)
+        pending = null
+        restartPending = false
+        if (health == RootHealth.RUNNING) request("service control resumed", 0)
     }
 
     private fun ownsSession(): Boolean =
         !closed && RootDaemon.appliedDownstreams === applied
 
+    private var candidateEpoch = -1L
+    private var requestId = 0L
+
+    private fun canReconcile(epoch: Long): Boolean =
+        ownsSession() && healthGate.permits(epoch)
+
+    private fun freshRunning(epoch: Long): Boolean =
+        canReconcile(epoch) && RootDaemon.sessionHealth(supervisorPid, mode.wire) == RootHealth.RUNNING &&
+            canReconcile(epoch)
+
     @Synchronized
     private fun request(reason: String, delay: Long = 750) {
+        val epoch = healthGate.runningEpoch() ?: return
         if (closed || restartPending || pending != null) return
+        val id = ++requestId
         pending = worker.schedule({
-            synchronized(this) { pending = null }
-            if (!closed && !restartPending) {
-                try { reconcile(reason) } catch (e: Exception) {
+            val accepted = synchronized(this) {
+                if (requestId != id || !canReconcile(epoch)) false
+                else {
+                    pending = null
+                    true
+                }
+            }
+            if (accepted && !restartPending) {
+                try { reconcile(reason, epoch) } catch (e: Exception) {
                     candidate = null
                     Logs.w(e)
                 }
@@ -68,9 +97,14 @@ internal class RootTunNetworkMonitor(
         }, delay, TimeUnit.MILLISECONDS)
     }
 
-    private fun reconcile(reason: String) {
-        // No rule installation while native traffic is paused or being cleaned up.
-        if (!ownsSession() || RootDaemon.health() != RootHealth.RUNNING) {
+    private fun reconcile(reason: String, epoch: Long) {
+        // Cached observer state avoids ROOT calls while Waiting; fresh status
+        // is still mandatory before mutation or a restart.
+        if (candidateEpoch != epoch) {
+            candidate = null
+            candidateEpoch = epoch
+        }
+        if (!freshRunning(epoch)) {
             candidate = null
             return
         }
@@ -78,7 +112,7 @@ internal class RootTunNetworkMonitor(
             mode, requireReliable = true, ipv6 = applied.serviceIpv6,
             allowIdleFastPath = applied.names.isEmpty(),
         )
-        if (!ownsSession()) {
+        if (!canReconcile(epoch)) {
             candidate = null
             return
         }
@@ -101,17 +135,17 @@ internal class RootTunNetworkMonitor(
         }
         candidate = null
         // Do not undo a stop initiated by asteriskd's own service-control policy.
-        if (!ownsSession() || !RootDaemon.isRunning() || !ownsSession()) return
+        if (!freshRunning(epoch)) return
         if (RootDaemon.tryRefreshTether(mode, applied, observed)) {
             applied = observed
             request("verify hot downstream refresh", 1500)
             return
         }
-        if (!ownsSession() || !RootDaemon.isRunning() || !ownsSession()) return
+        if (!freshRunning(epoch)) return
         restartPending = true
         Logs.i("ROOT ${mode.wire} downstream changed: $applied -> $observed ($reason)")
         main.post {
-            if (ownsSession()) {
+            if (canReconcile(epoch)) {
                 val cooldown = MIN_RESTART_INTERVAL_MS - (SystemClock.elapsedRealtime() - lastRestart)
                 if (cooldown > 0) {
                     restartPending = false
@@ -130,6 +164,7 @@ internal class RootTunNetworkMonitor(
     fun close() {
         closed = true
         monitor.close()
+        requestId++
         pending?.cancel(false)
         watchdog?.cancel(false)
         pending = null

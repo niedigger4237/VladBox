@@ -170,10 +170,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 RootDaemon.tetherSelectors().isNotEmpty() ||
                 (mode == RootDaemon.Mode.TUN && RootDaemon.configuredTunInterfaces().isNotEmpty()))
         if (started && initial != null && mode != null && needsTetherMonitor) {
-            tunNetworkMonitor = RootTunNetworkMonitor(mode, initial) {
+            tunNetworkMonitor = RootTunNetworkMonitor(mode, initial, supervisorPid, owner.data.rootHealth) {
                 val owner = service
                 if (owner != null && owner.data.proxy === this && started &&
                     owner.data.state == BaseService.State.Connected &&
+                    owner.data.rootHealth == RootHealth.RUNNING &&
                     DataStore.serviceMode == activeMode) {
                     // Preserve the normal cleanup/startup ordering, including the external daemon.
                     owner.stopRunner(restart = true)
@@ -191,6 +192,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val before = owner.data.state
         owner.data.rootHealth = state
+        // Stop downstream confirmations before publishing Waiting. Resume
+        // reconciliation only after the observer reports verified RUNNING.
+        tunNetworkMonitor?.onServiceHealth(state)
         if (!serviceControlArmed) {
             owner.data.binder.serviceControlChanged()
             return
@@ -207,7 +211,6 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             if (owner.data.proxy !== this || owner.data.destroyed ||
                 owner.data.state != BaseService.State.Connected || !started) return
             rootLooper?.start()
-            tunNetworkMonitor?.onServiceResumed()
             Logs.i("Service Control: service resumed")
         }
         // changeState already publishes an atomic snapshot for transitions.
