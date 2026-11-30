@@ -17,6 +17,8 @@ import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.bg.proto.isRawCoreConfig
 import io.nekohasekai.sagernet.bg.root.RootHealth
+import io.nekohasekai.sagernet.bg.root.RootLifecyclePolicy
+import io.nekohasekai.sagernet.bg.root.ServiceControl
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -460,6 +462,14 @@ class BaseService {
             if (intent.action == Action.SERVICE) data.binder else null
 
         fun reload() {
+            if (this is RootService && Looper.myLooper() != Looper.getMainLooper()) {
+                val owner = data.proxy
+                runOnMainDispatcher {
+                    if (!data.destroyed && data.proxy === owner) reload()
+                }
+                return
+            }
+            if (data.destroyed || data.state == State.Stopping) return
             // Validate and apply the same requested profile, even if the UI changes
             // its persisted selection while this reload is being processed.
             val requestedId = DataStore.selectedProxy
@@ -570,6 +580,13 @@ class BaseService {
         }
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
+            if (this is RootService && Looper.myLooper() != Looper.getMainLooper()) {
+                val owner = data.proxy
+                runOnMainDispatcher {
+                    if (!data.destroyed && data.proxy === owner) stopRunner(restart, msg)
+                }
+                return
+            }
             if (data.destroyed) return
             if (data.state == State.Stopping) {
                 // A user stop or permission revocation must win over a pending reconnect.
@@ -581,12 +598,9 @@ class BaseService {
             }
             data.restartAfterStop = restart
             val rootOwner = data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
-            data.nextRootStartWaiting = if (restart && rootOwner != null) when (data.state) {
-                State.Waiting -> true
-                State.Connected -> false
-                State.Connecting -> rootOwner.startWaitingOverride
-                else -> null
-            } else null
+            data.nextRootStartWaiting = if (restart && rootOwner != null)
+                RootLifecyclePolicy.restartWaiting(data.state, rootOwner.startWaitingOverride)
+            else null
             data.selectorSessionId = 0L
             if (this is VpnService) Logs.i("VPN service stop: state=${data.state}, restart=$restart, error=${msg != null}")
             data.networkReconnectJob?.cancel()
@@ -619,14 +633,27 @@ class BaseService {
                         stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
                     }
                 } finally {
-                    releaseServiceReceiver()
                     data.proxy = null
                     removeServiceNotification()
-                    val resume = data.restartAfterStop && !data.destroyed
+                    var resume = data.restartAfterStop && !data.destroyed
+                    if (root && resume) {
+                        // Revalidate the latest policy after cleanup, not only
+                        // the preferences seen when Reload was requested.
+                        resume = RootLifecyclePolicy.canRestart(
+                            data.nextRootStartWaiting, ServiceControl.hasStartRule(ServiceControl.toJson()),
+                            SagerConnection.serviceClass == javaClass)
+                    }
                     data.restartAfterStop = false
+                    if (!resume) data.nextRootStartWaiting = null
+                    // Keep the ROOT receiver registered during a successful
+                    // in-service restart; no gap waiting for Android to deliver
+                    // a new start Intent after the old session has stopped.
+                    if (!root || !resume) releaseServiceReceiver()
                     if (!data.destroyed) {
                         data.changeState(State.Stopped, stopMessage)
-                        if (resume) startRunner() else stopSelf()
+                        if (resume && root) startSession()
+                        else if (resume) startRunner()
+                        else stopSelf()
                     }
                 }
             }
@@ -650,6 +677,7 @@ class BaseService {
             data.selectorSessionId = 0L
             data.trafficHistory.setSession(0L)
             data.restartAfterStop = false
+            data.nextRootStartWaiting = null
             data.networkReconnectJob?.cancel()
             data.networkReconnectJob = null
             data.connectingJob?.cancel()
@@ -817,9 +845,12 @@ class BaseService {
             }
         }
 
-        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startSession()
+
+        // Called only on service Main, by Android or by a verified ROOT reload.
+        private fun startSession(): Int {
             val data = data
-            if (data.state != State.Stopped) return Service.START_NOT_STICKY
+            if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
             data.restartAfterStop = false
             val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)

@@ -887,7 +887,9 @@ object RootDaemon {
                 com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
             }.getOrNull()
             val nativeHealth = RootHealth.parse(statusResult, OWNER)
-            val waiting = monitorOnly && nativeHealth == RootHealth.INACTIVE
+            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly,
+                serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
+                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
                 if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&

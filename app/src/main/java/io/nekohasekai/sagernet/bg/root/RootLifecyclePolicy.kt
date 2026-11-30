@@ -1,0 +1,20 @@
+package io.nekohasekai.sagernet.bg.root
+
+import io.nekohasekai.sagernet.bg.BaseService
+
+/** Pure restart/readiness decisions. The Android service owns serialization;
+ * native Service Control remains the sole owner of automated traffic cycles. */
+internal object RootLifecyclePolicy {
+    fun restartWaiting(state: BaseService.State, initial: Boolean?): Boolean? = when (state) {
+        BaseService.State.Waiting -> true
+        BaseService.State.Connected -> false
+        BaseService.State.Connecting -> initial
+        else -> null
+    }
+
+    fun canRestart(waiting: Boolean?, hasStartRule: Boolean, sameService: Boolean): Boolean =
+        sameService && (waiting != true || hasStartRule)
+
+    fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?): Boolean =
+        health == RootHealth.INACTIVE && (monitorOnly || (armed && phase == "paused"))
+}

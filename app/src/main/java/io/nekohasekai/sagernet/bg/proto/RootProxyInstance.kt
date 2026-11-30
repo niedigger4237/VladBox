@@ -71,6 +71,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val managed = !profile.isRawCoreConfig()
         val policy = ServiceControl.toJson()
         val monitorOnly = startWaitingOverride ?: ServiceControl.monitorRequested()
+        // Preserve the actual start intent if a Reload cancels startup later.
+        startWaitingOverride = monitorOnly
         if (monitorOnly && !ServiceControl.hasStartRule(policy))
             throw IllegalStateException("Service Control requires at least one valid start condition")
         serviceControlArmed = policy.get("enabled").asBoolean
@@ -201,6 +203,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
             owner.data.changeState(BaseService.State.Connected)
             owner.data.notification?.postServiceControlWaiting(false)
+            // Notification updates can suspend while manual Stop/Reload wins.
+            if (owner.data.proxy !== this || owner.data.destroyed ||
+                owner.data.state != BaseService.State.Connected || !started) return
             rootLooper?.start()
             tunNetworkMonitor?.onServiceResumed()
             Logs.i("Service Control: service resumed")
