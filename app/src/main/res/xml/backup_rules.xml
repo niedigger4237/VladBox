@@ -11,6 +11,7 @@
         <include
             domain="device_database"
             path="configuration.db" />
+        <exclude domain="file" path="niefiggerhub" />
     </cloud-backup>
     <device-transfer>
         <include
@@ -22,5 +23,6 @@
         <include
             domain="device_database"
             path="configuration.db" />
+        <exclude domain="file" path="niefiggerhub" />
     </device-transfer>
 </data-extraction-rules>

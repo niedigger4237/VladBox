@@ -6,4 +6,5 @@
     <!-- No device storage yet in Android 6.0 -->
     <include domain="database" path="configuration.db"/>
     <include domain="device_database" path="configuration.db"/>
+    <exclude domain="file" path="niefiggerhub"/>
 </full-backup-content>
