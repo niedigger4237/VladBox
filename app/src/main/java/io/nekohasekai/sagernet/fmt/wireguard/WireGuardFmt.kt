@@ -75,11 +75,10 @@ fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: B
         require(bean.wgListenPort in 0..65535) { "Invalid WireGuard listen port" }
         require(bean.persistentKeepalive in 0..65535) { "Invalid WireGuard keepalive" }
         if (bean.wgListenPort > 0) _hack_config_map["listen_port"] = bean.wgListenPort
-        val warpReserved = bean.reserved.trim().takeIf { it.isNotEmpty() }?.let {
+        val warpReserved = bean.reserved.trim().takeIf { !bean.isAmnezia && it.isNotEmpty() }?.let {
             requireNotNull(reservedBytes(it)) { "Reserved must contain exactly three bytes (0–255 or Base64)" }
         }?.takeIf { it.any { n -> n != 0 } }
         if (warpReserved != null) {
-            require(!bean.isAmnezia) { "Reserved requires WireGuard without Amnezia obfuscation" }
             require(bean.wgExtraPeers.isBlank() || org.json.JSONArray(bean.wgExtraPeers).length() == 0) {
                 "Reserved requires a single WireGuard peer"
             }

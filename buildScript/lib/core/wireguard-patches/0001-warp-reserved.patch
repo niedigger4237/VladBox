@@ -55,19 +55,37 @@ diff --git a/device/nf_reserved.go b/device/nf_reserved.go
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_reserved.go
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,17 @@
 +package device
 +
-+// SetNieFiggerReserved is called before the configured peer starts. The
-+// endpoint restricts this to plain, single-peer WireGuard. The atomic value
-+// lets the receive workers observe it without changing socket ownership.
++import "github.com/sagernet/wireguard-go/internal/nfreserved"
++
++// SetNieFiggerReserved is called before the configured peer starts.
++// Only plain, single-peer WireGuard can enable it.
 +func (device *Device) SetNieFiggerReserved(value [3]byte) {
-+	device.nfReserved.Store(uint32(value[0]) | uint32(value[1])<<8 | uint32(value[2])<<16)
++	device.nfReserved.Store(nfreserved.Encode(value))
 +}
 +
-+// Insert reserved bytes after message authentication has been computed.
-+// Keep the original buffer and encapsulation offset used by the bind.
-+func nfWriteReserved(packet []byte, reserved uint32) {
++func nfClearReserved(packet []byte, reserved uint32) {
++	nfreserved.Clear(packet, reserved)
++}
++
++func (device *Device) nfWriteReservedBuffers(buffers [][]byte) {
++	nfreserved.WriteBuffers(buffers, MessageEncapsulatingTransportSize, device.nfReserved.Load())
++}
+diff --git a/internal/nfreserved/reserved.go b/internal/nfreserved/reserved.go
+new file mode 100644
+--- /dev/null
++++ b/internal/nfreserved/reserved.go
+@@ -0,0 +1,34 @@
++// Package nfreserved implements WARP's three reserved bytes for plain WireGuard.
++package nfreserved
++
++func Encode(value [3]byte) uint32 {
++	return uint32(value[0]) | uint32(value[1])<<8 | uint32(value[2])<<16
++}
++
++func Write(packet []byte, reserved uint32) {
 +	if reserved == 0 || len(packet) < 4 || packet[0] < 1 || packet[0] > 4 {
 +		return
 +	}
@@ -76,29 +94,30 @@ new file mode 100644
 +	packet[3] = byte(reserved >> 16)
 +}
 +
-+func nfClearReserved(packet []byte, reserved uint32) {
++func Clear(packet []byte, reserved uint32) {
 +	if reserved != 0 && len(packet) >= 4 && packet[0] >= 1 && packet[0] <= 4 {
 +		clear(packet[1:4])
 +	}
 +}
 +
-+func (device *Device) nfWriteReservedBuffers(buffers [][]byte) {
-+	reserved := device.nfReserved.Load()
-+	if reserved == 0 {
++// WriteBuffers preserves headroom and the authenticated payload.
++// When disabled, it does not inspect or modify any buffer.
++func WriteBuffers(buffers [][]byte, offset int, reserved uint32) {
++	if reserved == 0 || offset < 0 {
 +		return
 +	}
 +	for _, buffer := range buffers {
-+		if len(buffer) >= MessageEncapsulatingTransportSize {
-+			nfWriteReserved(buffer[MessageEncapsulatingTransportSize:], reserved)
++		if len(buffer) >= offset {
++			Write(buffer[offset:], reserved)
 +		}
 +	}
 +}
-diff --git a/device/nf_reserved_test.go b/device/nf_reserved_test.go
+diff --git a/internal/nfreserved/reserved_test.go b/internal/nfreserved/reserved_test.go
 new file mode 100644
 --- /dev/null
-+++ b/device/nf_reserved_test.go
-@@ -0,0 +1,45 @@
-+package device
++++ b/internal/nfreserved/reserved_test.go
+@@ -0,0 +1,43 @@
++package nfreserved
 +
 +import (
 +	"bytes"
@@ -106,21 +125,28 @@ new file mode 100644
 +)
 +
 +func TestNieFiggerReservedBytes(t *testing.T) {
++	value := Encode([3]byte{1, 2, 255})
++	if value != 0xff0201 {
++		t.Fatal("wrong byte order")
++	}
 +	for kind := byte(1); kind <= 4; kind++ {
 +		p := []byte{kind, 0, 0, 0, 99}
-+		nfWriteReserved(p, 0xff0201)
++		Write(p, value)
 +		if !bytes.Equal(p, []byte{kind, 1, 2, 255, 99}) {
 +			t.Fatal("wrong reserved encoding", p)
 +		}
-+		nfClearReserved(p, 0xff0201)
++		Clear(p, value)
 +		if !bytes.Equal(p, []byte{kind, 0, 0, 0, 99}) {
 +			t.Fatal("wrong reserved normalization", p)
 +		}
 +	}
-+	for _, p := range [][]byte{{}, {1, 2}, {9, 1, 2, 3}, {1, 4, 5, 6}} {
++}
++
++func TestNieFiggerReservedDisabled(t *testing.T) {
++	for _, p := range [][]byte{{}, {1, 2}, {9, 1, 2, 3}, {1, 4, 5, 6}, {4, 10, 20, 30, 99}} {
 +		before := bytes.Clone(p)
-+		nfWriteReserved(p, 0)
-+		nfClearReserved(p, 0)
++		WriteBuffers([][]byte{p}, 0, 0)
++		Clear(p, 0)
 +		if !bytes.Equal(p, before) {
 +			t.Fatal("disabled feature changed bytes")
 +		}
@@ -128,18 +154,9 @@ new file mode 100644
 +}
 +
 +func TestNieFiggerReservedOffset(t *testing.T) {
-+	var d Device
-+	d.SetNieFiggerReserved([3]byte{7, 8, 9})
-+	buf := make([]byte, MessageEncapsulatingTransportSize+5)
-+	for i := 0; i < MessageEncapsulatingTransportSize; i++ {
-+		buf[i] = 42
-+	}
-+	copy(buf[MessageEncapsulatingTransportSize:], []byte{4, 0, 0, 0, 99})
-+	d.nfWriteReservedBuffers([][]byte{buf})
-+	if !bytes.Equal(buf[MessageEncapsulatingTransportSize:], []byte{4, 7, 8, 9, 99}) {
-+		t.Fatal("wrong payload", buf)
-+	}
-+	for _, v := range buf[:MessageEncapsulatingTransportSize] {
-+		if v != 42 { t.Fatal("encapsulation prefix changed") }
++	buf := []byte{42, 42, 42, 4, 0, 0, 0, 99}
++	WriteBuffers([][]byte{nil, {1}, buf}, 3, Encode([3]byte{7, 8, 9}))
++	if !bytes.Equal(buf, []byte{42, 42, 42, 4, 7, 8, 9, 99}) {
++		t.Fatal("wrong payload or encapsulation prefix", buf)
 +	}
 +}

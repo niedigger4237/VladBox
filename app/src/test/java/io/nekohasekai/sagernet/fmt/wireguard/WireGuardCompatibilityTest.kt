@@ -50,6 +50,18 @@ class WireGuardCompatibilityTest {
         assertTrue(runCatching { buildSingBoxEndpointWireguardBean(bean) }.isFailure)
     }
 
+    @Test fun reservedNeverReachesAmneziaEndpoint() {
+        val bean = WireGuardConf.parse(conf)
+        assertTrue(bean.isAmnezia)
+        bean.reserved = "1, 2, 255" // legacy stored compatibility field
+        assertNull(buildSingBoxEndpointWireguardBean(bean).peers.first().reserved)
+        assertFalse(WireGuardConf.export(bean).contains("Reserved ="))
+        val imported = WireGuardConf.parseWithWarnings(conf.replace("Jc = 4", "Reserved = 1, 2, 255\nJc = 4"))
+        assertTrue(imported.bean.isAmnezia)
+        assertTrue(imported.bean.reserved.isEmpty())
+        assertTrue(imported.warnings.any { it.contains("Reserved ignored") })
+    }
+
     @Test fun runtimeHonorsConfiguredPeerSettings() {
         val bean = WireGuardConf.parse(conf)
         val endpoint = buildSingBoxEndpointWireguardBean(bean, fastHandshakeRetry = true)

@@ -154,6 +154,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         pbm.fromCacheAll(this)
         // переключатель AmneziaWG выключен — профиль становится обычным WireGuard
         if (!DataStore.profileCacheStore.getBoolean("awgEnabled", false)) clearAmnezia()
+        else reserved = ""
     }
 
     override fun PreferenceFragmentCompat.createPreferences(savedInstanceState: Bundle?, rootKey: String?) {

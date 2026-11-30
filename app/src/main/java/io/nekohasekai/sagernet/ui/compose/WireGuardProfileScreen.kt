@@ -38,6 +38,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
         )
     } else null
     val error = when {
+        !awg && read("reserved").isNotBlank() && io.nekohasekai.sagernet.fmt.wireguard.reservedBytes(read("reserved")) == null -> "Reserved must contain exactly three bytes (0–255 or Base64)."
         !validKey("privateKey") -> "Private key must contain 32 bytes in Base64."
         !validKey("peerPublicKey") -> "Public key must contain 32 bytes in Base64."
         !validKey("peerPreSharedKey",true) -> "Invalid pre-shared key."
@@ -121,7 +122,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
                 WgText("Pre-shared key",read("peerPreSharedKey"),true) { write("peerPreSharedKey",it) }
                 WgText("Allowed IPs",read("wgAllowedIps")) { write("wgAllowedIps",it) }
                 WgText("Persistent keepalive",read("persistentKeepalive")) { write("persistentKeepalive",it) }
-                WgText("Reserved (WireGuard / WARP)",read("reserved")) { write("reserved",it) }
+                if (!awg) WgText("Reserved (WireGuard / WARP)",read("reserved")) { write("reserved",it) }
                 if (!awg) WgPeers(read("wgExtraPeers")) { write("wgExtraPeers",it) }
             }
         }
