@@ -11,6 +11,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.wireguard.automaticWireGuardMtu
+import io.nekohasekai.sagernet.fmt.wireguard.wireGuardReservedError
 
 @Composable
 fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>> = emptyList()) {
@@ -22,7 +23,9 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
     fun toggle(key: String, value: Boolean) { store.putBoolean(key,value); revision++ }
     val awg = checked("awgEnabled")
     val autoMtu = read("mtu").toIntOrNull() == 0
-    val estimatedMtu = automaticWireGuardMtu(awg, read("awgS4").toIntOrNull() ?: 0)
+    val s4 = read("awgS4").toIntOrNull() ?: 0
+    val estimatedMtu = automaticWireGuardMtu(awg, s4)
+    val reservedError = if (awg) null else wireGuardReservedError(read("reserved"), read("wgExtraPeers"))
     val awgNumbers = listOf("awgJc","awgJmin","awgJmax","awgS1","awgS2","awgS3","awgS4")
     val awgTexts = (1..4).map { "awgH$it" } + (1..5).map { "awgI$it" } + listOf("awgHpk","awgCpa","awgRekeyAfter","awgRekeyTimeout","awgRejectAfter","awgKeepaliveTimeout","awgMaxHandshake")
     fun validKey(key: String, optional: Boolean = false): Boolean {
@@ -41,7 +44,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
         )
     } else null
     val error = when {
-        !awg && read("reserved").isNotBlank() && io.nekohasekai.sagernet.fmt.wireguard.reservedBytes(read("reserved")) == null -> "Reserved must contain exactly three bytes (0–255 or Base64)."
+        reservedError != null -> reservedError
         !validKey("privateKey") -> "Private key must contain 32 bytes in Base64."
         !validKey("peerPublicKey") -> "Public key must contain 32 bytes in Base64."
         !validKey("peerPreSharedKey",true) -> "Invalid pre-shared key."
@@ -125,6 +128,10 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
                     )
                 } else {
                     WgText("MTU",read("mtu")) { write("mtu",it) }
+                }
+                if (autoMtu && awg && s4 > 128) {
+                    Text("S4 exceeds the automatic MTU padding budget. Fragmentation may occur even at MTU 1280.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
                 WgText("Workers",read("workers")) { write("workers",it) }
             }

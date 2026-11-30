@@ -62,6 +62,50 @@ class WireGuardCompatibilityTest {
         assertTrue(imported.warnings.any { it.contains("Reserved ignored") })
     }
 
+    @Test fun reservedSerializesAsNativeJsonArray() {
+        val bean = WireGuardConf.parse(conf)
+        bean.clearAmnezia()
+        bean.reserved = "AQL/"
+        fun json() = com.google.gson.JsonParser.parseString(
+            com.google.gson.Gson().toJson(mapOf("endpoints" to listOf(buildSingBoxEndpointWireguardBean(bean).asMap())))
+        ).asJsonObject.getAsJsonArray("endpoints").first().asJsonObject
+            .getAsJsonArray("peers").first().asJsonObject
+        assertEquals(listOf(1, 2, 255), json().getAsJsonArray("reserved").map { it.asInt })
+        bean.awgJc = 1
+        assertFalse(json().has("reserved"))
+    }
+
+    @Test fun reservedConfPlacementAndConflicts() {
+        val wg = conf.replace("Jc = 4\nJmin = 40\nJmax = 70\n", "")
+        val inPeer = wg.replace("[Peer]", "[Peer]\nReserved = AQL/")
+        assertEquals(listOf(1, 2, 255), reservedBytes(WireGuardConf.parse(inPeer).reserved))
+        val both = inPeer.replace("[Interface]", "[Interface]\nReserved = 1, 2, 255")
+        assertEquals(listOf(1, 2, 255), reservedBytes(WireGuardConf.parse(both).reserved))
+        assertTrue(runCatching {
+            WireGuardConf.parse(both.replace("Reserved = AQL/", "Reserved = 1, 2, 3"))
+        }.isFailure)
+        val awg = WireGuardConf.parseWithWarnings(conf.replace("[Peer]", "[Peer]\nReserved = invalid"))
+        assertTrue(awg.bean.reserved.isEmpty())
+        assertTrue(awg.warnings.any { it.contains("Reserved ignored") })
+    }
+
+    @Test fun reservedEditorAndExportRejectIncompatibleProfiles() {
+        assertNull(wireGuardReservedError("1, 2, 255", "[]"))
+        assertNull(wireGuardReservedError("0, 0, 0", "[{}]"))
+        assertNotNull(wireGuardReservedError("1, 2, 255", "[{}]"))
+        assertNotNull(wireGuardReservedError("1, 2, 256", "[]"))
+        val bean = WireGuardConf.parse(conf)
+        bean.clearAmnezia()
+        bean.reserved = "1\n2\n255"
+        assertTrue(WireGuardConf.export(bean).contains("Reserved = 1, 2, 255"))
+        bean.reserved = "1, 2, 256"
+        assertTrue(runCatching { WireGuardConf.export(bean) }.isFailure)
+        bean.reserved = "1, 2, 255"
+        bean.wgExtraPeers = "[{}]"
+        assertTrue(runCatching { WireGuardConf.export(bean) }.isFailure)
+        assertTrue(runCatching { buildSingBoxEndpointWireguardBean(bean) }.isFailure)
+    }
+
     @Test fun automaticMtuUsesOnlyAwgTransportPadding() {
         assertEquals(1408, automaticWireGuardMtu(false, 64))
         assertEquals(1408, automaticWireGuardMtu(true, 0))

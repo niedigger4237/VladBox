@@ -52,7 +52,7 @@ object WireGuardConf {
             val value = line.substringAfter('=').trim()
             val target = requireNotNull(section)
             val allowed = if (target === iface) setOf("privatekey","address","mtu","listenport","reserved") + awgInts.keys + awgStrings.keys + awgBools.keys
-                else setOf("publickey","presharedkey","endpoint","allowedips","persistentkeepalive")
+                else setOf("publickey","presharedkey","endpoint","allowedips","persistentkeepalive","reserved")
             if (key !in allowed) {
                 warnings.add(if (key == "dns") "DNS from file was not applied; global DNS is unchanged." else "Ignored unsupported option: $key")
                 continue
@@ -88,20 +88,26 @@ object WireGuardConf {
             wgAllowedIps = (0 until ips.length()).joinToString(", ") { ips.getString(it) }
             persistentKeepalive = first.getInt("persistent_keepalive_interval")
             wgExtraPeers = JSONArray(peers.drop(1).map { peer(it) }).toString()
-            reserved = iface["reserved"].orEmpty()
+            // Reserved is an extension, not an official wg-quick field. Accept
+            // both historical Interface and Peer placement; do not silently
+            // prefer one of two conflicting declarations.
+            val declarations = listOfNotNull(iface["reserved"]) + peers.mapNotNull { it["reserved"] }
+            reserved = declarations.firstOrNull { it.isNotBlank() }.orEmpty()
             for ((key, field) in awgInts) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it.toInt().also { n -> require(n >= 0) }) }
             for ((key, field) in awgStrings) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it) }
             for ((key, field) in awgBools) iface[key]?.let {
                 val value = when (it.lowercase()) { "true","1" -> true; "false","0" -> false; else -> error("Invalid $key") }
                 WireGuardBean::class.java.getField(field).set(this,value)
             }
-            if (isAmnezia && reserved.isNotBlank()) {
+            if (isAmnezia && declarations.any { it.isNotBlank() }) {
                 warnings.add("Reserved ignored: it is not an AmneziaWG parameter.")
                 reserved = ""
-            }
-            if (reserved.isNotBlank()) {
-                val bytes = requireNotNull(reservedBytes(reserved)) { "Invalid WireGuard Reserved" }
-                require(bytes.all { it == 0 } || peers.size == 1) { "Reserved requires single-peer WireGuard" }
+            } else if (!isAmnezia) {
+                val values = declarations.filter { it.isNotBlank() }.map {
+                    requireNotNull(reservedBytes(it)) { "Invalid WireGuard Reserved" }
+                }.distinct()
+                require(values.size <= 1) { "Conflicting WireGuard Reserved values" }
+                wireGuardReservedError(reserved, wgExtraPeers)?.let { throw IllegalArgumentException(it) }
             }
             if (isAmnezia) {
                 AwgValidation.requireValid(this)
@@ -114,6 +120,7 @@ object WireGuardConf {
     fun export(bean: WireGuardBean): String {
         require(bean.privateKey.isNotBlank() && bean.localAddress.isNotBlank() && bean.peerPublicKey.isNotBlank()) { "Required WireGuard fields are missing" }
         if (bean.isAmnezia) AwgValidation.requireValid(bean)
+        else wireGuardReservedError(bean.reserved, bean.wgExtraPeers)?.let { throw IllegalArgumentException(it) }
         fun clean(value: String): String = value.trim().also { require('\n' !in it && '\r' !in it) }
         fun list(value: String) = value.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(", ")
         return buildString {
@@ -123,7 +130,9 @@ object WireGuardConf {
             appendLine("Address = ${list(bean.localAddress)}")
             appendLine("MTU = ${effectiveWireGuardMtu(bean)}")
             if (bean.wgListenPort > 0) appendLine("ListenPort = ${bean.wgListenPort}")
-            if (!bean.isAmnezia && bean.reserved.isNotBlank()) appendLine("Reserved = ${clean(bean.reserved)}")
+            if (!bean.isAmnezia && bean.reserved.isNotBlank()) {
+                appendLine("Reserved = ${requireNotNull(reservedBytes(bean.reserved)).joinToString(", ")}")
+            }
             if (bean.isAmnezia) {
                 for ((key, field) in awgInts) {
                     val value = WireGuardBean::class.java.getField(field).get(bean) as Int

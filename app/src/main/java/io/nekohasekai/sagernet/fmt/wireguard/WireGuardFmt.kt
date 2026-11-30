@@ -50,6 +50,16 @@ fun reservedBytes(text: String): List<Int>? {
         ((digits[2] and 3) shl 6) or digits[3])
 }
 
+/** A nonzero Reserved is supported only on a plain single-peer tunnel. */
+fun wireGuardReservedError(raw: String, extraPeers: String): String? {
+    if (raw.isBlank()) return null
+    val bytes = reservedBytes(raw) ?: return "Reserved must contain exactly three bytes (0–255 or Base64)."
+    if (bytes.all { it == 0 }) return null
+    val count = runCatching { org.json.JSONArray(extraPeers.ifBlank { "[]" }).length() }.getOrNull()
+        ?: return "Invalid additional peers JSON."
+    return if (count != 0) "Reserved requires a single WireGuard peer." else null
+}
+
 /** Estimate the initial tunnel MTU, not the actual path MTU.
  * Preserve explicit values and the existing manual default (1280).
  * S4 adds bytes to each AWG transport packet; never use stale S4 for plain WG.
@@ -87,13 +97,9 @@ fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: B
         require(bean.wgListenPort in 0..65535) { "Invalid WireGuard listen port" }
         require(bean.persistentKeepalive in 0..65535) { "Invalid WireGuard keepalive" }
         if (bean.wgListenPort > 0) _hack_config_map["listen_port"] = bean.wgListenPort
-        val warpReserved = bean.reserved.trim().takeIf { !bean.isAmnezia && it.isNotEmpty() }?.let {
-            requireNotNull(reservedBytes(it)) { "Reserved must contain exactly three bytes (0–255 or Base64)" }
-        }?.takeIf { it.any { n -> n != 0 } }
-        if (warpReserved != null) {
-            require(bean.wgExtraPeers.isBlank() || org.json.JSONArray(bean.wgExtraPeers).length() == 0) {
-                "Reserved requires a single WireGuard peer"
-            }
+        val warpReserved = if (bean.isAmnezia) null else {
+            wireGuardReservedError(bean.reserved, bean.wgExtraPeers)?.let { throw IllegalArgumentException(it) }
+            reservedBytes(bean.reserved)?.takeIf { it.any { n -> n != 0 } }
         }
         peers = listOf(SingBoxOptions.Endpoint_WireGuardPeer().apply {
             if (warpReserved != null) reserved = warpReserved

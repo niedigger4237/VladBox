@@ -43,7 +43,13 @@ fi
 mkdir ../wireguard-nf
 cp -a "$WG_CACHE/." ../wireguard-nf/
 chmod -R u+w ../wireguard-nf
-( cd ../wireguard-nf && git apply --check "$ROOT/buildScript/lib/core/wireguard-patches/0001-warp-reserved.patch" && git apply "$ROOT/buildScript/lib/core/wireguard-patches/0001-warp-reserved.patch" )
+(
+  cd ../wireguard-nf
+  for p in "$ROOT"/buildScript/lib/core/wireguard-patches/*.patch; do
+    git apply --check "$p"
+    git apply "$p"
+  done
+)
 go mod edit -replace=github.com/sagernet/wireguard-go=../wireguard-nf
 popd
 
