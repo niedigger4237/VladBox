@@ -307,6 +307,8 @@ object RootDaemon {
         private set
     @Volatile internal var startedWaiting = false
         private set
+    @Volatile internal var startedSupervisorPid = 0
+        private set
 
     internal fun isRunning(): Boolean = health() == RootHealth.RUNNING
 
@@ -706,6 +708,7 @@ object RootDaemon {
         if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
             return "Service Control requires at least one valid start condition"
         startedWaiting = false
+        startedSupervisorPid = 0
         hotTetherEnabled = false
         val startedAt = SystemClock.elapsedRealtime()
         var lastMark = startedAt
@@ -882,9 +885,10 @@ object RootDaemon {
             val st = status()
             last = st
             val phase = PHASE.find(st)?.groupValues?.get(1)
-            val nativeHealth = RootHealth.parse(runCatching {
+            val statusResult = runCatching {
                 com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
-            }.getOrNull(), OWNER)
+            }.getOrNull()
+            val nativeHealth = RootHealth.parse(statusResult, OWNER)
             val waiting = monitorOnly && nativeHealth == RootHealth.INACTIVE
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
@@ -952,6 +956,7 @@ object RootDaemon {
                     serviceControl.get("enabled")?.asBoolean != true
                 appliedDownstreams = dynamicDownstreams
                 startedWaiting = waiting
+                startedSupervisorPid = statusResult?.getAsJsonObject("snapshot")?.get("supervisorPid")?.asInt ?: 0
                 startLogForward(mode)
                 if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
                 return null

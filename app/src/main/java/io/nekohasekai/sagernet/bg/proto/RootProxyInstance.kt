@@ -13,6 +13,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.withTimeoutOrNull
+import io.nekohasekai.sagernet.bg.root.RootWatch
 import io.nekohasekai.sagernet.bg.root.RootTunNetworkMonitor
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -35,6 +39,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     internal var waitingAtStart = false
         private set
     private var serviceControlArmed = false
+    private var supervisorPid = 0
+    private var supervisorMode = ""
     private var tunNetworkMonitor: RootTunNetworkMonitor? = null
 
     override suspend fun loadConfig() {
@@ -112,6 +118,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
         if (err != null) throw IllegalStateException(err)
         waitingAtStart = RootDaemon.startedWaiting
+        supervisorPid = RootDaemon.startedSupervisorPid
+        supervisorMode = mode.wire
         started = true
         mark("daemon ready")
     }
@@ -169,9 +177,55 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     private suspend fun monitorHealth() {
         val confirmation = RootHealthConfirmation()
+        // Wait for BaseService to publish Connected/Waiting before processing
+        // the first watch snapshot; startup owns the initial state transition.
+        while (withContext(Dispatchers.Main) {
+            service?.data?.let { it.proxy === this@RootProxyInstance &&
+                it.state == BaseService.State.Connecting } == true
+        }) delay(100)
+        if (!serviceControlArmed || supervisorPid <= 0) {
+            while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+                delay(if (serviceControlArmed) 2000L else 10000L)
+                if (observeHealth(RootDaemon.health(), confirmation)) return
+            }
+            return
+        }
+
+        var retryMs = 2_000L
         while (kotlinx.coroutines.currentCoroutineContext().isActive) {
-            delay(if (serviceControlArmed) 2000L else 10000L)
-            val state = RootDaemon.health()
+            var received = false
+            val stopped = coroutineScope {
+                val events = RootWatch.events(RootDaemon.binary, supervisorPid, supervisorMode).produceIn(this)
+                try {
+                    while (true) {
+                        // A quiet stream is normal; only initial connection needs
+                        // a short deadline. The native watch has a bounded lease.
+                        val next = withTimeoutOrNull(if (received) 130_000L else 8_000L) {
+                            events.receiveCatching().getOrNull()
+                        } ?: break
+                        received = true
+                        if (observeHealth(next, confirmation)) return@coroutineScope true
+                    }
+                    false
+                } finally {
+                    events.cancel()
+                }
+            }
+            if (stopped) return
+            // Disconnect, unsupported watch, or a terminal event is NOT proof
+            // of a failed supervisor. Independently confirm via existing status.
+            if (observeHealth(RootDaemon.health(), confirmation)) return
+            if (received) retryMs = 2_000L
+            val until = android.os.SystemClock.elapsedRealtime() + retryMs
+            do {
+                delay(2_000L)
+                if (observeHealth(RootDaemon.health(), confirmation)) return
+            } while (android.os.SystemClock.elapsedRealtime() < until)
+            if (!received) retryMs = (retryMs * 2).coerceAtMost(60_000L)
+        }
+    }
+
+    private suspend fun observeHealth(state: RootHealth, confirmation: RootHealthConfirmation): Boolean {
             if (serviceControlArmed && state in listOf(RootHealth.RUNNING, RootHealth.INACTIVE)) {
                 withContext(kotlinx.coroutines.Dispatchers.Main) {
                     val owner = service
@@ -193,7 +247,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                     }
                 }
             }
-            if (!confirmation.observe(state)) continue
+            if (!confirmation.observe(state)) return false
             // Never automatically resurrect a crashing core/helper, including
             // an experimental Flow Metadata session.
             val stopped = withContext(kotlinx.coroutines.Dispatchers.Main) {
@@ -205,9 +259,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                     true
                 } else false
             }
-            if (stopped) return
+            if (stopped) return true
             confirmation.reset()
-        }
+        return false
     }
 
     fun urlTest(url: String, timeoutMs: Int): Int = RootClashApi.urlTest(url, timeoutMs)

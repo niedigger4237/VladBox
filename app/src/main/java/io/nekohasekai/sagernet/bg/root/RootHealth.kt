@@ -20,7 +20,7 @@ internal enum class RootHealth {
                         "running" -> RUNNING
                         "failed" -> FAILED
                         "stopped", "paused" -> INACTIVE
-                        "starting", "stopping" -> TRANSITIONING
+                        "validating", "acquiring", "starting", "applying-rules", "stopping" -> TRANSITIONING
                         else -> UNKNOWN
                     }
                 }
