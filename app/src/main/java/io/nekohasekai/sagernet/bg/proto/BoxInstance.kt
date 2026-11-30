@@ -54,9 +54,18 @@ abstract class BoxInstance(
         config = buildConfig(profile)
     }
 
+    @Volatile internal var chainStatisticsPlan: io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.Plan? = null
+        private set
+
+    protected fun prepareChainRuntime(bundled: Boolean): String {
+        val prepared = io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepareRuntimeSession(
+            config.config, config.chainTrafficMappings, bundled)
+        chainStatisticsPlan = prepared.plan
+        return prepared.config
+    }
+
     protected open suspend fun loadConfig() {
-        val runtimeConfig = io.nekohasekai.sagernet.fmt.ChainStatisticsConfig.prepareRuntime(
-            config.config, config.chainTrafficMappings, bundled = true)
+        val runtimeConfig = prepareChainRuntime(bundled = true)
         box = LibcoreBox(Libcore.newSingBoxInstance(runtimeConfig, LocalResolverImpl))
     }
 
@@ -144,6 +153,7 @@ abstract class BoxInstance(
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override fun close() {
+        chainStatisticsPlan = null
         for (instance in externalInstances.values) {
             runCatching {
                 instance.close()

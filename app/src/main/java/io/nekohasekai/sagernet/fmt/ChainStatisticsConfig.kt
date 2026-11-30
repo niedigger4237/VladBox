@@ -103,26 +103,36 @@ internal object ChainStatisticsConfig {
         return base.copy(wireGuardBoundaries = boundaries)
     }
 
+    data class Prepared(val config: String, val plan: Plan)
+
     /** Production session entry point for the reviewed bundled core only. */
     fun prepareRuntime(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): String =
-        prepare(config, chains, bundled, enableWireGuardBoundaries = bundled)
+        prepareRuntimeSession(config, chains, bundled).config
+
+    fun prepareRuntimeSession(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): Prepared =
+        prepareWithPlan(config, chains, bundled, enableWireGuardBoundaries = bundled)
 
     /** Runtime-only extension. Never send private options to an installed
      * or external ROOT core, or leak them to portable exports.
      */
     fun prepare(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean,
-                enableWireGuardBoundaries: Boolean = false): String {
-        if (!bundled || chains.isEmpty()) return config
+                enableWireGuardBoundaries: Boolean = false): String =
+        prepareWithPlan(config, chains, bundled, enableWireGuardBoundaries).config
+
+    private fun prepareWithPlan(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean,
+                                enableWireGuardBoundaries: Boolean): Prepared {
+        val unchanged = Prepared(config, Plan(emptySet(), emptyMap()))
+        if (!bundled || chains.isEmpty()) return unchanged
         return runCatching {
             val root = JsonParser.parseString(config).asJsonObject
             val plan = wireGuardPlan(plan(chains), chains, root, enableWireGuardBoundaries)
-            if (plan.routes.isEmpty() && plan.mappings.isEmpty() && plan.wireGuardBoundaries.isEmpty()) return config
+            if (plan.routes.isEmpty() && plan.mappings.isEmpty() && plan.wireGuardBoundaries.isEmpty()) return unchanged
             val api = root.getAsJsonObject("experimental")?.getAsJsonObject("clash_api")
-                ?: return config
+                ?: return unchanged
             val secret = api.get("secret")
             if (secret == null || !secret.isJsonPrimitive || !secret.asJsonPrimitive.isString ||
                 secret.asString.isBlank() || api.get("external_controller")?.asString != "127.0.0.1:9090")
-                return config
+                return unchanged
             if (plan.routes.isNotEmpty()) api.add("nf_chain_routes", JsonArray().apply {
                 plan.routes.forEach { add(it) }
             })
@@ -139,7 +149,7 @@ internal object ChainStatisticsConfig {
                     }
                 }
             }
-            root.toString()
-        }.getOrDefault(config)
+            Prepared(root.toString(), plan)
+        }.getOrDefault(unchanged)
     }
 }

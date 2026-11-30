@@ -23,4 +23,6 @@ interface ISagerNetService {
   long[] getDashboardTrafficHistory(long sessionId);
   // Atomic state ordinal, active session ID and monotonic event watermark.
   long[] getDashboardSessionState();
+  // Read-only counter sources for one generated chain in the current session.
+  String getChainStatisticsPlan(long sessionId, long profileId);
 }

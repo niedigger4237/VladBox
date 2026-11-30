@@ -85,6 +85,24 @@ class ChainStatisticsConfigTest {
             .contains("nf_chain_counter"))
     }
 
+    @Test fun preparedSessionReportsOnlyActuallyInjectedCounters() {
+        val chain = chain(inbound = null)
+        val chains = mapOf(chain.profileId to chain)
+        val original = config.replace("\"outbounds\":[]",
+            """"endpoints":[{"tag":"proxy","type":"wireguard","detour":"g-1"}]""")
+        val prepared = ChainStatisticsConfig.prepareRuntimeSession(original, chains, true)
+        assertEquals("detour:proxy", prepared.plan.source(chain, 0).key)
+        assertEquals("route:proxy", prepared.plan.source(chain, 1).key)
+        for (disabled in listOf(
+            ChainStatisticsConfig.prepareRuntimeSession(original, chains, false),
+            ChainStatisticsConfig.prepareRuntimeSession(original.replace("\"test\"", "\"\""), chains, true),
+            ChainStatisticsConfig.prepareRuntimeSession("invalid", chains, true)
+        )) {
+            assertTrue(disabled.plan.routes.isEmpty())
+            assertTrue(disabled.plan.wireGuardBoundaries.isEmpty())
+        }
+    }
+
     @Test fun onlyVerifiedWireGuardEndpointCanUseNativeBoundaryCounter() {
         val chain = chain(inbound = null)
         val chains = mapOf(10L to chain)

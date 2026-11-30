@@ -64,7 +64,7 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
             return
         }
         box = io.nekohasekai.sagernet.bg.core.LibcoreBox(
-            libcore.Libcore.newManagedDnsCacheInstance(config.config,
+            libcore.Libcore.newManagedDnsCacheInstance(prepareChainRuntime(bundled = true),
                 moe.matsuri.nb4a.net.LocalResolverImpl, directory.absolutePath, scope.orEmpty())
         )
     }
