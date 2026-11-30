@@ -82,10 +82,10 @@ internal class RootTunNetworkMonitor(
         val id = ++requestId
         pending = worker.schedule({
             val accepted = synchronized(this) {
-                if (requestId != id || !canReconcile(epoch)) false
+                if (requestId != id) false
                 else {
                     pending = null
-                    true
+                    canReconcile(epoch)
                 }
             }
             if (accepted && !restartPending) {
@@ -142,7 +142,12 @@ internal class RootTunNetworkMonitor(
             return
         }
         if (!freshRunning(epoch)) return
-        restartPending = true
+        synchronized(this) {
+            // Do not let an old worker mark a replacement running epoch busy
+            // after the observer has already invalidated its restart.
+            if (!canReconcile(epoch)) return
+            restartPending = true
+        }
         Logs.i("ROOT ${mode.wire} downstream changed: $applied -> $observed ($reason)")
         main.post {
             if (canReconcile(epoch)) {
