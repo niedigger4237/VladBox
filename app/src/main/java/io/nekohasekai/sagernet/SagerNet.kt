@@ -35,8 +35,6 @@ import moe.matsuri.nb4a.net.LocalResolverImpl
 import moe.matsuri.nb4a.utils.JavaUtil
 import moe.matsuri.nb4a.utils.cleanWebview
 import java.io.File
-import android.util.Log
-import java.io.RandomAccessFile
 import androidx.work.Configuration as WorkConfiguration
 
 class SagerNet : Application(),
@@ -53,39 +51,6 @@ class SagerNet : Application(),
     // Shared by the ordinary VPN, all ROOT modes, Assets UI and libcore.
     // Keep certificates and the web dashboard in their original directory.
     val externalAssets: File by lazy { RootRuntimeLayout.assets }
-
-    private fun migrateLegacyRuleSets() {
-        val destination = externalAssets
-        check(RootRuntimeLayout.ensureAssets()) { "Cannot create private SRS directory" }
-
-        // Serialize startup migration between UI and :bg before either calls
-        // InitCore. The marker prevents deleted files reappearing from the
-        // old locations. Keep legacy copies for old boot snapshots/rollback.
-        val lockFile = File(noBackupFilesDir, "srs-private-assets-v1.lock")
-        val marker = File(destination, ".srs-migration-v1")
-        try {
-            RandomAccessFile(lockFile, "rw").use { raf ->
-                raf.channel.lock().use {
-                    if (marker.isFile) return
-                    val deleted = getSharedPreferences("deleted_srs", MODE_PRIVATE)
-                    RuleSetMigration.copyMissing(
-                        listOfNotNull(filesDir, getExternalFilesDir(null)),
-                        destination
-                    ) { deleted.getBoolean(it, false) }
-                    val temporary = File.createTempFile("srs-migration-", ".tmp", destination)
-                    try {
-                        temporary.writeText("1")
-                        check(temporary.renameTo(marker)) { "Cannot commit SRS migration" }
-                    } finally { temporary.delete() }
-                }
-            }
-        } catch (e: Exception) {
-            // Do not initialize libcore or restore bundled defaults over a
-            // partially migrated user collection. Retry on the next startup.
-            Log.e("VladBoxSRS", "SRS migration incomplete; legacy files retained for retry", e)
-            throw IllegalStateException("Cannot migrate private SRS assets", e)
-        }
-    }
 
     /** Install bundled SRS once; never overwrite user-updated rule sets. */
     private fun installBundledDefaultRuleSets() {
@@ -136,7 +101,7 @@ class SagerNet : Application(),
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
         if (isMainProcess || isBgProcess) {
-            migrateLegacyRuleSets()
+            check(RootRuntimeLayout.ensureAssets()) { "Cannot create private SRS directory" }
             if (isMainProcess) installBundledDefaultRuleSets()
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
             if (!DataStore.configurationStore.getBoolean("logLevelDefaultInfo", false)) {

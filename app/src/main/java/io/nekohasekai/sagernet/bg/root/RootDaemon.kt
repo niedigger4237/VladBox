@@ -586,7 +586,7 @@ object RootDaemon {
         old?.interrupt()
     }
 
-    /** forwards core/daemon log lines into the in-app log (Logs -> neko.log) while the service runs */
+    /** forwards core/daemon log lines into the in-app log (Logs -> niefigger.log) while the service runs */
     @Synchronized
     fun startLogForward(mode: Mode? = null) {
         stopLogForward()
@@ -1038,28 +1038,19 @@ object RootDaemon {
         return forwarding && ipv6
     }
 
-    /** Admit migration only after the old boot lease and native cleanup
-     * have been verified. Never copy active state into a different directory. */
-    internal fun preparePrivateRuntime(): String? = RootRuntimeLayout.migrate {
-        if (!RootBoot.quiesceLegacy()) return@migrate "Cannot release legacy ROOT boot ownership"
-        if (!shutdownVerified(monitorAlreadyQuiesced = true, legacy = true))
-            return@migrate "Legacy ROOT cleanup is not confirmed; stop the previous build before migrating"
-        if (!RootCore.migrateLegacyCores()) return@migrate "Cannot migrate authorized ROOT core versions"
-        null
-    }
+    /** Prepare private directories without reading or importing legacy files. */
+    internal fun preparePrivateRuntime(): String? =
+        if (RootRuntimeLayout.ensure()) null else "Cannot create private ROOT directory"
 
     @Synchronized
-    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
-                                 legacy: Boolean = !RootRuntimeLayout.migrated): Boolean {
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         appliedDownstreams = null
         stopTunDiagnostics()
         stopLogForward()
-        val old = RootRuntimeLayout.LEGACY_BASE
-        val evidencePath = if (legacy) "$old/run/asteriskd.state" else statePath
-        val configPaths = if (legacy) listOf("$old/run/asteriskd.json", "$old/boot/asteriskd.json", "$old/boot/runtime-asteriskd.json")
-            else listOf(daemonConfigPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val evidencePath = statePath
+        val configPaths = listOf(daemonConfigPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
         val before = control("status", 5000) ?: return false
         if (before.get("code")?.asString == "not_running") {
             val evidence = cleanupEvidence(evidencePath)

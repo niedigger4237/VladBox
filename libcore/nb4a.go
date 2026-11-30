@@ -63,11 +63,6 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 	neko_log.LogWriterDisable = !logEnable
 	neko_log.TruncateOnStart = isBgProcess
 	logPath := filepath.Join(cachePath, "niefigger.log")
-	// Preserve the old cached log on upgrade if the new file is not present.
-	// SetupLog keeps the existing process-specific truncation policy.
-	if _, err := os.Stat(logPath); os.IsNotExist(err) {
-		_ = os.Rename(filepath.Join(cachePath, "neko.log"), logPath)
-	}
 	neko_log.SetupLog(int(maxLogSizeKb)*1024, logPath)
 	log.SetOutput(&redactedLogWriter{next: log.Writer()})
 

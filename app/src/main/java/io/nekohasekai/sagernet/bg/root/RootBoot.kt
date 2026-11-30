@@ -28,25 +28,10 @@ object RootBoot {
     fun exec(f: File): File =
         if (DataStore.configurationStore.getBoolean("startOnBoot", false) && f.parent == libDir) File(BIN, f.name) else f
 
-    /** Disarm the previous boot snapshot under the existing monitor lock. */
-    internal fun quiesceLegacy(): Boolean {
-        val old = RootShell.q("${RootRuntimeLayout.LEGACY_BASE}/boot")
-        return RootShell.run(
-            "set -e", "umask 077",
-            "test ! -L ${RootShell.q(RootRuntimeLayout.LEGACY_BASE)} && test ! -L $old",
-            "[ -d $old ] || exit 0",
-            "command -v flock >/dev/null && command -v timeout >/dev/null",
-            "cat /proc/sys/kernel/random/boot_id > $old/manual-owner",
-            "(timeout 90 flock -x 9 && rm -f $old/ready) 9>$old/monitor.lock",
-            timeoutMs = 95000
-        ).ok
-    }
-
     /** Stop new autonomous transactions and wait for any in-flight one before
      * touching the daemon. The boot snapshot stays armed for the next reboot. */
     internal fun quiesceMonitor(): Boolean {
         if (!RootRuntimeLayout.ensure()) return false
-        if (!RootRuntimeLayout.migrated && !quiesceLegacy()) return false
         val result = RootShell.run(
             "set -e", "umask 077", "mkdir -p ${RootShell.q(BOOT)}",
             "chmod 700 ${RootShell.q(BOOT)}",
@@ -112,15 +97,14 @@ GEN="${'$'}(cat "${'$'}BASE/boot/ready")"
 [ -n "${'$'}GEN" ] || exit 0
 # Global offload settings can survive a reboot. Do not launch ROOT over
 # unresolved ordinary VPN tether resources or an active recovery lease.
-# Check both locations during upgrades. The old directory may contain
-# an unconfirmed recovery from before the migration.
-for RECOVERY in ${RootShell.q(RootRuntimeLayout.legacyRecovery)} ${RootShell.q(RootRuntimeLayout.recovery.absolutePath)}; do
-    [ ! -L "${'$'}RECOVERY" ] || exit 0
-    if [ -d "${'$'}RECOVERY" ]; then
-        (flock -n -x 8 && [ ! -e "${'$'}RECOVERY/ipv4" ] &&
-            [ ! -e "${'$'}RECOVERY/ipv6" ] && [ ! -e "${'$'}RECOVERY/guard" ]) 8>"${'$'}RECOVERY/lock" || exit 0
-    fi
-done
+RECOVERY=${RootShell.q(RootRuntimeLayout.recovery.absolutePath)}
+[ ! -L "${'$'}RECOVERY" ] || exit 0
+if [ -d "${'$'}RECOVERY" ]; then
+    [ "${'$'}(stat -c %u "${'$'}RECOVERY")" = 0 ] &&
+        [ ! -L "${'$'}RECOVERY/lock" ] || exit 0
+    (flock -n -x 8 && [ ! -e "${'$'}RECOVERY/ipv4" ] &&
+        [ ! -e "${'$'}RECOVERY/ipv6" ] && [ ! -e "${'$'}RECOVERY/guard" ]) 8>"${'$'}RECOVERY/lock" || exit 0
+fi
 nohup "${'$'}BASE/bin/libasteriskd.so" boot --config "${'$'}BASE/boot/asteriskd.json" </dev/null >"${'$'}BASE/logs/boot.out" 2>&1 9>&- &
 # Keep the handoff lock until the native control socket has appeared.
 for attempt in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do

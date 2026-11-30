@@ -27,7 +27,6 @@ object RootCore {
     private val CORES get() = "$BASE/cores"
     private val CURRENT get() = "$BASE/current"
     private val PREVIOUS get() = "$BASE/previous"
-    private const val LEGACY_EXTERNAL_OPT_IN = "${RootRuntimeLayout.LEGACY_BASE}/external-opt-in-v1"
     private const val KEEP = 3
     private val labelPattern = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
     private fun validLabel(label: String) = labelPattern.matches(label)
@@ -37,54 +36,6 @@ object RootCore {
     // consent from /data/adb: that directory survives uninstall/clear data.
     private val externalSelection: File
         get() = File(SagerNet.application.noBackupFilesDir, "root-external-selection-v2")
-
-    /** Reuse an authorized core from the current installation, not old
-     * consent or executables left by a previous installation. */
-    internal fun migrateLegacyCores(): Boolean {
-        if (selectedExternalLabel() == null) return true
-        val from = RootShell.q("${RootRuntimeLayout.LEGACY_BASE}/cores")
-        val dest = RootShell.q(CORES)
-        val legacy = RootShell.q(RootRuntimeLayout.LEGACY_BASE)
-        return RootShell.run(
-            "set -e", "umask 077",
-            "test ! -L $from || exit 1",
-            "[ -d $from ] || exit 0",
-            "mkdir -p $dest && test ! -L $dest && chmod 700 $dest",
-            """
-            for dir in $from/*; do
-                [ -d "${'$'}dir" ] && [ ! -L "${'$'}dir" ] || continue
-                label=${'$'}{dir##*/}
-                case "${'$'}label" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) continue;; esac
-                [ "${'$'}{#label}" -le 128 ] || continue
-                src="${'$'}dir/sing-box"
-                [ -f "${'$'}src" ] && [ ! -L "${'$'}src" ] || continue
-                [ "${'$'}(stat -c %u "${'$'}src")" = 0 ] || continue
-                target=$dest/"${'$'}label"
-                if [ -e "${'$'}target" ]; then
-                    [ -d "${'$'}target" ] && [ ! -L "${'$'}target" ] || exit 1
-                    continue
-                fi
-                stage="${'$'}(mktemp -d $dest/.migration.XXXXXX)" || exit 1
-                if cp "${'$'}src" "${'$'}stage/sing-box" &&
-                    chmod 700 "${'$'}stage/sing-box" &&
-                    cmp -s "${'$'}src" "${'$'}stage/sing-box" &&
-                    mv "${'$'}stage" "${'$'}target"; then :; else
-                    rm -f "${'$'}stage/sing-box"; rmdir "${'$'}stage"; exit 1
-                fi
-            done
-            for marker in current previous; do
-                src=$legacy/"${'$'}marker"; target=${RootShell.q(BASE)}/"${'$'}marker"
-                [ -f "${'$'}src" ] && [ ! -L "${'$'}src" ] && [ ! -e "${'$'}target" ] || continue
-                label=${'$'}(cat "${'$'}src")
-                case "${'$'}label" in ''|[!A-Za-z0-9]*|*[!A-Za-z0-9._-]*) continue;; esac
-                [ "${'$'}{#label}" -le 128 ] && [ -x $dest/"${'$'}label"/sing-box ] || continue
-                printf '%s\n' "${'$'}label" > "${'$'}target.new"
-                mv -f "${'$'}target.new" "${'$'}target"
-            done
-            """.trimIndent(),
-            timeoutMs = 120_000
-        ).ok
-    }
 
     private fun selectedExternalLabel(): String? = runCatching {
         val file = externalSelection
@@ -264,8 +215,7 @@ object RootCore {
 
     /** Resolves the binary to run, falling back to the bundled one when the active core is unusable. */
     fun resolve(): Active? {
-        // No consent in this installation => bundled, even if a legacy
-        // root marker and downloaded core still exist after reinstall.
+        // No consent in this installation => bundled.
         selectedExternalLabel()?.let { label ->
             if (activeLabel() == label) {
                 val path = "$CORES/$label/sing-box"
@@ -318,7 +268,6 @@ object RootCore {
             "rm -rf $final && mv $stage $final",
             // atomic switch: rename(2) over a regular file
             "echo ${RootShell.q(safe)} > $CURRENT.tmp && mv -f $CURRENT.tmp $CURRENT",
-            "rm -f $LEGACY_EXTERNAL_OPT_IN",
             if (prev != null && prev != safe) "echo ${RootShell.q(prev)} > $PREVIOUS.tmp && mv -f $PREVIOUS.tmp $PREVIOUS" else "true",
             timeoutMs = 60_000
         )
@@ -355,7 +304,6 @@ object RootCore {
         return RootShell.run(
             "set -e",
             "echo ${RootShell.q(prev)} > $CURRENT.tmp && mv -f $CURRENT.tmp $CURRENT",
-            "rm -f $LEGACY_EXTERNAL_OPT_IN",
             if (cur != null) "echo ${RootShell.q(cur)} > $PREVIOUS.tmp && mv -f $PREVIOUS.tmp $PREVIOUS" else "true"
         ).ok && authorizeExternal(prev)
     }
@@ -365,8 +313,6 @@ object RootCore {
     fun useBundled(): Boolean {
         val file = externalSelection
         if (file.exists() && !file.delete()) return false
-        // Older versions used this marker. It is no longer authoritative.
-        RootShell.run("rm -f $LEGACY_EXTERNAL_OPT_IN")
         return true
     }
 
