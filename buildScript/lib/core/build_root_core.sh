@@ -33,6 +33,7 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 
 # Verify the core's JSON decoder accepts the Android byte array.
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerReservedJSON$' -v ./option )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -v ./common/chainstats )
 # Compile the real CPS parser and builders without unrelated stale upstream device tests.
 ( cd "$SB/../wireguard-nf" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -run '^TestNieFiggerCPS' -v device/obf*.go device/nf_cps_test.go )
 
