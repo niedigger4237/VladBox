@@ -312,11 +312,11 @@ object RootDaemon {
 
     // Never treat an inaccessible control socket, su timeout, or malformed
     // response as a confirmed crash. Paused service-control sessions are not failures.
-    internal fun health(): RootHealth = RootHealth.parse(control("status", 5000), OWNER)
+    internal fun health(): RootHealth = RootHealth.parse(control("status", 5000, telemetry = true), OWNER)
 
     // Read-only PID hint from the pinned asteriskd control snapshot.
     internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
-        RootMemoryPolicy.process(control("status", 3000), OWNER)
+        RootMemoryPolicy.process(control("status", 3000, telemetry = true), OWNER)
 
     // Use the same lock as shutdown so a late watchdog cannot reinstall rules
     // after the session has been invalidated. Identity distinguishes restarts
@@ -990,7 +990,7 @@ object RootDaemon {
     fun status(): String = RootShell.run("${RootShell.q(binary)} status 2>&1", timeoutMs = 5_000).out.trim()
 
     fun phase(): String? = runCatching {
-        val result = control("status", 5000) ?: return null
+        val result = control("status", 5000, telemetry = true) ?: return null
         if (result.get("code")?.asString != "ok") return null
         val snapshot = result.getAsJsonObject("snapshot") ?: return null
         if (snapshot.get("owner")?.asString != OWNER ||
@@ -1001,8 +1001,10 @@ object RootDaemon {
     private fun alive(): Boolean =
         RootShell.run("pgrep -x libasteriskd.so >/dev/null", timeoutMs = 3_000).ok
 
-    private fun control(command: String, timeout: Long): JsonObject? {
-        val response = if (command == "status")
+    private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject? {
+        // Startup, teardown, and tether transaction verification must not
+        // queue behind diagnostic telemetry or a busy reusable shell.
+        val response = if (telemetry && command == "status")
             RootShell.read("${RootShell.q(binary)} status", timeoutMs = timeout)
         else RootShell.run("${RootShell.q(binary)} $command", timeoutMs = timeout)
         return runCatching {
