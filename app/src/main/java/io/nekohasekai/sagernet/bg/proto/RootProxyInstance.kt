@@ -139,10 +139,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     internal fun startMonitoring() {
         if (!started || rootScope != null) return
+        val owner = service ?: return
+        if (owner.data.proxy !== this || owner.data.destroyed ||
+            owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         rootScope = scope
-        rootLooper = service?.let { RootTrafficLooper(it.data, scope) }
-        if (!waitingAtStart) rootLooper?.start()
+        rootLooper = RootTrafficLooper(owner.data, scope)
+        if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(
             RootDaemon.binary, supervisorPid, supervisorMode, serviceControlArmed,
             onHealth = ::applyObservedHealth,
