@@ -4,17 +4,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RootLogWakeupPolicyTest {
-    private val dir = "/data/adb/nekobox/run/logs"
     private val names = setOf("sing-box.log", "asteriskd.log", "error.log")
 
     @Test fun acceptsOnlyRelevantDirectoryEvents() {
-        assertTrue(RootLogWakeupPolicy.matches("c\t$dir\tsing-box.log", dir, names))
-        assertTrue(RootLogWakeupPolicy.matches("m\t$dir\terror.log", dir, names))
-        assertTrue(RootLogWakeupPolicy.matches("D\t$dir", dir, names))
-        assertFalse(RootLogWakeupPolicy.matches("a\t$dir\tsing-box.log", dir, names))
-        assertFalse(RootLogWakeupPolicy.matches("c\t$dir\tother.log", dir, names))
-        assertFalse(RootLogWakeupPolicy.matches("c\t/other\tsing-box.log", dir, names))
-        assertFalse(RootLogWakeupPolicy.matches("inotifyd: permission denied", dir, names))
+        // Linux inotify masks, identical to Android FileObserver constants.
+        assertTrue(RootLogWakeupPolicy.matches(0x02, "sing-box.log", names))
+        assertTrue(RootLogWakeupPolicy.matches(0x80, "error.log", names))
+        assertTrue(RootLogWakeupPolicy.matches(0x400, null, names))
+        assertFalse(RootLogWakeupPolicy.matches(0x01, "sing-box.log", names))
+        assertFalse(RootLogWakeupPolicy.matches(0x02, "other.log", names))
+        assertFalse(RootLogWakeupPolicy.matches(0x02, null, names))
     }
 
     @Test fun eventsNeverBypassBackoffOrBacklogDraining() {

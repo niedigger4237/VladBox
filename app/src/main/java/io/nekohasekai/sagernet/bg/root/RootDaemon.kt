@@ -607,47 +607,21 @@ object RootDaemon {
                 var failedPolls = 0
                 fun active() = !self.isInterrupted && tailer === self
                 while (active()) {
-                    // One bounded read transaction for all files; frame the binary chunks
-                    // with their index, inode and starting byte offset.
-                    val commands = mutableListOf<String>()
-                    for ((index, f) in files.withIndex()) {
-                        val off = offsets[f] ?: 0L
-                        val inode = identities[f].orEmpty()
-                        commands += """
-                            if [ -f ${RootShell.q(f)} ]; then
-                                meta=${'$'}(stat -c '%i %s' ${RootShell.q(f)} 2>/dev/null) || meta=''
-                                if [ -n "${'$'}meta" ]; then
-                                    set -- ${'$'}meta
-                                    ino=${'$'}1; size=${'$'}2; start=$off
-                                    if [ "${'$'}ino" != ${RootShell.q(inode)} ] || [ "${'$'}size" -lt "${'$'}start" ]; then start=0; fi
-                                    if [ "${'$'}size" -gt "${'$'}start" ] || [ "${'$'}ino" != ${RootShell.q(inode)} ] || [ "${'$'}start" != "$off" ]; then
-                                        printf '%s %s %s ' $index "${'$'}ino" "${'$'}start"
-                                        tail -c +${'$'}((start+1)) ${RootShell.q(f)} | head -c 65536 | base64 | tr -d '\r\n'
-                                        printf '\n'
-                                    fi
-                                fi
-                            fi
-                        """.trimIndent()
-                    }
-                    val result = RootShell.read(*commands.toTypedArray(), timeoutMs = 8000)
+                    val chunks = RootLogReader.read(files, offsets, identities)
                     if (!active()) break
                     var received = false
-                    if (result.ok) for (line in result.out.lineSequence()) {
+                    if (chunks != null) for (frame in chunks) {
                         if (!active()) break
-                        val parts = line.split(' ', limit = 4)
-                        if (parts.size < 3) continue
-                        val f = files.getOrNull(parts[0].toIntOrNull() ?: -1) ?: continue
-                        val inode = parts[1]
-                        val start = parts[2].toLongOrNull()?.takeIf { it >= 0 } ?: continue
+                        val f = frame.path
+                        val inode = frame.inode
+                        val start = frame.start
                         if (inode != identities[f] || start != (offsets[f] ?: 0L)) {
                             pending.remove(f)
                             discard.remove(f)
                             redactors.remove(f)
                         }
                         identities[f] = inode
-                        val chunk = runCatching {
-                            android.util.Base64.decode(parts.getOrElse(3) { "" }, android.util.Base64.DEFAULT)
-                        }.getOrNull() ?: continue
+                        val chunk = frame.bytes
                         offsets[f] = start + chunk.size
                         if (chunk.isEmpty()) continue
                         received = true
@@ -677,8 +651,8 @@ object RootDaemon {
                     }
                     // Diagnostic polling must not worsen process/thread exhaustion.
                     // Keep offsets on failures; retry without losing unread lines.
-                    failedPolls = if (result.ok) 0 else (failedPolls + 1).coerceAtMost(5)
-                    idlePolls = RootIdlePolling.nextLogIdlePolls(idlePolls, result.ok, received)
+                    failedPolls = if (chunks != null) 0 else (failedPolls + 1).coerceAtMost(5)
+                    idlePolls = RootIdlePolling.nextLogIdlePolls(idlePolls, chunks != null, received)
                     // Backlog must drain even if the writer has gone quiet.
                     // Event bursts never bypass the failure or active-read cadence.
                     val waitMs = RootLogWakeupPolicy.delayMs(failedPolls, received, idlePolls, wakeup.hasEvents)

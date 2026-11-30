@@ -59,7 +59,7 @@ internal object RootRuntimeLayout {
             val file = File(logs, name)
             if (file.exists() || runCatching { Os.lstat(file.absolutePath) }.isSuccess) {
                 val stat = Os.lstat(file.absolutePath)
-                if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_uid != Process.myUid() ||
+                if (!OsConstants.S_ISREG(stat.st_mode) || stat.st_uid !in listOf(0, Process.myUid()) ||
                     stat.st_nlink.toLong() != 1L || !file.delete()) return false
             }
             check(file.createNewFile())
