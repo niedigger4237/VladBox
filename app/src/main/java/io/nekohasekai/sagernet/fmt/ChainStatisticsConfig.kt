@@ -10,17 +10,18 @@ import com.google.gson.JsonParser
 internal object ChainStatisticsConfig {
     private const val MAX_COUNTERS = 1024
 
-    enum class Kind { ROUTED_PAYLOAD, EXTERNAL_MAPPING, UNAVAILABLE }
+    enum class Kind { ROUTED_PAYLOAD, EXTERNAL_MAPPING, WIREGUARD_DATAGRAM, UNAVAILABLE }
 
     data class Source(val kind: Kind, val key: String? = null)
 
     data class Plan(
         val routes: Set<String>,
         val mappings: Map<String, String>,
+        val wireGuardBoundaries: Map<String, String> = emptyMap(),
     ) {
         // Map a boundary to the hop carrying that traffic, not the hop
-        // opening its transport. A native detour remains unavailable until
-        // transparent TCP/UDP wrapping has passed integration tests.
+        // opening its transport. Generic TCP/UDP wrappers are not enabled:
+        // QUIC, Vision and multiplex may depend on concrete connection interfaces.
         fun source(chain: ChainTrafficMapping, index: Int): Source {
             val hop = chain.hops.getOrNull(index) ?: return Source(Kind.UNAVAILABLE)
             if (index == chain.hops.lastIndex) {
@@ -28,12 +29,16 @@ internal object ChainStatisticsConfig {
                     Source(Kind.ROUTED_PAYLOAD, "route:" + chain.entryTag)
                 else Source(Kind.UNAVAILABLE)
             }
-            val link = chain.hops[index + 1].linkToIngress
+            val downstream = chain.hops[index + 1]
+            val link = downstream.linkToIngress
             val inbound = link?.mappingInboundTag
-            return if (inbound != null && link.ingressTag == hop.outboundTag &&
+            if (inbound != null && link.ingressTag == hop.outboundTag &&
                 mappings[inbound] == hop.outboundTag)
-                Source(Kind.EXTERNAL_MAPPING, "inbound:" + inbound)
-            else Source(Kind.UNAVAILABLE)
+                return Source(Kind.EXTERNAL_MAPPING, "inbound:" + inbound)
+            if (link != null && !link.externalMapping && link.ingressTag == hop.outboundTag &&
+                !downstream.sharedOutbound && wireGuardBoundaries[downstream.outboundTag] == hop.outboundTag)
+                return Source(Kind.WIREGUARD_DATAGRAM, "detour:" + downstream.outboundTag)
+            return Source(Kind.UNAVAILABLE)
         }
     }
 
@@ -69,15 +74,45 @@ internal object ChainStatisticsConfig {
         return Plan(routes, mappings)
     }
 
+    /**
+     * Only the exact generated WireGuard endpoint can use the ClientBind
+     * counter. No protocol name heuristics and no generic detour wrapping.
+     * Keep the gate off until the native CI and device checks are complete.
+     */
+    fun wireGuardPlan(base: Plan, chains: Map<Long, ChainTrafficMapping>, config: JsonObject,
+                      enabled: Boolean = false): Plan {
+        if (!enabled) return base
+        val endpoints = config.getAsJsonArray("endpoints")?.mapNotNull {
+            it.takeIf { item -> item.isJsonObject }?.asJsonObject
+        }.orEmpty().groupBy { it.get("tag")?.asString }
+        val uses = chains.values.flatMap { it.hops }.groupingBy { it.outboundTag }.eachCount()
+        val boundaries = linkedMapOf<String, String>()
+        for (chain in chains.values.sortedBy { it.profileId }) {
+            for (hop in chain.hops) {
+                if (base.routes.size + base.mappings.size + boundaries.size >= MAX_COUNTERS) break
+                val link = hop.linkToIngress ?: continue
+                if (hop.external || hop.sharedOutbound || link.externalMapping ||
+                    uses[hop.outboundTag] != 1 || !validKey("detour:" + hop.outboundTag)) continue
+                val endpoint = endpoints[hop.outboundTag]?.singleOrNull() ?: continue
+                if (endpoint.get("type")?.asString != "wireguard" ||
+                    endpoint.get("detour")?.asString != link.ingressTag ||
+                    endpoint.has("nf_chain_counter")) continue
+                boundaries[hop.outboundTag] = link.ingressTag
+            }
+        }
+        return base.copy(wireGuardBoundaries = boundaries)
+    }
+
     /** Runtime-only extension. Never send private options to an installed
      * or external ROOT core, or leak them to portable exports.
      */
-    fun prepare(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): String {
+    fun prepare(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean,
+                enableWireGuardBoundaries: Boolean = false): String {
         if (!bundled || chains.isEmpty()) return config
-        val plan = plan(chains)
-        if (plan.routes.isEmpty() && plan.mappings.isEmpty()) return config
         return runCatching {
             val root = JsonParser.parseString(config).asJsonObject
+            val plan = wireGuardPlan(plan(chains), chains, root, enableWireGuardBoundaries)
+            if (plan.routes.isEmpty() && plan.mappings.isEmpty() && plan.wireGuardBoundaries.isEmpty()) return config
             val api = root.getAsJsonObject("experimental")?.getAsJsonObject("clash_api")
                 ?: return config
             val secret = api.get("secret")
@@ -90,6 +125,16 @@ internal object ChainStatisticsConfig {
             if (plan.mappings.isNotEmpty()) api.add("nf_chain_mappings", JsonObject().apply {
                 plan.mappings.forEach { (inbound, target) -> addProperty(inbound, target) }
             })
+            if (plan.wireGuardBoundaries.isNotEmpty()) {
+                root.getAsJsonArray("endpoints").forEach { element ->
+                    if (element.isJsonObject) {
+                        val endpoint = element.asJsonObject
+                        val tag = endpoint.get("tag")?.asString
+                        if (tag != null && tag in plan.wireGuardBoundaries)
+                            endpoint.addProperty("nf_chain_counter", "detour:" + tag)
+                    }
+                }
+            }
             root.toString()
         }.getOrDefault(config)
     }

@@ -61,4 +61,31 @@ class ChainStatisticsConfigTest {
         val long = chain(exit = "я".repeat(300), inbound = null)
         assertTrue(ChainStatisticsConfig.plan(mapOf(10L to long)).routes.isEmpty())
     }
+
+    @Test fun onlyVerifiedWireGuardEndpointCanUseNativeBoundaryCounter() {
+        val chain = chain(inbound = null)
+        val chains = mapOf(10L to chain)
+        val original = config.replace("\"outbounds\":[]", """
+            "outbounds":[{"tag":"g-1","type":"vless"}],
+            "endpoints":[{"tag":"proxy","type":"wireguard","detour":"g-1"}]
+        """.trimIndent())
+        val root = JsonParser.parseString(original).asJsonObject
+        val base = ChainStatisticsConfig.plan(chains)
+        assertTrue(ChainStatisticsConfig.wireGuardPlan(base, chains, root).wireGuardBoundaries.isEmpty())
+        val plan = ChainStatisticsConfig.wireGuardPlan(base, chains, root, enabled = true)
+        assertEquals(ChainStatisticsConfig.Source(ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM, "detour:proxy"), plan.source(chain, 0))
+        assertFalse(ChainStatisticsConfig.prepare(original, chains, true).contains("nf_chain_counter"))
+        val prepared = ChainStatisticsConfig.prepare(original, chains, true, enableWireGuardBoundaries = true)
+        assertEquals("detour:proxy", JsonParser.parseString(prepared).asJsonObject
+            .getAsJsonArray("endpoints")[0].asJsonObject.get("nf_chain_counter").asString)
+        assertEquals(original, ChainStatisticsConfig.prepare(original, chains, false, true))
+        for (unsupported in listOf("hysteria2", "tuic", "vless", "naive")) {
+            val other = original.replace("\"wireguard\"", "\"$unsupported\"")
+            assertFalse(ChainStatisticsConfig.prepare(other, chains, true, true).contains("nf_chain_counter"))
+        }
+        assertFalse(ChainStatisticsConfig.prepare(original.replace("\"detour\":\"g-1\"", "\"detour\":\"other\""),
+            chains, true, true).contains("nf_chain_counter"))
+        val shared = chain(inbound = null, sharedExit = true)
+        assertTrue(ChainStatisticsConfig.wireGuardPlan(base, mapOf(10L to shared), root, true).wireGuardBoundaries.isEmpty())
+    }
 }
