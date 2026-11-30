@@ -32,7 +32,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     @Volatile private var started = false
     internal fun isStartedForProbe(): Boolean = started
-    internal var startWaitingOverride: Boolean? = null
+    @Volatile internal var startWaitingOverride: Boolean? = null
     internal var waitingAtStart = false
         private set
     private var serviceControlArmed = false

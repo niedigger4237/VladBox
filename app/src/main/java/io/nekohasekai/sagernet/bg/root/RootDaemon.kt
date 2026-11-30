@@ -272,7 +272,7 @@ object RootDaemon {
             if (!exactInterface.matches(name) || name in internalInterfaces) return failure
             "$name:$index"
         }
-        val before = control("status", 5000) ?: return failure
+        val before = control("status", 5000, telemetry = true) ?: return failure
         if (RootHealth.parse(before, OWNER, startedSupervisorPid.takeIf { it > 0 }, mode.wire) != RootHealth.RUNNING) return failure
         val snapshot = before.getAsJsonObject("snapshot") ?: return failure
         val pid = snapshot.get("supervisorPid")?.asInt?.takeIf { it > 0 } ?: return failure
@@ -299,9 +299,9 @@ object RootDaemon {
             // outside the control callback and writes a nonce-bound acknowledgement.
             val deadline = SystemClock.elapsedRealtime() + 12000L
             while (SystemClock.elapsedRealtime() < deadline) {
-                val status = control("status", 5000)
+                val status = control("status", 5000, telemetry = true)
                 // A matching ACK is authoritative even if a pause followed commit.
-                val response = RootShell.run("cat ${RootShell.q(ack)} 2>/dev/null", timeoutMs = 3000)
+                val response = RootShell.read("cat ${RootShell.q(ack)} 2>/dev/null", timeoutMs = 3000)
                 if (response.ok && response.out == "$token applied") {
                     appliedDownstreams = observed
                     Logs.i("ROOT ${mode.wire}: downstream rules refreshed without restarting core")

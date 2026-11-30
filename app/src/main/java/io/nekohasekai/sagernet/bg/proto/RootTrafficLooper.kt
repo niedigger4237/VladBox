@@ -13,6 +13,11 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.ArrayBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import android.os.SystemClock
 
 /**
@@ -35,14 +40,10 @@ object RootClashApi {
             "(printf 'GET $path HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\nAuthorization: Bearer ${ClashApiSecret.value}\\r\\n\\r\\n'; sleep $seconds) | nc 127.0.0.1 $PORT; fi"
 
     private fun rootGet(path: String, seconds: Int): String {
-        // read until nc/curl closes stdout (the helper `sleep` keeps the shell alive longer, so don't wait for su itself)
-        val p = ProcessBuilder("su", "-c", rootScript(path, seconds)).redirectErrorStream(true).start()
-        val out = try {
-            p.inputStream.bufferedReader().readText().trim()
-        } finally {
-            p.destroyForcibly()
-        }
-        if (out.isBlank()) error("no response from the core API")
+        // Short probes are bounded and share the existing read-only ROOT shell.
+        val result = RootShell.read(rootScript(path, seconds), timeoutMs = (seconds.toLong() + 2L) * 1000L)
+        val out = result.out.trim()
+        if (!result.ok || out.isBlank()) error("no response from the core API")
         // nc returns the raw HTTP response, curl only the body
         return if (out.startsWith("HTTP/")) out.substringAfter("\r\n\r\n", out.substringAfter("\n\n", "")) else out
     }
@@ -85,6 +86,15 @@ object RootClashApi {
         }
     }
 
+    // HttpURLConnection.disconnect can wait for an active reader. Never
+    // create a new JVM thread for every pause/resume; excess close requests
+    // rely on the reader's own finally/read timeout instead.
+    private val closeExecutor by lazy {
+        ThreadPoolExecutor(1, 1, 30L, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(1),
+            { task -> Thread(task, "root-traffic-close").apply { isDaemon = true } },
+            ThreadPoolExecutor.DiscardPolicy()).apply { allowCoreThreadTimeOut(true) }
+    }
+
     /** Поток {"up":N,"down":M} раз в секунду (байт/с); [onSample] вызывается на каждую строку. */
     internal class TrafficStream {
         private val connection = AtomicReference<HttpURLConnection?>()
@@ -118,11 +128,13 @@ object RootClashApi {
 
         fun close() {
             stopped = true
-            process.getAndSet(null)?.destroyForcibly()
+            runCatching { process.getAndSet(null)?.destroyForcibly() }
             // HttpURLConnection.disconnect may block on a concurrent read.
             // Never run it on the Android UI thread.
             connection.getAndSet(null)?.let { c ->
-                Thread({ runCatching { c.disconnect() } }, "root-traffic-close").apply { isDaemon = true }.start()
+                // If the process is already resource constrained, the
+                // existing reader will still close the socket in finally.
+                runCatching { closeExecutor.execute { runCatching { c.disconnect() } } }
             }
         }
     }
@@ -140,7 +152,9 @@ object RootClashApi {
             }
         }
         handle.checkActive()
-        val p = ProcessBuilder("su", "-c", rootScript("/traffic", 3600)).redirectErrorStream(true).start()
+        val p = ProcessBuilder("su", "-c",
+            "exec timeout -k 1s 300s sh -c " + RootShell.q(rootScript("/traffic", 300)))
+            .redirectErrorStream(true).start()
         try {
             handle.attach(p)
             p.inputStream.bufferedReader().use { r ->
@@ -155,7 +169,10 @@ object RootClashApi {
             }
         } finally {
             handle.detach(p)
-            p.destroyForcibly()
+            runCatching { p.destroyForcibly() }
+            runCatching { p.inputStream.close() }
+            runCatching { p.outputStream.close() }
+            runCatching { p.errorStream.close() }
         }
     }
 
@@ -185,6 +202,7 @@ object RootClashApi {
 
 class RootTrafficLooper(private val data: BaseService.Data, private val sc: CoroutineScope) {
     private var job: Job? = null
+    private val streamGate = Mutex()
     @Volatile private var stream: RootClashApi.TrafficStream? = null
 
     @Synchronized
@@ -194,7 +212,14 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
         val handle = RootClashApi.TrafficStream()
         stream = handle
         job = sc.launch(Dispatchers.IO) {
-            try { loop(handle) } finally { handle.close() }
+            try {
+                // A resumed cycle waits for the previous reader to unwind;
+                // repeated pause/resume cannot accumulate streaming readers.
+                streamGate.withLock {
+                    handle.checkActive()
+                    loop(handle)
+                }
+            } finally { handle.close() }
         }
     }
 

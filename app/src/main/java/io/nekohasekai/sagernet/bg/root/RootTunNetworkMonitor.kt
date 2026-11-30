@@ -21,12 +21,6 @@ internal class RootTunNetworkMonitor(
     private val restart: (RootDaemon.DownstreamSnapshot) -> Boolean,
 ) {
     private val main = Handler(Looper.getMainLooper())
-    private val worker = ScheduledThreadPoolExecutor(1) { task ->
-        Thread(task, "root-tether-network").apply { isDaemon = true }
-    }.apply {
-        removeOnCancelPolicy = true
-        setExecuteExistingDelayedTasksAfterShutdownPolicy(false)
-    }
     private val monitor = TetherNetworkMonitor { reason -> request(reason) }
     private var pending: ScheduledFuture<*>? = null
     private var watchdog: ScheduledFuture<*>? = null
@@ -37,6 +31,16 @@ internal class RootTunNetworkMonitor(
     private var candidateSince = 0L
 
     companion object {
+        // A previous session may still be unwinding a bounded root command.
+        // Reuse one worker across sessions instead of allocating another thread.
+        private val worker by lazy {
+            ScheduledThreadPoolExecutor(1) { task ->
+                Thread(task, "root-tether-network").apply { isDaemon = true }
+            }.apply {
+                removeOnCancelPolicy = true
+                setKeepAliveTime(30L, TimeUnit.SECONDS)
+            }
+        }
         // Across service instances: avoid a restart storm while Android reconfigures the hotspot.
         private const val CONFIRM_MS = 1200L
         private const val MIN_RESTART_INTERVAL_MS = 10000L
@@ -183,7 +187,7 @@ internal class RootTunNetworkMonitor(
         watchdog?.cancel(false)
         pending = null
         watchdog = null
-        // Let an in-flight read-only root snapshot finish naturally.
-        worker.shutdown()
+        // An in-flight task may finish, but closed/epoch checks reject its
+        // results. The next session reuses this single worker.
     }
 }
