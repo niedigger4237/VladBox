@@ -353,9 +353,7 @@ class AssetsActivity : ThemedActivity() {
         suspend fun reloadAssets() {
             val dir = SagerNet.application.externalAssets
             val files = withContext(Dispatchers.IO) {
-                val internal = SagerNet.application.filesDir
-                val external = SagerNet.application.getExternalFilesDir(null)
-                Log.i("VladBoxSRS", "selected=${dir.absolutePath} exists=${dir.exists()} readable=${dir.canRead()} writable=${dir.canWrite()} internal=${internal.absolutePath} internalWritable=${internal.canWrite()} external=${external?.absolutePath} externalReadable=${external?.canRead()}")
+                Log.i("VladBoxSRS", "selected=${dir.absolutePath} exists=${dir.exists()} readable=${dir.canRead()} writable=${dir.canWrite()}")
                 val listed = dir.listFiles() ?: throw java.io.IOException("Cannot list SRS directory: ${dir.absolutePath} (exists=${dir.exists()}, readable=${dir.canRead()})")
                 val result = listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
                 Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")

@@ -40,7 +40,7 @@ internal object TetherCrashWatchdog {
         if (!RootRuntimeLayout.ensure()) return false
         val result = RootShell.run(
             "set -e", "umask 077",
-            "mkdir -p ${RootShell.q(DIR)} && test ! -L ${RootShell.q(DIR)} && test -d ${RootShell.q(DIR)} && test \"\$(stat -c %u ${RootShell.q(DIR)})\" = 0 && chmod 700 ${RootShell.q(DIR)}",
+            RootRuntimeLayout.rootDirectoryCommand(DIR),
             "test ! -L ${RootShell.q("$DIR/lock")}",
             "command -v flock >/dev/null && command -v timeout >/dev/null",
             "(timeout 8 flock -x 9) 9>${RootShell.q("$DIR/lock")}",
@@ -58,7 +58,7 @@ internal object TetherCrashWatchdog {
             }
             val target = "$DIR/$asset"
             RootShell.run("set -e", "umask 077",
-                "mkdir -p ${RootShell.q(DIR)} && test ! -L ${RootShell.q(DIR)} && chmod 700 ${RootShell.q(DIR)}",
+                RootRuntimeLayout.rootDirectoryCommand(DIR),
                 "cp ${RootShell.q(tmp)} ${RootShell.q(target + ".new")}",
                 "chmod 700 ${RootShell.q(target + ".new")}",
                 "mv -f ${RootShell.q(target + ".new")} ${RootShell.q(target)}").ok

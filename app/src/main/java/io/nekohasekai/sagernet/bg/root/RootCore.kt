@@ -257,9 +257,9 @@ object RootCore {
         val final = "$CORES/$safe"
         val prev = activeLabel()
         val r = RootShell.run(
-            "set -e",
-            "mkdir -p $CORES",
-            "rm -rf $stage && mkdir -p $stage",
+            "set -e", "umask 077",
+            RootRuntimeLayout.rootDirectoryCommand(CORES),
+            "rm -rf $stage && mkdir -m 700 $stage",
             "cp ${RootShell.q(binary)} $stage/sing-box && chmod 755 $stage/sing-box",
             // Validate the root-owned staged copy, not only the downloaded file.
             if (expectedHash != null) "test \"\$(sha256sum $stage/sing-box | cut -d ' ' -f 1)\" = ${RootShell.q(expectedHash)}" else "true",

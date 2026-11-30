@@ -32,6 +32,14 @@ internal object RootRuntimeLayout {
         privateDirectory(base) && privateDirectory(logs)
     }.getOrDefault(false)
 
+    /** Shell-side directory preparation for the root-owned children.
+     * The app owns the parent; never change its UID or grant wider access. */
+    fun rootDirectoryCommand(path: String): String {
+        require(File(path).parentFile == base) { "Not a direct private runtime child" }
+        val q = RootShell.q(path)
+        return "mkdir -p $q && test ! -L $q && test -d $q && test \"\$(stat -c %u $q)\" = 0 && chmod 700 $q || exit 1"
+    }
+
     /** Native log opener uses the parent owner. Precreate the other core
      * and helper logs as the app UID to retain private permissions/labels. */
     fun resetLogs(): Boolean = runCatching {

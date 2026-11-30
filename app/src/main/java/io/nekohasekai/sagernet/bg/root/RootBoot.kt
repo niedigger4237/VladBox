@@ -33,8 +33,8 @@ object RootBoot {
     internal fun quiesceMonitor(): Boolean {
         if (!RootRuntimeLayout.ensure()) return false
         val result = RootShell.run(
-            "set -e", "umask 077", "mkdir -p ${RootShell.q(BOOT)}",
-            "chmod 700 ${RootShell.q(BOOT)}",
+            "set -e", "umask 077", RootRuntimeLayout.rootDirectoryCommand(BOOT),
+            "test ! -L ${RootShell.q("$BOOT/manual-owner")} && test ! -L ${RootShell.q(monitorLock)}",
             "cat /proc/sys/kernel/random/boot_id > ${RootShell.q("$BOOT/manual-owner")}",
             "command -v flock >/dev/null 2>&1 || { echo 'ROOT handoff: flock unavailable' >&2; exit 1; }",
             "command -v timeout >/dev/null 2>&1 || { echo 'ROOT handoff: timeout unavailable' >&2; exit 1; }",
@@ -50,7 +50,9 @@ object RootBoot {
     fun stage(): String? {
         if (!DataStore.configurationStore.getBoolean("startOnBoot", false)) return null
         val names = listOf("libasteriskd.so", "libhevtun.so", "libbpf2socks.so", "libbpf-matcher.so", "libsingbox.so")
-        val cmds = mutableListOf("set -e", "umask 077", "mkdir -p ${RootShell.q(BIN)} ${RootShell.q(BOOT)}", "chmod 700 ${RootShell.q(BOOT)}", "rm -f ${RootShell.q(ready)}")
+        val cmds = mutableListOf("set -e", "umask 077",
+            RootRuntimeLayout.rootDirectoryCommand(BIN), RootRuntimeLayout.rootDirectoryCommand(BOOT),
+            "rm -f ${RootShell.q(ready)}")
         for (n in names) {
             val src = File(libDir, n)
             if (!src.isFile) continue
@@ -82,6 +84,11 @@ done
     [ "${'$'}(stat -c %u "${'$'}BASE")" = "${android.os.Process.myUid()}" ] || exit 0
 [ -f "${'$'}BASE/boot/ready" ] && [ -f "${'$'}BASE/boot/asteriskd.json" ] && [ -f "${'$'}BASE/boot/config.json" ] || exit 0
 [ -d "${'$'}BASE/logs" ] && [ ! -L "${'$'}BASE/logs" ] || exit 1
+for DIR in "${'$'}BASE/boot" "${'$'}BASE/bin"; do
+    [ -d "${'$'}DIR" ] && [ ! -L "${'$'}DIR" ] &&
+        [ "${'$'}(stat -c '%u:%a' "${'$'}DIR")" = '0:700' ] || exit 1
+done
+[ ! -L "${'$'}BASE/boot/monitor.lock" ] || exit 1
 # Serialize initial launch with interactive ownership handoff.
 command -v flock >/dev/null 2>&1 || exit 1
 command -v timeout >/dev/null 2>&1 || exit 1
@@ -99,8 +106,9 @@ GEN="${'$'}(cat "${'$'}BASE/boot/ready")"
 # unresolved ordinary VPN tether resources or an active recovery lease.
 RECOVERY=${RootShell.q(RootRuntimeLayout.recovery.absolutePath)}
 [ ! -L "${'$'}RECOVERY" ] || exit 0
-if [ -d "${'$'}RECOVERY" ]; then
-    [ "${'$'}(stat -c %u "${'$'}RECOVERY")" = 0 ] &&
+if [ -e "${'$'}RECOVERY" ]; then
+    [ -d "${'$'}RECOVERY" ] &&
+        [ "${'$'}(stat -c %u "${'$'}RECOVERY")" = 0 ] &&
         [ ! -L "${'$'}RECOVERY/lock" ] || exit 0
     (flock -n -x 8 && [ ! -e "${'$'}RECOVERY/ipv4" ] &&
         [ ! -e "${'$'}RECOVERY/ipv6" ] && [ ! -e "${'$'}RECOVERY/guard" ]) 8>"${'$'}RECOVERY/lock" || exit 0
@@ -202,7 +210,7 @@ fi
             val generation = java.util.UUID.randomUUID().toString()
             val result = RootShell.run(
                 "set -e", "umask 077",
-                "mkdir -p ${RootShell.q(BOOT)} && chmod 700 ${RootShell.q(BOOT)}",
+                RootRuntimeLayout.rootDirectoryCommand(BOOT),
                 "rm -f ${RootShell.q(ready)}",
                 "cp ${RootShell.q(core)} ${RootShell.q(bootCoreConfigPath + ".new")}",
                 "cp ${RootShell.q(daemon)} ${RootShell.q(bootConfigPath + ".new")}",
