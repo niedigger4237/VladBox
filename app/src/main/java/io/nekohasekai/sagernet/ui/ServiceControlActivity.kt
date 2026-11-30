@@ -3,6 +3,8 @@ package io.nekohasekai.sagernet.ui
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -34,6 +36,7 @@ import io.nekohasekai.sagernet.bg.root.validServiceControlBssids
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.compose.HubTheme
 
@@ -41,33 +44,39 @@ class ServiceControlActivity : ThemedActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(ComposeView(this).apply {
-            setContent { HubTheme { ServiceControlScreen { finish() } } }
+            setContent { HubTheme { ServiceControlScreen(lifecycle) { finish() } } }
         })
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ServiceControlScreen(close: () -> Unit) {
+private fun ServiceControlScreen(lifecycle: Lifecycle, close: () -> Unit) {
     val store = DataStore.configurationStore
     var revision by remember { mutableStateOf(0) }
     var serviceState by remember { mutableStateOf(DataStore.serviceState) }
     var rootMode by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            serviceState = DataStore.serviceState
-            rootMode = DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
-                Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
-            delay(500)
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                serviceState = DataStore.serviceState
+                rootMode = withContext(Dispatchers.IO) {
+                    DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
+                        Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
+                }
+                delay(500)
+            }
         }
     }
     var daemonPhase by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(rootMode, serviceState) {
+    LaunchedEffect(lifecycle, rootMode, serviceState) {
         daemonPhase = null
         if (rootMode && serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting)) {
-            while (true) {
-                daemonPhase = withContext(Dispatchers.IO) { RootDaemon.phase() }
-                delay(3000)
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    daemonPhase = runInterruptible(Dispatchers.IO) { RootDaemon.phase() }
+                    delay(3000)
+                }
             }
         }
     }
@@ -76,7 +85,9 @@ private fun ServiceControlScreen(close: () -> Unit) {
         return store.getBoolean(key, false)
     }
     val master = enabled("scEnabled")
-    val effectivePolicy = ServiceControl.toJson()
+    val effectivePolicy by produceState<com.google.gson.JsonObject?>(null, revision, store.observableRevision) {
+        value = withContext(Dispatchers.IO) { ServiceControl.toJson() }
+    }
     var page by rememberSaveable { mutableStateOf("home") }
     BackHandler(enabled = page != "home") { page = "home" }
     val pageTitle = when (page) {
@@ -124,15 +135,15 @@ private fun ServiceControlScreen(close: () -> Unit) {
                 ControlSwitch(stringResource(R.string.sc_enable), master, true, stringResource(R.string.sc_enable_sum)) {
                     store.putBoolean("scEnabled", it); revision++
                 }
-                val hasStart = ServiceControl.hasStartRule(ServiceControl.toJson())
+                val hasStart = effectivePolicy?.let(ServiceControl::hasStartRule) == true
                 ControlSwitch(stringResource(R.string.sc_monitor_only), enabled("scMonitorOnly"), master && (hasStart || enabled("scMonitorOnly")), stringResource(R.string.sc_monitor_only_sum)) {
                     store.putBoolean("scMonitorOnly", it); revision++
                 }
             }
             Text(stringResource(R.string.sc_ui_automation), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            ControlDestination(Icons.Default.Schedule, stringResource(R.string.sc_schedule), stringResource(R.string.sc_ui_schedule_desc), effectivePolicy.getAsJsonObject("schedule").get("enabled").asBoolean) { page = "schedule" }
-            ControlDestination(Icons.Default.Wifi, "Wi-Fi", stringResource(R.string.sc_ui_wifi_desc), effectivePolicy.getAsJsonObject("wifi").get("enabled").asBoolean) { page = "wifi" }
-            if (Build.VERSION.SDK_INT >= 33) ControlDestination(Icons.Default.Lock, stringResource(R.string.sc_keyguard), stringResource(R.string.sc_ui_keyguard_desc), effectivePolicy.getAsJsonObject("keyguard").get("enabled").asBoolean) { page = "keyguard" }
+            ControlDestination(Icons.Default.Schedule, stringResource(R.string.sc_schedule), stringResource(R.string.sc_ui_schedule_desc), effectivePolicy?.getAsJsonObject("schedule")?.get("enabled")?.asBoolean == true) { page = "schedule" }
+            ControlDestination(Icons.Default.Wifi, "Wi-Fi", stringResource(R.string.sc_ui_wifi_desc), effectivePolicy?.getAsJsonObject("wifi")?.get("enabled")?.asBoolean == true) { page = "wifi" }
+            if (Build.VERSION.SDK_INT >= 33) ControlDestination(Icons.Default.Lock, stringResource(R.string.sc_keyguard), stringResource(R.string.sc_ui_keyguard_desc), effectivePolicy?.getAsJsonObject("keyguard")?.get("enabled")?.asBoolean == true) { page = "keyguard" }
             }
             if (page == "schedule") ControlCard {
                 Text(stringResource(R.string.sc_schedule), style = MaterialTheme.typography.titleLarge)

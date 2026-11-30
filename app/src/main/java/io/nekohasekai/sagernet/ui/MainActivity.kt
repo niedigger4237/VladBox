@@ -464,19 +464,32 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private var serviceSnapshotJob: Job? = null
+
     override fun onServiceConnected(service: ISagerNetService) {
-        // State, session and event watermark are captured together in the service.
-        val snapshot = try { service.dashboardSessionState } catch (_: RemoteException) { null }
-        val state = snapshot?.getOrNull(0)?.toInt()?.let { BaseService.State.values().getOrNull(it) }
-            ?: BaseService.State.Idle
-        val sessionId = snapshot?.getOrNull(1) ?: 0L
-        snapshot?.getOrNull(2)?.let { connection.noteStateSnapshot(service, it) }
-        changeState(state, sessionId = sessionId)
-        refreshSelectorSelection(DataStore.selectedProxy)
+        // A ROOT supervisor transition can occupy the service's Main dispatcher.
+        // Never wait synchronously for its Binder snapshot on the UI thread.
+        serviceSnapshotJob?.cancel()
+        serviceSnapshotJob = lifecycleScope.launch {
+            val snapshot = withContext(Dispatchers.IO) {
+                try { service.dashboardSessionState } catch (_: RemoteException) { null }
+            } ?: return@launch
+            val state = snapshot.getOrNull(0)?.toInt()?.let { BaseService.State.values().getOrNull(it) }
+                ?: return@launch
+            val sessionId = snapshot.getOrNull(1) ?: return@launch
+            val at = snapshot.getOrNull(2) ?: return@launch
+            if (!connection.noteStateSnapshot(service, at)) return@launch
+            changeState(state, sessionId = sessionId)
+            refreshSelectorSelection(DataStore.selectedProxy)
+        }
     }
 
-    override fun onServiceDisconnected() = changeState(BaseService.State.Idle)
+    override fun onServiceDisconnected() {
+        serviceSnapshotJob?.cancel()
+        changeState(BaseService.State.Idle)
+    }
     override fun onBinderDied() {
+        serviceSnapshotJob?.cancel()
         changeState(BaseService.State.Idle)
         connection.disconnect(this)
         connection.connect(this, this)
@@ -546,6 +559,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        serviceSnapshotJob?.cancel()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)

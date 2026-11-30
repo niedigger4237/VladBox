@@ -67,8 +67,10 @@ class SagerConnection(
     @Volatile private var serviceCallback: ISagerNetServiceCallback? = null
     private var lastStateEventAt = 0L
 
-    fun noteStateSnapshot(source: ISagerNetService, at: Long) {
-        if (service === source) lastStateEventAt = maxOf(lastStateEventAt, at)
+    fun noteStateSnapshot(source: ISagerNetService, at: Long): Boolean {
+        if (service !== source || at <= lastStateEventAt) return false
+        lastStateEventAt = at
+        return true
     }
 
     // Each binding gets its own stub: callbacks queued by an old service
@@ -140,6 +142,11 @@ class SagerConnection(
     }
 
     override fun onServiceConnected(name: ComponentName?, binder: IBinder) {
+        // Android can reconnect a binding after the old service process died.
+        // Clean up the prior stub instead of crashing on a duplicate registration.
+        unregisterCallback()
+        if (listenForDeath) try { this.binder?.unlinkToDeath(this, 0) }
+        catch (_: NoSuchElementException) {}
         this.binder = binder
         val service = ISagerNetService.Stub.asInterface(binder)!!
         this.service = service
@@ -148,7 +155,6 @@ class SagerConnection(
         serviceCallback = stub
         try {
             if (listenForDeath) binder.linkToDeath(this, 0)
-            check(!callbackRegistered)
             service.registerCallback(stub, connectionId)
             callbackRegistered = true
         } catch (e: RemoteException) {

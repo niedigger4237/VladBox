@@ -35,9 +35,28 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         } catch (e: Exception) {
         }
 
-        ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
-            putExtra("sendLog", "NB4A Crash")
-        })
+        // Keep a crash report but do not repeatedly launch the same failing
+        // Application/Activity initialization. The marker survives APK updates.
+        val allowRebirth = runCatching {
+            val marker = java.io.File(app.noBackupFilesDir,
+                "crash-rebirth-" + android.os.Process.myUid() + "-" +
+                    SagerNet.application.process.hashCode())
+            val now = System.currentTimeMillis()
+            val previous = marker.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
+            if (!CrashRebirthPolicy.allow(now, previous)) false
+            else { marker.writeText(now.toString()); true }
+        }.getOrDefault(false)
+        if (allowRebirth) {
+            try {
+                ProcessPhoenix.triggerRebirth(app, Intent(app, BlankActivity::class.java).apply {
+                    putExtra("sendLog", "NB4A Crash")
+                })
+            } catch (_: Throwable) {
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }
+        } else {
+            android.os.Process.killProcess(android.os.Process.myPid())
+        }
     }
 
     fun formatThrowable(throwable: Throwable): String {
