@@ -534,6 +534,7 @@ object RootDaemon {
     // Never log the full core config: it contains credentials.
     private fun startTunDiagnostics(snapshot: DownstreamSnapshot, ipv6: Boolean) {
         stopTunDiagnostics()
+        if (tunDiagnostics?.isAlive == true) return
         val names = snapshot.names.filter { exactInterface.matches(it) && it !in internalInterfaces }
         tunDiagnostics = Thread({
             val self = Thread.currentThread()
@@ -596,19 +597,32 @@ object RootDaemon {
                 if (active()) Logs.w("ROOT TUN diagnostic failed: ${e.javaClass.simpleName}")
             }
         }, "root-tun-diagnostics").apply { isDaemon = true }
-        tunDiagnostics?.start()
+        try {
+            tunDiagnostics?.start()
+        } catch (_: OutOfMemoryError) {
+            tunDiagnostics = null
+            android.util.Log.w("RootDaemon", "ROOT TUN diagnostics disabled: thread resources exhausted")
+        }
     }
 
     private fun stopTunDiagnostics() {
-        val old = tunDiagnostics
-        tunDiagnostics = null
-        old?.interrupt()
+        val old = tunDiagnostics ?: return
+        old.interrupt()
+        // Retain a still-live reference: never spawn a second diagnostic thread.
+        if (old !== Thread.currentThread()) {
+            try { old.join(750L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        if (!old.isAlive) tunDiagnostics = null
     }
 
     /** forwards core/daemon log lines into the in-app log (Logs -> niefigger.log) while the service runs */
     @Synchronized
     fun startLogForward(mode: Mode? = null) {
         stopLogForward()
+        if (tailer?.isAlive == true) {
+            android.util.Log.w("RootDaemon", "ROOT log forwarding deferred: previous reader still closing")
+            return
+        }
         val files = listOf(coreLogPath, logPath, "$logDir/error.log") +
             if (mode == Mode.TUN2SOCKS) listOf("$logDir/tun2socks.log") else emptyList()
         val wakeup = RootLogWakeup(logDir, files.map { File(it).name }.toSet())
@@ -703,11 +717,17 @@ object RootDaemon {
     @Synchronized
     fun stopLogForward() {
         val old = tailer
-        tailer = null
         val observer = logWakeup
         logWakeup = null
         old?.interrupt()
         observer?.close()
+        // A cancelled reader may still be returning from root I/O.
+        // Keep the handle until it exits so quick profile switches cannot
+        // accumulate root-log-forward threads.
+        if (old != null && old !== Thread.currentThread()) {
+            try { old.join(750L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        if (old?.isAlive != true) tailer = null
     }
 
     /**

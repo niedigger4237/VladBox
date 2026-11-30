@@ -5,6 +5,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RootLifecyclePolicyTest {
+    @Test fun nativePauseWinsOverStaleConnectedStateDuringProfileSwitch() {
+        assertEquals(true, RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.INACTIVE))
+        assertEquals(false, RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.RUNNING))
+        assertNull(RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.TRANSITIONING))
+        assertNull(RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.UNKNOWN))
+        assertNull(RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.FAILED))
+        assertNull(RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.ABSENT))
+    }
+
     @Test fun preservesIntentDuringReload() {
         assertEquals(true, RootLifecyclePolicy.restartWaiting(State.Waiting, false))
         assertEquals(false, RootLifecyclePolicy.restartWaiting(State.Connected, true))

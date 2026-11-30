@@ -5,6 +5,8 @@ import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
+import io.nekohasekai.sagernet.bg.root.RootLifecyclePolicy
+import kotlinx.coroutines.delay
 import io.nekohasekai.sagernet.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withTimeoutOrNull
@@ -230,35 +232,63 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     fun urlTest(url: String, timeoutMs: Int): Int = RootClashApi.urlTest(url, timeoutMs)
 
     private fun stopMonitoring(): Job? {
-        val observation = observer?.stop()
+        val sessionJob = rootScope?.coroutineContext?.get(Job)
+        observer?.stop()
         observer = null
         tunNetworkMonitor?.close()
         tunNetworkMonitor = null
         rootLooper?.stop()
         rootLooper = null
-        rootScope?.coroutineContext?.get(kotlinx.coroutines.Job)?.cancel()
+        sessionJob?.cancel()
         rootScope = null
-        return observation
+        return sessionJob
     }
 
     /** Stop the native session before closing the app-side plugin pool.
      * Never retry a failed native shutdown synchronously from close(). */
     internal suspend fun stopNative(): Boolean {
-        val observation = stopMonitoring()
+        val owner = service
+        val sessionJob = stopMonitoring()
         if (!started) return true
-        return withContext(Dispatchers.IO + NonCancellable) {
+        // Capture on Main; a later manual Stop can still veto this restart.
+        val verifyPolicy = serviceControlArmed && owner?.data?.restartAfterStop == true
+        var verifiedWaiting: Boolean? = null
+        val cleaned = withContext(Dispatchers.IO + NonCancellable) {
             try {
-                // Native cleanup must still run if the telemetry pipe is stuck.
-                // Do not automatically restart over an unjoined observer.
-                val joined = observation == null ||
-                    withTimeoutOrNull(6000L) { observation.join(); true } == true
-                if (!joined) Logs.w("ROOT observer did not close within its join budget")
-                val cleaned = RootDaemon.shutdown()
-                cleaned && joined
+                // Join all session-owned coroutines, including traffic, rather
+                // than only the observer. Native cleanup must still run.
+                val joined = sessionJob == null ||
+                    withTimeoutOrNull(6000L) { sessionJob.join(); true } == true
+                if (!joined) Logs.w("ROOT session observers did not close within their join budget")
+                if (verifyPolicy && joined) {
+                    var health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
+                    if (health == RootHealth.TRANSITIONING) {
+                        delay(300L)
+                        health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
+                    }
+                    verifiedWaiting = RootLifecyclePolicy.verifiedRestartWaiting(health)
+                }
+                val stopped = RootDaemon.shutdown()
+                stopped && joined
             } finally {
                 started = false
             }
         }
+        // Never let a stale Connected UI snapshot undo a native policy pause.
+        // Uncertain/terminal native state is not authorization to start again.
+        if (verifyPolicy && owner != null && owner.data.proxy === this &&
+            owner.data.restartAfterStop && !owner.data.destroyed) {
+            val waiting = verifiedWaiting
+            if (waiting == null) {
+                owner.data.restartAfterStop = false
+                owner.data.nextRootStartWaiting = null
+                Logs.w("ROOT reload cancelled: native Service Control state not verified")
+            } else {
+                owner.data.nextRootStartWaiting = waiting
+                Logs.i("ROOT reload: verified native waiting=$waiting")
+            }
+        }
+        return cleaned
     }
 
     override fun close() {

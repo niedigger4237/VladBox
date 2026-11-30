@@ -268,7 +268,7 @@ class BaseService {
         AutoCloseable {
         private val callbacks = object : RemoteCallbackList<ISagerNetServiceCallback>() {
             override fun onCallbackDied(callback: ISagerNetServiceCallback?, cookie: Any?) {
-                callbackIdMap.remove(callback)
+                if (callback != null) callbackIdMap.remove(callback)
                 super.onCallbackDied(callback, cookie)
             }
         }
