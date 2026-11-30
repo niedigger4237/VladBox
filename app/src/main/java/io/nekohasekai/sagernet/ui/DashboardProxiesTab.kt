@@ -24,12 +24,13 @@ internal data class DashboardProxyGroup(val name: String, val type: String, val 
 @Composable
 internal fun DashboardProxiesTab(
     connected: Boolean,
+    tabs: DashboardTabState,
     groups: List<DashboardProxyGroup> = emptyList(),
     onSelect: ((String, String) -> Unit)? = null,
     onTest: ((String) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    var selectedGroup by remember { mutableStateOf<String?>(null) }
+    val selectedGroup = tabs.selectedGroup
     var expanded by remember { mutableStateOf(false) }
     val group = groups.firstOrNull { it.name == selectedGroup } ?: groups.firstOrNull()
     val colors = MaterialTheme.colorScheme
@@ -54,7 +55,7 @@ internal fun DashboardProxiesTab(
                             TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text((if (group.synthetic) "All" else if (group.type.equals("URLTest", true) || group.type.equals("Fallback", true)) "Auto" else group.type) + " ▾") }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 groups.forEach { item ->
-                                    DropdownMenuItem(text = { Text(item.label) }, onClick = { selectedGroup = item.name; expanded = false })
+                                    DropdownMenuItem(text = { Text(item.label) }, onClick = { tabs.selectedGroup = item.name; expanded = false })
                                 }
                             }
                         }
@@ -74,7 +75,8 @@ internal fun DashboardProxiesTab(
                 Text("No servers available", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
                 OutlinedCard(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    LazyColumn(Modifier.fillMaxSize()) {
+                    val listState = remember(group.name, tabs) { tabs.proxyList(group.name) }
+                    LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         itemsIndexed(group.nodes, key = { _, node -> node.name }) { index, node ->
                             val active = node.name == group.selected
                             Surface(color = if (active) colors.secondaryContainer else Color.Transparent,
@@ -132,7 +134,7 @@ private fun proxyFlag(countryCode: String?): String {
 
 
 @Composable
-internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
+internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }
     var error by remember(connected) { mutableStateOf<String?>(null) }
     var busy by remember(connected) { mutableStateOf(false) }
@@ -203,7 +205,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
         }
     }
     Column(Modifier.fillMaxSize()) {
-    DashboardProxiesTab(connected, groups, modifier = Modifier.weight(1f),
+    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f),
         onSelect = if (busy || displayedSessionId == 0L) null else { group, node ->
             val sessionId = displayedSessionId
             action(refreshAfter = false) {

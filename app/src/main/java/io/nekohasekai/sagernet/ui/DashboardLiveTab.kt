@@ -89,12 +89,13 @@ internal fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
 
 @Composable
 internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
-    searching: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
+    tabs: DashboardTabState,
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var entries by remember(tab, connected) { mutableStateOf(emptyList<DashboardEntry>()) }
     var error by remember(tab, connected) { mutableStateOf<String?>(null) }
     var loaded by remember(tab, connected) { mutableStateOf(false) }
-    var query by remember(tab) { mutableStateOf("") }
+    val query = tabs.connections.query
+    val searching = tabs.connections.open
     LaunchedEffect(tab, connected) {
         if (!connected) return@LaunchedEffect
         val normalMs = 2000L
@@ -159,9 +160,8 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                 }
             }, confirmButton = { TextButton(onClick = { selectedId = null }) { Text("Close") } })
     }
-    var routeFilter by remember(tab) { mutableStateOf("All") }
+    val routeFilter = tabs.routeFilter
     var filterMenu by remember { mutableStateOf(false) }
-    LaunchedEffect(searching) { if (!searching) query = "" }
     val colors = MaterialTheme.colorScheme
     Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = .35f))) {
@@ -175,13 +175,13 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                     }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                         listOf("All", "Proxy", "Direct", "Other").forEach { option ->
-                            DropdownMenuItem(text = { Text(if (routeFilter == option) "✓  $option" else option) }, onClick = { routeFilter = option; filterMenu = false })
+                            DropdownMenuItem(text = { Text(if (routeFilter == option) "✓  $option" else option) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })
                         }
-                        DropdownMenuItem(text = { Text("Search") }, onClick = { onSearchChange(!searching); filterMenu = false })
+                        DropdownMenuItem(text = { Text("Search") }, onClick = { tabs.connections.setOpen(!searching); filterMenu = false })
                     }
                 }
             }
-            if (searching) OutlinedTextField(value = query, onValueChange = { query = it },
+            if (searching) OutlinedTextField(value = query, onValueChange = { tabs.connections.setQuery(it) },
                 placeholder = { Text("Search connections") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (!connected || error != null || !loaded || entries.isEmpty()) {
                 Text(if (!connected) "Service is not running" else error ?: if (!loaded) "Loading…" else "No connections",
@@ -193,7 +193,9 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                 }
             }
             if (entries.isNotEmpty() && filtered.isEmpty()) Text("No matching connections", color = colors.onSurfaceVariant)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
+            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = tabs.connections.listState,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
               items(filtered, key = { it.id }) { item ->
                 val direct = item.route == DashboardConnectionPolicy.Route.DIRECT
                 val proxy = item.route == DashboardConnectionPolicy.Route.PROXY

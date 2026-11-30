@@ -11,9 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -65,8 +63,8 @@ class DashboardFragment : ToolbarFragment() {
                 HubTheme {
                     val ui by model.state.collectAsState()
                     val connected = ui.serviceState.connected
-                    var tab by rememberSaveable { mutableStateOf(0) }
-                    var searchOpen by rememberSaveable { mutableStateOf(false) }
+                    val tabs = model.dashboardTabs
+                    val tab = tabs.tab
                     var menuOpen by remember { mutableStateOf(false) }
                     // History is fed by the existing service speed callbacks.
                     // The clock only ages the visible chart; it never polls the core.
@@ -92,14 +90,14 @@ class DashboardFragment : ToolbarFragment() {
                             Icon(painterResource(R.drawable.ic_dash_symbol_shield), contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
                             Text("Dashboard", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            IconButton(onClick = { if (tab != 1 && tab != 3) { tab = 1; searchOpen = true } else searchOpen = !searchOpen }) {
+                            IconButton(onClick = { tabs.toggleSearch() }) {
                                 Icon(painterResource(R.drawable.ic_dash_symbol_search), contentDescription = "Search dashboard", tint = MaterialTheme.colorScheme.onSurface)
                             }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.ic_dash_symbol_more_vert), contentDescription = "Dashboard menu") }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                                     listOf("Overview", "Connections", "Proxies", "Rules").forEachIndexed { index, label ->
-                                        DropdownMenuItem(text = { Text(label) }, onClick = { tab = index; searchOpen = false; menuOpen = false })
+                                        DropdownMenuItem(text = { Text(label) }, onClick = { tabs.tab = index; menuOpen = false })
                                     }
                                     DropdownMenuItem(text = { Text("Return to configuration") }, onClick = { menuOpen = false; activity.displayFragmentWithId(R.id.nav_configuration) })
                                 }
@@ -107,7 +105,7 @@ class DashboardFragment : ToolbarFragment() {
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             listOf("Overview", "Connections", "Proxies", "Rules").forEachIndexed { index, label ->
-                                Surface(modifier = Modifier.weight(1f).clickable { tab = index; searchOpen = false }, shape = RoundedCornerShape(18.dp),
+                                Surface(modifier = Modifier.weight(1f).clickable { tabs.tab = index }, shape = RoundedCornerShape(18.dp),
                                     color = androidx.compose.animation.animateColorAsState(if (tab == index) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).value) {
                                     Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                         DashboardTabIcon(index)
@@ -116,7 +114,7 @@ class DashboardFragment : ToolbarFragment() {
                                 }
                             }
                         }
-                        val tabScroll = key(tab) { rememberScrollState() }
+                        val tabScroll = tabs.overviewScroll
                         // Connections owns a LazyColumn and must receive a finite height.
                         val contentModifier = Modifier.weight(1f).fillMaxWidth().let {
                             if (tab != 0) it else it.verticalScroll(tabScroll)
@@ -214,18 +212,18 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                     }
                                 }
-                                DashboardMemory(dashboardVisible, connected, ui.mode) { activity.connection.service }
+                                DashboardMemory(dashboardVisible, connected, ui.mode, tabs) { activity.connection.service }
                             } else if (tab == 2) {
                                 key(ui.trafficSessionId) {
-                                    DashboardLiveProxies(connected, ui.trafficSessionId, model.dashboardCache) { activity.connection.service }
+                                    DashboardLiveProxies(connected, ui.trafficSessionId, model.dashboardCache, tabs) { activity.connection.service }
                                 }
                             } else if (tab == 3) {
                                 key(ui.trafficSessionId) {
-                                    DashboardLiveRules(connected, ui.trafficSessionId, model.dashboardCache, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                    DashboardLiveRules(connected, ui.trafficSessionId, model.dashboardCache, tabs.rules) { activity.connection.service }
                                 }
                             } else {
                                 key(ui.trafficSessionId) {
-                                    DashboardLiveTab(tab, connected, ui.trafficSessionId, model.dashboardCache, searchOpen, { searchOpen = it }) { activity.connection.service }
+                                    DashboardLiveTab(tab, connected, ui.trafficSessionId, model.dashboardCache, tabs) { activity.connection.service }
                                 }
                             }
                         }
@@ -261,11 +259,11 @@ private fun DashboardTabIcon(index: Int) {
 }
 
 @Composable
-private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String,
+private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState,
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     val rootMode = mode.contains("root", ignoreCase = true) || mode.contains("tproxy", ignoreCase = true)
     var sample by remember(connected, mode) { mutableStateOf<DashboardMemorySample?>(null) }
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    val expanded = tabs.memoryExpanded
     LaunchedEffect(visible, connected, mode, expanded) {
         while (visible) {
             val binder = service()
@@ -306,7 +304,7 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String,
                     }
                 }
                 Text("Memory usage", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { expanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (expanded) "Less" else "Details") }
+                TextButton(onClick = { tabs.memoryExpanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (expanded) "Less" else "Details") }
             }
             val current = sample
             fun mb(value: Long?): String = value?.let { String.format(java.util.Locale.getDefault(), "%.1f MiB", it / 1048576.0) } ?: "—"

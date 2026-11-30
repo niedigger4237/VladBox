@@ -10,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -22,11 +21,11 @@ import androidx.compose.ui.unit.dp
 internal data class DashboardRule(val type: String, val payload: String, val target: String, val order: Int = 0)
 
 @Composable
-internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = emptyList(), status: String? = null, searchOpen: Boolean = false, onSearchChange: (Boolean) -> Unit = {}) {
-    var query by rememberSaveable { mutableStateOf("") }
+internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = emptyList(), status: String? = null, search: DashboardTabState.Search) {
+    val query = search.query
+    val searchOpen = search.open
     var detail by remember(connected, rules) { mutableStateOf<DashboardRule?>(null) }
     val colors = MaterialTheme.colorScheme
-    LaunchedEffect(searchOpen) { if (!searchOpen) query = "" }
     detail?.let { rule ->
         AlertDialog(onDismissRequest = { detail = null },
             title = { Text("#${rule.order} · ${ruleLabel(rule)}") },
@@ -49,12 +48,12 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Routing rules" + if (rules.isNotEmpty()) " (${rules.size})" else "",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { onSearchChange(!searchOpen) }) {
+                IconButton(onClick = { search.setOpen(!searchOpen) }) {
                     Icon(androidx.compose.ui.res.painterResource(io.nekohasekai.sagernet.R.drawable.ic_dash_symbol_search), contentDescription = "Search rules")
                 }
             }
             if (searchOpen) {
-                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(), singleLine = true,
+                OutlinedTextField(query, { search.setQuery(it) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Search rules") })
             }
             if (filtered.isEmpty()) {
@@ -62,7 +61,9 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
                     Modifier.padding(vertical = 12.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
             Text("Core routing rules · evaluation order", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
+            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = search.listState,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
               itemsIndexed(filtered, key = { index, rule -> if (rule.order > 0) rule.order else -index - 1 }) { _, rule ->
                 OutlinedCard(Modifier.fillMaxWidth().clickable { detail = rule }, border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = .55f)), shape = RoundedCornerShape(10.dp),
                     colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceVariant.copy(alpha = .35f))) {
@@ -116,7 +117,7 @@ private fun RuleTypeIcon(type: String) {
 
 @Composable
 internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
-    searchOpen: Boolean = false, onSearchChange: (Boolean) -> Unit = {},
+    search: DashboardTabState.Search,
     service: () -> io.nekohasekai.sagernet.aidl.ISagerNetService?) {
     var rules by remember(connected) { mutableStateOf(emptyList<DashboardRule>()) }
     var status by remember(connected) { mutableStateOf<String?>("Loading…") }
@@ -158,7 +159,7 @@ internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: Dash
             kotlinx.coroutines.delay(retryMs)
         }
     }
-    DashboardRulesTab(connected, rules, status, searchOpen, onSearchChange)
+    DashboardRulesTab(connected, rules, status, search)
 }
 
 private fun ruleLabel(rule: DashboardRule): String = DashboardRulePolicy.label(rule.type, rule.payload)

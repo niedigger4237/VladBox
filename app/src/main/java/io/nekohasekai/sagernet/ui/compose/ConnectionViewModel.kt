@@ -22,9 +22,11 @@ class ConnectionViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(ConnectionUiState())
     val state = mutableState.asStateFlow()
     internal val dashboardCache = io.nekohasekai.sagernet.ui.DashboardSessionCache()
+    internal val dashboardTabs = io.nekohasekai.sagernet.ui.DashboardTabState()
 
     fun updateServiceState(value: io.nekohasekai.sagernet.bg.BaseService.State, sessionId: Long = 0L) {
         dashboardCache.setSession(if (value.connected) sessionId else 0L)
+        dashboardTabs.setSession(if (value.connected) sessionId else 0L)
         mutableState.update {
             val current = if (value.connected) sessionId else 0L
             if (!DashboardTrafficHistory.sameSession(it.trafficSessionId, current))
