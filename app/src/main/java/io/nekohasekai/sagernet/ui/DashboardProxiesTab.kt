@@ -153,44 +153,23 @@ internal fun DashboardLiveProxies(connected: Boolean, service: () -> io.nekohase
                 binder.getDashboardProfiles(sessionId)
             }
             check(snapshot.isNotBlank()) { "Service session changed" }
-            metadata = org.json.JSONObject(snapshot)
+            metadata = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                org.json.JSONObject(snapshot)
+            }
             metadataSession = sessionId
             outcomes = emptyMap()
         }
-        val profiles = metadata.optJSONObject("profiles")
-        val managedSelector = metadata.optBoolean("managedSelector")
-        val proxies = dashboardGet("proxies").getJSONObject("proxies")
-        val refreshedGroups = proxies.keys().asSequence().mapNotNull { name ->
-            val item = proxies.optJSONObject(name) ?: return@mapNotNull null
-            val all = item.optJSONArray("all") ?: return@mapNotNull null
-            val nodes = (0 until all.length()).map { index ->
-                val tag = all.getString(index)
-                val nodeData = proxies.optJSONObject(tag)
-                val history = nodeData?.optJSONArray("history")
-                val last = history?.optJSONObject(history.length() - 1)
-                val delay = last?.optInt("delay")?.takeIf { it > 0 }
-                val key = last?.toString().orEmpty()
-                val profile = profiles?.optJSONObject(tag)
-                val label = profile?.optString("name")?.takeIf { it.isNotBlank() }
-                val protocol = profile?.optString("protocol")?.takeIf { it.isNotBlank() }
-                    ?: nodeData?.optString("type")?.takeIf { it.isNotBlank() }
-                val country = sequenceOf(nodeData?.optString("countryCode"), nodeData?.optString("country"))
-                    .filterNotNull().map { it.uppercase(java.util.Locale.ROOT) }.firstOrNull { it in java.util.Locale.getISOCountries() }
-                val outcome = outcomes[tag]?.takeIf { it.historyKey == key }
-                DashboardProxyNode(tag, if (outcome != null) outcome.delay else delay, countryCode = country,
-                    displayName = label ?: tag, protocol = protocol, historyKey = key,
-                    failed = outcome != null && outcome.delay == null)
-            }
-            DashboardProxyGroup(name, item.optString("type"), item.optString("now"), nodes.distinctBy { it.name },
-                synthetic = name == "GLOBAL" && item.optString("type").equals("Fallback", true))
-        }.sortedBy { DashboardProxyPolicy.priority(it.name, it.synthetic, managedSelector) }.toList()
+        val metadataSnapshot = metadata
+        val outcomeSnapshot = outcomes
+        val response = dashboardGet("proxies")
+        val refreshed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            DashboardProxyPolicy.snapshot(response, metadataSnapshot, outcomeSnapshot)
+        }
         val confirmedSession = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { binder.selectorSessionId }
         check(service() === binder && confirmedSession == sessionId) { "Service session changed" }
-        outcomes = outcomes.filter { (tag, outcome) ->
-            refreshedGroups.any { group -> group.nodes.any { it.name == tag && it.historyKey == outcome.historyKey } }
-        }
+        outcomes = refreshed.outcomes
         displayedSessionId = sessionId
-        groups = refreshedGroups
+        groups = refreshed.groups
         } finally { refreshLock.unlock() }
     }
     LaunchedEffect(connected, busy) {
@@ -277,13 +256,13 @@ internal fun DashboardLiveProxies(connected: Boolean, service: () -> io.nekohase
                 refresh()
                 verifySession()
                 check(displayedSessionId == sessionId) { "Service session changed" }
-                val byTag = groups.flatMap { it.nodes }.associateBy { it.name }
-                outcomes = outcomes + tags.mapNotNull { tag ->
-                    byTag[tag]?.let { tag to DashboardProxyPolicy.Outcome(results[tag], it.historyKey) }
-                }.toMap()
-                groups = groups.map { g -> g.copy(nodes = g.nodes.map { n ->
-                    if (n.name in tags) n.copy(delay = results[n.name], failed = results[n.name] == null) else n
-                }) }
+                val snapshot = DashboardProxyPolicy.Snapshot(groups, outcomes)
+                val updated = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                    DashboardProxyPolicy.applyTestResults(snapshot, tags.toHashSet(), results)
+                }
+                verifySession()
+                outcomes = updated.outcomes
+                groups = updated.groups
                 val failed = tags.count { it !in results }
                 if (failed > 0) error("Delay test failed for $failed server(s)")
             }
