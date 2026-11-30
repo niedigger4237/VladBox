@@ -8,12 +8,12 @@ class DashboardTabStateTest {
         val tabs = DashboardTabState()
         tabs.toggleSearch()
         assertEquals(1, tabs.tab)
-        tabs.connections.setQuery("example")
+        tabs.connections.changeQuery("example")
         tabs.changeRouteFilter("Proxy")
         val connectionList = tabs.connections.listState
         tabs.tab = 3
         tabs.toggleSearch()
-        tabs.rules.setQuery("Domain")
+        tabs.rules.changeQuery("Domain")
         tabs.tab = 1
         assertTrue(tabs.connections.open)
         assertEquals("example", tabs.connections.query)

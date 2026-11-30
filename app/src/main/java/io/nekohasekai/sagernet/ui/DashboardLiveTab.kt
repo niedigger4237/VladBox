@@ -177,11 +177,11 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                         listOf("All", "Proxy", "Direct", "Other").forEach { option ->
                             DropdownMenuItem(text = { Text(if (routeFilter == option) "✓  $option" else option) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })
                         }
-                        DropdownMenuItem(text = { Text("Search") }, onClick = { tabs.connections.setOpen(!searching); filterMenu = false })
+                        DropdownMenuItem(text = { Text("Search") }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })
                     }
                 }
             }
-            if (searching) OutlinedTextField(value = query, onValueChange = { tabs.connections.setQuery(it) },
+            if (searching) OutlinedTextField(value = query, onValueChange = { tabs.connections.changeQuery(it) },
                 placeholder = { Text("Search connections") }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (!connected || error != null || !loaded || entries.isEmpty()) {
                 Text(if (!connected) "Service is not running" else error ?: if (!loaded) "Loading…" else "No connections",

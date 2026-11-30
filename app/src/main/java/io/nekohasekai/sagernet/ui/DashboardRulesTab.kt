@@ -48,12 +48,12 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Routing rules" + if (rules.isNotEmpty()) " (${rules.size})" else "",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { search.setOpen(!searchOpen) }) {
+                IconButton(onClick = { search.changeOpen(!searchOpen) }) {
                     Icon(androidx.compose.ui.res.painterResource(io.nekohasekai.sagernet.R.drawable.ic_dash_symbol_search), contentDescription = "Search rules")
                 }
             }
             if (searchOpen) {
-                OutlinedTextField(query, { search.setQuery(it) }, Modifier.fillMaxWidth(), singleLine = true,
+                OutlinedTextField(query, { search.changeQuery(it) }, Modifier.fillMaxWidth(), singleLine = true,
                     label = { Text("Search rules") })
             }
             if (filtered.isEmpty()) {

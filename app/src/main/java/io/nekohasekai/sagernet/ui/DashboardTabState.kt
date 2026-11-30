@@ -38,12 +38,12 @@ internal class DashboardTabState {
         var listState by mutableStateOf(Position())
             private set
 
-        fun setOpen(value: Boolean) {
+        fun changeOpen(value: Boolean) {
             open = value
-            if (!value) setQuery("")
+            if (!value) changeQuery("")
         }
 
-        fun setQuery(value: String) {
+        fun changeQuery(value: String) {
             if (query == value) return
             query = value
             resetList()
@@ -60,11 +60,11 @@ internal class DashboardTabState {
 
     fun toggleSearch() {
         when (tab) {
-            1 -> connections.setOpen(!connections.open)
-            3 -> rules.setOpen(!rules.open)
+            1 -> connections.changeOpen(!connections.open)
+            3 -> rules.changeOpen(!rules.open)
             else -> {
                 tab = 1
-                connections.setOpen(true)
+                connections.changeOpen(true)
             }
         }
     }
