@@ -121,7 +121,7 @@ object WireGuardConf {
             appendLine("[Interface]")
             appendLine("PrivateKey = ${clean(bean.privateKey)}")
             appendLine("Address = ${list(bean.localAddress)}")
-            appendLine("MTU = ${bean.mtu}")
+            appendLine("MTU = ${effectiveWireGuardMtu(bean)}")
             if (bean.wgListenPort > 0) appendLine("ListenPort = ${bean.wgListenPort}")
             if (!bean.isAmnezia && bean.reserved.isNotBlank()) appendLine("Reserved = ${clean(bean.reserved)}")
             if (bean.isAmnezia) {

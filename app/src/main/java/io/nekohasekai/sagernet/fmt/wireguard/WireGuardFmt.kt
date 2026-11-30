@@ -50,6 +50,18 @@ fun reservedBytes(text: String): List<Int>? {
         ((digits[2] and 3) shl 6) or digits[3])
 }
 
+/** Estimate the initial tunnel MTU, not the actual path MTU.
+ * Preserve explicit values and the existing manual default (1280).
+ * S4 adds bytes to each AWG transport packet; never use stale S4 for plain WG.
+ */
+fun automaticWireGuardMtu(isAmnezia: Boolean, s4: Int): Int =
+    (1408 - if (isAmnezia) s4.coerceIn(0, 65535) else 0).coerceAtLeast(1280)
+
+fun effectiveWireGuardMtu(bean: WireGuardBean): Int {
+    require(bean.mtu in 0..65535) { "Invalid WireGuard MTU" }
+    return if (bean.mtu == 0) automaticWireGuardMtu(bean.isAmnezia, bean.awgS4) else bean.mtu
+}
+
 /** "10.0.0.2" -> "10.0.0.2/32", "fd00::2" -> "fd00::2/128"; prefixes are kept. */
 private fun String.asPrefix(): String {
     val v = trim()
@@ -68,7 +80,7 @@ fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: B
         type = "wireguard"
         address = bean.localAddress.listByLineOrComma().map { it.asPrefix() }
         private_key = bean.privateKey
-        mtu = bean.mtu
+        mtu = effectiveWireGuardMtu(bean)
         if (bean.system) system = true
         if (bean.workers > 0) workers = bean.workers
         bean.udpTimeout.trim().takeIf { it.isNotEmpty() }?.let { udp_timeout = it }

@@ -62,6 +62,25 @@ class WireGuardCompatibilityTest {
         assertTrue(imported.warnings.any { it.contains("Reserved ignored") })
     }
 
+    @Test fun automaticMtuUsesOnlyAwgTransportPadding() {
+        assertEquals(1408, automaticWireGuardMtu(false, 64))
+        assertEquals(1408, automaticWireGuardMtu(true, 0))
+        assertEquals(1376, automaticWireGuardMtu(true, 32))
+        assertEquals(1280, automaticWireGuardMtu(true, 128))
+        assertEquals(1280, automaticWireGuardMtu(true, 65535))
+        val bean = WireGuardConf.parse(conf)
+        assertEquals(1280, effectiveWireGuardMtu(bean))
+        bean.mtu = 1300
+        bean.awgS4 = 32
+        assertEquals(1300, buildSingBoxEndpointWireguardBean(bean).mtu.toInt())
+        bean.mtu = 0
+        assertEquals(1376, buildSingBoxEndpointWireguardBean(bean).mtu.toInt())
+        assertEquals(1376, WireGuardConf.parse(WireGuardConf.export(bean)).mtu.toInt())
+        assertEquals(0, bean.clone().mtu.toInt())
+        bean.clearAmnezia()
+        assertEquals(1408, buildSingBoxEndpointWireguardBean(bean).mtu.toInt())
+    }
+
     @Test fun runtimeHonorsConfiguredPeerSettings() {
         val bean = WireGuardConf.parse(conf)
         val endpoint = buildSingBoxEndpointWireguardBean(bean, fastHandshakeRetry = true)
