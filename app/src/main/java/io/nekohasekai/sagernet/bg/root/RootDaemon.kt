@@ -597,6 +597,7 @@ object RootDaemon {
                 val pending = HashMap<String, ByteArray>()
                 val discard = HashSet<String>()
                 var idlePolls = 0
+                var failedPolls = 0
                 fun active() = !self.isInterrupted && tailer === self
                 while (active()) {
                     // One su transaction for all files; frame the binary chunks
@@ -667,17 +668,25 @@ object RootDaemon {
                             if (active()) Libcore.nekoLogPrintln("[oversized native diagnostic omitted]")
                         }
                     }
-                    // Only confirmed empty reads back off; failed reads retain
-                    // the previous short retry cadence. A new line resets it.
+                    // Diagnostic polling must not worsen process/thread exhaustion.
+                    // Keep offsets on failures; retry without losing unread lines.
+                    failedPolls = if (result.ok) 0 else (failedPolls + 1).coerceAtMost(5)
                     idlePolls = RootIdlePolling.nextLogIdlePolls(idlePolls, result.ok, received)
-                    Thread.sleep(RootIdlePolling.logDelayMs(idlePolls))
+                    Thread.sleep(if (failedPolls > 0)
+                        (1500L shl failedPolls).coerceAtMost(30_000L)
+                    else RootIdlePolling.logDelayMs(idlePolls))
                 }
             } catch (_: InterruptedException) {
             } catch (e: Exception) {
                 Logs.w("log forward stopped: $e")
             }
         }, "root-log-forward").apply { isDaemon = true }
-        tailer?.start()
+        try {
+            tailer?.start()
+        } catch (_: OutOfMemoryError) {
+            tailer = null
+            android.util.Log.w("RootDaemon", "ROOT log forwarding disabled: thread resources exhausted")
+        }
     }
 
     fun stopLogForward() {

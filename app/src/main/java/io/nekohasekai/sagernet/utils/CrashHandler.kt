@@ -22,6 +22,14 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
 
     @Suppress("UNNECESSARY_SAFE_CALL")
     override fun uncaughtException(thread: Thread, throwable: Throwable) {
+        // Resource exhaustion cannot be repaired by starting yet another
+        // process, invoking Go logging, or allocating a large stack report.
+        if (throwable is OutOfMemoryError) {
+            try { Log.e("NieFiggerCrash", "OutOfMemoryError: " + throwable.message) }
+            catch (_: Throwable) {}
+            android.os.Process.killProcess(android.os.Process.myPid())
+            return
+        }
         // note: libc / go panic is in android log
 
         try {

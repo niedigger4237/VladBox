@@ -10,36 +10,73 @@ object RootShell {
         val ok get() = code == 0
     }
 
+    // Bounded across all callers in this process. Do not create reader threads
+    // for each short-lived su command; inherited pipes can keep them alive.
+    private val slots = java.util.concurrent.Semaphore(4, true)
+    private const val MAX_OUTPUT_BYTES = 8L * 1024 * 1024
+
     fun run(vararg script: String, timeoutMs: Long = 20_000): Result {
-        val cmd = script.joinToString("\n")
         var process: Process? = null
+        var stdout: File? = null
+        var stderr: File? = null
+        var acquired = false
+        val started = System.nanoTime()
+        fun remainingMs(): Long = (timeoutMs -
+            java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)).coerceAtLeast(0)
         return try {
-            val p = ProcessBuilder("su", "-c", cmd).start()
+            acquired = slots.tryAcquire(timeoutMs.coerceAtLeast(0), java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!acquired || remainingMs() == 0L) return Result(-1, "", "root command queue timeout")
+            // ProcessBuilder opens private app files before exec. Separate stdout
+            // and stderr preserve JSON/control protocols and avoid pipe deadlocks.
+            val dir = io.nekohasekai.sagernet.SagerNet.application.cacheDir
+            val outFile = File.createTempFile("root-command-", ".out", dir).also { stdout = it }
+            val errFile = File.createTempFile("root-command-", ".err", dir).also { stderr = it }
+            val p = ProcessBuilder("su", "-c", script.joinToString("\n"))
+                .redirectOutput(outFile)
+                .redirectError(errFile)
+                .start()
             process = p
-            val out = StringBuffer()
-            val err = StringBuffer()
-            val t1 = Thread {
-                runCatching { p.inputStream.bufferedReader().useLines { lines -> lines.forEach { out.appendLine(it) } } }
-            }.apply { isDaemon = true }
-            val t2 = Thread {
-                runCatching { p.errorStream.bufferedReader().useLines { lines -> lines.forEach { err.appendLine(it) } } }
-            }.apply { isDaemon = true }
-            t1.start(); t2.start()
-            if (!p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) {
-                p.destroyForcibly()
-                return Result(-1, out.toString(), "timeout")
+            p.outputStream.close()
+            if (!p.waitFor(remainingMs(), java.util.concurrent.TimeUnit.MILLISECONDS))
+                return Result(-1, "", "timeout")
+            fun read(file: File): String? {
+                if (file.length() > MAX_OUTPUT_BYTES) return null
+                // Also bound the actual read in case a descendant still writes.
+                return file.inputStream().use { input ->
+                    val buffer = ByteArray(8192)
+                    val data = java.io.ByteArrayOutputStream()
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        if (data.size().toLong() + n > MAX_OUTPUT_BYTES) return null
+                        data.write(buffer, 0, n)
+                    }
+                    data.toString(Charsets.UTF_8.name()).trim()
+                }
             }
-            t1.join(1000); t2.join(1000)
-            // Never treat a partial stdout payload as a successful response.
-            if (t1.isAlive || t2.isAlive) return Result(-1, "", "output timeout")
-            Result(p.exitValue(), out.toString().trim(), err.toString().trim())
+            val out = read(outFile) ?: return Result(-1, "", "root stdout exceeds limit")
+            val err = read(errFile) ?: return Result(-1, "", "root stderr exceeds limit")
+            Result(p.exitValue(), out, err)
         } catch (_: InterruptedException) {
-            process?.destroyForcibly()
             Thread.currentThread().interrupt()
             Result(-1, "", "interrupted")
+        } catch (_: OutOfMemoryError) {
+            // A failed pthread_create is resource exhaustion, not a reason
+            // to crash the service or launch another automatic process.
+            Result(-1, "", "root command resource exhausted")
         } catch (e: Exception) {
             Logs.w(e)
             Result(-1, "", e.message ?: e.javaClass.simpleName)
+        } finally {
+            process?.let { p ->
+                runCatching { if (p.isAlive) p.destroyForcibly() }
+                runCatching { p.outputStream.close() }
+                runCatching { p.inputStream.close() }
+                runCatching { p.errorStream.close() }
+            }
+            stdout?.delete()
+            stderr?.delete()
+            if (acquired) slots.release()
         }
     }
 
