@@ -3,8 +3,8 @@ package io.nekohasekai.sagernet.ui
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.preference.PreferenceDataStore
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -27,59 +27,117 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.bg.BaseService
-import kotlinx.coroutines.delay
 import io.nekohasekai.sagernet.bg.root.ServiceControl
 import io.nekohasekai.sagernet.bg.root.ServiceCronParseResult
 import io.nekohasekai.sagernet.bg.root.parseServiceCron
 import io.nekohasekai.sagernet.bg.root.validServiceControlSsids
 import io.nekohasekai.sagernet.bg.root.validServiceControlBssids
-import io.nekohasekai.sagernet.bg.root.RootDaemon
+import io.nekohasekai.sagernet.bg.root.RootHealth
+import io.nekohasekai.sagernet.bg.SagerConnection
+import io.nekohasekai.sagernet.aidl.ISagerNetService
+import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.runInterruptible
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.ui.compose.HubTheme
 
-class ServiceControlActivity : ThemedActivity() {
+class ServiceControlActivity : ThemedActivity(), SagerConnection.Callback,
+    OnPreferenceDataStoreChangeListener {
+    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SERVICE_CONTROL)
+    private var snapshotJob: Job? = null
+    private var active = false
+    private var bound = false
+    private var rootMode by mutableStateOf(false)
+    private var snapshot by mutableStateOf(ServiceControlSnapshot.EMPTY)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(ComposeView(this).apply {
-            setContent { HubTheme { ServiceControlScreen(lifecycle) { finish() } } }
+            setContent { HubTheme { ServiceControlScreen(rootMode, snapshot) { finish() } } }
         })
+    }
+
+    override fun onStart() {
+        super.onStart()
+        active = true
+        DataStore.configurationStore.registerChangeListener(this)
+        refreshMode()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshMode()
+    }
+
+    override fun onStop() {
+        active = false
+        DataStore.configurationStore.unregisterChangeListener(this)
+        detach()
+        super.onStop()
+    }
+
+    private fun detach() {
+        snapshotJob?.cancel()
+        snapshotJob = null
+        if (bound) connection.disconnect(this)
+        bound = false
+        snapshot = ServiceControlSnapshot.EMPTY
+    }
+
+    private fun refreshMode() {
+        if (!active) return
+        rootMode = isRootServiceControlMode(DataStore.serviceMode)
+        if (!rootMode) {
+            detach()
+        } else if (!bound) {
+            bound = true
+            connection.connect(this, this)
+        }
+    }
+
+    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
+        if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }
+    }
+
+    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit
+
+    override fun cbServiceControlChanged(snapshot: LongArray) {
+        if (active && bound) ServiceControlSnapshot.decode(snapshot)?.let { this.snapshot = it }
+    }
+
+    override fun onServiceConnected(service: ISagerNetService) {
+        snapshotJob?.cancel()
+        snapshotJob = lifecycleScope.launch {
+            // A single atomic Binder snapshot, read off Main. Live events
+            // arriving while this request is in flight win by watermark.
+            val raw = withContext(Dispatchers.IO) {
+                try { service.serviceControlSnapshot } catch (_: android.os.RemoteException) { null }
+            } ?: return@launch
+            val decoded = ServiceControlSnapshot.decode(raw) ?: return@launch
+            if (active && bound && connection.noteServiceControlSnapshot(service, decoded.eventAt))
+                snapshot = decoded
+        }
+    }
+
+    override fun onServiceDisconnected() {
+        snapshotJob?.cancel()
+        snapshot = ServiceControlSnapshot.EMPTY
+        // Android reconnects an existing binding when the service returns.
     }
 }
 
+private fun isRootServiceControlMode(mode: String) = mode in listOf(
+    Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ServiceControlScreen(lifecycle: Lifecycle, close: () -> Unit) {
+private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnapshot, close: () -> Unit) {
     val store = DataStore.configurationStore
     var revision by remember { mutableStateOf(0) }
-    var serviceState by remember { mutableStateOf(DataStore.serviceState) }
-    var rootMode by remember { mutableStateOf(false) }
-    LaunchedEffect(lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                serviceState = DataStore.serviceState
-                rootMode = withContext(Dispatchers.IO) {
-                    DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
-                        Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
-                }
-                delay(500)
-            }
-        }
-    }
-    var daemonPhase by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(lifecycle, rootMode, serviceState) {
-        daemonPhase = null
-        if (rootMode && serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting)) {
-            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                while (true) {
-                    daemonPhase = runInterruptible(Dispatchers.IO) { RootDaemon.phase() }
-                    delay(3000)
-                }
-            }
-        }
-    }
+    val serviceState = snapshot.state
     fun enabled(key: String): Boolean {
         revision
         return store.getBoolean(key, false)
@@ -103,26 +161,29 @@ private fun ServiceControlScreen(lifecycle: Lifecycle, close: () -> Unit) {
         key(page) {
         Column(Modifier.padding(padding).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (page == "home" && rootMode && serviceState.started) ControlCard {
+            if (page == "home" && rootMode && (serviceState.started || serviceState == BaseService.State.Stopping)) ControlCard {
                 Text(stringResource(R.string.sc_ui_supervisor_status), style = MaterialTheme.typography.titleLarge)
-                Text(when (daemonPhase) {
-                    "running" -> stringResource(R.string.sc_ui_traffic_active)
-                    "paused" -> stringResource(R.string.sc_ui_traffic_paused)
-                    "stopped" -> stringResource(R.string.sc_ui_traffic_stopped)
-                    "failed" -> stringResource(R.string.sc_ui_supervisor_failed)
-                    "starting", "validating", "acquiring", "applying-rules" -> stringResource(R.string.sc_ui_traffic_starting)
-                    "stopping" -> stringResource(R.string.sc_ui_traffic_stopping)
-                    else -> stringResource(R.string.sc_ui_supervisor_unavailable)
-                }, style = MaterialTheme.typography.bodyMedium)
+                val statusText = when (serviceState) {
+                    BaseService.State.Connecting -> R.string.sc_ui_traffic_starting
+                    BaseService.State.Stopping -> R.string.sc_ui_traffic_stopping
+                    else -> when (snapshot.health) {
+                        RootHealth.RUNNING -> R.string.sc_ui_traffic_active
+                        RootHealth.INACTIVE -> if (serviceState == BaseService.State.Waiting) R.string.sc_ui_traffic_paused else R.string.sc_ui_traffic_stopped
+                        RootHealth.ABSENT -> R.string.sc_ui_traffic_stopped
+                        RootHealth.FAILED -> R.string.sc_ui_supervisor_failed
+                        RootHealth.TRANSITIONING -> R.string.sc_ui_traffic_transitioning
+                        RootHealth.UNKNOWN -> R.string.sc_ui_supervisor_unavailable
+                    }
+                }
+                Text(stringResource(statusText), style = MaterialTheme.typography.bodyMedium)
             }
             if (page == "home" && rootMode && serviceState.started) ControlCard {
                 Text(stringResource(R.string.need_reload), style = MaterialTheme.typography.bodyMedium)
                 FilledTonalButton(
                     enabled = serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting),
                     onClick = {
-                        if (DataStore.serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting) &&
-                            DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
-                                Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)) {
+                        if (serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting) &&
+                            isRootServiceControlMode(DataStore.serviceMode)) {
                             SagerNet.reloadService()
                         }
                     },

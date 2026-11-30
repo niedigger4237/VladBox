@@ -27,4 +27,6 @@ interface ISagerNetService {
   String getChainStatisticsPlan(long sessionId, long profileId);
   // Current managed chain, including hot selector switches; 0 if unavailable.
   long getActiveChainProfileId(long sessionId);
+  // Atomic Android state, observed native health, monotonic watermark. No root command.
+  long[] getServiceControlSnapshot();
 }

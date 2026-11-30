@@ -183,9 +183,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     // Callbacks are serialized on Main by the session observer. No native
     // start/stop is performed by the observer itself.
     private suspend fun applyObservedHealth(state: RootHealth) {
-        if (!serviceControlArmed) return
         val owner = service ?: return
-        if (owner.data.proxy !== this || !started || owner.data.destroyed) return
+        if (owner.data.proxy !== this || !started || owner.data.destroyed ||
+            owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
+        val before = owner.data.state
+        owner.data.rootHealth = state
+        if (!serviceControlArmed) {
+            owner.data.binder.serviceControlChanged()
+            return
+        }
         if (state == RootHealth.INACTIVE && owner.data.state == BaseService.State.Connected) {
             rootLooper?.stop()
             owner.data.changeState(BaseService.State.Waiting)
@@ -198,6 +204,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             tunNetworkMonitor?.onServiceResumed()
             Logs.i("Service Control: service resumed")
         }
+        // changeState already publishes an atomic snapshot for transitions.
+        if (owner.data.proxy === this && owner.data.state == before && !owner.data.destroyed)
+            owner.data.binder.serviceControlChanged()
     }
 
     private fun onObservedTerminal(state: RootHealth): Boolean {

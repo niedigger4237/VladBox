@@ -50,8 +50,7 @@ internal class RootServiceObserver(
     private suspend fun publish(state: RootHealth) {
         if (mutableHealth.value == state) return
         mutableHealth.value = state
-        if (state == RootHealth.RUNNING || state == RootHealth.INACTIVE)
-            withContext(Dispatchers.Main) { onHealth(state) }
+        withContext(Dispatchers.Main) { onHealth(state) }
     }
 
     private suspend fun checkStatus(): Boolean {

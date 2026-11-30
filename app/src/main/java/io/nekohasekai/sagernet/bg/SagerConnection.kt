@@ -34,6 +34,7 @@ class SagerConnection(
         const val CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND = 2
         const val CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND = 3
         const val CONNECTION_ID_RESTART_BG = 4
+        const val CONNECTION_ID_SERVICE_CONTROL = 5
 
         var restartingApp = false
     }
@@ -44,6 +45,7 @@ class SagerConnection(
         fun cbSpeedUpdate(stats: SpeedDisplayData) {}
         fun cbTrafficUpdate(data: TrafficData) {}
         fun cbSelectorUpdate(id: Long) {}
+        fun cbServiceControlChanged(snapshot: LongArray) {}
 
         fun stateChanged(state: BaseService.State, profileName: String?, msg: String?)
         fun stateChangedWithSession(state: BaseService.State, profileName: String?, msg: String?, sessionId: Long) {
@@ -66,6 +68,13 @@ class SagerConnection(
     @Volatile private var callback: Callback? = null
     @Volatile private var serviceCallback: ISagerNetServiceCallback? = null
     private var lastStateEventAt = 0L
+    private var lastControlEventAt = 0L
+
+    fun noteServiceControlSnapshot(source: ISagerNetService, at: Long): Boolean {
+        if (service !== source || at <= lastControlEventAt) return false
+        lastControlEventAt = at
+        return true
+    }
 
     fun noteStateSnapshot(source: ISagerNetService, at: Long): Boolean {
         if (service !== source || at <= lastStateEventAt) return false
@@ -117,6 +126,18 @@ class SagerConnection(
             }
         }
 
+        override fun serviceControlChanged(snapshot: LongArray) {
+            val source = this
+            val target = callback ?: return
+            val at = snapshot.getOrNull(2) ?: return
+            runOnMainDispatcher {
+                if (serviceCallback !== source || callback !== target || at <= lastControlEventAt)
+                    return@runOnMainDispatcher
+                lastControlEventAt = at
+                target.cbServiceControlChanged(snapshot)
+            }
+        }
+
         override fun missingPlugin(profileName: String, pluginName: String) {
             val source = this
             val callback = callback ?: return
@@ -151,6 +172,7 @@ class SagerConnection(
         val service = ISagerNetService.Stub.asInterface(binder)!!
         this.service = service
         lastStateEventAt = 0L
+        lastControlEventAt = 0L
         val stub = newServiceCallback()
         serviceCallback = stub
         try {

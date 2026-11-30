@@ -7,6 +7,7 @@
     <string name="sc_ui_traffic_stopped">Перехват остановлен • ожидание события, если супервизор активен</string>
     <string name="sc_ui_supervisor_failed">Ошибка супервизора</string>
     <string name="sc_ui_traffic_starting">Запуск перехвата</string>
+    <string name="sc_ui_traffic_transitioning">Супервизор изменяет состояние перехвата</string>
     <string name="sc_ui_traffic_stopping">Остановка перехвата</string>
     <string name="sc_ui_supervisor_unavailable">Состояние супервизора недоступно</string>
     <string name="sc_ui_automation">Автоматизация</string>

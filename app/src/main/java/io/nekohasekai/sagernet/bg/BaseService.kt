@@ -16,6 +16,7 @@ import io.nekohasekai.sagernet.aidl.ISagerNetService
 import io.nekohasekai.sagernet.aidl.ISagerNetServiceCallback
 import io.nekohasekai.sagernet.bg.proto.ProxyInstance
 import io.nekohasekai.sagernet.bg.proto.isRawCoreConfig
+import io.nekohasekai.sagernet.bg.root.RootHealth
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
@@ -50,6 +51,7 @@ class BaseService {
 
     class Data internal constructor(private val service: Interface) {
         var state = State.Stopped
+        internal var rootHealth = RootHealth.UNKNOWN
         var proxy: ProxyInstance? = null
         var notification: ServiceNotification? = null
 
@@ -253,6 +255,7 @@ class BaseService {
             if (s == State.Connected && selectorSessionId == 0L)
                 selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
             trafficHistory.setSession(if (s.connected) selectorSessionId else 0L)
+            if (s == State.Connecting || s == State.Stopped || s == State.Idle) rootHealth = RootHealth.UNKNOWN
             state = s
             DataStore.serviceState = s
             binder.stateChanged(s, msg)
@@ -267,7 +270,7 @@ class BaseService {
             }
         }
 
-        val callbackIdMap = mutableMapOf<ISagerNetServiceCallback, Int>()
+        val callbackIdMap = java.util.concurrent.ConcurrentHashMap<ISagerNetServiceCallback, Int>()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
@@ -321,6 +324,28 @@ class BaseService {
                 val id = owner?.takeIf { state.connected && !it.destroyed }?.selectorSessionId ?: 0L
                 longArrayOf(state.ordinal.toLong(), id, android.os.SystemClock.elapsedRealtimeNanos())
             }
+
+        private fun serviceControlSnapshot(): LongArray {
+            val owner = data?.takeUnless { it.destroyed }
+            return longArrayOf(
+                (owner?.state ?: State.Idle).ordinal.toLong(),
+                (owner?.rootHealth ?: RootHealth.UNKNOWN).ordinal.toLong(),
+                android.os.SystemClock.elapsedRealtimeNanos()
+            )
+        }
+
+        override fun getServiceControlSnapshot(): LongArray =
+            runBlocking(Dispatchers.Main.immediate) { serviceControlSnapshot() }
+
+        // Called on service Main; capture state and watermark before dispatch.
+        fun serviceControlChanged() {
+            val id = SagerConnection.CONNECTION_ID_SERVICE_CONTROL
+            if (!callbackIdMap.containsValue(id)) return
+            val snapshot = serviceControlSnapshot()
+            launch {
+                broadcast { if (callbackIdMap[it] == id) it.serviceControlChanged(snapshot) }
+            }
+        }
 
         override fun getDashboardTrafficHistory(sessionId: Long): LongArray =
             runBlocking(Dispatchers.Main.immediate) {
@@ -404,8 +429,9 @@ class BaseService {
             val eventAt = android.os.SystemClock.elapsedRealtimeNanos()
             launch {
                 val profileName = profileName
-                broadcast { it.stateChanged(s.ordinal, profileName, msg, sessionId, eventAt) }
+                broadcast { if (callbackIdMap[it] != SagerConnection.CONNECTION_ID_SERVICE_CONTROL) it.stateChanged(s.ordinal, profileName, msg, sessionId, eventAt) }
             }
+            serviceControlChanged()
         }
 
         fun selectorUpdated(id: Long) = launch {
@@ -902,7 +928,9 @@ class BaseService {
                         return@launch
                     }
                     DataStore.currentProfile = profile.id
-                    val waiting = (proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)?.waitingAtStart == true
+                    val rootProxy = proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
+                    val waiting = rootProxy?.waitingAtStart == true
+                    if (rootProxy != null) data.rootHealth = if (waiting) RootHealth.INACTIVE else RootHealth.RUNNING
                     data.changeState(if (waiting) State.Waiting else State.Connected)
                     if (proxy.config.selectorGroupId >= 0) data.binder.selectorUpdated(profile.id)
                     if (waiting) data.notification?.postServiceControlWaiting(true)
