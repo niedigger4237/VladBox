@@ -293,6 +293,14 @@ class BaseService {
                 data?.takeIf { it.state == State.Connected && !it.destroyed }?.selectorSessionId ?: 0L
             }
 
+        override fun getDashboardSessionState(): LongArray =
+            runBlocking(Dispatchers.Main.immediate) {
+                val owner = data
+                val state = owner?.state ?: State.Idle
+                val id = owner?.takeIf { state.connected && !it.destroyed }?.selectorSessionId ?: 0L
+                longArrayOf(state.ordinal.toLong(), id, android.os.SystemClock.elapsedRealtimeNanos())
+            }
+
         override fun getDashboardTrafficHistory(sessionId: Long): LongArray =
             runBlocking(Dispatchers.Main.immediate) {
                 val current = data?.takeIf { it.state == State.Connected && !it.destroyed &&
@@ -362,9 +370,10 @@ class BaseService {
 
         fun stateChanged(s: State, msg: String?) {
             val sessionId = if (s.connected) data?.selectorSessionId ?: 0L else 0L
+            val eventAt = android.os.SystemClock.elapsedRealtimeNanos()
             launch {
                 val profileName = profileName
-                broadcast { it.stateChanged(s.ordinal, profileName, msg, sessionId) }
+                broadcast { it.stateChanged(s.ordinal, profileName, msg, sessionId, eventAt) }
             }
         }
 

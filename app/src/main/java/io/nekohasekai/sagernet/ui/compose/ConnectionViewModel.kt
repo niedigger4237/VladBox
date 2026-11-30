@@ -15,6 +15,7 @@ data class ConnectionUiState(
     val rxBytes: Long = 0,
     val trafficHistory: List<DashboardTrafficSample> = emptyList(),
     val trafficSessionId: Long = 0L,
+    val lastSpeedSampleMs: Long = 0L,
     val serviceState: io.nekohasekai.sagernet.bg.BaseService.State = io.nekohasekai.sagernet.bg.BaseService.State.Stopped
 )
 
@@ -31,7 +32,7 @@ class ConnectionViewModel : ViewModel() {
             val current = if (value.connected) sessionId else 0L
             if (!DashboardTrafficHistory.sameSession(it.trafficSessionId, current))
                 it.copy(serviceState = value, trafficSessionId = current, trafficHistory = emptyList(),
-                    txBytes = 0, rxBytes = 0, tx = "", rx = "")
+                    txBytes = 0, rxBytes = 0, tx = "", rx = "", lastSpeedSampleMs = 0L)
             else it.copy(serviceState = value)
         }
     }
@@ -40,6 +41,14 @@ class ConnectionViewModel : ViewModel() {
         mutableState.update {
             if (!it.serviceState.connected || !DashboardTrafficHistory.sameSession(it.trafficSessionId, sessionId)) it
             else it.copy(trafficHistory = DashboardTrafficHistory.merge(it.trafficHistory, packed, now))
+        }
+    }
+
+    fun expireSpeed(sessionId: Long, cutoff: Long) {
+        mutableState.update {
+            if (it.trafficSessionId == sessionId && it.lastSpeedSampleMs < cutoff)
+                it.copy(tx = "", rx = "", txBytes = 0, rxBytes = 0)
+            else it
         }
     }
 
@@ -53,9 +62,15 @@ class ConnectionViewModel : ViewModel() {
                 // The local StatsBar reset is allowed; delayed service samples are not.
                 if (sessionId == 0L) it.copy(tx = tx, rx = rx, txBytes = 0, rxBytes = 0) else it
             } else if (DashboardTrafficHistory.accepts(it.trafficSessionId, sessionId,
-                    it.trafficHistory.lastOrNull()?.elapsedMs, sampledAtMs)) {
+                    it.lastSpeedSampleMs, sampledAtMs)) {
+                // A resume snapshot may already contain this sample. Update the
+                // formatted speed independently, without appending it twice.
+                val history = if (DashboardTrafficHistory.accepts(it.trafficSessionId, sessionId,
+                    it.trafficHistory.lastOrNull()?.elapsedMs, sampledAtMs))
+                    DashboardTrafficHistory.append(it.trafficHistory, sampledAtMs, rxBytes, txBytes)
+                else it.trafficHistory
                 it.copy(tx = tx, rx = rx, txBytes = txBytes, rxBytes = rxBytes,
-                    trafficHistory = DashboardTrafficHistory.append(it.trafficHistory, sampledAtMs, rxBytes, txBytes))
+                    lastSpeedSampleMs = sampledAtMs, trafficHistory = history)
             } else it
         }
     }

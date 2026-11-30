@@ -449,21 +449,28 @@ class MainActivity : ThemedActivity(),
                 try { binder.getDashboardTrafficHistory(sessionId) }
                 catch (_: RemoteException) { null }
             } ?: return@launch
-            if (connection.service === binder && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            if (connection.service === binder && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                 trafficModel.restoreTrafficHistory(sessionId, packed)
+                val current = trafficModel.state.value
+                if (current.trafficSessionId == sessionId) {
+                    val cutoff = android.os.SystemClock.elapsedRealtime() -
+                        maxOf(3000L, DataStore.speedInterval.toLong() * 2)
+                    val latest = current.trafficHistory.lastOrNull()
+                    if (latest != null && latest.elapsedMs >= cutoff) {
+                        binding.stats.updateSpeed(latest.tx, latest.rx, sessionId, latest.elapsedMs)
+                    } else trafficModel.expireSpeed(sessionId, cutoff)
+                }
+            }
         }
     }
 
     override fun onServiceConnected(service: ISagerNetService) {
-        val state = try {
-            BaseService.State.values()[service.state]
-        } catch (_: RemoteException) {
-            BaseService.State.Idle
-        }
-        // One read on binding, not on every speed callback.
-        val sessionId = if (state.connected) try {
-            service.selectorSessionId
-        } catch (_: RemoteException) { 0L } else 0L
+        // State, session and event watermark are captured together in the service.
+        val snapshot = try { service.dashboardSessionState } catch (_: RemoteException) { null }
+        val state = snapshot?.getOrNull(0)?.toInt()?.let { BaseService.State.values().getOrNull(it) }
+            ?: BaseService.State.Idle
+        val sessionId = snapshot?.getOrNull(1) ?: 0L
+        snapshot?.getOrNull(2)?.let { connection.noteStateSnapshot(service, it) }
         changeState(state, sessionId = sessionId)
         refreshSelectorSelection(DataStore.selectedProxy)
     }

@@ -75,7 +75,8 @@ internal fun DashboardProxiesTab(
                 Text("No servers available", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
                 OutlinedCard(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
-                    val listState = remember(group.name, tabs) { tabs.proxyList(group.name) }
+                    val position = remember(group.name, tabs) { tabs.proxyList(group.name) }
+                    val listState = rememberDashboardListState(position)
                     LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         itemsIndexed(group.nodes, key = { _, node -> node.name }) { index, node ->
                             val active = node.name == group.selected

@@ -63,43 +63,63 @@ class SagerConnection(
 
     private var connectionActive = false
     private var callbackRegistered = false
-    private var callback: Callback? = null
-    private val serviceCallback = object : ISagerNetServiceCallback.Stub() {
+    @Volatile private var callback: Callback? = null
+    @Volatile private var serviceCallback: ISagerNetServiceCallback? = null
+    private var lastStateEventAt = 0L
 
-        override fun stateChanged(state: Int, profileName: String?, msg: String?, sessionId: Long) {
-            if (state < 0) return // skip private
-            val s = BaseService.State.values()[state]
-            DataStore.serviceState = s
+    fun noteStateSnapshot(source: ISagerNetService, at: Long) {
+        if (service === source) lastStateEventAt = maxOf(lastStateEventAt, at)
+    }
+
+    // Each binding gets its own stub: callbacks queued by an old service
+    // cannot update the UI after a reconnect.
+    private fun newServiceCallback() = object : ISagerNetServiceCallback.Stub() {
+
+        override fun stateChanged(state: Int, profileName: String?, msg: String?, sessionId: Long, eventAt: Long) {
+            val s = BaseService.State.values().getOrNull(state) ?: return
+            val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
+                if (serviceCallback !== source || this@SagerConnection.callback !== callback ||
+                    eventAt <= lastStateEventAt) return@runOnMainDispatcher
+                lastStateEventAt = eventAt
+                DataStore.serviceState = s
                 callback.stateChangedWithSession(s, profileName, msg, sessionId)
             }
         }
 
         override fun cbSpeedUpdate(stats: SpeedDisplayData) {
+            val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
+                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbSpeedUpdate(stats)
             }
         }
 
         override fun cbTrafficUpdate(stats: TrafficData) {
+            val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
+                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbTrafficUpdate(stats)
             }
         }
 
         override fun cbSelectorUpdate(id: Long) {
+            val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
+                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbSelectorUpdate(id)
             }
         }
 
         override fun missingPlugin(profileName: String, pluginName: String) {
+            val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
+                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
                 callback.missingPlugin(profileName, pluginName)
             }
         }
@@ -113,7 +133,7 @@ class SagerConnection(
     fun updateConnectionId(id: Int) {
         connectionId = id
         try {
-            service?.registerCallback(serviceCallback, id)
+            serviceCallback?.let { service?.registerCallback(it, id) }
         } catch (e: Exception) {
             e.printStackTrace()
         }
@@ -123,10 +143,13 @@ class SagerConnection(
         this.binder = binder
         val service = ISagerNetService.Stub.asInterface(binder)!!
         this.service = service
+        lastStateEventAt = 0L
+        val stub = newServiceCallback()
+        serviceCallback = stub
         try {
             if (listenForDeath) binder.linkToDeath(this, 0)
             check(!callbackRegistered)
-            service.registerCallback(serviceCallback, connectionId)
+            service.registerCallback(stub, connectionId)
             callbackRegistered = true
         } catch (e: RemoteException) {
             e.printStackTrace()
@@ -142,6 +165,7 @@ class SagerConnection(
     }
 
     override fun binderDied() {
+        serviceCallback = null
         service = null
         callbackRegistered = false
         if (!restartingApp) {
@@ -151,8 +175,10 @@ class SagerConnection(
 
     private fun unregisterCallback() {
         val service = service
-        if (service != null && callbackRegistered) try {
-            service.unregisterCallback(serviceCallback)
+        val stub = serviceCallback
+        serviceCallback = null
+        if (service != null && stub != null && callbackRegistered) try {
+            service.unregisterCallback(stub)
         } catch (_: RemoteException) {
         }
         callbackRegistered = false

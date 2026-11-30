@@ -114,10 +114,11 @@ class DashboardFragment : ToolbarFragment() {
                                 }
                             }
                         }
-                        val tabScroll = tabs.overviewScroll
-                        // Connections owns a LazyColumn and must receive a finite height.
+                        // Only attach the Overview scroll state while its content exists;
+                        // an empty hidden layout would otherwise clamp the saved offset.
+                        val tabScroll = if (tab == 0 && dashboardVisible) rememberDashboardOverviewScroll(tabs) else null
                         val contentModifier = Modifier.weight(1f).fillMaxWidth().let {
-                            if (tab != 0) it else it.verticalScroll(tabScroll)
+                            if (tabScroll == null) it else it.verticalScroll(tabScroll)
                         }.padding(10.dp)
                         Column(contentModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             if (!dashboardVisible) {

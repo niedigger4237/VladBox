@@ -62,7 +62,7 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
             }
             Text("Core routing rules · evaluation order", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
-            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = search.listState,
+            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberDashboardListState(search.listState),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
               itemsIndexed(filtered, key = { index, rule -> if (rule.order > 0) rule.order else -index - 1 }) { _, rule ->
                 OutlinedCard(Modifier.fillMaxWidth().clickable { detail = rule }, border = androidx.compose.foundation.BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = .55f)), shape = RoundedCornerShape(10.dp),

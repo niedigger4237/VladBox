@@ -21,4 +21,6 @@ interface ISagerNetService {
   long getServicePssBytes();
   // Recent actual speed samples: timestamp/rx/tx triples for the requested session.
   long[] getDashboardTrafficHistory(long sessionId);
+  // Atomic state ordinal, active session ID and monotonic event watermark.
+  long[] getDashboardSessionState();
 }

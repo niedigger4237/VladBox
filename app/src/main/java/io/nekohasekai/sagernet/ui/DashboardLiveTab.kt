@@ -194,7 +194,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
             }
             if (entries.isNotEmpty() && filtered.isEmpty()) Text("No matching connections", color = colors.onSurfaceVariant)
             if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
-            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = tabs.connections.listState,
+            else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberDashboardListState(tabs.connections.listState),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
               items(filtered, key = { it.id }) { item ->
                 val direct = item.route == DashboardConnectionPolicy.Route.DIRECT
