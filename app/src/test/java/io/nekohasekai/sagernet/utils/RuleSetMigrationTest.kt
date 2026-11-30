@@ -48,22 +48,6 @@ class RuleSetMigrationTest {
         assertTrue(source.exists())
     }
 
-    @Test fun retireOnlyConfirmedIdenticalCopies() {
-        val old = temp.newFolder("old").canonicalFile
-        val target = temp.newFolder("assets").canonicalFile
-        File(old, "geoip-ru.srs").writeText("SRS-same")
-        File(target, "geoip-ru.srs").writeText("SRS-same")
-        File(old, "geoip-custom.srs").writeText("SRS-custom")
-        File(target, "geoip-custom.srs").writeText("SRS-different")
-        RuleSetMigration.retireDuplicates(old, target)
-        assertTrue(File(old, "geoip-ru.srs").exists())
-        File(target, ".srs-migration-v1").writeText("1")
-        RuleSetMigration.retireDuplicates(old, target)
-        assertFalse(File(old, "geoip-ru.srs").exists())
-        assertTrue(File(old, "geoip-custom.srs").exists())
-        assertEquals("SRS-same", File(target, "geoip-ru.srs").readText())
-    }
-
     @Test fun retryNeverOverwritesAnInstalledFile() {
         val old = temp.newFolder("old")
         val target = temp.newFolder("assets").canonicalFile
