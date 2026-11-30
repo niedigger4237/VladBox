@@ -69,6 +69,7 @@ class ConfigBuildResult(
     val selectorProfileTags: Map<Long, String> = emptyMap(),
     val selectorDependencyIds: Set<Long> = emptySet(),
     val selectorDependencyGroups: Set<Long> = emptySet(),
+    val chainTrafficMappings: Map<Long, ChainTrafficMapping> = emptyMap(),
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -95,6 +96,12 @@ fun buildConfig(
     }
 
     val trafficMap = HashMap<String, List<ProxyEntity>>()
+    val chainTrafficDrafts = ArrayList<ChainTrafficMappingPolicy.Draft>()
+    val collectChainTraffic = !forTest && !forExport && !forSelectorCheck
+    // Arbitrary merged JSON can replace generated routes or outbounds. Do not
+    // advertise a managed topology in that case until it can be proven.
+    val managedChainTraffic = collectChainTraffic && DataStore.globalCustomConfig.isBlank() &&
+        proxy.requireBean().customConfigJson.isBlank()
     val tagMap = LinkedHashMap<Long, String>()
     val selectorProfileTags = LinkedHashMap<Long, String>()
     val globalOutbounds = HashMap<Long, String>()
@@ -378,6 +385,7 @@ fun buildConfig(
             var chainTagOut = ""
             val chainTag = "c-$chainId"
             var muxApplied = false
+            val dialHops = ArrayList<ChainTrafficMappingPolicy.DialHop>()
 
             val defaultServerDomainStrategy = SingBoxOptionsUtil.domainStrategy("server")
 
@@ -422,6 +430,20 @@ fun buildConfig(
                 // "proxy" or a selector name). Link to the actual existing tag.
                 val reusedTag = if (needGlobal) globalOutbounds[proxyEntity.id] else null
                 tagOut = ServerResolverPolicy.effectiveHopTag(tagOut, reusedTag)
+
+                if (collectChainTraffic) {
+                    // Record the effective tag even when an ingress is reused
+                    // and the generation loop will skip creating its outbound.
+                    if (index > 0) {
+                        val previous = dialHops.last()
+                        dialHops[dialHops.lastIndex] = previous.copy(
+                            linkToIngress = ChainTrafficLink(tagOut,
+                                if (previous.external) pastInboundTag else null))
+                    }
+                    dialHops += ChainTrafficMappingPolicy.DialHop(
+                        proxyEntity.id, tagOut, proxyEntity.displayName().take(200),
+                        proxyEntity.displayType().take(100), proxyEntity.needExternal())
+                }
 
                 // chain rules
                 if (index > 0) {
@@ -608,6 +630,14 @@ fun buildConfig(
             }
 
             trafficMap[chainTagOut] = chainTrafficSet.toList()
+            if (collectChainTraffic) {
+                val eligible = managedChainTraffic && profileList.all { hop ->
+                    val bean = hop.requireBean()
+                    bean !is ConfigBean && bean.customOutboundJson.isBlank() && bean.customConfigJson.isBlank()
+                }
+                chainTrafficDrafts += ChainTrafficMappingPolicy.Draft(entity.id, chainTagOut,
+                    dialHops.toList(), entity.requireBean() is ChainBean || profileList.size > 1, eligible)
+            }
             return chainTagOut
         }
 
@@ -1045,7 +1075,8 @@ fun buildConfig(
             tunPlan,
             selectorProfileTags.toMap(),
             dependencyIds.toSet(),
-            dependencyGroups.toSet()
+            dependencyGroups.toSet(),
+            ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged)
         )
     }
 
