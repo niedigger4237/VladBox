@@ -10,6 +10,9 @@ import io.nekohasekai.sagernet.bg.root.RootBootAdoptionPolicy
 import kotlinx.coroutines.delay
 import io.nekohasekai.sagernet.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.bg.root.ServiceControl
 import kotlinx.coroutines.withContext
@@ -129,6 +132,42 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     private var rootLooper: RootTrafficLooper? = null
     private var rootScope: kotlinx.coroutines.CoroutineScope? = null
+    private val recoveryPowerAccess = Mutex()
+    private var recoveryPowerSequence = 0L
+    private var managedRecoveryEndpoint = false
+
+    /** Called on Main, and serialized within the current observer scope. */
+    internal fun onRecoveryPowerChanged(refill: Boolean) {
+        val owner = service ?: return
+        val scope = rootScope ?: return
+        if (!managedRecoveryEndpoint || !started || owner.data.proxy !== this ||
+            owner.data.destroyed || owner.data.state != BaseService.State.Connected ||
+            owner.data.rootHealth != RootHealth.RUNNING) return
+        val session = owner.data.selectorSessionId
+        val sequence = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(recoveryPowerSequence + 1L)
+        recoveryPowerSequence = sequence
+        val idle = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            io.nekohasekai.sagernet.SagerNet.power.isDeviceIdleMode
+        scope.launch {
+            recoveryPowerAccess.withLock {
+                val current = withContext(Dispatchers.Main.immediate) {
+                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
+                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
+                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
+                }
+                if (!current) return@withLock
+                val pid = RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) ?: return@withLock
+                val stillCurrent = withContext(Dispatchers.Main.immediate) {
+                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
+                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
+                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
+                }
+                if (!stillCurrent) return@withLock
+                val applied = runCatching { RootRecoveryPower.send(pid, sequence, idle, refill) }.getOrDefault(false)
+                if (applied) Logs.d("ROOT recovery: power hint applied, idle=$idle refill=$refill")
+            }
+        }
+    }
     private var observer: RootServiceObserver? = null
 
     override fun launch() {
@@ -165,6 +204,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         rootScope = scope
+        managedRecoveryEndpoint = !profile.isRawCoreConfig() && runCatching {
+            val endpoints = org.json.JSONObject(config.config).optJSONArray("endpoints")
+            endpoints != null && (0 until endpoints.length()).any {
+                endpoints.optJSONObject(it)?.optString("type") == "wireguard"
+            }
+        }.getOrDefault(false)
+        onRecoveryPowerChanged(refill = false)
         rootLooper = RootTrafficLooper(owner.data, scope)
         if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(
@@ -216,11 +262,14 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (owner.data.proxy !== this || !started || owner.data.destroyed ||
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val before = owner.data.state
+        val previousHealth = owner.data.rootHealth
         owner.data.rootHealth = state
         // Stop downstream confirmations before publishing Waiting. Resume
         // reconciliation only after the observer reports verified RUNNING.
         tunNetworkMonitor?.onServiceHealth(state)
         if (!serviceControlArmed) {
+            if (state == RootHealth.RUNNING && previousHealth != RootHealth.RUNNING)
+                onRecoveryPowerChanged(refill = false)
             owner.data.binder.serviceControlChanged()
             return
         }
@@ -236,6 +285,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             if (owner.data.proxy !== this || owner.data.destroyed ||
                 owner.data.state != BaseService.State.Connected || !started) return
             rootLooper?.start()
+            onRecoveryPowerChanged(refill = false)
             Logs.i("Service Control: service resumed")
         }
         // changeState already publishes an atomic snapshot for transitions.
