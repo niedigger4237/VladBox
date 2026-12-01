@@ -60,6 +60,11 @@ class BaseService {
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
+                Action.CLOSE -> {
+                    // User Stop must also fence a boot session not yet adopted.
+                    if (adoptionInProgress) cancelPendingBoot = true
+                    service.stopRunner()
+                }
                 Action.RELOAD -> service.reload()
                 Action.SELECT_PROFILE -> applyProfileSelection()
                 Action.SELECTOR_CHANGED -> selectorConfigurationChanged(
@@ -102,6 +107,8 @@ class BaseService {
         var networkReconnectJob: Job? = null
         @Volatile var restartAfterStop = false
         var nextRootStartWaiting: Boolean? = null
+        internal var adoptionInProgress = false
+        internal var cancelPendingBoot = false
         @Volatile var selectorSessionId: Long = 0L
         internal val trafficHistory = io.nekohasekai.sagernet.bg.proto.SessionTrafficBuffer()
 
@@ -474,12 +481,14 @@ class BaseService {
             // its persisted selection while this reload is being processed.
             val requestedId = DataStore.selectedProxy
             if (requestedId == 0L) {
+                if (data.adoptionInProgress) data.cancelPendingBoot = true
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
             val requested = SagerDatabase.proxyDao.getById(requestedId)
             if (requested == null) {
                 if (DataStore.selectedProxy == requestedId) DataStore.selectedProxy = 0L
+                if (data.adoptionInProgress) data.cancelPendingBoot = true
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
@@ -597,6 +606,7 @@ class BaseService {
                 return
             }
             data.restartAfterStop = restart
+            if (restart && data.adoptionInProgress) data.cancelPendingBoot = true
             val rootOwner = data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             data.nextRootStartWaiting = if (restart && rootOwner != null)
                 RootLifecyclePolicy.restartWaiting(data.state, rootOwner.startWaitingOverride)
@@ -634,6 +644,8 @@ class BaseService {
                     }
                 } finally {
                     data.proxy = null
+                    data.adoptionInProgress = false
+                    data.cancelPendingBoot = false
                     removeServiceNotification()
                     var resume = data.restartAfterStop && !data.destroyed
                     if (root && resume) {
@@ -859,6 +871,8 @@ class BaseService {
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
             data.restartAfterStop = false
+            data.adoptionInProgress = adoptOnly
+            data.cancelPendingBoot = false
             // Capture before reading the selected profile or generating its config.
             val bootRevision = if (this is RootService && !adoptOnly &&
                 DataStore.configurationStore.getBoolean("startOnBoot", false))
@@ -936,6 +950,10 @@ class BaseService {
                             io.nekohasekai.sagernet.bg.root.RootDaemon.bootSnapshotRevision(profile.id)
                         }
                         if (revision == null) {
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
                             Logs.i("ROOT boot adoption: no current boot snapshot")
                             stopRunner(false)
                             return@launch
@@ -976,11 +994,19 @@ class BaseService {
                         var adopted = false
                         do {
                             if (data.proxy !== proxy || data.destroyed || data.state != State.Connecting) return@launch
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
                             adopted = root.adoptBoot()
                             if (adopted || android.os.SystemClock.elapsedRealtime() >= deadline) break
                             kotlinx.coroutines.delay(1000L)
                         } while (true)
                         if (!adopted) {
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
                             Logs.i("ROOT boot adoption: no verified autonomous session")
                             stopRunner(false)
                             return@launch
@@ -995,7 +1021,7 @@ class BaseService {
                     // and receiver registration, or while native startup is in flight.
                     val latestSelection = DataStore.selectedProxy
                     if (latestSelection != profile.id) {
-                        if (!adoptOnly && latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
+                        if (latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
                             stopRunner(true)
                         else stopRunner(false, getString(R.string.profile_empty))
                         return@launch
@@ -1004,6 +1030,7 @@ class BaseService {
                     val rootProxy = proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
                     val waiting = rootProxy?.waitingAtStart == true
                     if (rootProxy != null) data.rootHealth = if (waiting) RootHealth.INACTIVE else RootHealth.RUNNING
+                    data.adoptionInProgress = false
                     data.changeState(if (waiting) State.Waiting else State.Connected)
                     if (proxy.config.selectorGroupId >= 0) data.binder.selectorUpdated(profile.id)
                     if (waiting) data.notification?.postServiceControlWaiting(true)
