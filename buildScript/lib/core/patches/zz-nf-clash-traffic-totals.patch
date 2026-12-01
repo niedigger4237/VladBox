@@ -14,7 +14,14 @@ diff --git a/experimental/clashapi/server.go b/experimental/clashapi/server.go
  }
  
  func traffic(ctx context.Context, trafficManager *trafficcontrol.Manager) func(w http.ResponseWriter, r *http.Request) {
-@@ -263,9 +265,11 @@
+@@ -258,14 +260,18 @@
+ 			select {
+ 			case <-ctx.Done():
+ 				return
++			case <-r.Context().Done():
++				return
+ 			case <-tick.C:
+ 			}
  			buf.Reset()
  			uploadTotalNew, downloadTotalNew := trafficManager.Total()
  			err := json.NewEncoder(buf).Encode(Traffic{
