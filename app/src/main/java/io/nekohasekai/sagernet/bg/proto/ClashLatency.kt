@@ -169,6 +169,15 @@ private fun clashExecutor(workers: Int, capacity: Int, name: String) = ThreadPoo
 private val dashboardExecutor = clashExecutor(ClashRequestPolicy.CONTROL_WORKERS, 8, "clash-control")
 private val latencyExecutor = clashExecutor(ClashRequestPolicy.PROBE_WORKERS, 16, "clash-probe")
 
+// Disconnect can block on a concurrent read. Keep cleanup independent of
+// request workers, but bound both threads and queued closures. A rejected
+// closure is still disconnected by the request worker's own finally block.
+private val clashCloseExecutor by lazy {
+    ThreadPoolExecutor(2, 2, 30L, TimeUnit.SECONDS, ArrayBlockingQueue<Runnable>(4),
+        { task -> Thread(task, "clash-api-close").apply { isDaemon = true } },
+        ThreadPoolExecutor.DiscardPolicy()).apply { allowCoreThreadTimeOut(true) }
+}
+
 private data class RootApiHint(val mode: String, val profile: Long, val expires: Long)
 @Volatile private var rootApiHint: RootApiHint? = null
 
@@ -182,8 +191,7 @@ private class DashboardRequestHandle {
         process.getAndSet(null)?.destroy()
         connection.getAndSet(null)?.let { conn ->
             // Do not enqueue cleanup behind the blocked request workers.
-            Thread({ runCatching { conn.disconnect() } }, "clash-api-close")
-                .apply { isDaemon = true }.start()
+            clashCloseExecutor.execute { runCatching { conn.disconnect() } }
         }
     }
 
@@ -268,7 +276,12 @@ private fun dashboardDirect(path: String, method: String, body: JSONObject?, han
             connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
         }
         val code = connection.responseCode
-        val response = (if (code in 200..299) connection.inputStream else connection.errorStream)?.bufferedReader()?.use { it.readText() }.orEmpty()
+        val response = (if (code in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader()?.use { reader ->
+                if (path == "nf/chain-stats")
+                    ClashRequestPolicy.readBounded(reader, ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS, handle::checkActive)
+                else reader.readText()
+            }.orEmpty()
         if (code !in 200..299) {
             val message = runCatching { JSONObject(response).optString("message") }.getOrNull().orEmpty()
             throw ClashHttpException(code, if (message.isBlank()) "Clash API HTTP $code" else "Clash API HTTP $code: $message")
@@ -301,7 +314,12 @@ private fun dashboardRoot(path: String, method: String, body: JSONObject?, handl
     handle.process.set(process)
     try {
         handle.checkActive()
-        val response = process.inputStream.bufferedReader().use { it.readText() }
+        val response = process.inputStream.bufferedReader().use { reader ->
+            if (path == "nf/chain-stats")
+                ClashRequestPolicy.readBounded(reader,
+                    ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS + 65_536, handle::checkActive)
+            else reader.readText()
+        }
         val exitCode = process.waitFor()
         if (exitCode != 0) throw RootApiProcessException(exitCode)
         val status = response.lineSequence().firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull()
