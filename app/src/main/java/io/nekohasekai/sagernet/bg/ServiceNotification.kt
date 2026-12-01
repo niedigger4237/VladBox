@@ -61,7 +61,10 @@ class ServiceNotification(
 
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         useBuilder {
-            if (showDirectSpeed) {
+            if (!stats.rateValid) {
+                it.setStyle(null)
+                it.setContentText((service as Context).getString(R.string.vpn_connected))
+            } else if (showDirectSpeed) {
                 val speedDetail = (service as Context).getString(
                     R.string.speed_detail, service.getString(
                         R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
