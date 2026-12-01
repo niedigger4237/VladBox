@@ -207,7 +207,7 @@ class ServiceNotification(
             if (service.data.notification === this) {
                 when (service) {
                     is RootService -> (service.data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
-                        ?.onScreenInteractiveChanged()
+                        ?.onScreenInteractiveChanged(listenPostSpeed)
                     is VpnService -> service.data.proxy?.looper?.onScreenInteractiveChanged(listenPostSpeed)
                 }
             }
