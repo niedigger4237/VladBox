@@ -265,7 +265,25 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     internal suspend fun stopNative(): Boolean {
         val owner = service
         val sessionJob = stopMonitoring()
-        if (!started) return true
+        if (!started) {
+            // Discovery failure alone is read-only. Only an explicit user
+            // Stop or requested reload can cancel an unadopted boot cycle.
+            if (owner == null || !owner.data.cancelPendingBoot) return true
+            val result = withContext(Dispatchers.IO + NonCancellable) {
+                RootDaemon.stopPendingBoot()
+            }
+            if (owner.data.proxy === this && owner.data.restartAfterStop && !owner.data.destroyed) {
+                if (!result.cleaned || result.waiting == null) {
+                    owner.data.restartAfterStop = false
+                    owner.data.nextRootStartWaiting = null
+                    Logs.w("ROOT pending adoption reload cancelled: native state not verified")
+                } else {
+                    owner.data.nextRootStartWaiting = result.waiting
+                    Logs.i("ROOT pending adoption reload: verified native waiting=${result.waiting}")
+                }
+            }
+            return result.cleaned
+        }
         // Capture on Main; a later manual Stop can still veto this restart.
         val verifyPolicy = serviceControlArmed && owner?.data?.restartAfterStop == true
         var verifiedWaiting: Boolean? = null
