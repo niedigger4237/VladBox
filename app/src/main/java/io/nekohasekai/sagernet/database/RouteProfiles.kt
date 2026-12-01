@@ -169,10 +169,16 @@ object RouteProfiles {
         val stream = atomicSnapshot.startWrite()
         try {
             stream.write(json.toByteArray(Charsets.UTF_8))
-            atomicSnapshot.finishWrite(stream)
+            // AtomicFile may log rather than throw on a failed sync/rename.
+            // Sync explicitly and verify that the new snapshot was published.
+            stream.fd.sync()
         } catch (e: Exception) {
             atomicSnapshot.failWrite(stream)
             throw e
+        }
+        atomicSnapshot.finishWrite(stream)
+        check(atomicSnapshot.readFully().contentEquals(json.toByteArray(Charsets.UTF_8))) {
+            "Unable to publish routing profiles"
         }
     }
 

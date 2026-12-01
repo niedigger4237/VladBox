@@ -20,7 +20,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.Executors
+
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 abstract class GroupUpdater {
@@ -42,20 +42,26 @@ abstract class GroupUpdater {
         profiles: List<AbstractBean>, groupId: Long?
     ) {
         val ipv6Mode = DataStore.ipv6Mode
-        val progress = Progress(profiles.size)
+        val pending = profiles.filterNot { it is NaiveBean || it.serverAddress.isIpAddress() }
+        val progress = Progress(pending.size)
+        if (pending.isEmpty()) return
         if (groupId != null) {
             GroupUpdater.progress[groupId] = progress
             GroupManager.postReload(groupId)
         }
         val ipv6First = ipv6Mode >= IPv6Mode.PREFER
 
-        // Preserve five workers per group, without the delicate coroutine
-        // thread-pool factory. The dispatcher is closed even on cancellation.
-        Executors.newFixedThreadPool(5).asCoroutineDispatcher().use { lookupPool ->
-            coroutineScope {
-                for (profile in profiles) {
-                    if (profile is NaiveBean || profile.serverAddress.isIpAddress()) continue
-                    launch(lookupPool) {
+        // Bound DNS concurrency across all simultaneous subscription
+        // refreshes. At most five tasks per group, not one per entry.
+        val cursor = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(5, pending.size)) {
+                launch(resolveDispatcher) {
+                    while (true) {
+                        ensureActive()
+                        val index = cursor.getAndIncrement()
+                        if (index >= pending.size) break
+                        val profile = pending[index]
                         try {
                             val underlying = SagerNet.underlyingNetwork
                             val results = if (
@@ -119,6 +125,7 @@ abstract class GroupUpdater {
 
     companion object {
 
+        private val resolveDispatcher by lazy { Dispatchers.IO.limitedParallelism(5) }
         val updating = Collections.synchronizedSet<Long>(mutableSetOf())
         val progress = Collections.synchronizedMap<Long, Progress>(mutableMapOf())
 

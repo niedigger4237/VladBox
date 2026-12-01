@@ -80,12 +80,18 @@ object SubscriptionUpdater {
                     notification.setContentText(
                         applicationContext.getString(R.string.subscription_update_message, profile.displayName())
                     )
-                    nm.notify(2, notification.build())
+                    // Notification permission/availability is not a prerequisite
+                    // for updating a subscription.
+                    try {
+                        nm.notify(2, notification.build())
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                    }
                     GroupUpdater.executeUpdate(profile, false)
                 }
                 return Result.success()
             } finally {
-                nm.cancel(2)
+                try { nm.cancel(2) } catch (e: Exception) { Logs.w(e) }
             }
         }
     }
