@@ -11,6 +11,11 @@ import io.nekohasekai.sagernet.fmt.TAG_BYPASS
 import io.nekohasekai.sagernet.fmt.TAG_PROXY
 import io.nekohasekai.sagernet.ktx.Logs
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.bg.VpnService
 
 class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) {
     private var job: Job? = null
@@ -18,6 +23,11 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
     private var ledger: TrafficLedger? = null
     private var preparedOwner: ProxyInstance? = null
     private val counters = linkedMapOf<String, TrafficUpdater.TrafficLooperData>()
+    private val screen = MutableStateFlow(VpnTrafficScreenState(true))
+
+    internal fun onScreenInteractiveChanged(interactive: Boolean) {
+        screen.update { it.changed(interactive) }
+    }
 
     // All counter reads belong to the polling job or to stop(), after joining it.
     fun prepare(proxy: ProxyInstance) {
@@ -62,6 +72,9 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
 
     fun start() {
         if (job != null || updater == null) return
+        if (preparedOwner?.service is VpnService) {
+            onScreenInteractiveChanged(SagerNet.power.isInteractive)
+        }
         job = sc.launch { loop() }
     }
 
@@ -70,10 +83,21 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         val activeUpdater = updater ?: return
         val activeLedger = ledger ?: return
         if (delayMs <= 0) return
+        var lastSampleGeneration: Long? = null
         while (currentCoroutineContext().isActive && data.proxy === preparedOwner) {
+            // Suspend the same job; never cancel/recreate it for screen changes.
+            // The native counters keep counting until queryStats consumes them.
+            val sampleScreen = screen.first { it.interactive }
+            currentCoroutineContext().ensureActive()
+            if (data.proxy !== preparedOwner) return
             val sessionId = data.selectorSessionId
             activeUpdater.updateAll()
             currentCoroutineContext().ensureActive()
+            // A sample crossing a screen transition still belongs to the ledger,
+            // but must not be published as a current speed measurement.
+            if (screen.value != sampleScreen) continue
+            val validRate = sampleScreen.canPublishRate(lastSampleGeneration)
+            lastSampleGeneration = sampleScreen.generation
             val bytes = totals()
             val session = activeLedger.sessionTotal(bytes)
             val rates = activeLedger.sessionTotal(counters.mapValues { (_, item) ->
@@ -81,23 +105,24 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             })
             val bypass = counters[TAG_BYPASS]
             val speed = SpeedDisplayData(
-                rates.tx, rates.rx,
-                if (DataStore.showDirectSpeed) bypass?.txRate ?: 0L else 0L,
-                if (DataStore.showDirectSpeed) bypass?.rxRate ?: 0L else 0L,
+                if (validRate) rates.tx else 0L, if (validRate) rates.rx else 0L,
+                if (validRate && DataStore.showDirectSpeed) bypass?.txRate ?: 0L else 0L,
+                if (validRate && DataStore.showDirectSpeed) bypass?.rxRate ?: 0L else 0L,
                 session.tx, session.rx, sessionId, android.os.SystemClock.elapsedRealtime()
             )
-            if (data.state == BaseService.State.Connected && sessionId != 0L &&
+            if (validRate && screen.value == sampleScreen &&
+                data.state == BaseService.State.Connected && sessionId != 0L &&
                 data.selectorSessionId == sessionId && data.proxy === preparedOwner) {
                 data.trafficHistory.record(sessionId, speed.sampledAtMs, speed.rxRateProxy, speed.txRateProxy)
             }
-            if (data.state == BaseService.State.Connected && sessionId != 0L &&
+            if (screen.value == sampleScreen && data.state == BaseService.State.Connected && sessionId != 0L &&
                 data.selectorSessionId == sessionId && data.proxy === preparedOwner &&
                 data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 // The full per-profile totals are only consumed by the foreground
-                // activity. Keep polling native counters for final persistence.
+                // activity. Final persistence drains native counters even when asleep.
                 val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
                 data.binder.broadcast { callback ->
-                    if (data.selectorSessionId == sessionId && data.state == BaseService.State.Connected &&
+                    if (screen.value == sampleScreen && data.selectorSessionId == sessionId && data.state == BaseService.State.Connected &&
                         data.proxy === preparedOwner &&
                         data.binder.callbackIdMap[callback] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                         callback.cbSpeedUpdate(speed)
@@ -107,8 +132,12 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                     }
                 }
             }
-            data.notification?.apply { if (listenPostSpeed) postNotificationSpeedUpdate(speed) }
-            delay(delayMs)
+            data.notification?.apply {
+                if (screen.value == sampleScreen && listenPostSpeed) postNotificationSpeedUpdate(speed)
+            }
+            // Wake immediately on a screen transition, without periodic wakeups
+            // while the display is off. Generation catches rapid off/on events.
+            withTimeoutOrNull(delayMs) { screen.first { it != sampleScreen } }
         }
     }
 }
