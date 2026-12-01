@@ -38,7 +38,7 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -tags "$TAGS" -run '^TestNieFiggerChainClientBindCounters$' -v ./transport/wireguard )
 # Compile the real CPS parser and builders without unrelated stale upstream device tests.
 ( cd "$SB/../wireguard-nf" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -run '^TestNieFiggerCPS' -v device/obf*.go device/nf_cps_test.go )
-( cd "$SB/../wireguard-nf" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -run '^TestNieFiggerHandshakeDetector' -v device/nf_handshake_detector.go device/nf_handshake_detector_test.go )
+( cd "$SB/../wireguard-nf" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -run '^TestNieFigger(HandshakeDetector|Recovery)' -v device/nf_handshake_detector.go device/nf_handshake_detector_test.go device/nf_handshake_recovery_policy.go device/nf_handshake_recovery_test.go )
 
 # Exercise the host-side wire codec and relay generation table before packaging
 # an experimental native core. This is not an Android device stress test.
