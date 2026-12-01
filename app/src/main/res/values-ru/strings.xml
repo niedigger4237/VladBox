@@ -629,4 +629,6 @@
     <string name="tun_ipv4_subnet_hint">Частная подсеть CIDR (/24–/30), например 172.19.0.0/28. TUN и DNS используют первые два адреса хостов.</string>
     <string name="tun_ipv6_subnet_hint">Локальная подсеть IPv6 (fd00::/8, /64–/126), например fdfe:dcba:9876::/126.</string>
     <string name="tun_subnet_invalid">Введите корректную частную подсеть CIDR с нулевыми битами хоста.</string>
+    <string name="root_recovery_title">Обнаружена активная ROOT-сессия</string>
+    <string name="root_recovery_message">Нативный supervisor продолжает работать, но приложение не может безопасно восстановить управление этой сессией. Остановить её без запуска нового подключения?</string>
 </resources>
