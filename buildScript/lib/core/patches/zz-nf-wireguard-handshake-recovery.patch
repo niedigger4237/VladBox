@@ -26,14 +26,16 @@ diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpo
 diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
 --- a/transport/wireguard/endpoint.go
 +++ b/transport/wireguard/endpoint.go
-@@ -324,7 +324,10 @@
+@@ -324,7 +324,12 @@
  		wgDevice.Close()
  		return E.Cause(err, "setup wireguard: \n", ipcConf.String())
  	}
  	e.device = wgDevice
 +	// Restrict automatic recovery to direct native UDP sockets. A ClientBind
 +	// may be backed by a detour or a custom transport with different semantics.
-+	wgDevice.EnableNieFiggerHandshakeRecovery(e.options.NFHandshakeRecovery && isUDPListener)
++	recoveryEnabled := e.options.NFHandshakeRecovery && isUDPListener
++	wgDevice.EnableNieFiggerHandshakeRecovery(recoveryEnabled)
++	wgDevice.EnableNieFiggerHandshakeRestart(recoveryEnabled)
  	e.pause = service.FromContext[pause.Manager](e.options.Context)
  	if e.pause != nil {
  		e.pauseCallback = e.pause.RegisterCallback(e.onPauseUpdated)
