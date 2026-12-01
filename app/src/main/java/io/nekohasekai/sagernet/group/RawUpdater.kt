@@ -153,15 +153,11 @@ object RawUpdater : GroupUpdater() {
                     changedIds.add(newId)
                     added.add(bean.displayName())
                 } else {
-                    val old = entity.requireBean()
-                    val oldName = old.displayName()
-                    SubscriptionRefreshPolicy.preserveLocalOptions(old, bean)
-                    val modified = !io.nekohasekai.sagernet.fmt.KryoConverters.serialize(old)
-                        .contentEquals(io.nekohasekai.sagernet.fmt.KryoConverters.serialize(bean))
+                    val oldName = entity.displayName()
+                    val modified = SubscriptionRefreshPolicy.applyMatchedUpdate(entity, bean)
                     if (modified) {
                         changed++
                         changedIds.add(entity.id)
-                        entity.putBean(bean)
                         updated[oldName] = bean.displayName()
                     }
                     if (modified || entity.userOrder != order) {

@@ -47,6 +47,28 @@ internal object SubscriptionRefreshPolicy {
         if (old is NaiveBean && incoming is NaiveBean) incoming.memoryProfile = old.memoryProfile
     }
 
+    /** Update the existing row, not a replacement: ID, UUID and cumulative
+     * traffic survive. A previous latency result only describes the old
+     * effective connection, not the provider's new endpoint or credentials. */
+    fun applyMatchedUpdate(entity: ProxyEntity, incoming: AbstractBean): Boolean {
+        val old = entity.requireBean()
+        preserveLocalOptions(old, incoming)
+        if (KryoConverters.serialize(old).contentEquals(KryoConverters.serialize(incoming))) return false
+        if (key(old, false) != key(incoming, false)) {
+            entity.status = 0
+            entity.ping = 0
+            entity.error = null
+        }
+        entity.putBean(incoming)
+        return true
+    }
+
+    // Existing rows do not store the provider's original name separately.
+    // Treat a generated-looking numeric suffix as part of a name family.
+    private val generatedSuffix = Regex("""(?: \([1-9][0-9]*\))+$""")
+    private fun family(bean: AbstractBean, name: String): String =
+        kind(bean) + "\u0000" + name.replace(generatedSuffix, "")
+
     fun prepare(incoming: List<AbstractBean>, deduplicate: Boolean): Prepared {
         val seen = hashSetOf<String>()
         val duplicates = mutableListOf<String>()
@@ -106,8 +128,19 @@ internal object SubscriptionRefreshPolicy {
         matchUnique({ oldKeys[it] }, { newKeys[it] })
         // A provider often rotates credentials or endpoint under a stable name.
         // Never transfer IDs/overrides across distinct protocol families.
-        matchUnique({ kind(old[it].requireBean()) + "\u0000" + oldNames[it] },
-            { kind(incoming[it]) + "\u0000" + newNames[it] })
+        // Generated suffixes are order-dependent. Two unmatched entries
+        // named A and A (1) may both have rotated and swapped positions.
+        // A unique displayed name alone is not sufficient in that case.
+        val remainingOld = available.groupBy { family(old[it].requireBean(), oldNames[it]) }
+        val remainingNew = incoming.indices.filter { assignments[it] == null }
+            .groupBy { family(incoming[it], newNames[it]) }
+        for ((family, indices) in remainingNew) {
+            val candidates = remainingOld[family].orEmpty()
+            if (indices.size != 1 || candidates.size != 1) continue
+            val i = indices.single()
+            val j = candidates.single()
+            if (newNames[i] == oldNames[j]) assign(i, j)
+        }
 
         return Plan(incoming.mapIndexed { index, bean -> Entry(bean, assignments[index]) },
             available.sorted().map { old[it] })
