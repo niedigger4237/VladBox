@@ -108,7 +108,8 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 if (validRate) rates.tx else 0L, if (validRate) rates.rx else 0L,
                 if (validRate && DataStore.showDirectSpeed) bypass?.txRate ?: 0L else 0L,
                 if (validRate && DataStore.showDirectSpeed) bypass?.rxRate ?: 0L else 0L,
-                session.tx, session.rx, sessionId, android.os.SystemClock.elapsedRealtime()
+                session.tx, session.rx, sessionId, android.os.SystemClock.elapsedRealtime(),
+                rateValid = validRate
             )
             if (validRate && screen.value == sampleScreen &&
                 data.state == BaseService.State.Connected && sessionId != 0L &&
