@@ -231,8 +231,7 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
     }
 
     @Synchronized
-    fun reconcileScreen() {
-        val interactive = io.nekohasekai.sagernet.SagerNet.power.isInteractive
+    fun reconcileScreen(interactive: Boolean = io.nekohasekai.sagernet.SagerNet.power.isInteractive) {
         screen = screen.changed(interactive)
         val shouldStream = RootTrafficSamplingPolicy.shouldStream(
             cycleActive && data.state == BaseService.State.Connected, interactive, totalsAvailable)
@@ -298,11 +297,15 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
                         txTotal += sample.up
                         rxTotal += sample.down
                     }
+                    val sampledScreen = screen
+                    // The legacy collector still accumulates deltas in IO,
+                    // but does not schedule Main work for sleeping UI.
+                    if (!sampledScreen.interactive && !sample.hasTotals) return@streamTraffic
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextPost) {
                         nextPost = now + interval.toLong()
                         post(handle, SpeedDisplayData(sample.up, sample.down, 0L, 0L, txTotal, rxTotal,
-                            data.selectorSessionId, now), sample.hasTotals, screen)
+                            data.selectorSessionId, now), sample.hasTotals, sampledScreen)
                     }
                 }
             } catch (e: CancellationException) {
