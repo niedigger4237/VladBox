@@ -56,4 +56,14 @@ class RootWatchDecoderTest {
         assertFalse(confirmation.observe(RootHealth.ABSENT))
         assertTrue(confirmation.observe(RootHealth.ABSENT))
     }
+
+    @Test fun failedCycleCanResumeOnSameSupervisor() {
+        val decoder = RootWatchDecoder(123, "tun")
+        assertEquals(RootHealth.RUNNING, decoder.accept(initial("running")))
+        val stopped = event(1, "stopped").replace(
+            "\"phase\":\"stopped\"", "\"phase\":\"stopped\",\"error\":{\"code\":\"child-exited\",\"component\":\"core\",\"message\":\"required core exited\"}")
+        assertEquals(RootHealth.CYCLE_FAILED, decoder.accept(stopped))
+        assertEquals(RootHealth.TRANSITIONING, decoder.accept(event(2, "starting")))
+        assertEquals(RootHealth.RUNNING, decoder.accept(event(3, "running")))
+    }
 }

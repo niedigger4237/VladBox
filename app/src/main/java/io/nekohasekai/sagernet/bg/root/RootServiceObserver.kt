@@ -56,6 +56,7 @@ internal class RootServiceObserver(
 
     private suspend fun checkStatus(): Boolean {
         val state = runInterruptible(Dispatchers.IO) { RootDaemon.sessionHealth(pid, mode) }
+            .forObserver(serviceControlArmed)
         lastStatus = state
         publish(state)
         if (!confirmation.observe(state)) return false
@@ -86,10 +87,11 @@ internal class RootServiceObserver(
                         } ?: break
                         // Watch is a hint for terminal states. Only separate
                         // status observations can confirm a crash.
-                        if (next == RootHealth.ABSENT || next == RootHealth.FAILED) break
+                        val health = next.forObserver(serviceControlArmed)
+                        if (health == RootHealth.ABSENT || health == RootHealth.FAILED) break
                         received = true
                         confirmation.reset()
-                        publish(next)
+                        publish(health)
                     }
                 } finally {
                     events.cancel()

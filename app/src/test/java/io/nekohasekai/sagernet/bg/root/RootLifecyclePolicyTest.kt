@@ -36,4 +36,9 @@ class RootLifecyclePolicyTest {
         assertTrue(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.INACTIVE, "stopped"))
         assertFalse(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.FAILED, "failed"))
     }
+
+    @Test fun explicitReloadOfFailedResidentCycleKeepsWaiting() {
+        assertEquals(true, RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.CYCLE_FAILED))
+        assertFalse(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.CYCLE_FAILED, "stopped"))
+    }
 }

@@ -34,4 +34,9 @@ class RootBootAdoptionPolicyTest {
             assertNull(RootBootAdoptionPolicy.waiting(health, false))
         }
     }
+
+    @Test fun failedCycleRequiresArmedPolicyForAdoption() {
+        assertEquals(true, RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, true))
+        assertNull(RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, false))
+    }
 }

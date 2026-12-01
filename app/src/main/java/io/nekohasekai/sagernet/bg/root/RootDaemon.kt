@@ -375,7 +375,8 @@ object RootDaemon {
         }
         val result = control("status", 5000, telemetry = true) ?: return null
         val health = RootHealth.parse(result, OWNER, expectedMode = mode.wire)
-        if (health != RootHealth.RUNNING && health != RootHealth.INACTIVE) return null
+        if (health != RootHealth.RUNNING && health != RootHealth.INACTIVE &&
+            health != RootHealth.CYCLE_FAILED) return null
         val snapshot = result.getAsJsonObject("snapshot")
         val pid = snapshot.get("supervisorPid").asInt
         val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)

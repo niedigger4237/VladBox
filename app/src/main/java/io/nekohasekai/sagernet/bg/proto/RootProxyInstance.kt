@@ -273,11 +273,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             owner.data.binder.serviceControlChanged()
             return
         }
-        if (state == RootHealth.INACTIVE && owner.data.state == BaseService.State.Connected) {
+        if (state == RootHealth.CYCLE_FAILED && previousHealth != state) {
+            Logs.w("ROOT service cycle failed; native Service Control remains armed")
+        }
+        if ((state == RootHealth.INACTIVE || state == RootHealth.CYCLE_FAILED) &&
+            owner.data.state == BaseService.State.Connected) {
             rootLooper?.stop()
             owner.data.changeState(BaseService.State.Waiting)
             owner.data.notification?.postServiceControlWaiting(true)
-            Logs.i("Service Control: waiting for next start condition")
+            if (state == RootHealth.INACTIVE) Logs.i("Service Control: waiting for next start condition")
         } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
             owner.data.changeState(BaseService.State.Connected)
             owner.data.notification?.postServiceControlWaiting(false)

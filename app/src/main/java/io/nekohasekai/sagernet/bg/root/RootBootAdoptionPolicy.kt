@@ -5,7 +5,7 @@ package io.nekohasekai.sagernet.bg.root
 internal object RootBootAdoptionPolicy {
     fun waiting(health: RootHealth, armed: Boolean): Boolean? = when (health) {
         RootHealth.RUNNING -> false
-        RootHealth.INACTIVE -> if (armed) true else null
+        RootHealth.INACTIVE, RootHealth.CYCLE_FAILED -> if (armed) true else null
         else -> null
     }
 
