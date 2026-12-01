@@ -338,7 +338,7 @@ class BackupFragment : NamedFragment() {
 
     fun finishImport(
         content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
-    ) {
+    ) = io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
         val previousDnsRules = DataStore.activeDnsRulesJson
         // Validate every DNS snapshot before any destructive database operation.
         val routingBackup = if (rule && content.has("rules") && content.has("routingProfilesV1")) {
