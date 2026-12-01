@@ -42,9 +42,9 @@ abstract class SagerDatabase : RoomDatabase() {
                 .build()
         }
 
-        val groupDao get() = instance.groupDao()
-        val proxyDao get() = instance.proxyDao()
-        val rulesDao get() = instance.rulesDao()
+        val groupDao by lazy { io.nekohasekai.sagernet.bg.root.RootBootInputs.groups(instance.groupDao()) }
+        val proxyDao by lazy { io.nekohasekai.sagernet.bg.root.RootBootInputs.profiles(instance.proxyDao()) }
+        val rulesDao by lazy { io.nekohasekai.sagernet.bg.root.RootBootInputs.rules(instance.rulesDao()) }
 
     }
 
