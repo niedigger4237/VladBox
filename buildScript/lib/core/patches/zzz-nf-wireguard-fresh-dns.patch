@@ -1,0 +1,97 @@
+diff --git a/protocol/wireguard/endpoint.go b/protocol/wireguard/endpoint.go
+--- a/protocol/wireguard/endpoint.go
++++ b/protocol/wireguard/endpoint.go
+@@ -142,9 +142,17 @@
+ 		Address:    options.Address,
+ 		PrivateKey: options.PrivateKey,
+ 		ListenPort: options.ListenPort,
+-		ResolvePeer: func(domain string) ([]netip.Addr, error) {
+-			return ep.dnsRouter.Lookup(ctx, domain, outboundDialer.(dialer.ResolveDialer).QueryOptions())
+-		},
++		ResolvePeer: func(domain string) ([]netip.Addr, error) {
++			return ep.dnsRouter.Lookup(ctx, domain, outboundDialer.(dialer.ResolveDialer).QueryOptions())
++		},
++		ResolvePeerFresh: func(domain string) ([]netip.Addr, error) {
++			query := outboundDialer.(dialer.ResolveDialer).QueryOptions()
++			query.DisableCache = true
++			query.DisableOptimisticCache = true
++			lookupCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
++			defer cancel()
++			return ep.dnsRouter.Lookup(lookupCtx, domain, query)
++		},
+ 		Peers: common.Map(options.Peers, func(it option.WireGuardPeer) wireguard.PeerOptions {
+ 			return wireguard.PeerOptions{
+ 				Endpoint:                    M.ParseSocksaddrHostPort(it.Address, it.Port),
+diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpoint_options.go
+--- a/transport/wireguard/endpoint_options.go
++++ b/transport/wireguard/endpoint_options.go
+@@ -34,7 +34,8 @@
+ 	Address                    []netip.Prefix
+ 	PrivateKey                 string
+ 	ListenPort                 uint16
+-	ResolvePeer                func(domain string) ([]netip.Addr, error)
++	ResolvePeer                func(domain string) ([]netip.Addr, error)
++	ResolvePeerFresh           func(domain string) ([]netip.Addr, error)
+ 	Peers                      []PeerOptions
+ 	Workers                    int
+ 	PreallocatedBuffersPerPool uint32
+diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
+--- a/transport/wireguard/endpoint.go
++++ b/transport/wireguard/endpoint.go
+@@ -176,28 +176,34 @@
+ 		}
+ 		domainPeers[publicKey] = &e.peers[peerIndex]
+ 	}
+-	if len(domainPeers) > 0 {
+-		wgDevice.SetEndpointResolverFunc(func(publicKey device.NoisePublicKey) ([]conn.Endpoint, error) {
+-			peer, found := domainPeers[publicKey]
+-			if !found {
+-				return nil, nil
+-			}
+-			addresses, lookupErr := e.options.ResolvePeer(peer.destination.Fqdn)
+-			if lookupErr != nil {
+-				return nil, lookupErr
+-			}
+-			endpoints := make([]conn.Endpoint, 0, len(addresses))
+-			for _, address := range addresses {
+-				destination := netip.AddrPortFrom(address, peer.destination.Port)
+-				endpoint, parseErr := bind.ParseEndpoint(destination.String())
+-				if parseErr != nil {
+-					return nil, parseErr
+-				}
+-				endpoints = append(endpoints, endpoint)
+-			}
+-			return endpoints, nil
+-		})
+-	}
++	if len(domainPeers) > 0 {
++		resolve := func(lookup func(string) ([]netip.Addr, error)) device.PeerEndpointResolverFunc {
++			return func(publicKey device.NoisePublicKey) ([]conn.Endpoint, error) {
++				peer, found := domainPeers[publicKey]
++				if !found {
++					return nil, nil
++				}
++				addresses, lookupErr := lookup(peer.destination.Fqdn)
++				if lookupErr != nil {
++					return nil, lookupErr
++				}
++				endpoints := make([]conn.Endpoint, 0, len(addresses))
++				for _, address := range addresses {
++					destination := netip.AddrPortFrom(address, peer.destination.Port)
++					endpoint, parseErr := bind.ParseEndpoint(destination.String())
++					if parseErr != nil {
++						return nil, parseErr
++					}
++					endpoints = append(endpoints, endpoint)
++				}
++				return endpoints, nil
++			}
++		}
++		wgDevice.SetEndpointResolverFunc(resolve(e.options.ResolvePeer))
++		if e.options.NFHandshakeRecovery && isUDPListener && e.options.ResolvePeerFresh != nil {
++			wgDevice.SetNieFiggerFreshEndpointResolverFunc(resolve(e.options.ResolvePeerFresh))
++		}
++	}
+ 	var ipcConf strings.Builder
+ 	ipcConf.WriteString(e.ipcConf)
+ 	if e.options.Amnezia != nil {
