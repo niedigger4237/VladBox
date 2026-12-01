@@ -338,7 +338,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             val enable = v as Boolean
             preference.isEnabled = false
             io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher {
-                val err = io.nekohasekai.sagernet.bg.root.RootBoot.apply(enable)
+                val err = runCatching { io.nekohasekai.sagernet.bg.root.RootBoot.apply(enable) }
+                    .getOrElse { it.message ?: "Cannot change ROOT boot configuration" }
                 io.nekohasekai.sagernet.ktx.onMainDispatcher {
                     (preference as SwitchPreference).isChecked =
                         DataStore.configurationStore.getBoolean("startOnBoot", false)
