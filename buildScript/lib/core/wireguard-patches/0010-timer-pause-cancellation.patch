@@ -1,0 +1,277 @@
+diff --git a/device/device.go b/device/device.go
+--- a/device/device.go
++++ b/device/device.go
+@@ -112,6 +112,9 @@
+ 	closed       chan struct{}
+ 	log          *Logger
+ 	pauseManager pause.Manager
++	nfTimerPause nfTimerPauseSignal
++	nfTimerPauseClose sync.Once
++	nfTimerPauseUnregister func()
+ 
+ 	junk struct {
+ 		min   atomic.Uint32
+@@ -369,6 +372,11 @@
+ 	if !disablePauses {
+ 		device.pauseManager = service.FromContext[pause.Manager](ctx)
+ 	}
++	if manager := device.pauseManager; manager != nil {
++		device.nfTimerPause.init()
++		callback := manager.RegisterCallback(func(int) { device.nfTimerPause.notify() })
++		device.nfTimerPauseUnregister = func() { manager.UnregisterCallback(callback) }
++	}
+ 	device.state.state.Store(uint32(deviceStateDown))
+ 	device.closed = make(chan struct{})
+ 	device.log = logger
+@@ -713,6 +721,13 @@
+ }
+ 
+ func (device *Device) Close() {
++	// A pause callback may invoke Down under the manager lock. Unregister
++	// before taking device.state, never while holding it.
++	device.nfTimerPauseClose.Do(func() {
++		if device.nfTimerPauseUnregister != nil {
++			device.nfTimerPauseUnregister()
++		}
++	})
+ 	device.state.Lock()
+ 	defer device.state.Unlock()
+ 	device.ipcMutex.Lock()
+diff --git a/device/timers.go b/device/timers.go
+--- a/device/timers.go
++++ b/device/timers.go
+@@ -23,6 +23,8 @@
+ 	modifyingLock sync.RWMutex
+ 	runningLock   sync.Mutex
+ 	duration      time.Duration
++	deadline      time.Time
++	pauseCancel   chan struct{}
+ }
+ 
+ func (peer *Peer) NewTimer(expirationFunction func(*Peer, time.Duration)) *Timer {
+@@ -32,18 +34,44 @@
+ 		defer timer.runningLock.Unlock()
+ 
+ 		timer.modifyingLock.Lock()
+-		if timer.duration == 0 {
++		if timer.duration == 0 || time.Now().Before(timer.deadline) {
+ 			timer.modifyingLock.Unlock()
+ 			return
+ 		}
++		if !peer.timersActive() {
++			timer.duration = 0
++			timer.modifyingLock.Unlock()
++			return
++		}
+ 		duration := timer.duration
+-		timer.modifyingLock.Unlock()
++		manager := peer.device.pauseManager
++		// Only allocate a cancellation channel when actually paused. Mod/Del
++		// cancel this exact expiration without waiting for a device/network wake.
++		if manager != nil && (manager.IsDevicePaused() || manager.IsNetworkPaused()) {
++			cancel := make(chan struct{})
++			timer.pauseCancel = cancel
++			timer.modifyingLock.Unlock()
++			ctx := peer.device.nfHandshakeRecoveryContext
++			active := peer.device.nfTimerPause.wait(ctx, cancel, func() bool {
++				return manager.IsDevicePaused() || manager.IsNetworkPaused()
++			})
++			timer.modifyingLock.Lock()
++			if timer.pauseCancel != cancel {
++				timer.modifyingLock.Unlock()
++				return // Del or Mod invalidated this expiration.
++			}
++			timer.pauseCancel = nil
++			if !active || !peer.timersActive() {
++				timer.duration = 0
++				timer.modifyingLock.Unlock()
++				return
++			}
++		}
+ 		timer.duration = 0
+-
+-		if pauseManager := peer.device.pauseManager; pauseManager != nil {
+-			pauseManager.WaitActive()
++		timer.modifyingLock.Unlock()
++		if peer.timersActive() {
++			expirationFunction(peer, duration)
+ 		}
+-		expirationFunction(peer, duration)
+ 	})
+ 	timer.Stop()
+ 	return timer
+@@ -51,18 +79,30 @@
+ 
+ func (timer *Timer) Mod(d time.Duration) {
+ 	timer.modifyingLock.Lock()
++	timer.nfCancelPauseLocked()
+ 	timer.duration = d
++	timer.deadline = time.Now().Add(d)
+ 	timer.Reset(d)
+ 	timer.modifyingLock.Unlock()
+ }
+ 
+ func (timer *Timer) Del() {
+ 	timer.modifyingLock.Lock()
++	timer.nfCancelPauseLocked()
+ 	timer.duration = 0
++	timer.deadline = time.Time{}
+ 	timer.Stop()
+ 	timer.modifyingLock.Unlock()
+ }
+ 
++// Caller holds modifyingLock.
++func (timer *Timer) nfCancelPauseLocked() {
++	if timer.pauseCancel != nil {
++		close(timer.pauseCancel)
++		timer.pauseCancel = nil
++	}
++}
++
+ func (timer *Timer) DelSync() {
+ 	timer.Del()
+ 	timer.runningLock.Lock()
+diff --git a/device/nf_timer_pause.go b/device/nf_timer_pause.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_timer_pause.go
+@@ -0,0 +1,55 @@
++package device
++
++import (
++	"context"
++	"sync"
++)
++
++// nfTimerPauseSignal broadcasts pause-manager transitions without taking
++// the manager's lock. Its wait is cancellable by a specific timer expiration.
++type nfTimerPauseSignal struct {
++	mu sync.Mutex
++	changed chan struct{}
++}
++
++func (s *nfTimerPauseSignal) init() {
++	s.changed = make(chan struct{})
++}
++
++func (s *nfTimerPauseSignal) notify() {
++	s.mu.Lock()
++	close(s.changed)
++	s.changed = make(chan struct{})
++	s.mu.Unlock()
++}
++
++func (s *nfTimerPauseSignal) wait(ctx context.Context, cancel <-chan struct{}, paused func() bool) bool {
++	if ctx == nil {
++		return false
++	}
++	for {
++		if ctx.Err() != nil {
++			return false
++		}
++		select {
++		case <-cancel:
++			return false
++		default:
++		}
++		// Capture the signal before checking the atomic pause flags, so a
++		// transition between the check and select cannot be lost.
++		s.mu.Lock()
++		changed := s.changed
++		s.mu.Unlock()
++		if !paused() {
++			return true
++		}
++		select {
++		case <-cancel:
++			return false
++		case <-ctx.Done():
++			return false
++		case <-changed:
++		}
++	}
++}
+diff --git a/device/nf_timer_pause_test.go b/device/nf_timer_pause_test.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_timer_pause_test.go
+@@ -0,0 +1,79 @@
++package device
++
++import (
++	"context"
++	"sync/atomic"
++	"testing"
++	"time"
++)
++
++func TestNieFiggerTimerPauseCancel(t *testing.T) {
++	var signal nfTimerPauseSignal
++	signal.init()
++	cancel := make(chan struct{})
++	entered := make(chan struct{})
++	done := make(chan bool, 1)
++	go func() {
++		done <- signal.wait(context.Background(), cancel, func() bool {
++			close(entered)
++			return true
++		})
++	}()
++	<-entered
++	close(cancel)
++	select {
++	case active := <-done:
++		if active { t.Fatal("cancelled expiration ran") }
++	case <-time.After(time.Second):
++		t.Fatal("cancel must not wait for wake")
++	}
++}
++
++func TestNieFiggerTimerPauseWake(t *testing.T) {
++	var signal nfTimerPauseSignal
++	signal.init()
++	var paused atomic.Bool
++	paused.Store(true)
++	entered := make(chan struct{}, 1)
++	done := make(chan bool, 1)
++	go func() {
++		done <- signal.wait(context.Background(), nil, func() bool {
++			select { case entered <- struct{}{}: default: }
++			return paused.Load()
++		})
++	}()
++	<-entered
++	paused.Store(false)
++	signal.notify()
++	select {
++	case active := <-done:
++		if !active { t.Fatal("wake should release live expiration") }
++	case <-time.After(time.Second):
++		t.Fatal("lost wake")
++	}
++}
++
++func TestNieFiggerTimerPauseContext(t *testing.T) {
++	var signal nfTimerPauseSignal
++	signal.init()
++	ctx, cancel := context.WithCancel(context.Background())
++	done := make(chan bool, 1)
++	go func() { done <- signal.wait(ctx, nil, func() bool { return true }) }()
++	cancel()
++	select {
++	case active := <-done:
++		if active { t.Fatal("closed context must cancel timer") }
++	case <-time.After(time.Second):
++		t.Fatal("context cancellation blocked")
++	}
++}
++
++func TestNieFiggerTimerPauseAlreadyCancelled(t *testing.T) {
++	var signal nfTimerPauseSignal
++	signal.init()
++	cancel := make(chan struct{})
++	close(cancel)
++	if signal.wait(context.Background(), cancel, func() bool { return false }) {
++		t.Fatal("cancelled expiration must not run even on active network")
++	}
++}
