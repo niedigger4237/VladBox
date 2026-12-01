@@ -840,9 +840,12 @@ object RootDaemon {
     fun start(mode: Mode, core: RootCore.Active, singBoxConfig: String, tproxyPort: Int, ipv6: Boolean, managed: Boolean = false,
               serviceControl: JsonObject = ServiceControl.toJson(), monitorOnly: Boolean = false,
               manageDnsCache: Boolean = false, dnsCacheScope: String? = null,
-              allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null): String? {
+              allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null,
+              serviceHandoff: String? = null): String? {
         if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
             return "Service Control requires at least one valid start condition"
+        if (serviceHandoff != null && !RootShutdownHandoff.validToken(serviceHandoff))
+            return "Invalid Service Control handoff"
         startedWaiting = false
         startedSupervisorPid = 0
         hotTetherEnabled = false
@@ -999,8 +1002,9 @@ object RootDaemon {
         }
         // Publication happened only after the previous control socket disappeared.
         val command = if (monitorOnly) "monitor" else "start"
+        val environment = serviceHandoff?.let { "env NF_SERVICE_HANDOFF=${RootShell.q(it)} " }.orEmpty()
         val r = RootShell.run(
-            "nohup ${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
+            "nohup $environment${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
             timeoutMs = 10_000,
         )
         if (!r.ok) {
@@ -1026,7 +1030,7 @@ object RootDaemon {
                 com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
             }.getOrNull()
             val nativeHealth = RootHealth.parse(statusResult, OWNER)
-            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly,
+            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
                 statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
@@ -1312,7 +1316,7 @@ object RootDaemon {
         return cleaned
     }
 
-    internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?)
+    internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
 
     /**
      * An explicit Stop or Reload may arrive before RootProxyInstance has
@@ -1354,17 +1358,21 @@ object RootDaemon {
             else doc.getAsJsonObject("serviceControl").get("enabled").asBoolean
         }.getOrNull()
         var waiting: Boolean? = null
+        var token: String? = null
         // Unarmed boot sessions cannot race an automatic Service Control stop.
         if (policy == false)
             waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode), false)
         val handoff: ((JsonObject) -> Unit)? = if (policy == true) { result ->
-            RootShutdownHandoff.waiting(result, pid, mode)?.let { waiting = it }
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
         } else null
         val cleaned = shutdownWithRetry(bootOnly = true, expectedPid = pid,
             monitorAlreadyQuiesced = true, expectedMode = mode, handoff = handoff)
         if (cleaned) RootBoot.purgeDisabledSnapshot()
         Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
-        PendingBootStop(cleaned, if (cleaned) waiting else null)
+        PendingBootStop(cleaned, if (cleaned) waiting else null, if (cleaned) token else null)
     }.getOrElse {
         Logs.w(it)
         PendingBootStop(false, null)
@@ -1373,15 +1381,19 @@ object RootDaemon {
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
     fun shutdown(): Boolean = finishShutdown()
 
-    internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?)
+    internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
 
     internal fun shutdownForReload(pid: Int, mode: String): ReloadStop {
         if (pid <= 0 || Mode.values().none { it.wire == mode }) return ReloadStop(false, null)
         var waiting: Boolean? = null
+        var token: String? = null
         val clean = finishShutdown(pid, mode) { result ->
-            RootShutdownHandoff.waiting(result, pid, mode)?.let { waiting = it }
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
         }
-        return ReloadStop(clean, if (clean) waiting else null)
+        return ReloadStop(clean, if (clean) waiting else null, if (clean) token else null)
     }
 
     private fun finishShutdown(expectedPid: Int? = null, expectedMode: String? = null,

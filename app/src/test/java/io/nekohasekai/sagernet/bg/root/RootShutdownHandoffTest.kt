@@ -26,6 +26,17 @@ class RootShutdownHandoffTest {
         assertNull(RootShutdownHandoff.waiting(ack(phase = "running"), 123, "tun"))
     }
 
+    @Test fun versionedTokenIsBoundToTheVerifiedAck() {
+        val token = "01" + "0".repeat(128)
+        val response = ack(marker = "\"nf-handoff:waiting:$token\"")
+        assertEquals(true, RootShutdownHandoff.waiting(response, 123, "tun"))
+        assertEquals(token, RootShutdownHandoff.token(response, 123, "tun"))
+        assertNull(RootShutdownHandoff.token(response, 124, "tun"))
+        assertNull(RootShutdownHandoff.token(ack(), 123, "tun"))
+        assertNull(RootShutdownHandoff.waiting(ack(marker = "\"nf-handoff:waiting:bad\""), 123, "tun"))
+        assertFalse(RootShutdownHandoff.validToken("02" + "0".repeat(128)))
+    }
+
     @Test fun foreignOrMalformedIdentityNeverAuthorizesReload() {
         assertNull(RootShutdownHandoff.waiting(ack(), 124, "tun"))
         assertNull(RootShutdownHandoff.waiting(ack(), 123, "tproxy"))

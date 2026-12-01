@@ -131,6 +131,7 @@ class BaseService {
         var networkReconnectJob: Job? = null
         @Volatile var restartAfterStop = false
         var nextRootStartWaiting: Boolean? = null
+        internal var nextRootPolicyHandoff: String? = null
         internal var adoptionInProgress = false
         internal var cancelPendingBoot = false
         @Volatile var selectorSessionId: Long = 0L
@@ -626,10 +627,12 @@ class BaseService {
                 if (!restart) {
                     data.restartAfterStop = false
                     data.nextRootStartWaiting = null
+                    data.nextRootPolicyHandoff = null
                 }
                 return
             }
             data.restartAfterStop = restart
+            data.nextRootPolicyHandoff = null
             if (restart && data.adoptionInProgress) data.cancelPendingBoot = true
             val rootOwner = data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             data.nextRootStartWaiting = if (restart && rootOwner != null)
@@ -664,6 +667,7 @@ class BaseService {
                         // automatically create another ROOT session.
                         data.restartAfterStop = false
                         data.nextRootStartWaiting = null
+                    data.nextRootPolicyHandoff = null
                         stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
                     }
                 } finally {
@@ -682,7 +686,10 @@ class BaseService {
                         Logs.i("ROOT reload: restart=$resume waiting=${data.nextRootStartWaiting} sameService=$sameService hasStartRule=$hasStartRule")
                     }
                     data.restartAfterStop = false
-                    if (!resume) data.nextRootStartWaiting = null
+                    if (!resume) {
+                        data.nextRootStartWaiting = null
+                        data.nextRootPolicyHandoff = null
+                    }
                     // Keep the ROOT receiver registered during a successful
                     // in-service restart; no gap waiting for Android to deliver
                     // a new start Intent after the old session has stopped.
@@ -716,6 +723,7 @@ class BaseService {
             data.trafficHistory.setSession(0L)
             data.restartAfterStop = false
             data.nextRootStartWaiting = null
+            data.nextRootPolicyHandoff = null
             data.networkReconnectJob?.cancel()
             data.networkReconnectJob = null
             data.connectingJob?.cancel()
@@ -937,9 +945,11 @@ class BaseService {
             val proxy = newProxyInstance(profile)
             if (proxy is io.nekohasekai.sagernet.bg.proto.RootProxyInstance) {
                 proxy.startWaitingOverride = data.nextRootStartWaiting
+                proxy.serviceHandoff = data.nextRootPolicyHandoff
                 proxy.bootInputRevision = bootRevision
             }
             data.nextRootStartWaiting = null
+            data.nextRootPolicyHandoff = null
             data.proxy = proxy
             data.selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
             BootReceiver.enabled = DataStore.persistAcrossReboot ||

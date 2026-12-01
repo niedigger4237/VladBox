@@ -4,6 +4,15 @@ import com.google.gson.JsonObject
 
 /** Only the successful, identity-bound reactor ACK can authorize a reload. */
 internal object RootShutdownHandoff {
+    private val wire = Regex("01[0-9a-f]{128}")
+
+    fun token(result: JsonObject?, pid: Int, mode: String): String? {
+        if (waiting(result, pid, mode) == null) return null
+        return result?.get("message")?.asString?.substringAfterLast(':')?.takeIf(wire::matches)
+    }
+
+    fun validToken(token: String): Boolean = wire.matches(token)
+
     fun waiting(result: JsonObject?, pid: Int, mode: String): Boolean? = runCatching {
         if (pid <= 0 || mode.isBlank() || result == null ||
             result.get("code")?.asString != "ok") return null
@@ -16,7 +25,10 @@ internal object RootShutdownHandoff {
             snapshot.get("phase")?.asString != "stopped") return null
         val marker = result.get("message") ?: return null
         if (!marker.isJsonPrimitive || !marker.asJsonPrimitive.isString) return null
-        when (marker.asString) {
+        val parts = marker.asString.split(':')
+        if (parts.size == 3 && !wire.matches(parts[2])) return null
+        if (parts.size !in 2..3) return null
+        when (parts.take(2).joinToString(":")) {
             "nf-handoff:waiting" -> true
             "nf-handoff:running" -> false
             else -> null

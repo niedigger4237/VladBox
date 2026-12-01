@@ -35,6 +35,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     @Volatile private var started = false
     internal fun isStartedForProbe(): Boolean = started
     @Volatile internal var startWaitingOverride: Boolean? = null
+    @Volatile internal var serviceHandoff: String? = null
+    @Volatile private var handoffLaunchAttempted = false
     internal var bootInputRevision: String? = null
     internal var waitingAtStart = false
         private set
@@ -107,10 +109,14 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
         fun runtimeConfig(active: RootCore.Active): String =
             prepareChainRuntime(bundled = active.bundled)
+        val inherited = serviceHandoff?.takeIf { serviceControlArmed }
+        handoffLaunchAttempted = inherited != null
+        serviceHandoff = null
         var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
-            allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision)
-        if (err != null && !core.bundled && RootCore.bundled.exists()) {
+            allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
+        // Do not replay a potentially consumed handoff on a fallback core.
+        if (err != null && inherited == null && !core.bundled && RootCore.bundled.exists()) {
             // an installed (unpatched / incompatible) core must not leave the user without root mode
             Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
             val fallback = RootCore.Active(RootCore.bundled.absolutePath, "bundled", true)
@@ -327,7 +333,19 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (!started) {
             // Discovery failure alone is read-only. Only an explicit user
             // Stop or requested reload can cancel an unadopted boot cycle.
-            if (owner == null || !owner.data.cancelPendingBoot) return true
+            if (owner == null) return true
+            if (!owner.data.cancelPendingBoot) {
+                if (owner.data.proxy === this && owner.data.restartAfterStop && !owner.data.destroyed) {
+                    // A rapid selection before native launch may carry the same
+                    // one-shot token. A launch already attempted must not replay it.
+                    if (handoffLaunchAttempted) {
+                        owner.data.restartAfterStop = false
+                        owner.data.nextRootStartWaiting = null
+                        owner.data.nextRootPolicyHandoff = null
+                    } else owner.data.nextRootPolicyHandoff = serviceHandoff
+                }
+                return true
+            }
             val result = withContext(Dispatchers.IO + NonCancellable) {
                 RootDaemon.stopPendingBoot()
             }
@@ -337,9 +355,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 if (waiting == null) {
                     owner.data.restartAfterStop = false
                     owner.data.nextRootStartWaiting = null
+                    owner.data.nextRootPolicyHandoff = null
                     Logs.w("ROOT pending adoption reload cancelled: native state not verified")
                 } else {
                     owner.data.nextRootStartWaiting = waiting
+                    owner.data.nextRootPolicyHandoff = result.token
                     Logs.i("ROOT pending adoption reload: verified native waiting=$waiting")
                 }
             }
@@ -348,6 +368,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // Capture on Main; a later manual Stop can still veto this restart.
         val verifyPolicy = serviceControlArmed && owner?.data?.restartAfterStop == true
         var verifiedWaiting: Boolean? = null
+        var verifiedToken: String? = null
         val cleaned = withContext(Dispatchers.IO + NonCancellable) {
             try {
                 // Join all session-owned coroutines, including traffic, rather
@@ -358,6 +379,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 val stopped = if (verifyPolicy && joined) {
                     val result = RootDaemon.shutdownForReload(supervisorPid, supervisorMode)
                     verifiedWaiting = result.waiting
+                    verifiedToken = result.token
                     result.cleaned
                 } else RootDaemon.shutdown()
                 stopped && joined
@@ -373,9 +395,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             if (waiting == null) {
                 owner.data.restartAfterStop = false
                 owner.data.nextRootStartWaiting = null
+                owner.data.nextRootPolicyHandoff = null
                 Logs.w("ROOT reload cancelled: native Service Control state not verified")
             } else {
                 owner.data.nextRootStartWaiting = waiting
+                owner.data.nextRootPolicyHandoff = verifiedToken
                 Logs.i("ROOT reload: verified native waiting=$waiting")
             }
         }
