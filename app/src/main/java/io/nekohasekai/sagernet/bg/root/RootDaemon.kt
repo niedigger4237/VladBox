@@ -335,6 +335,89 @@ object RootDaemon {
         RootHealth.parse(control("status", 5000, telemetry = true), OWNER,
             expectedPid = pid.takeIf { it > 0 }, expectedMode = mode)
 
+    internal data class BootSession(
+        val pid: Int, val mode: Mode, val waiting: Boolean,
+        val serviceControl: Boolean, val configPath: String, val revision: String,
+    )
+
+    /** An autonomous session must be ours by owner AND process command line.
+     * Never infer a session from a stored preference or a stale state file. */
+    internal fun bootSession(profileId: Long): BootSession? = runCatching {
+        if (!DataStore.configurationStore.getBoolean("startOnBoot", false) ||
+            profileId <= 0 || DataStore.selectedProxy != profileId ||
+            DataStore.currentProfile != profileId) return null
+        val mode = when (DataStore.serviceMode) {
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN -> Mode.TUN
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TPROXY -> Mode.TPROXY
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN2SOCKS -> Mode.TUN2SOCKS
+            io.nekohasekai.sagernet.Key.MODE_ROOT_BPF2SOCKS -> Mode.BPF2SOCKS
+            else -> return null
+        }
+        val result = control("status", 5000, telemetry = true) ?: return null
+        val health = RootHealth.parse(result, OWNER, expectedMode = mode.wire)
+        if (health != RootHealth.RUNNING && health != RootHealth.INACTIVE) return null
+        val snapshot = result.getAsJsonObject("snapshot")
+        val pid = snapshot.get("supervisorPid").asInt
+        val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        val path = owned.out.trim()
+        if (!owned.ok || path !in paths) return null
+        val revisionFile = File(RootBoot.bootConfigPath).parentFile!!.resolve("input-revision")
+        val revisionResult = RootShell.read("cat ${RootShell.q(revisionFile)}", timeoutMs = 3000)
+        val revision = revisionResult.out.trim()
+        if (!revisionResult.ok || !RootBootInputs.matches(revision)) return null
+        val config = RootShell.read("cat ${RootShell.q(path)}", timeoutMs = 3000)
+        if (!config.ok) return null
+        val document = com.google.gson.JsonParser.parseString(config.out).asJsonObject
+        if (document.get("owner").asString != OWNER ||
+            document.get("mode").asString != mode.wire) return null
+        val armed = document.getAsJsonObject("serviceControl").get("enabled").asBoolean
+        if (health == RootHealth.INACTIVE && !armed) return null
+        if (sessionHealth(pid, mode.wire) != health || !RootBootInputs.matches(revision)) return null
+        BootSession(pid, mode, health == RootHealth.INACTIVE, armed, path, revision)
+    }.getOrNull()
+
+    /** Transfer autonomous downstream ownership only after a verified discovery.
+     * No start, shutdown, publication, or log truncation is performed here. */
+    @Synchronized
+    internal fun adoptBoot(profileId: Long, managed: Boolean): BootSession? {
+        val candidate = bootSession(profileId) ?: return null
+        if (!RootBoot.quiesceMonitor()) return null
+        // The monitor may have completed a replacement before releasing its lock.
+        val live = bootSession(profileId) ?: return null
+        if (candidate.revision != live.revision || candidate.mode != live.mode) return null
+        val config = RootShell.read("cat ${RootShell.q(live.configPath)}", timeoutMs = 3000)
+        if (!config.ok) return null
+        val network = runCatching {
+            com.google.gson.JsonParser.parseString(config.out).asJsonObject.getAsJsonObject("network")
+        }.getOrNull() ?: return null
+        val ipv6 = network.get("enableIpv6")?.asBoolean == true
+        val blocked = network.get("disableSystemIpv6")?.asBoolean == true
+        // The autonomous configuration uses native selectors except for exact TUN
+        // templates. Do not enable the app's exact-interface refresh mailbox.
+        val observed = if (managed) resolveDownstreams(live.mode, requireReliable = true, ipv6 = ipv6) else null
+        val actualTunNames = if (live.mode == Mode.TUN)
+            network.getAsJsonArray("hotspotInterfaces")?.map { it.asString }?.sorted().orEmpty()
+        else emptyList()
+        val initial = if (!managed) null else if (live.mode == Mode.TUN) {
+            if (observed != null && observed.names == actualTunNames) observed
+            else DownstreamSnapshot(actualTunNames, emptyList(), ipv6, blockIpv6 = blocked, serviceIpv6 = ipv6)
+        } else observed ?: DownstreamSnapshot(emptyList(), emptyList(), false,
+            blockIpv6 = blocked, serviceIpv6 = ipv6)
+        if (sessionHealth(live.pid, live.mode.wire) !=
+            (if (live.waiting) RootHealth.INACTIVE else RootHealth.RUNNING)) return null
+        hotTetherEnabled = false
+        hotTetherServiceControl = live.serviceControl
+        appliedDownstreams = initial
+        startedWaiting = live.waiting
+        startedSupervisorPid = live.pid
+        startLogForward(live.mode)
+        Logs.i("ROOT boot adoption: supervisor pid=${live.pid} mode=${live.mode.wire} waiting=${live.waiting}")
+        return live
+    }
+
     // Read-only PID hint from the pinned asteriskd control snapshot.
     internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
         RootMemoryPolicy.process(control("status", 3000, telemetry = true), OWNER)
