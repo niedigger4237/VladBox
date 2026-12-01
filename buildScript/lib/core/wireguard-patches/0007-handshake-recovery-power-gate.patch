@@ -1,0 +1,82 @@
+diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
+--- a/device/nf_handshake_recovery.go
++++ b/device/nf_handshake_recovery.go
+@@ -13,9 +13,16 @@
+ 	}
+ }
+ 
++// The selected sing pause manager exposes atomic device/network flags.
++// Screen visibility is intentionally not part of recovery admission.
++func (device *Device) nfRecoveryPaused() bool {
++	manager := device.pauseManager
++	return manager != nil && (manager.IsDevicePaused() || manager.IsNetworkPaused())
++}
++
+ // Never wait for network locks from a timer or receive path.
+ func (device *Device) nfScheduleHandshakeRecovery(peer *Peer, epoch uint64) {
+-	if !device.nfHandshakeRecoveryEnabled.Load() || !peer.timersActive() {
++	if !device.nfHandshakeRecoveryEnabled.Load() || !peer.timersActive() || device.nfRecoveryPaused() {
+ 		return
+ 	}
+ 	generation := device.net.nfBindGeneration.Load()
+@@ -48,7 +55,7 @@
+ func (device *Device) nfRecoverBind(peer *Peer, epoch, generation uint64, retry bool) (uint64, bool, bool) {
+ 	ctx := device.nfHandshakeRecoveryContext
+ 	if ctx == nil || ctx.Err() != nil ||
+-		(device.pauseManager != nil && device.pauseManager.IsNetworkPaused()) {
++		device.nfRecoveryPaused() {
+ 		return generation, false, false
+ 	}
+ 	device.state.Lock()
+@@ -59,7 +66,7 @@
+ 	now := time.Now()
+ 	current := device.net.nfBindGeneration.Load()
+ 	enabled := device.nfHandshakeRecoveryEnabled.Load()
+-	running := peer.timersActive()
++	running := peer.timersActive() && !device.nfRecoveryPaused()
+ 	if retry {
+ 		if !nfRecoveryRetryAllowed(generation, current, enabled, running, ctx.Err() == nil) {
+ 			return current, false, false
+@@ -72,7 +79,7 @@
+ 		device.net.nfLastRecovery = now
+ 	}
+ 	port := nfRecoveryPort(device.net.nfConfiguredPort)
+-	if ctx.Err() != nil || (!retry && !peer.nfHandshake.isCandidate(epoch)) {
++	if ctx.Err() != nil || device.nfRecoveryPaused() || (!retry && !peer.nfHandshake.isCandidate(epoch)) {
+ 		return current, false, false
+ 	}
+ 	device.log.Verbosef("NieFigger handshake recovery: reopening UDP bind (dynamic port=%t, retry=%t)", port == 0, retry)
+@@ -96,13 +103,13 @@
+ 	device := peer.device
+ 	ctx := device.nfHandshakeRecoveryContext
+ 	if ctx == nil || ctx.Err() != nil ||
+-		(device.pauseManager != nil && device.pauseManager.IsNetworkPaused()) {
++		device.nfRecoveryPaused() {
+ 		return
+ 	}
+ 	timer := peer.timers.retransmitHandshake
+ 	timer.runningLock.Lock()
+ 	defer timer.runningLock.Unlock()
+-	if ctx.Err() != nil || generation != device.net.nfBindGeneration.Load() ||
++	if ctx.Err() != nil || device.nfRecoveryPaused() || generation != device.net.nfBindGeneration.Load() ||
+ 		!device.nfHandshakeRecoveryEnabled.Load() {
+ 		return
+ 	}
+@@ -114,7 +121,7 @@
+ 	if action == nfRecoveryKickSkip {
+ 		return
+ 	}
+-	if ctx.Err() != nil || generation != device.net.nfBindGeneration.Load() ||
++	if ctx.Err() != nil || device.nfRecoveryPaused() || generation != device.net.nfBindGeneration.Load() ||
+ 		!peer.timersActive() || !peer.nfHandshake.isCandidate(epoch) {
+ 		return
+ 	}
+@@ -144,7 +151,7 @@
+ 	}
+ 	device.state.Lock()
+ 	defer device.state.Unlock()
+-	if !device.isUp() || device.nfHandshakeRecoveryContext == nil || device.nfHandshakeRecoveryContext.Err() != nil {
++	if !device.isUp() || device.nfRecoveryPaused() || device.nfHandshakeRecoveryContext == nil || device.nfHandshakeRecoveryContext.Err() != nil {
+ 		return
+ 	}
+ 	device.net.Lock()
