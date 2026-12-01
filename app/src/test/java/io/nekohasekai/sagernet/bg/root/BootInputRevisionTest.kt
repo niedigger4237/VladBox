@@ -1,0 +1,64 @@
+package io.nekohasekai.sagernet.bg.root
+
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class BootInputRevisionTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    @Test fun disabledDoesNotCreateFiles() {
+        val directory = File(tmp.root, "inputs")
+        val store = BootInputRevision(directory)
+        assertEquals(42, store.change { 42 })
+        assertFalse(directory.exists())
+    }
+
+    @Test fun editsInvalidatePreviouslyCapturedGeneration() {
+        val store = BootInputRevision(File(tmp.root, "inputs"))
+        val old = requireNotNull(store.capture())
+        assertTrue(store.matches(old))
+        store.change { assertFalse(store.matches(old)) }
+        val fresh = requireNotNull(store.capture())
+        assertNotEquals(old, fresh)
+        assertTrue(store.matches(fresh))
+        assertFalse(store.matches(old))
+    }
+
+    @Test fun concurrentAndNestedChangesBlockCapture() {
+        val directory = File(tmp.root, "inputs")
+        val writer = BootInputRevision(directory)
+        val reader = BootInputRevision(directory)
+        val old = requireNotNull(writer.capture())
+        writer.change {
+            assertNull(reader.capture())
+            reader.change {
+                assertNull(writer.capture())
+            }
+            assertNull(reader.capture())
+        }
+        assertFalse(reader.matches(old))
+        assertTrue(reader.matches(reader.capture()))
+    }
+
+    @Test fun abandonedLeaseIsRecoveredOnlyByInteractiveCapture() {
+        val directory = File(tmp.root, "inputs")
+        val store = BootInputRevision(directory)
+        val old = requireNotNull(store.capture())
+        val orphan = File(directory, "pending-abandoned")
+        orphan.writeText("")
+        assertFalse(store.matches(old))
+        assertEquals(old, store.capture())
+        assertFalse(orphan.exists())
+    }
+
+    @Test fun failedMutationDoesNotRearmOldSnapshot() {
+        val store = BootInputRevision(File(tmp.root, "inputs"))
+        val old = requireNotNull(store.capture())
+        assertTrue(runCatching { store.change { error("failed") } }.isFailure)
+        assertFalse(store.matches(old))
+        assertTrue(store.matches(store.capture()))
+    }
+}
