@@ -860,7 +860,7 @@ class BaseService {
             DataStore.baseService = this
             data.restartAfterStop = false
             // Capture before reading the selected profile or generating its config.
-            val bootRevision = if (this is RootService &&
+            val bootRevision = if (this is RootService && !adoptOnly &&
                 DataStore.configurationStore.getBoolean("startOnBoot", false))
                 io.nekohasekai.sagernet.bg.root.RootBootInputs.capture() else null
             val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
@@ -930,6 +930,17 @@ class BaseService {
                     // A destroyed ROOT service may still be completing native
                     // cleanup. Wait before touching any processes or configuration.
                     if (this@Interface is RootService) this@Interface.awaitPreviousCleanup()
+
+                    if (adoptOnly) {
+                        val revision = withContext(Dispatchers.IO) {
+                            io.nekohasekai.sagernet.bg.root.RootDaemon.bootSnapshotRevision(profile.id)
+                        }
+                        if (revision == null) {
+                            Logs.i("ROOT boot adoption: no current boot snapshot")
+                            stopRunner(false)
+                            return@launch
+                        }
+                    }
 
                     // Clear only our app's log, after previous-session cleanup and
                     // before the new core emits its startup diagnostics. Never clear
