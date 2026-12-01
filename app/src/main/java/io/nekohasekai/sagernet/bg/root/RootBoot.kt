@@ -58,6 +58,44 @@ object RootBoot {
         return result.ok
     }
 
+    /** Serialize credential-file publication/removal across app processes and
+     * with service.d. Do not unlink the monitor lock or manual-owner fence. */
+    private fun snapshotTransaction(vararg commands: String, timeoutMs: Long = 60000): RootShell.Result =
+        RootShell.run(
+            "set -e", "umask 077", RootRuntimeLayout.rootDirectoryCommand(BOOT),
+            "test ! -L ${RootShell.q(monitorLock)}",
+            "(", "timeout 30 flock -x 9",
+            *commands, ") 9>${RootShell.q(monitorLock)}", timeoutMs = timeoutMs
+        )
+
+    /** Called only after disabling boot or a confirmed stop. Keep binaries,
+     * diagnostics, revision leases and recovery evidence for future sessions.
+     * Failure is nonfatal: never delete a possibly live config. */
+    @Synchronized
+    internal fun purgeDisabledSnapshot() {
+        if (DataStore.configurationStore.getBoolean("startOnBoot", false)) return
+        runCatching {
+            val evidence = RootDaemon.cleanupEvidence()
+            if (evidence !in listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)) return
+            val names = listOf("asteriskd.json", "config.json", "runtime-asteriskd.json",
+                "runtime-config.json", "tun-template.json", "daemon-template.json",
+                "tether-policy", "downstream-status", "input-revision",
+                "asteriskd.json.new", "config.json.new", "input-revision.new", "ready.new")
+            val paths = names.joinToString(" ") { RootShell.q("$BOOT/$it") }
+            val binary = RootShell.q(File(libDir, "libasteriskd.so"))
+            val result = snapshotTransaction(
+                "test ! -e ${RootShell.q(SCRIPT)} && test ! -e ${RootShell.q(ready)} || exit 0",
+                "STATUS=\$(timeout 5 $binary status 2>&1) || [ \"\$?\" = 3 ] || exit 1",
+                "printf '%s\\n' \"\$STATUS\" | grep -Eq '\"code\"[[:space:]]*:[[:space:]]*\"not_running\"' || exit 0",
+                // A launcher may not yet have bound its control socket.
+                "command -v pgrep >/dev/null 2>&1 || exit 1",
+                "if pgrep -x libasteriskd.so >/dev/null; then exit 0; else test \"\$?\" = 1 || exit 1; fi",
+                "rm -f $paths"
+            )
+            if (!result.ok) Logs.w("ROOT boot: disabled snapshot cleanup deferred")
+        }.onFailure { Logs.w(it) }
+    }
+
     /** copies the executables (called on every start while the option is on) */
     @Synchronized
     fun stage(enabled: Boolean = DataStore.configurationStore.getBoolean("startOnBoot", false)): String? {
@@ -74,7 +112,7 @@ object RootBoot {
             // Never overwrite a running executable in place; preserve the old file if copying fails.
             cmds += "if ! cmp -s ${RootShell.q(src)} $target; then rm -f $temp; cp ${RootShell.q(src)} $temp; chmod 755 $temp; mv -f $temp $target; else chmod 755 $target; fi"
         }
-        val result = RootShell.run(*cmds.toTypedArray(), timeoutMs = 60_000)
+        val result = snapshotTransaction(*cmds.toTypedArray(), timeoutMs = 90_000)
         if (!result.ok) return result.err.ifBlank { "Cannot stage ROOT executables" }
         return installMonitor()?.let { it } ?: installScript()
     }
@@ -233,9 +271,8 @@ fi
             daemonTun.writeText(daemonTemplate.orEmpty())
             val policyPath = "$BOOT/tether-policy"
             val generation = java.util.UUID.randomUUID().toString()
-            val result = RootShell.run(
-                "set -e", "umask 077",
-                RootRuntimeLayout.rootDirectoryCommand(BOOT),
+            val result = snapshotTransaction(
+                "test -f ${RootShell.q(SCRIPT)}",
                 "rm -f ${RootShell.q(ready)}",
                 "cp ${RootShell.q(core)} ${RootShell.q(bootCoreConfigPath + ".new")}",
                 "cp ${RootShell.q(daemon)} ${RootShell.q(bootConfigPath + ".new")}",
@@ -277,11 +314,12 @@ fi
         return runCatching {
             RootBootInputs.change {
                 if (!enable) {
-                    val result = RootShell.run("set -e", "rm -f ${RootShell.q(ready)} ${RootShell.q(SCRIPT)} ${RootShell.q(SCRIPT + ".new")}")
+                    val result = snapshotTransaction("rm -f ${RootShell.q(ready)} ${RootShell.q(SCRIPT)} ${RootShell.q(SCRIPT + ".new")}")
                     if (!result.ok) result.err.ifBlank { "Cannot remove boot script" }
                     else {
                         DataStore.configurationStore.putBoolean("startOnBoot", false)
                         syncBootReceiver()
+                        purgeDisabledSnapshot()
                         null
                     }
                 } else {
