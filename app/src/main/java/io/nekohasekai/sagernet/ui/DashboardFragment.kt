@@ -285,7 +285,7 @@ private fun DashboardMetric(label: String, value: String, modifier: Modifier) {
                 Icon(painterResource(if (label == "Download") R.drawable.ic_dash_symbol_download else R.drawable.ic_dash_symbol_upload), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (label == "Download") Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
                 Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
             }
-            Text(value.trimStart('▲', '▼', ' ').ifBlank { "0 B/s" }, style = MaterialTheme.typography.titleLarge, color = if (label.contains("Download")) Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
+            Text(value.trimStart('▲', '▼', ' ').ifBlank { "—" }, style = MaterialTheme.typography.titleLarge, color = if (label.contains("Download")) Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
         }
     }
 }
