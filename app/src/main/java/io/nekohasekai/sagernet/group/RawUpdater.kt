@@ -104,11 +104,11 @@ object RawUpdater : GroupUpdater() {
         val deletedIds = mutableSetOf<Long>()
         var changed = 0
         var reordered = false
-        // RouteProfiles uses its monitor before taking the Room transaction.
-        // Use the same lock order when checking inactive route snapshots.
+        // Route profiles and subscription removals share a process-wide file
+        // fence before the Room transaction; inactive snapshots are fresh.
         val refreshContext = currentCoroutineContext()
         refreshContext.ensureActive()
-        synchronized(RouteProfiles) {
+        RouteProfiles.withDependencyFence {
         refreshContext.ensureActive()
         SagerDatabase.instance.runInTransaction {
             refreshContext.ensureActive()
@@ -116,6 +116,9 @@ object RawUpdater : GroupUpdater() {
             // overwrite settings edited while the refresh was in progress.
             val current = SagerDatabase.groupDao.getById(proxyGroup.id)
                 ?: error("Subscription group no longer exists")
+            require(current.type == io.nekohasekai.sagernet.GroupType.SUBSCRIPTION) {
+                "Group is no longer a subscription"
+            }
             val settings = current.subscription ?: error("Group is no longer a subscription")
             require(settings.link == link && settings.forceResolve == subscription.forceResolve &&
                 settings.deduplication == subscription.deduplication &&
@@ -129,12 +132,13 @@ object RawUpdater : GroupUpdater() {
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
             if (plan.removed.isNotEmpty()) {
-                val selectedRoute = RouteProfiles.selectedId()
-                val inactiveRules = RouteProfiles.all().filter { it.id != selectedRoute }
-                    .flatMap { snapshot -> snapshot.rules.map { snapshot.name to it } }
+                val routes = RouteProfiles.backupSnapshot()
+                val routeRules = routes.profiles.flatMap { snapshot ->
+                    snapshot.rules.map { snapshot.name to it }
+                }
                 val conflicts = SubscriptionDependencyPolicy.conflicts(
                     plan.removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(),
-                    SagerDatabase.rulesDao.allRules().map { "Active routing profile" to it } + inactiveRules)
+                    routeRules)
                 require(conflicts.isEmpty()) {
                     "Subscription update would remove referenced profiles. Change these dependencies first: " +
                         conflicts.take(8).joinToString("; ") +
