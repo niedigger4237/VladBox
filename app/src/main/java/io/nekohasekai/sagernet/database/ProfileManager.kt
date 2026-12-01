@@ -102,25 +102,27 @@ object ProfileManager {
         }
         val ids = java.util.IdentityHashMap<AbstractBean, Long>()
         val created = ArrayList<ProxyEntity>()
-        SagerDatabase.instance.runInTransaction {
-            fun insert(bean: AbstractBean): ProxyEntity {
-                bean.applyDefaultValues()
-                val entity = ProxyEntity(groupId = groupId).apply {
-                    putBean(bean)
-                    userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            SagerDatabase.instance.runInTransaction {
+                fun insert(bean: AbstractBean): ProxyEntity {
+                    bean.applyDefaultValues()
+                    val entity = ProxyEntity(groupId = groupId).apply {
+                        putBean(bean)
+                        userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
+                    }
+                    entity.id = SagerDatabase.proxyDao.addProxy(entity)
+                    created.add(entity)
+                    return entity
                 }
-                entity.id = SagerDatabase.proxyDao.addProxy(entity)
-                created.add(entity)
-                return entity
-            }
-            for (bean in beans) ids[bean] = insert(bean).id
-            for (chain in chains) {
-                require(chain.hops.size >= 2) { "Incomplete imported proxy chain" }
-                val entity = insert(ChainBean().apply {
-                    name = chain.name
-                    proxies = chain.hops.map { ids[it] ?: error("Missing imported proxy hop") }
-                })
-                chain.source?.let { ids[it] = entity.id }
+                for (bean in beans) ids[bean] = insert(bean).id
+                for (chain in chains) {
+                    require(chain.hops.size >= 2) { "Incomplete imported proxy chain" }
+                    val entity = insert(ChainBean().apply {
+                        name = chain.name
+                        proxies = chain.hops.map { ids[it] ?: error("Missing imported proxy hop") }
+                    })
+                    chain.source?.let { ids[it] = entity.id }
+                }
             }
         }
         SagerNet.notifySelectorChanged(listOf(groupId), created.map { it.id })
@@ -241,23 +243,25 @@ object ProfileManager {
     fun installDefaultRouteTemplate() {
         val store = DataStore.configurationStore
         if (store.getBoolean("defaultRouteTemplateV1Installed", false)) return
-        SagerDatabase.instance.runInTransaction {
-            if (store.getBoolean("defaultRouteTemplateV1Installed", false)) return@runInTransaction
-            SagerDatabase.rulesDao.reset()
-            val defaults = listOf(
-                RuleEntity(name = "Ads", userOrder = 1, enabled = true,
-                    domains = "geosite:category-ads-all", outbound = -2L),
-                RuleEntity(name = "Analysis", userOrder = 2, enabled = true,
-                    domains = "appcenter.ms\nfirebase.io\ncrashlytics.com", outbound = -2L),
-                RuleEntity(name = "Direct IP", userOrder = 3, enabled = true,
-                    ip = "geoip:ru\ngeoip:private", outbound = -1L),
-                RuleEntity(name = "Direct Domain", userOrder = 4, enabled = true,
-                    domains = listOf("geosite:category-gov-ru", "geosite:category-ru",
-                        "geosite:ru-suffixes", "geosite:yandex", "geosite:mailru",
-                        "geosite:vk", "geosite:private").joinToString("\n"), outbound = -1L)
-            )
-            SagerDatabase.rulesDao.insert(defaults)
-            store.putBoolean("defaultRouteTemplateV1Installed", true)
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            SagerDatabase.instance.runInTransaction {
+                if (store.getBoolean("defaultRouteTemplateV1Installed", false)) return@runInTransaction
+                SagerDatabase.rulesDao.reset()
+                val defaults = listOf(
+                    RuleEntity(name = "Ads", userOrder = 1, enabled = true,
+                        domains = "geosite:category-ads-all", outbound = -2L),
+                    RuleEntity(name = "Analysis", userOrder = 2, enabled = true,
+                        domains = "appcenter.ms\nfirebase.io\ncrashlytics.com", outbound = -2L),
+                    RuleEntity(name = "Direct IP", userOrder = 3, enabled = true,
+                        ip = "geoip:ru\ngeoip:private", outbound = -1L),
+                    RuleEntity(name = "Direct Domain", userOrder = 4, enabled = true,
+                        domains = listOf("geosite:category-gov-ru", "geosite:category-ru",
+                            "geosite:ru-suffixes", "geosite:yandex", "geosite:mailru",
+                            "geosite:vk", "geosite:private").joinToString("\n"), outbound = -1L)
+                )
+                SagerDatabase.rulesDao.insert(defaults)
+                store.putBoolean("defaultRouteTemplateV1Installed", true)
+            }
         }
     }
 
