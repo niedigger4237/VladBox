@@ -78,7 +78,7 @@ diff --git a/device/timers.go b/device/timers.go
 diff --git a/device/nf_handshake_recovery_policy.go b/device/nf_handshake_recovery_policy.go
 --- a/device/nf_handshake_recovery_policy.go
 +++ b/device/nf_handshake_recovery_policy.go
-@@ -25,3 +25,15 @@
+@@ -25,3 +25,32 @@
  func nfRecoveryPort(configured uint16) uint16 {
  	return configured
  }
@@ -89,10 +89,27 @@ diff --git a/device/nf_handshake_recovery_policy.go b/device/nf_handshake_recove
 +	return enabled && running && contextActive && expected == current
 +}
 +
-+// One extra initiation only when the native retry round actually exhausted.
-+// Do not reset its retry count or replace its existing retransmit timer.
-+func nfRecoveryShouldKick(running, candidate, pending bool, attempts, maxAttempts uint32) bool {
-+	return running && candidate && !pending && attempts > maxAttempts
++// Use a fresh handshake after a successful rebind, but respect the native
++// rate limit. If a retry is already scheduled during that interval, keep it.
++type nfRecoveryKickAction uint8
++
++const (
++	nfRecoveryKickSkip nfRecoveryKickAction = iota
++	nfRecoveryKickNow
++	nfRecoveryKickSchedule
++)
++
++func nfRecoveryHandshakeAction(running, candidate, pending bool, remaining time.Duration) nfRecoveryKickAction {
++	if !running || !candidate {
++		return nfRecoveryKickSkip
++	}
++	if remaining <= 0 {
++		return nfRecoveryKickNow
++	}
++	if pending {
++		return nfRecoveryKickSkip
++	}
++	return nfRecoveryKickSchedule
 +}
 diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 --- a/device/nf_handshake_recovery.go
@@ -120,7 +137,7 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
  func (device *Device) nfScheduleHandshakeRecovery(peer *Peer, epoch uint64) {
  	if !device.nfHandshakeRecoveryEnabled.Load() || !peer.timersActive() {
  		return
-@@ -20,38 +24,95 @@
+@@ -20,38 +24,112 @@
  	}
  	go func() {
  		defer device.net.rebindPending.Store(false)
@@ -149,7 +166,7 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 -		if device.nfHandshakeRecoveryContext == nil || device.nfHandshakeRecoveryContext.Err() != nil {
 -			return
 +		if ok {
-+			peer.nfKickExhaustedHandshake(epoch, next)
++			peer.nfForceRecoveryHandshake(epoch, next)
  		}
 -		if !nfRecoveryAllowed(generation, device.net.nfBindGeneration.Load(),
 -			device.nfHandshakeRecoveryEnabled.Load(), peer.timersActive(),
@@ -219,11 +236,9 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 +	return device.net.nfBindGeneration.Load(), true, true
  }
 +
-+// Let any running native timer finish first. Do not hold state/net locks
-+// while waiting for it or sending. Stop already synchronizes with this timer.
-+// A successful extra initiation uses the native retransmission machinery;
-+// the exhausted retry count stays exhausted, so no new retry round is forced.
-+func (peer *Peer) nfKickExhaustedHandshake(epoch, generation uint64) {
++// Start a new native retry round after rebind, without expiring current keys.
++// No device/net locks may be held while resolving the endpoint or sending.
++func (peer *Peer) nfForceRecoveryHandshake(epoch, generation uint64) {
 +	device := peer.device
 +	ctx := device.nfHandshakeRecoveryContext
 +	if ctx == nil || ctx.Err() != nil ||
@@ -234,21 +249,40 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 +	timer.runningLock.Lock()
 +	defer timer.runningLock.Unlock()
 +	if ctx.Err() != nil || generation != device.net.nfBindGeneration.Load() ||
-+		!device.nfHandshakeRecoveryEnabled.Load() ||
-+		!nfRecoveryShouldKick(peer.timersActive(), peer.nfHandshake.isCandidate(epoch), timer.IsPending(),
-+			peer.timers.handshakeAttempts.Load(), peer.timers.maxHandshakeAttempts.Load()) {
++		!device.nfHandshakeRecoveryEnabled.Load() {
++		return
++	}
++	peer.handshake.mutex.RLock()
++	remaining := device.rekeyMinTimeout() - time.Since(peer.handshake.lastSentHandshake)
++	peer.handshake.mutex.RUnlock()
++	action := nfRecoveryHandshakeAction(peer.timersActive(), peer.nfHandshake.isCandidate(epoch),
++		timer.IsPending(), remaining)
++	if action == nfRecoveryKickSkip {
++		return
++	}
++	if ctx.Err() != nil || generation != device.net.nfBindGeneration.Load() ||
++		!peer.timersActive() || !peer.nfHandshake.isCandidate(epoch) {
 +		return
 +	}
 +	peer.markEndpointSrcForClearing()
-+	device.log.Verbosef("NieFigger handshake recovery: requesting one handshake after retry exhaustion")
-+	if err := peer.SendHandshakeInitiation(true); err != nil {
++	if action == nfRecoveryKickSchedule {
++		// A rate-limited send would return without scheduling a retransmit.
++		// Reuse the native timer, with a fresh bounded retry budget.
++		peer.timers.handshakeAttempts.Store(0)
++		peer.timers.maxHandshakeAttempts.Store(device.maxHandshakeAttemps())
++		timer.Mod(remaining + time.Millisecond)
++		device.log.Verbosef("NieFigger handshake recovery: fresh handshake scheduled on native timer")
++		return
++	}
++	device.log.Verbosef("NieFigger handshake recovery: requesting fresh handshake after UDP reopen")
++	if err := peer.SendHandshakeInitiation(false); err != nil {
 +		device.log.Errorf("NieFigger handshake recovery: handshake request failed: %v", err)
 +	}
 +}
 diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery_test.go
 --- a/device/nf_handshake_recovery_test.go
 +++ b/device/nf_handshake_recovery_test.go
-@@ -81,3 +81,43 @@
+@@ -81,3 +81,44 @@
  		if (epoch != 0) != (i == 6) { t.Fatalf("reset retry %d epoch=%d", i, epoch) }
  	}
  }
@@ -263,13 +297,14 @@ diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery
 +	}
 +}
 +
-+func TestNieFiggerRecoveryExhaustedKick(t *testing.T) {
-+	if !nfRecoveryShouldKick(true, true, false, 6, 5) ||
-+		nfRecoveryShouldKick(true, true, true, 6, 5) ||
-+		nfRecoveryShouldKick(true, true, false, 5, 5) ||
-+		nfRecoveryShouldKick(true, false, false, 6, 5) ||
-+		nfRecoveryShouldKick(false, true, false, 6, 5) {
-+		t.Fatal("one extra initiation is allowed only after exhaustion")
++func TestNieFiggerRecoveryForceHandshake(t *testing.T) {
++	if nfRecoveryHandshakeAction(true, true, false, 0) != nfRecoveryKickNow ||
++		nfRecoveryHandshakeAction(true, true, true, -time.Second) != nfRecoveryKickNow ||
++		nfRecoveryHandshakeAction(true, true, true, time.Second) != nfRecoveryKickSkip ||
++		nfRecoveryHandshakeAction(true, true, false, time.Second) != nfRecoveryKickSchedule ||
++		nfRecoveryHandshakeAction(true, false, false, 0) != nfRecoveryKickSkip ||
++		nfRecoveryHandshakeAction(false, true, false, 0) != nfRecoveryKickSkip {
++		t.Fatal("fresh handshake must respect native rate limit and existing timer")
 +	}
 +}
 +
