@@ -74,12 +74,32 @@ class BaseService {
                 // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        if (SagerNet.power.isDeviceIdleMode) {
-                            if (proxy?.isInitialized() == true) proxy?.box?.sleep()
+                        val idle = SagerNet.power.isDeviceIdleMode
+                        val owner = proxy
+                        val transitioned = lastDeviceIdle != idle
+                        lastDeviceIdle = idle
+                        if (idle) {
+                            if (owner?.isInitialized() == true) owner.box.sleep()
                         } else {
-                            if (proxy?.isInitialized() == true) proxy?.box?.wake()
+                            if (owner?.isInitialized() == true) owner.box.wake()
                             if (DataStore.wakeResetConnections) {
                                 io.nekohasekai.sagernet.bg.core.resetCoreConnections()
+                            }
+                            // A real Doze exit refills only the current embedded
+                            // WireGuard recovery episode. Do not gate on screen state.
+                            if (transitioned && service is VpnService && owner?.isBoxInitialized() == true) {
+                                val embedded = owner.box as? io.nekohasekai.sagernet.bg.core.LibcoreBox
+                                if (embedded != null) binder.launch {
+                                    if (proxy !== owner || destroyed || state != State.Connected ||
+                                        SagerNet.power.isDeviceIdleMode) return@launch
+                                    try {
+                                        withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Logs.w("VPN recovery: Doze exit notification failed", e)
+                                    }
+                                }
                             }
                         }
                     }
@@ -97,6 +117,7 @@ class BaseService {
                 else -> service.stopRunner()
             }
         }
+        private var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && SagerNet.power.isDeviceIdleMode
         var closeReceiverRegistered = false
 
         val binder = Binder(this)
