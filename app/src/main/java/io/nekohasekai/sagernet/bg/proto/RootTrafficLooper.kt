@@ -139,7 +139,18 @@ object RootClashApi {
         }
     }
 
-    internal fun streamTraffic(handle: TrafficStream, onSample: (up: Long, down: Long) -> Unit) {
+    internal data class TrafficSample(val up: Long, val down: Long, val uploadTotal: Long?, val downloadTotal: Long?) {
+        val hasTotals get() = uploadTotal != null && downloadTotal != null
+    }
+
+    private fun parseTraffic(line: String): TrafficSample {
+        val j = JSONObject(line)
+        return TrafficSample(j.getLong("up").coerceAtLeast(0L), j.getLong("down").coerceAtLeast(0L),
+            j.optLong("uploadTotal", -1L).takeIf { it >= 0L },
+            j.optLong("downloadTotal", -1L).takeIf { it >= 0L })
+    }
+
+    internal fun streamTraffic(handle: TrafficStream, onSample: (TrafficSample) -> Unit) {
         handle.checkActive()
         if (!viaRoot) {
             try {
@@ -163,8 +174,7 @@ object RootClashApi {
                     val line = r.readLine() ?: break
                     handle.checkActive()
                     if (!line.startsWith("{")) continue
-                    val j = JSONObject(line)
-                    onSample(j.optLong("up"), j.optLong("down"))
+                    onSample(parseTraffic(line))
                 }
             }
         } finally {
@@ -176,7 +186,7 @@ object RootClashApi {
         }
     }
 
-    private fun streamTrafficDirect(handle: TrafficStream, onSample: (up: Long, down: Long) -> Unit) {
+    private fun streamTrafficDirect(handle: TrafficStream, onSample: (TrafficSample) -> Unit) {
         val c = URL("$BASE/traffic").openConnection(java.net.Proxy.NO_PROXY) as HttpURLConnection
         try {
             handle.attach(c)
@@ -189,8 +199,7 @@ object RootClashApi {
                     handle.checkActive()
                     val line = r.readLine() ?: break
                     handle.checkActive()
-                    val j = JSONObject(line)
-                    onSample(j.optLong("up"), j.optLong("down"))
+                    onSample(parseTraffic(line))
                 }
             }
         } finally {
@@ -204,11 +213,33 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
     private var job: Job? = null
     private val streamGate = Mutex()
     @Volatile private var stream: RootClashApi.TrafficStream? = null
+    // Lifecycle and screen callbacks are serialized on Main. Capability is
+    // proved by a real sample, not by the core name or a version string.
+    private var cycleActive = false
+    private var totalsAvailable = false
 
     @Synchronized
     fun start() {
         stop()
+        cycleActive = true
         RootClashApi.viaRoot = false
+        reconcileScreen()
+    }
+
+    @Synchronized
+    fun reconcileScreen() {
+        val interactive = io.nekohasekai.sagernet.SagerNet.power.isInteractive
+        val shouldStream = RootTrafficSamplingPolicy.shouldStream(
+            cycleActive && data.state == BaseService.State.Connected, interactive, totalsAvailable)
+        if (!shouldStream) {
+            if (stream != null) {
+                closeStream()
+                Logs.d("ROOT traffic: sampling paused")
+            }
+            return
+        }
+        if (stream != null) return
+        if (DataStore.speedInterval <= 0) return
         val handle = RootClashApi.TrafficStream()
         stream = handle
         job = sc.launch(Dispatchers.IO) {
@@ -225,6 +256,12 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
 
     @Synchronized
     fun stop() {
+        cycleActive = false
+        totalsAvailable = false
+        closeStream()
+    }
+
+    private fun closeStream() {
         job?.cancel()
         job = null
         stream?.close()
@@ -242,16 +279,19 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
         var nextPost = 0L
         while (context.isActive) {
             try {
-                RootClashApi.streamTraffic(handle) { up, down ->
+                RootClashApi.streamTraffic(handle) { sample ->
                     context.ensureActive()
                     retryMs = 1000L
-                    txTotal += up
-                    rxTotal += down
+                    // A native absolute counter includes traffic while the
+                    // screen was off, and avoids double counting reconnects.
+                    // Old cores keep the original continuous delta collector.
+                    txTotal = sample.uploadTotal ?: (txTotal + sample.up)
+                    rxTotal = sample.downloadTotal ?: (rxTotal + sample.down)
                     val now = SystemClock.elapsedRealtime()
                     if (now >= nextPost) {
                         nextPost = now + interval.toLong()
-                        post(handle, SpeedDisplayData(up, down, 0L, 0L, txTotal, rxTotal,
-                            data.selectorSessionId, now))
+                        post(handle, SpeedDisplayData(sample.up, sample.down, 0L, 0L, txTotal, rxTotal,
+                            data.selectorSessionId, now), sample.hasTotals)
                     }
                 }
             } catch (e: CancellationException) {
@@ -265,12 +305,19 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
         }
     }
 
-    private fun post(handle: RootClashApi.TrafficStream, speed: SpeedDisplayData) {
+    private fun post(handle: RootClashApi.TrafficStream, speed: SpeedDisplayData, hasTotals: Boolean) {
         sc.launch(Dispatchers.Main.immediate) {
             // Samples queued before a policy pause must not overwrite the
             // waiting notification or statistics from a resumed session.
             if (stream !== handle || data.state != BaseService.State.Connected ||
                 speed.sessionId == 0L || data.selectorSessionId != speed.sessionId) return@launch
+            // If a legacy core lacks absolute counters, never suspend its
+            // stream: doing so would silently lose traffic while asleep.
+            totalsAvailable = hasTotals
+            if (hasTotals && !io.nekohasekai.sagernet.SagerNet.power.isInteractive) {
+                reconcileScreen()
+                return@launch
+            }
             data.trafficHistory.record(speed.sessionId, speed.sampledAtMs, speed.rxRateProxy, speed.txRateProxy)
             if (data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 data.binder.broadcast { b ->
