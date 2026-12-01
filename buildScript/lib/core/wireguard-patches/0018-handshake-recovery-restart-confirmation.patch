@@ -1,0 +1,117 @@
+diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
+--- a/device/nf_handshake_detector.go
++++ b/device/nf_handshake_detector.go
+@@ -28,6 +28,8 @@
+ 	reopened bool
+ 	freshResolve bool
+ 	restartFresh bool
++	// Independent of rebind evidence and DNS: only a completed new session confirms Up.
++	restartAwaiting atomic.Bool
+ 	exhaustedUntil time.Time
+ }
+ 
+@@ -223,3 +225,18 @@
+ 	d.restartFresh = true
+ 	d.active.Store(true)
+ }
++
++// A successful recovery Up is not a successful handshake. Keep this marker
++// until the native handshake-complete event, or the end of the peer lifetime.
++// Ordinary authenticated receive/reset and underlay refill must not consume it.
++func (d *nfHandshakeDetector) armRestartConfirmation() {
++	d.restartAwaiting.Store(true)
++}
++
++func (d *nfHandshakeDetector) confirmRestart() bool {
++	return d.restartAwaiting.Load() && d.restartAwaiting.CompareAndSwap(true, false)
++}
++
++func (d *nfHandshakeDetector) cancelRestartConfirmation() {
++	d.restartAwaiting.Store(false)
++}
+diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
+--- a/device/nf_handshake_restart.go
++++ b/device/nf_handshake_restart.go
+@@ -151,6 +151,8 @@
+ 
+ 	// Never hold net across IPC or timer joins. A later ordinary bind
+ 	// update is a new operation on this Up device, not a stale repair.
++	// Await cryptographic confirmation even for literal-IP peers without DNS.
++	peer.nfHandshake.armRestartConfirmation()
+ 	// Stop cleared the old detector. Arm a new one-shot DNS request before
+ 	// Start publishes the running peer, including fast and deferred Up repair.
+ 	if device.nfFreshEndpointResolverFn.Load() != nil {
+@@ -160,8 +162,11 @@
+ 	device.nfDownRepair.Store(nil)
+ 	if peer.timersActive() {
+ 		peer.timers.retransmitHandshake.Mod(time.Millisecond)
++		device.log.Verbosef("NieFigger handshake recovery: device restarted; awaiting authenticated session")
++	} else {
++		peer.nfHandshake.cancelRestartConfirmation()
++		peer.nfHandshake.reset()
+ 	}
+-	device.log.Verbosef("NieFigger handshake recovery: device restarted; awaiting authenticated response")
+ 	return current, true, nil
+ }
+ 
+diff --git a/device/timers.go b/device/timers.go
+--- a/device/timers.go
++++ b/device/timers.go
+@@ -257,6 +257,9 @@
+ func (peer *Peer) timersHandshakeComplete() {
+ 	peer.nfObserveAuthenticatedRecovery()
+ 	if peer.timersActive() {
++		if peer.nfHandshake.confirmRestart() {
++			peer.device.log.Verbosef("NieFigger handshake recovery: authenticated session confirmed after device restart")
++		}
+ 		peer.timers.retransmitHandshake.Del()
+ 	}
+ 	peer.timers.handshakeAttempts.Store(0)
+@@ -305,6 +308,7 @@
+ }
+ 
+ func (peer *Peer) timersStop() {
++	peer.nfHandshake.cancelRestartConfirmation()
+ 	peer.timers.nfExhaustedHandshake.DelSync()
+ 	peer.timers.retransmitHandshake.DelSync()
+ 	peer.timers.sendKeepalive.DelSync()
+diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery_test.go
+--- a/device/nf_handshake_recovery_test.go
++++ b/device/nf_handshake_recovery_test.go
+@@ -410,3 +410,36 @@
+ 		t.Fatal("no request may leak into next peer lifetime")
+ 	}
+ }
++
++func TestNieFiggerRecoveryRestartConfirmation(t *testing.T) {
++	var d nfHandshakeDetector
++	if d.confirmRestart() {
++		t.Fatal("ordinary handshake must not claim restart success")
++	}
++	d.armRestartConfirmation()
++	now := time.Now()
++	d.observe(now, false)
++	d.refill(now.Add(time.Second))
++	// A generic authenticated packet can reset rebind detection before
++	// BeginSymmetricSession finishes. It is not a restart confirmation.
++	d.reset()
++	if !d.confirmRestart() || d.confirmRestart() {
++		t.Fatal("native session completion must consume restart marker once")
++	}
++}
++
++func TestNieFiggerRecoveryRestartConfirmationCancel(t *testing.T) {
++	var d nfHandshakeDetector
++	d.armRestartConfirmation()
++	d.cancelRestartConfirmation()
++	d.reset()
++	if d.confirmRestart() {
++		t.Fatal("stop must discard pending restart confirmation")
++	}
++	d.armRestartConfirmation()
++	d.cancelRestartConfirmation()
++	d.armRestartConfirmation()
++	if !d.confirmRestart() || d.confirmRestart() {
++		t.Fatal("new restart must have its own one-shot confirmation")
++	}
++}
