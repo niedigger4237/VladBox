@@ -1177,7 +1177,8 @@ object RootDaemon {
         if (RootRuntimeLayout.ensure()) null else "Cannot create private ROOT directory"
 
     @Synchronized
-    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
+                                 bootOnly: Boolean = false, expectedSupervisorPid: Int? = null): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         hotTetherServiceControl = false
@@ -1185,7 +1186,8 @@ object RootDaemon {
         stopTunDiagnostics()
         stopLogForward()
         val evidencePath = statePath
-        val configPaths = listOf(daemonConfigPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val bootPaths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val configPaths = if (bootOnly) bootPaths else listOf(daemonConfigPath) + bootPaths
         val before = control("status", 5000) ?: return false
         if (before.get("code")?.asString == "not_running") {
             val evidence = cleanupEvidence(evidencePath)
@@ -1202,7 +1204,8 @@ object RootDaemon {
         }
         val snapshot = before.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
         val pid = snapshot.get("supervisorPid")?.asInt ?: return false
-        if (snapshot.get("owner")?.asString != OWNER || pid <= 0) {
+        if (snapshot.get("owner")?.asString != OWNER || pid <= 0 ||
+            (expectedSupervisorPid != null && expectedSupervisorPid != pid)) {
             Logs.w("ROOT supervisor: refusing to stop a foreign owner")
             return false
         }
@@ -1235,6 +1238,62 @@ object RootDaemon {
             Thread.sleep(250)
         }
         return false
+    }
+
+    internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?)
+
+    /**
+     * An explicit Stop or Reload may arrive before RootProxyInstance has
+     * adopted the autonomous supervisor. Fence service.d first. Unlike
+     * adoption, cancellation must not depend on the selected profile or the
+     * latest input revision: a legitimate edit may have invalidated both.
+     * Never stop an interactive or foreign supervisor through this path.
+     */
+    @Synchronized
+    internal fun stopPendingBoot(): PendingBootStop = runCatching {
+        val failed = PendingBootStop(false, null)
+        if (!RootBoot.quiesceMonitor()) return failed
+        val before = control("status", 5000) ?: return failed
+        if (before.get("code")?.asString == "not_running") {
+            // No live policy to inherit. A queued Reload cannot turn absence
+            // into authorization for an ordinary start.
+            return PendingBootStop(shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true), null)
+        }
+        if (before.get("code")?.asString != "ok") return failed
+        val snapshot = before.getAsJsonObject("snapshot") ?: return failed
+        val pid = snapshot.get("supervisorPid")?.asInt ?: return failed
+        val mode = snapshot.get("mode")?.asString ?: return failed
+        if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
+            Mode.values().none { it.wire == mode }) return failed
+        val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        val path = owned.out.trim()
+        if (!owned.ok || path !in paths) return failed
+
+        // Even if policy cannot be read, explicit Stop still shuts down the
+        // proven boot owner. Restart requires a separately verified state.
+        val policy = runCatching {
+            val config = RootShell.read("cat ${RootShell.q(path)}", timeoutMs = 3000)
+            if (!config.ok) return@runCatching null
+            val doc = com.google.gson.JsonParser.parseString(config.out).asJsonObject
+            if (doc.get("owner").asString != OWNER || doc.get("mode").asString != mode) null
+            else doc.getAsJsonObject("serviceControl").get("enabled").asBoolean
+        }.getOrNull()
+        var health = sessionHealth(pid, mode)
+        if (health == RootHealth.TRANSITIONING) {
+            Thread.sleep(300)
+            health = sessionHealth(pid, mode)
+        }
+        val waiting = policy?.let { RootBootAdoptionPolicy.waiting(health, it) }
+        val cleaned = shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true,
+            expectedSupervisorPid = pid)
+        Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
+        PendingBootStop(cleaned, if (cleaned) waiting else null)
+    }.getOrElse {
+        Logs.w(it)
+        PendingBootStop(false, null)
     }
 
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
