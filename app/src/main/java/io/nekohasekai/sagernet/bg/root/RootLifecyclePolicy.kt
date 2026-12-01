@@ -24,6 +24,6 @@ internal object RootLifecyclePolicy {
 
     fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?,
                      fullCycle: Boolean = false): Boolean =
-        health == RootHealth.INACTIVE &&
-            (monitorOnly || (armed && (phase == "paused" || (fullCycle && phase == "stopped"))))
+        armed && health == RootHealth.INACTIVE &&
+            (phase == "paused" || (phase == "stopped" && (monitorOnly || fullCycle)))
 }

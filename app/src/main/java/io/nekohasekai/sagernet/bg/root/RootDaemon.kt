@@ -1040,11 +1040,11 @@ object RootDaemon {
             val statusResult = runCatching {
                 com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
             }.getOrNull()
-            val nativeHealth = RootHealth.parse(statusResult, OWNER)
+            val nativeHealth = RootHealth.parse(statusResult, OWNER, expectedMode = mode.wire)
             val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
                 statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString,
-                fullCycle = fullServiceCycle)
+                fullCycle = fullServiceCycle || mode == Mode.TUN)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
                 if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&
@@ -1117,7 +1117,7 @@ object RootDaemon {
                 if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
                 return null
             }
-            if (phase == "failed") break
+            if (nativeHealth == RootHealth.FAILED || nativeHealth == RootHealth.CYCLE_FAILED) break
             // The first fast poll can race daemon/control-socket initialization.
             // Give it the initial 2s window before interpreting stopped/no PID as failure.
             if (SystemClock.elapsedRealtime() - waitStarted >= 2000L &&
@@ -1392,6 +1392,11 @@ object RootDaemon {
 
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
     fun shutdown(): Boolean = finishShutdown()
+
+    /** A session that already verified its native identity must never stop
+     * a replacement supervisor, even when the observer has been cancelled. */
+    internal fun shutdownOwned(pid: Int, mode: String): Boolean =
+        pid > 0 && Mode.values().any { it.wire == mode } && finishShutdown(pid, mode)
 
     internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
 

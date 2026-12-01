@@ -35,6 +35,8 @@ class RootLifecyclePolicyTest {
         assertFalse(RootLifecyclePolicy.readyWaiting(false, false, RootHealth.INACTIVE, "paused"))
         assertTrue(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.INACTIVE, "stopped"))
         assertFalse(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.FAILED, "failed"))
+        assertFalse(RootLifecyclePolicy.readyWaiting(true, false, RootHealth.INACTIVE, "stopped"))
+        assertFalse(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.INACTIVE, null))
     }
 
     @Test fun fullCycleCanStopDuringStartupWithoutBeingTreatedAsFailed() {

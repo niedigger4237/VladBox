@@ -126,6 +126,7 @@ int main(void) {
         expect(nf_handoff_decision(phase, 0,1,1,0,0,1,0,0,0), waiting);
         expect(nf_handoff_decision(phase, 1,0,1,0,0,0,0,0,0), NULL);
         expect(nf_handoff_decision(phase, 1,1,1,0,0,0,0,0,1), NULL);
+        expect(nf_handoff_decision(phase, 0,1,1,0,0,1,0,0,1), NULL);
     }
     /* Helper-managed pause/resume (including a resume behind a pause). */
     expect(nf_handoff_decision(ASTERISKD_PHASE_STOPPING, 0,1,1,0,0,1,0,0,0), waiting);

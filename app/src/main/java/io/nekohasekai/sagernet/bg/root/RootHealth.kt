@@ -20,7 +20,9 @@ internal enum class RootHealth {
                 "not_running" -> ABSENT
                 "ok" -> {
                     val snapshot = result.getAsJsonObject("snapshot") ?: return UNKNOWN
-                    val pid = snapshot.get("supervisorPid")?.asInt ?: 0
+                    val pid = snapshot.get("supervisorPid")
+                        ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                        ?.asString?.toIntOrNull() ?: return UNKNOWN
                     if (snapshot.get("owner")?.asString != owner || pid <= 0 ||
                         (expectedPid != null && pid != expectedPid) ||
                         (expectedMode != null && snapshot.get("mode")?.asString != expectedMode)) return UNKNOWN

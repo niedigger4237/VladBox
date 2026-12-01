@@ -381,7 +381,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                     verifiedWaiting = result.waiting
                     verifiedToken = result.token
                     result.cleaned
-                } else RootDaemon.shutdown()
+                } else RootDaemon.shutdownOwned(supervisorPid, supervisorMode)
                 stopped && joined
             } finally {
                 started = false
@@ -412,7 +412,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // always await stopNative() before close().
         try {
             if (started) {
-                try { RootDaemon.shutdown() } finally { started = false }
+                try { RootDaemon.shutdownOwned(supervisorPid, supervisorMode) } finally { started = false }
             }
         } finally {
             super.close()

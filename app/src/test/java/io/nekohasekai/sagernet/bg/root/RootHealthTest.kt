@@ -25,6 +25,8 @@ class RootHealthTest {
         assertEquals(RootHealth.UNKNOWN, RootHealth.parse(null, "asteriskbox"))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"other","supervisorPid":123,"phase":"failed"}}"""))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":"bad","phase":"failed"}}"""))
+        assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":"123","phase":"running"}}"""))
+        assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123.5,"phase":"running"}}"""))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"permission_denied"}"""))
     }
     @Test fun sessionStatusRejectsOtherPidOrMode() {
