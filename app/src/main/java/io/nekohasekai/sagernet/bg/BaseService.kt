@@ -78,6 +78,9 @@ class BaseService {
                         val owner = proxy
                         val transitioned = lastDeviceIdle != idle
                         lastDeviceIdle = idle
+                        if (transitioned && owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance) {
+                            owner.onRecoveryPowerChanged(refill = !idle)
+                        }
                         if (idle) {
                             if (owner?.isInitialized() == true) owner.box.sleep()
                         } else {
@@ -797,6 +800,10 @@ class BaseService {
                     previous = network
                     lost = false
                     if (externalRoot) {
+                        if (validationRegained && !isVpn) {
+                            (owner as io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                                .onRecoveryPowerChanged(refill = true)
+                        }
                         if (oldNetwork != null && (restored || oldNetwork != network || oldName != name)) {
                             Logs.i("ROOT upstream changed: $oldName -> $name, restored=$restored; native core owns socket recovery")
                         }
