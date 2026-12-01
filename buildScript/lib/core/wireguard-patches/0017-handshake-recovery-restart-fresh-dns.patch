@@ -1,0 +1,115 @@
+diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
+--- a/device/nf_handshake_detector.go
++++ b/device/nf_handshake_detector.go
+@@ -27,6 +27,7 @@
+ 	recoveryAttempts int
+ 	reopened bool
+ 	freshResolve bool
++	restartFresh bool
+ 	exhaustedUntil time.Time
+ }
+ 
+@@ -104,6 +105,7 @@
+ 	d.mu.Lock()
+ 	defer d.mu.Unlock()
+ 	confirmed := d.reopened && d.active.Load()
++	d.restartFresh = false
+ 	d.reopened = false
+ 	d.freshResolve = false
+ 	d.exhaustedUntil = time.Time{}
+@@ -147,9 +149,19 @@
+ 	}
+ 	d.mu.Lock()
+ 	defer d.mu.Unlock()
+-	if !d.active.Load() || !d.freshResolve || !d.reopened || !d.reported {
++	if !d.active.Load() {
+ 		return false
+ 	}
++	if d.restartFresh {
++		// A restart has no old detector epoch. Consume its independent
++		// request even if a new native retry round has already begun.
++		d.restartFresh = false
++		d.freshResolve = false
++		return true
++	}
++	if !d.freshResolve || !d.reopened || !d.reported {
++		return false
++	}
+ 	d.freshResolve = false
+ 	return true
+ }
+@@ -200,3 +212,14 @@
+ 	d.last = now
+ 	return true
+ }
++
++// Arm after a successful recovery bind and before starting the peer.
++// Unlike a rebind request this belongs to the restarted peer lifetime,
++// so a new episode or underlay refill does not discard it. Stop or an
++// authenticated response still cancels it via reset().
++func (d *nfHandshakeDetector) armRestartFreshResolve() {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	d.restartFresh = true
++	d.active.Store(true)
++}
+diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
+--- a/device/nf_handshake_restart.go
++++ b/device/nf_handshake_restart.go
+@@ -151,6 +151,11 @@
+ 
+ 	// Never hold net across IPC or timer joins. A later ordinary bind
+ 	// update is a new operation on this Up device, not a stale repair.
++	// Stop cleared the old detector. Arm a new one-shot DNS request before
++	// Start publishes the running peer, including fast and deferred Up repair.
++	if device.nfFreshEndpointResolverFn.Load() != nil {
++		peer.nfHandshake.armRestartFreshResolve()
++	}
+ 	device.nfStartPeersLocked(false)
+ 	device.nfDownRepair.Store(nil)
+ 	if peer.timersActive() {
+diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery_test.go
+--- a/device/nf_handshake_recovery_test.go
++++ b/device/nf_handshake_recovery_test.go
+@@ -372,3 +372,41 @@
+ 		t.Fatal("deferred event must still satisfy lifecycle and pause gates")
+ 	}
+ }
++
++func TestNieFiggerRecoveryRestartFreshOnce(t *testing.T) {
++	var d nfHandshakeDetector
++	if d.takeFreshResolve() {
++		t.Fatal("ordinary peer must not bypass cache")
++	}
++	d.armRestartFreshResolve()
++	if !d.takeFreshResolve() || d.takeFreshResolve() {
++		t.Fatal("restart lookup must be consumed exactly once")
++	}
++	d.reset()
++	d.armRestartFreshResolve()
++	now := time.Now()
++	d.observe(now, false)
++	d.observe(now.Add(10*time.Minute), true)
++	if !d.takeFreshResolve() || d.takeFreshResolve() {
++		t.Fatal("new detector epoch must not discard or duplicate restart request")
++	}
++}
++
++func TestNieFiggerRecoveryRestartFreshCancel(t *testing.T) {
++	var d nfHandshakeDetector
++	d.armRestartFreshResolve()
++	d.reset()
++	if d.takeFreshResolve() {
++		t.Fatal("stop or authenticated response must cancel restart request")
++	}
++	d.armRestartFreshResolve()
++	now := time.Now()
++	d.observe(now, false)
++	if !d.refill(now.Add(time.Second)) || !d.takeFreshResolve() {
++		t.Fatal("underlay refill must preserve pending restart lookup")
++	}
++	d.reset()
++	if d.takeFreshResolve() {
++		t.Fatal("no request may leak into next peer lifetime")
++	}
++}
