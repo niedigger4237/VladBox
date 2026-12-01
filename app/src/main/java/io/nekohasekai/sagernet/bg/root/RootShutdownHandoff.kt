@@ -28,10 +28,18 @@ internal object RootShutdownHandoff {
         val parts = marker.asString.split(':')
         if (parts.size == 3 && !wire.matches(parts[2])) return null
         if (parts.size !in 2..3) return null
-        when (parts.take(2).joinToString(":")) {
+        val waiting = when (parts.take(2).joinToString(":")) {
             "nf-handoff:waiting" -> true
             "nf-handoff:running" -> false
-            else -> null
+            else -> return null
         }
+        // An error recorded during cleanup must not authorize a running
+        // replacement. A failed resident cycle may still inherit Waiting.
+        if (!waiting && snapshot.get("error")?.isJsonNull == false) return null
+        if (parts.size == 3) {
+            val flags = parts[2].substring(2, 4).toInt(16)
+            if (((flags and 0x40) != 0) == waiting) return null
+        }
+        waiting
     }.getOrNull()
 }

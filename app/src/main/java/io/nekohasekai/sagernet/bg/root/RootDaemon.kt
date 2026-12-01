@@ -1037,9 +1037,7 @@ object RootDaemon {
             val st = status()
             last = st
             val phase = PHASE.find(st)?.groupValues?.get(1)
-            val statusResult = runCatching {
-                com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
-            }.getOrNull()
+            val statusResult = parseControlResult(st, "status")
             val nativeHealth = RootHealth.parse(statusResult, OWNER, expectedMode = mode.wire)
             val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
@@ -1171,13 +1169,17 @@ object RootDaemon {
         else RootShell.run("${RootShell.q(controlBinary)} $command", timeoutMs = timeout)
         return runCatching {
             if (response.code !in listOf(0, 3)) return null
-            val envelope = com.google.gson.JsonParser.parseString(response.out).asJsonObject
-            if (command == "shutdown-handoff" &&
-                (envelope.get("protocolVersion")?.asInt != 2 ||
-                    envelope.get("requestId")?.asString != command)) return null
-            envelope.getAsJsonObject("result")
+            parseControlResult(response.out, command)
         }.getOrNull()
     }
+
+    private fun parseControlResult(raw: String, command: String): JsonObject? = runCatching {
+        val envelope = com.google.gson.JsonParser.parseString(raw).asJsonObject
+        val version = envelope.get("protocolVersion") ?: return null
+        if (!version.isJsonPrimitive || !version.asJsonPrimitive.isNumber ||
+            version.asString.toIntOrNull() != 2 || envelope.get("requestId")?.asString != command) return null
+        envelope.getAsJsonObject("result")
+    }.getOrNull()
 
     /**
      * Wait for the native cleanup acknowledgement and disappearance of the control socket.
@@ -1235,7 +1237,9 @@ object RootDaemon {
             return forStartup
         }
         val snapshot = before.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
-        val pid = snapshot.get("supervisorPid")?.asInt ?: return false
+        val pid = snapshot.get("supervisorPid")
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ?.asString?.toIntOrNull() ?: return false
         if (snapshot.get("owner")?.asString != OWNER || pid <= 0 ||
             (expectedSupervisorPid != null && expectedSupervisorPid != pid) ||
             (expectedMode != null && snapshot.get("mode")?.asString != expectedMode)) {
@@ -1255,8 +1259,15 @@ object RootDaemon {
         val result = control(if (handoff == null) "shutdown" else "shutdown-handoff", 30000) ?: return false
         val code = result.get("code")?.asString
         if (code != "ok" && code != "not_running") return false
-        if (code == "ok" && result.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.get("phase")?.asString != "stopped") return false
+        if (code == "ok") {
+            val ack = result.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
+            val ackPid = ack.get("supervisorPid")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.asString?.toIntOrNull()
+            if (ackPid != pid || ack.get("owner")?.asString != OWNER ||
+                ack.get("mode")?.asString != snapshot.get("mode")?.asString ||
+                ack.get("phase")?.asString != "stopped") return false
+        }
         // An ACK is not sufficient: the existing cleanup proof is mandatory.
         if (code == "ok") handoff?.invoke(result)
         repeat(6) {

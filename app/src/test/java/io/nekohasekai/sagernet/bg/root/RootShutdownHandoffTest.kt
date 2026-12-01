@@ -37,6 +37,17 @@ class RootShutdownHandoffTest {
         assertFalse(RootShutdownHandoff.validToken("02" + "0".repeat(128)))
     }
 
+    @Test fun runningHandoffCannotContradictSnapshotOrCleanupError() {
+        val running = "0140" + "0".repeat(126)
+        val waiting = "0100" + "0".repeat(126)
+        assertEquals(false, RootShutdownHandoff.waiting(ack(marker = "\"nf-handoff:running:$running\""), 123, "tun"))
+        assertNull(RootShutdownHandoff.waiting(ack(marker = "\"nf-handoff:running:$waiting\""), 123, "tun"))
+        assertNull(RootShutdownHandoff.waiting(ack(marker = "\"nf-handoff:waiting:$running\""), 123, "tun"))
+        val failed = ack(marker = "\"nf-handoff:running:$running\"")
+        failed.getAsJsonObject("snapshot").add("error", JsonParser.parseString("""{"code":"child-exited"}"""))
+        assertNull(RootShutdownHandoff.waiting(failed, 123, "tun"))
+    }
+
     @Test fun foreignOrMalformedIdentityNeverAuthorizesReload() {
         assertNull(RootShutdownHandoff.waiting(ack(), 124, "tun"))
         assertNull(RootShutdownHandoff.waiting(ack(), 123, "tproxy"))
