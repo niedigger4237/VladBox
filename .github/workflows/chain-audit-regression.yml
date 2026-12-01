@@ -1,4 +1,5 @@
 name: Proxy Chain audit regression
+# Re-run native and JVM checks for the WireGuard peer-counter fallback.
 on:
   push:
     branches:

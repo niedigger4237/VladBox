@@ -45,6 +45,7 @@ internal object ChainStatisticsSnapshotPolicy {
                     ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> "route:"
                     ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> "inbound:"
                     ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM -> "detour:"
+                    ChainStatisticsConfig.Kind.WIREGUARD_PEER -> "wg-peer:"
                     ChainStatisticsConfig.Kind.UNAVAILABLE -> null
                 }
                 if (prefix == null) {

@@ -1,0 +1,144 @@
+diff --git a/common/chainstats/registry.go b/common/chainstats/registry.go
+--- a/common/chainstats/registry.go
++++ b/common/chainstats/registry.go
+@@ -15,4 +15,5 @@
+ type Registry struct {
+ 	mu sync.Mutex
+ 	counters map[string]*Counter
++	readers map[string]func() Bytes
+ }
+@@ -42,3 +43,3 @@
+-	if len(r.counters) >= maxCounters {
++	if r.readers[key] != nil || len(r.counters)+len(r.readers) >= maxCounters {
+ 		return nil
+ 	}
+@@ -53,9 +54,28 @@
+-func (r *Registry) Snapshot() map[string]Bytes {
+-	r.mu.Lock()
+-	defer r.mu.Unlock()
+-	result := make(map[string]Bytes, len(r.counters))
+-	for key, c := range r.counters {
+-		result[key] = Bytes{RX: c.rx.Load(), TX: c.tx.Load()}
+-	}
++// RegisterReader exposes an existing endpoint-owned counter without adding
++// packet-path accounting. Keys are immutable and scoped to the current Box.
++func (r *Registry) RegisterReader(key string, read func() Bytes) bool {
++	if key == "" || len(key) > 512 || read == nil { return false }
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	if r.counters[key] != nil || r.readers[key] != nil || len(r.counters)+len(r.readers) >= maxCounters { return false }
++	if r.readers == nil { r.readers = make(map[string]func() Bytes) }
++	r.readers[key] = read
++	return true
++}
++
++func (r *Registry) UnregisterReader(key string) {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	delete(r.readers, key)
++}
++
++func (r *Registry) Snapshot() map[string]Bytes {
++	r.mu.Lock()
++	defer r.mu.Unlock()
++	result := make(map[string]Bytes, len(r.counters)+len(r.readers))
++	for key, c := range r.counters {
++		result[key] = Bytes{RX: c.rx.Load(), TX: c.tx.Load()}
++	}
++	for key, read := range r.readers { result[key] = read() }
+ 	return result
+ }
+diff --git a/option/wireguard.go b/option/wireguard.go
+--- a/option/wireguard.go
++++ b/option/wireguard.go
+@@ -9,2 +9,3 @@
+ type WireGuardEndpointOptions struct {
++	NFChainPeerCounter string `json:"nf_chain_peer_counter,omitempty"`
+ 	System                     bool                             `json:"system,omitempty"`
+diff --git a/protocol/wireguard/endpoint.go b/protocol/wireguard/endpoint.go
+--- a/protocol/wireguard/endpoint.go
++++ b/protocol/wireguard/endpoint.go
+@@ -111,3 +111,4 @@
+ 	wgEndpoint, err := wireguard.NewEndpoint(wireguard.EndpointOptions{
++		NFChainPeerCounter: options.NFChainPeerCounter,
+ 		Context:         ctx,
+ 		Logger:          logger,
+diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpoint_options.go
+--- a/transport/wireguard/endpoint_options.go
++++ b/transport/wireguard/endpoint_options.go
+@@ -16,3 +16,4 @@
+ type EndpointOptions struct {
++	NFChainPeerCounter string
+ 	Context      context.Context
+ 	Logger       logger.ContextLogger
+diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
+--- a/transport/wireguard/endpoint.go
++++ b/transport/wireguard/endpoint.go
+@@ -14,2 +14,3 @@
++	"github.com/sagernet/sing-box/common/chainstats"
+ 	"github.com/sagernet/sing-box/common/dialer"
+ 	"github.com/sagernet/sing-tun"
+@@ -29,4 +30,5 @@
+ type Endpoint struct {
++	nfPeerCounterRegistry *chainstats.Registry
+ 	options        EndpointOptions
+ 	reserved       [3]byte
+ 	peers          []peerConfig
+@@ -292,3 +294,14 @@
+ 	wgDevice.EnableNieFiggerHandshakeRecovery(recoveryEnabled)
+ 	wgDevice.EnableNieFiggerHandshakeRestart(recoveryEnabled)
++	if key := e.options.NFChainPeerCounter; key != "" {
++		registry := service.PtrFromContext[chainstats.Registry](e.options.Context)
++		if registry != nil && registry.RegisterReader(key, func() chainstats.Bytes {
++			rx, tx := wgDevice.NFChainPeerBytes()
++			return chainstats.Bytes{RX: rx, TX: tx}
++		}) {
++			e.nfPeerCounterRegistry = registry
++		} else {
++			e.options.Logger.Warn("WireGuard peer statistics unavailable")
++		}
++	}
+ 	e.pause = service.FromContext[pause.Manager](e.options.Context)
+@@ -322,2 +335,6 @@
+ 	defer e.nfStateAccess.Unlock()
++	if e.nfPeerCounterRegistry != nil {
++		e.nfPeerCounterRegistry.UnregisterReader(e.options.NFChainPeerCounter)
++		e.nfPeerCounterRegistry = nil
++	}
+ 	if e.egressPool != nil {
+diff --git a/common/chainstats/reader_test.go b/common/chainstats/reader_test.go
+new file mode 100644
+--- /dev/null
++++ b/common/chainstats/reader_test.go
+@@ -0,0 +1,31 @@
++package chainstats
++
++import (
++    "sync/atomic"
++    "testing"
++)
++
++func TestPeerReaderRegistry(t *testing.T) {
++    r := NewRegistry()
++    var rx, tx atomic.Int64
++    read := func() Bytes { return Bytes{RX: rx.Load(), TX: tx.Load()} }
++    if !r.RegisterReader("wg-peer:first", read) { t.Fatal("register") }
++    if r.RegisterReader("wg-peer:first", read) || r.Register("wg-peer:first") != nil { t.Fatal("duplicate key") }
++    rx.Store(20); tx.Store(10)
++    if got := r.Snapshot()["wg-peer:first"]; got != (Bytes{RX:20,TX:10}) { t.Fatal(got) }
++    rx.Add(5)
++    if got := r.Snapshot()["wg-peer:first"]; got != (Bytes{RX:25,TX:10}) { t.Fatal(got) }
++    if got := NewRegistry().Snapshot(); len(got) != 0 { t.Fatal(got) }
++    r.UnregisterReader("wg-peer:first")
++    if _, ok := r.Snapshot()["wg-peer:first"]; ok { t.Fatal("retained reader") }
++    if r.Register("wg-peer:first") == nil || r.RegisterReader("wg-peer:first", read) { t.Fatal("counter collision") }
++}
++
++func TestPeerReaderSharesRegistryCapacity(t *testing.T) {
++    r := NewRegistry()
++    for i:=0; i<maxCounters-1; i++ {
++        if r.Register(string(rune(i+1))) == nil { t.Fatal(i) }
++    }
++    if !r.RegisterReader("wg-peer:last", func() Bytes { return Bytes{} }) { t.Fatal("last slot") }
++    if r.Register("extra") != nil || r.RegisterReader("extra", func() Bytes { return Bytes{} }) { t.Fatal("capacity") }
++}

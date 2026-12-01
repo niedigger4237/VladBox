@@ -147,6 +147,7 @@ private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLab
         ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> "Routed payload"
         ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> "External forwarding"
         ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM -> "WireGuard datagrams"
+        ChainStatisticsConfig.Kind.WIREGUARD_PEER -> "WireGuard peer traffic"
         ChainStatisticsConfig.Kind.UNAVAILABLE -> "N/A"
     }
     OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
