@@ -6,10 +6,10 @@ diff --git a/experimental/clashapi/server.go b/experimental/clashapi/server.go
  
  type Traffic struct {
 -	Up   int64 `json:"up"`
-+	Up         int64 `json:"up"`
++	Up            int64 `json:"up"`
 -	Down int64 `json:"down"`
-+	Down       int64 `json:"down"`
-+	UploadTotal int64 `json:"uploadTotal"`
++	Down          int64 `json:"down"`
++	UploadTotal   int64 `json:"uploadTotal"`
 +	DownloadTotal int64 `json:"downloadTotal"`
  }
  
@@ -19,10 +19,10 @@ diff --git a/experimental/clashapi/server.go b/experimental/clashapi/server.go
  			uploadTotalNew, downloadTotalNew := trafficManager.Total()
  			err := json.NewEncoder(buf).Encode(Traffic{
 -				Up:   uploadTotalNew - uploadTotal,
-+				Up: uploadTotalNew - uploadTotal,
++				Up:            uploadTotalNew - uploadTotal,
 -				Down: downloadTotalNew - downloadTotal,
-+				Down: downloadTotalNew - downloadTotal,
-+				UploadTotal: uploadTotalNew,
++				Down:          downloadTotalNew - downloadTotal,
++				UploadTotal:   uploadTotalNew,
 +				DownloadTotal: downloadTotalNew,
  			})
  			if err != nil {
