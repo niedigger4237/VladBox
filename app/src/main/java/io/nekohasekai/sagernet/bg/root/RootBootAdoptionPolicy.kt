@@ -8,4 +8,9 @@ internal object RootBootAdoptionPolicy {
         RootHealth.INACTIVE -> if (armed) true else null
         else -> null
     }
+
+    /** Manual Stop always wins, even if Reload already obtained a verified state.
+     * A missing or uncertain native state never authorizes a fresh start. */
+    fun restartWaiting(restartRequested: Boolean, cleaned: Boolean, verifiedWaiting: Boolean?): Boolean? =
+        if (restartRequested && cleaned) verifiedWaiting else null
 }
