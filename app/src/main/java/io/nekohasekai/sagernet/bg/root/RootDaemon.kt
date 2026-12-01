@@ -1272,8 +1272,9 @@ object RootDaemon {
         if (pid == null) return false
         Thread.sleep(300)
         val status = control("status", 5000) ?: return false
-        if (status.get("code")?.asString != "not_running" &&
-            ownedSupervisorPid(bootOnly) != pid) return false
+        val absent = status.get("code")?.asString == "not_running"
+        if (!RootShutdownPolicy.mayRetry(pid, if (absent) null else ownedSupervisorPid(bootOnly), absent))
+            return false
         Logs.w("ROOT shutdown: retrying cleanup once for verified supervisor pid=$pid")
         return attempt()
     }
