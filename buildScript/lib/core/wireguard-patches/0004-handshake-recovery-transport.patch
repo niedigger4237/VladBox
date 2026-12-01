@@ -62,11 +62,14 @@ diff --git a/device/uapi.go b/device/uapi.go
 diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
 --- a/device/nf_handshake_detector.go
 +++ b/device/nf_handshake_detector.go
-@@ -21,14 +21,25 @@
+@@ -21,14 +21,30 @@
  	last     time.Time
  	retries  int
  	reported bool
 +	epoch    uint64
++	// Backoff belongs to the active silence episode, not the native retry round.
++	nextRecovery time.Time
++	recoveryAttempts int
  }
  
  // Observe a real initiation or retransmit timeout, using monotonic time.
@@ -81,6 +84,8 @@ diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
  	d.mu.Lock()
  	defer d.mu.Unlock()
  	if d.first.IsZero() || now.Before(d.last) || now.Sub(d.last) > nfHandshakeMaxGap {
++		d.nextRecovery = time.Time{}
++		d.recoveryAttempts = 0
 +		d.epoch++
 +		if d.epoch == 0 {
 +			d.epoch++
@@ -88,15 +93,18 @@ diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
  		d.first = now
  		d.retries = 0
  		d.reported = false
-@@ -40,12 +51,19 @@
+@@ -40,12 +56,21 @@
  	}
  	age := now.Sub(d.first)
- 	if d.reported || !retry || d.retries < nfHandshakeMinRetries || age < nfHandshakeMinAge {
+-	if d.reported || !retry || d.retries < nfHandshakeMinRetries || age < nfHandshakeMinAge {
 -		return d.retries, age, false
++	if !retry || d.retries < nfHandshakeMinRetries || age < nfHandshakeMinAge || now.Before(d.nextRecovery) {
 +		return d.retries, age, 0
  	}
  	d.reported = true
 -	return d.retries, age, true
++	d.nextRecovery = now.Add(nfRecoveryBackoff(d.recoveryAttempts))
++	if d.recoveryAttempts < 3 { d.recoveryAttempts++ }
 +	return d.retries, age, d.epoch
  }
  
@@ -128,15 +136,24 @@ diff --git a/device/nf_handshake_recovery_policy.go b/device/nf_handshake_recove
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_handshake_recovery_policy.go
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,27 @@
 +package device
 +
 +import "time"
 +
 +const nfRecoveryMinInterval = 60 * time.Second
 +
-+// Transport stage: at most one request per silence episode; this device-wide
-+// cooldown also bounds recovery after repeated peer resets.
++// Device-wide minimum spacing also bounds recovery after peer resets.
++// The detector schedules successive candidates only from native retry events.
++func nfRecoveryBackoff(attempt int) time.Duration {
++	switch attempt {
++	case 0: return 60 * time.Second
++	case 1: return 120 * time.Second
++	case 2: return 240 * time.Second
++	default: return 300 * time.Second
++	}
++}
++
 +func nfRecoveryAllowed(expected, current uint64, enabled, running, candidate bool, last, now time.Time) bool {
 +	return enabled && running && candidate && expected == current &&
 +		(last.IsZero() || now.Sub(last) >= nfRecoveryMinInterval)
@@ -151,7 +168,7 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_handshake_recovery.go
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,49 @@
 +package device
 +
 +import "time"
@@ -174,6 +191,13 @@ new file mode 100644
 +	}
 +	go func() {
 +		defer device.net.rebindPending.Store(false)
++		// Check the pause manager before taking locks: pause callbacks may
++		// themselves call Down, which takes state.Lock.
++		if device.pauseManager != nil && device.pauseManager.IsNetworkPaused() {
++			return
++		}
++		device.state.Lock()
++		defer device.state.Unlock()
 +		device.net.Lock()
 +		defer device.net.Unlock()
 +		now := time.Now()
@@ -198,7 +222,7 @@ diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_handshake_recovery_test.go
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,83 @@
 +package device
 +
 +import (
@@ -257,5 +281,28 @@ new file mode 100644
 +	}
 +	if next == epoch || d.isCandidate(epoch) || !d.isCandidate(next) {
 +		t.Fatal("old episode authorized a new request")
++	}
++}
++
++func TestNieFiggerRecoveryBackoff(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	var reports []int
++	for second := 5; second <= 1100; second += 5 {
++		if _, _, epoch := d.observeCandidate(start.Add(time.Duration(second)*time.Second), true); epoch != 0 {
++			reports = append(reports, second)
++		}
++	}
++	want := []int{30, 90, 210, 450, 750, 1050}
++	if len(reports) != len(want) { t.Fatalf("reports=%v", reports) }
++	for i := range want {
++		if reports[i] != want[i] { t.Fatalf("reports=%v", reports) }
++	}
++	d.reset()
++	d.observe(start.Add(1200*time.Second), false)
++	for i := 1; i <= 6; i++ {
++		_, _, epoch := d.observeCandidate(start.Add(time.Duration(1200+i*5)*time.Second), true)
++		if (epoch != 0) != (i == 6) { t.Fatalf("reset retry %d epoch=%d", i, epoch) }
 +	}
 +}
