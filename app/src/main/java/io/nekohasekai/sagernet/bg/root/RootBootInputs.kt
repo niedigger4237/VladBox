@@ -15,6 +15,12 @@ internal object RootBootInputs {
     fun matches(token: String?) = store.matches(token)
     fun <T> change(block: () -> T): T = store.change(block)
 
+    /** Keep a pending lease until the outer transaction commits. Individual
+     * DAO writes still decide whether to rotate the input revision. Metadata
+     * only refreshes must not invalidate an otherwise current boot snapshot.
+     * Do not initialize tracking when autonomous boot has never been used. */
+    fun <T> fenceTransaction(block: () -> T): T = store.changeIf({ false }, block)
+
     private val keys = setOf(
         Key.PROFILE_ID, Key.SERVICE_MODE, Key.TRAFFIC_SNIFFING, Key.RESOLVE_DESTINATION,
         Key.MTU, Key.BYPASS_LAN, Key.BYPASS_LAN_IN_CORE, Key.ALLOW_ACCESS,

@@ -110,6 +110,9 @@ object RawUpdater : GroupUpdater() {
         refreshContext.ensureActive()
         RouteProfiles.withDependencyFence {
         refreshContext.ensureActive()
+        // Individual DAO leases end before Room commits. Keep a single
+        // outer boot lease over the entire transaction and selection cleanup.
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.fenceTransaction {
         SagerDatabase.instance.runInTransaction {
             refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
@@ -199,8 +202,11 @@ object RawUpdater : GroupUpdater() {
             proxyGroup.name = current.name
             proxyGroup.subscription = settings
         }
-        }
         if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
+        }
+        }
+        // Only send the event after Room commits and the boot fence is
+        // released, so a required restart can capture the new revision.
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
             // A remote group rename may affect the service notification title.
             // Keep the conservative group-change path for that rare case.
