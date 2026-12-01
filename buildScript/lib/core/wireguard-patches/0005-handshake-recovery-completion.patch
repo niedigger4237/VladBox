@@ -1,0 +1,294 @@
+diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
+--- a/device/nf_handshake_detector.go
++++ b/device/nf_handshake_detector.go
+@@ -25,6 +25,7 @@
+ 	// Backoff belongs to the active silence episode, not the native retry round.
+ 	nextRecovery time.Time
+ 	recoveryAttempts int
++	reopened bool
+ }
+ 
+ // Observe a real initiation or retransmit timeout, using monotonic time.
+@@ -41,6 +42,7 @@
+ 	if d.first.IsZero() || now.Before(d.last) || now.Sub(d.last) > nfHandshakeMaxGap {
+ 		d.nextRecovery = time.Time{}
+ 		d.recoveryAttempts = 0
++		d.reopened = false
+ 		d.epoch++
+ 		if d.epoch == 0 {
+ 			d.epoch++
+@@ -71,19 +73,34 @@
+ 	return epoch != 0 && d.active.Load() && d.reported && d.epoch == epoch
+ }
+ 
++// Mark only a completed bind operation for the current failure episode.
++// If a response has already reset the episode, do not claim recovery.
++func (d *nfHandshakeDetector) markReopened(epoch uint64) bool {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	if epoch == 0 || !d.active.Load() || !d.reported || d.epoch != epoch {
++		return false
++	}
++	d.reopened = true
++	return true
++}
++
+ // Authenticated inbound traffic, successful handshake, or stopping the
+ // peer ends the silence episode. No inference from elapsed idle time alone.
+-func (d *nfHandshakeDetector) reset() {
++func (d *nfHandshakeDetector) reset() bool {
+ 	// The healthy receive path only needs an atomic load. Do not take a
+ 	// mutex on every authenticated data packet when no failure is tracked.
+ 	if !d.active.Load() {
+-		return
++		return false
+ 	}
+ 	d.mu.Lock()
+ 	defer d.mu.Unlock()
++	confirmed := d.reopened && d.active.Load()
++	d.reopened = false
+ 	d.active.Store(false)
+ 	d.first = time.Time{}
+ 	d.last = time.Time{}
+ 	d.retries = 0
+ 	d.reported = false
++	return confirmed
+ }
+diff --git a/device/timers.go b/device/timers.go
+--- a/device/timers.go
++++ b/device/timers.go
+@@ -192,7 +192,7 @@
+ 
+ /* Should be called after any type of authenticated packet is received -- keepalive, data, or handshake. */
+ func (peer *Peer) timersAnyAuthenticatedPacketReceived() {
+-	peer.nfHandshake.reset()
++	peer.nfObserveAuthenticatedRecovery()
+ 	if peer.timersActive() {
+ 		peer.timers.newHandshake.Del()
+ 	}
+@@ -211,7 +211,7 @@
+ 
+ /* Should be called after a handshake response message is received and processed or when getting key confirmation via the first data message. */
+ func (peer *Peer) timersHandshakeComplete() {
+-	peer.nfHandshake.reset()
++	peer.nfObserveAuthenticatedRecovery()
+ 	if peer.timersActive() {
+ 		peer.timers.retransmitHandshake.Del()
+ 	}
+diff --git a/device/nf_handshake_recovery_policy.go b/device/nf_handshake_recovery_policy.go
+--- a/device/nf_handshake_recovery_policy.go
++++ b/device/nf_handshake_recovery_policy.go
+@@ -25,3 +25,15 @@
+ func nfRecoveryPort(configured uint16) uint16 {
+ 	return configured
+ }
++
++// A failed open must be repaired even if an in-flight authenticated packet
++// arrived from the previous socket. Never touch a superseding bind.
++func nfRecoveryRetryAllowed(expected, current uint64, enabled, running, contextActive bool) bool {
++	return enabled && running && contextActive && expected == current
++}
++
++// One extra initiation only when the native retry round actually exhausted.
++// Do not reset its retry count or replace its existing retransmit timer.
++func nfRecoveryShouldKick(running, candidate, pending bool, attempts, maxAttempts uint32) bool {
++	return running && candidate && !pending && attempts > maxAttempts
++}
+diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
+--- a/device/nf_handshake_recovery.go
++++ b/device/nf_handshake_recovery.go
+@@ -2,14 +2,18 @@
+ 
+ import "time"
+ 
+-// EnableNieFiggerHandshakeRecovery is deliberately opt-in. The sing-box
+-// endpoint integration must first establish its supported network policy.
++// EnableNieFiggerHandshakeRecovery is deliberately opt-in.
+ func (device *Device) EnableNieFiggerHandshakeRecovery(enabled bool) {
+ 	device.nfHandshakeRecoveryEnabled.Store(enabled)
+ }
+ 
+-// Never wait for network locks from the handshake timer or receive path.
+-// Share the existing rebindPending admission with socket-error recovery.
++func (peer *Peer) nfObserveAuthenticatedRecovery() {
++	if peer.nfHandshake.reset() {
++		peer.device.log.Verbosef("NieFigger handshake recovery: authenticated response confirmed after UDP reopen")
++	}
++}
++
++// Never wait for network locks from a timer or receive path.
+ func (device *Device) nfScheduleHandshakeRecovery(peer *Peer, epoch uint64) {
+ 	if !device.nfHandshakeRecoveryEnabled.Load() || !peer.timersActive() {
+ 		return
+@@ -20,38 +24,95 @@
+ 	}
+ 	go func() {
+ 		defer device.net.rebindPending.Store(false)
+-		// Check the pause manager before taking locks: pause callbacks may
+-		// themselves call Down, which takes state.Lock.
+-		if device.pauseManager != nil && device.pauseManager.IsNetworkPaused() {
+-			return
++		next, ok, attempted := device.nfRecoverBind(peer, epoch, generation, false)
++		if attempted && !ok {
++			// One short, cancellable repair. Never sleep with state/net locks.
++			ctx := device.nfHandshakeRecoveryContext
++			timer := time.NewTimer(250 * time.Millisecond)
++			defer timer.Stop()
++			select {
++			case <-ctx.Done():
++				return
++			case <-timer.C:
++			}
++			next, ok, _ = device.nfRecoverBind(peer, epoch, next, true)
+ 		}
+-		device.state.Lock()
+-		defer device.state.Unlock()
+-		device.net.Lock()
+-		defer device.net.Unlock()
+-		now := time.Now()
+-		if device.nfHandshakeRecoveryContext == nil || device.nfHandshakeRecoveryContext.Err() != nil {
+-			return
++		if ok {
++			peer.nfKickExhaustedHandshake(epoch, next)
+ 		}
+-		if !nfRecoveryAllowed(generation, device.net.nfBindGeneration.Load(),
+-			device.nfHandshakeRecoveryEnabled.Load(), peer.timersActive(),
+-			peer.nfHandshake.isCandidate(epoch), device.net.nfLastRecovery, now) {
+-			return
++	}()
++}
++
++// Each operation is serialized with device shutdown and ordinary bind updates.
++// Retry is permitted only for the same failed bind generation.
++func (device *Device) nfRecoverBind(peer *Peer, epoch, generation uint64, retry bool) (uint64, bool, bool) {
++	ctx := device.nfHandshakeRecoveryContext
++	if ctx == nil || ctx.Err() != nil ||
++		(device.pauseManager != nil && device.pauseManager.IsNetworkPaused()) {
++		return generation, false, false
++	}
++	device.state.Lock()
++	defer device.state.Unlock()
++	device.net.Lock()
++	defer device.net.Unlock()
++
++	now := time.Now()
++	current := device.net.nfBindGeneration.Load()
++	enabled := device.nfHandshakeRecoveryEnabled.Load()
++	running := peer.timersActive()
++	if retry {
++		if !nfRecoveryRetryAllowed(generation, current, enabled, running, ctx.Err() == nil) {
++			return current, false, false
+ 		}
+-		// A concurrently authenticated response may arrive before socket close.
+-		// Revalidate as close as possible to the irreversible operation.
+-		if !peer.nfHandshake.isCandidate(epoch) || device.nfHandshakeRecoveryContext.Err() != nil {
+-			return
++	} else {
++		if ctx.Err() != nil || !nfRecoveryAllowed(generation, current, enabled, running,
++			peer.nfHandshake.isCandidate(epoch), device.net.nfLastRecovery, now) {
++			return current, false, false
+ 		}
+ 		device.net.nfLastRecovery = now
+-		port := nfRecoveryPort(device.net.nfConfiguredPort)
+-		device.log.Verbosef("NieFigger handshake recovery: reopening UDP bind (dynamic port=%t)", port == 0)
+-		if err := device.nfBindUpdateLocked(&port); err != nil {
+-			device.log.Errorf("NieFigger handshake recovery: reopen failed: %v", err)
+-			return
+-		}
+-		// Existing retransmission timers continue; no key reset, peer restart,
+-		// TUN restart or extra handshake timer is introduced by this operation.
+-		device.log.Verbosef("NieFigger handshake recovery: UDP bind reopened; awaiting authenticated response")
+-	}()
++	}
++	port := nfRecoveryPort(device.net.nfConfiguredPort)
++	if ctx.Err() != nil || (!retry && !peer.nfHandshake.isCandidate(epoch)) {
++		return current, false, false
++	}
++	device.log.Verbosef("NieFigger handshake recovery: reopening UDP bind (dynamic port=%t, retry=%t)", port == 0, retry)
++	if err := device.nfBindUpdateLocked(&port); err != nil {
++		// Open/SetMark may leave a partially initialized socket. Keep the
++		// configured port for the next native bind update, never substitute
++		// an ephemeral port for an explicit listen_port.
++		_ = closeBindLocked(device)
++		device.net.port = port
++		device.log.Errorf("NieFigger handshake recovery: reopen failed: %v", err)
++		return device.net.nfBindGeneration.Load(), false, true
++	}
++	peer.nfHandshake.markReopened(epoch)
++	device.log.Verbosef("NieFigger handshake recovery: UDP bind reopened; awaiting authenticated response")
++	return device.net.nfBindGeneration.Load(), true, true
+ }
++
++// Let any running native timer finish first. Do not hold state/net locks
++// while waiting for it or sending. Stop already synchronizes with this timer.
++// A successful extra initiation uses the native retransmission machinery;
++// the exhausted retry count stays exhausted, so no new retry round is forced.
++func (peer *Peer) nfKickExhaustedHandshake(epoch, generation uint64) {
++	device := peer.device
++	ctx := device.nfHandshakeRecoveryContext
++	if ctx == nil || ctx.Err() != nil ||
++		(device.pauseManager != nil && device.pauseManager.IsNetworkPaused()) {
++		return
++	}
++	timer := peer.timers.retransmitHandshake
++	timer.runningLock.Lock()
++	defer timer.runningLock.Unlock()
++	if ctx.Err() != nil || generation != device.net.nfBindGeneration.Load() ||
++		!device.nfHandshakeRecoveryEnabled.Load() ||
++		!nfRecoveryShouldKick(peer.timersActive(), peer.nfHandshake.isCandidate(epoch), timer.IsPending(),
++			peer.timers.handshakeAttempts.Load(), peer.timers.maxHandshakeAttempts.Load()) {
++		return
++	}
++	peer.markEndpointSrcForClearing()
++	device.log.Verbosef("NieFigger handshake recovery: requesting one handshake after retry exhaustion")
++	if err := peer.SendHandshakeInitiation(true); err != nil {
++		device.log.Errorf("NieFigger handshake recovery: handshake request failed: %v", err)
++	}
++}
+diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery_test.go
+--- a/device/nf_handshake_recovery_test.go
++++ b/device/nf_handshake_recovery_test.go
+@@ -81,3 +81,43 @@
+ 		if (epoch != 0) != (i == 6) { t.Fatalf("reset retry %d epoch=%d", i, epoch) }
+ 	}
+ }
++
++func TestNieFiggerRecoveryRepairFence(t *testing.T) {
++	if !nfRecoveryRetryAllowed(2, 2, true, true, true) ||
++		nfRecoveryRetryAllowed(2, 3, true, true, true) ||
++		nfRecoveryRetryAllowed(2, 2, true, false, true) ||
++		nfRecoveryRetryAllowed(2, 2, true, true, false) ||
++		nfRecoveryRetryAllowed(2, 2, false, true, true) {
++		t.Fatal("repair admission must require the same live enabled bind")
++	}
++}
++
++func TestNieFiggerRecoveryExhaustedKick(t *testing.T) {
++	if !nfRecoveryShouldKick(true, true, false, 6, 5) ||
++		nfRecoveryShouldKick(true, true, true, 6, 5) ||
++		nfRecoveryShouldKick(true, true, false, 5, 5) ||
++		nfRecoveryShouldKick(true, false, false, 6, 5) ||
++		nfRecoveryShouldKick(false, true, false, 6, 5) {
++		t.Fatal("one extra initiation is allowed only after exhaustion")
++	}
++}
++
++func TestNieFiggerRecoveryAuthenticatedConfirmation(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	var epoch uint64
++	for i := 1; i <= 6; i++ {
++		_, _, epoch = d.observeCandidate(start.Add(time.Duration(i)*5*time.Second), true)
++	}
++	if !d.markReopened(epoch) || !d.reset() || d.reset() || d.markReopened(epoch) {
++		t.Fatal("confirmation must follow a completed current reopen and be consumed once")
++	}
++	d.observe(start.Add(time.Minute), false)
++	for i := 1; i <= 6; i++ {
++		_, _, epoch = d.observeCandidate(start.Add(time.Minute+time.Duration(i)*5*time.Second), true)
++	}
++	if d.reset() {
++		t.Fatal("failed/unattempted reopen must not claim success")
++	}
++}
