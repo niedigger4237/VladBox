@@ -1,0 +1,109 @@
+package io.nekohasekai.sagernet.bg.root
+
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.ProxyGroup
+import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.database.preference.KeyValuePair
+import java.io.File
+
+/** Track configuration edits, never traffic counters or UI-only preferences. */
+internal object RootBootInputs {
+    private val store get() = BootInputRevision(File(RootRuntimeLayout.base, "boot-inputs"))
+    fun capture(): String? =
+        if (RootRuntimeLayout.ensure()) store.capture() else null
+    fun matches(token: String?) = store.matches(token)
+    fun <T> change(block: () -> T): T = store.change(block)
+
+    private val keys = setOf(
+        Key.PROFILE_ID, Key.SERVICE_MODE, Key.TRAFFIC_SNIFFING, Key.RESOLVE_DESTINATION,
+        Key.MTU, Key.BYPASS_LAN, Key.BYPASS_LAN_IN_CORE, Key.ALLOW_ACCESS,
+        Key.GLOBAL_CUSTOM_CONFIG, Key.REMOTE_DNS, Key.DIRECT_DNS, Key.ROUTE_FINAL,
+        Key.DNS_MAIN, Key.DNS_ENGINE_MODE, Key.DNS_GLOBAL_STRATEGY, Key.DNS_OPTIMISTIC_WINDOW,
+        Key.DNS_QUERY_TIMEOUT, Key.DNS_CACHE_CAPACITY, Key.DNS_CACHE_STORAGE,
+        Key.DNS_CACHE_GENERATION, Key.ROOT_DNS_CACHE_STORAGE, Key.ROOT_DNS_CACHE_GENERATION,
+        Key.DNS_BOOTSTRAP_PRESET, Key.DNS_BOOTSTRAP_ADDRESS, Key.DNS_BOOTSTRAP_TLS_NAME,
+        Key.ENABLE_DNS_ROUTING, Key.ENABLE_FAKEDNS, Key.RULES_PROVIDER, Key.LOG_LEVEL,
+        Key.MIXED_PORT, Key.IPV6_MODE, Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL,
+        Key.APPEND_HTTP_PROXY, Key.TUN_IMPLEMENTATION, Key.GLOBAL_ALLOW_INSECURE,
+        Key.ROOT_TPROXY_PORT, Key.ENABLE_CLASH_API,
+        "activeDnsRulesV1", "remoteDnsPreset", "directDnsPreset", "hijackDns",
+        "geoipSrsSource", "geositeSrsSource", "socksPort", "bpfBridgePort"
+    )
+
+    internal fun affectsBoot(key: String): Boolean = key in keys ||
+        key.startsWith("root") || key.startsWith("tether") ||
+        key.startsWith("tun") || key.startsWith("sc")
+
+    fun preferences(delegate: KeyValuePair.Dao): KeyValuePair.Dao =
+        object : KeyValuePair.Dao by delegate {
+            override fun put(value: KeyValuePair): Long {
+                if (!store.tracked || !affectsBoot(value.key)) return delegate.put(value)
+                val old = delegate[value.key]
+                return if (old != null && old.valueType == value.valueType &&
+                    old.value.contentEquals(value.value)) delegate.put(value)
+                else change { delegate.put(value) }
+            }
+            override fun delete(key: String): Int =
+                if (affectsBoot(key) && store.tracked && delegate[key] != null)
+                    change { delegate.delete(key) } else delegate.delete(key)
+            override fun reset(): Int = change { delegate.reset() }
+            override fun insert(list: List<KeyValuePair>) = change { delegate.insert(list) }
+        }
+
+    fun rules(delegate: RuleEntity.Dao): RuleEntity.Dao =
+        object : RuleEntity.Dao by delegate {
+            override fun deleteById(ruleId: Long) = change { delegate.deleteById(ruleId) }
+            override fun deleteRule(rule: RuleEntity) = change { delegate.deleteRule(rule) }
+            override fun deleteRules(rules: List<RuleEntity>) = change { delegate.deleteRules(rules) }
+            override fun createRule(rule: RuleEntity) = change { delegate.createRule(rule) }
+            override fun updateRule(rule: RuleEntity) = change { delegate.updateRule(rule) }
+            override fun updateRules(rules: List<RuleEntity>) = change { delegate.updateRules(rules) }
+            override fun reset() = change { delegate.reset() }
+            override fun insert(rules: List<RuleEntity>) = change { delegate.insert(rules) }
+        }
+
+    private fun sameProfile(old: ProxyEntity?, next: ProxyEntity): Boolean =
+        old != null && old.groupId == next.groupId && old.type == next.type &&
+            old.userOrder == next.userOrder && old.uuid == next.uuid &&
+            old.displayName() == next.displayName() &&
+            old.requireBean() == next.requireBean()
+
+    fun profiles(delegate: ProxyEntity.Dao): ProxyEntity.Dao =
+        object : ProxyEntity.Dao by delegate {
+            override fun deleteById(proxyId: Long) = change { delegate.deleteById(proxyId) }
+            override fun deleteByGroup(groupId: Long) = change { delegate.deleteByGroup(groupId) }
+            override fun deleteByGroup(groupId: LongArray) = change { delegate.deleteByGroup(groupId) }
+            override fun deleteProxy(proxy: ProxyEntity) = change { delegate.deleteProxy(proxy) }
+            override fun deleteProxy(proxies: List<ProxyEntity>) = change { delegate.deleteProxy(proxies) }
+            override fun updateProxy(proxy: ProxyEntity): Int =
+                if (!store.tracked || sameProfile(delegate.getById(proxy.id), proxy))
+                    delegate.updateProxy(proxy) else change { delegate.updateProxy(proxy) }
+            override fun updateProxy(proxies: List<ProxyEntity>): Int =
+                if (!store.tracked || proxies.all { sameProfile(delegate.getById(it.id), it) })
+                    delegate.updateProxy(proxies) else change { delegate.updateProxy(proxies) }
+            override fun addProxy(proxy: ProxyEntity) = change { delegate.addProxy(proxy) }
+            override fun insert(proxies: List<ProxyEntity>) = change { delegate.insert(proxies) }
+            override fun deleteAll(groupId: Long) = change { delegate.deleteAll(groupId) }
+            override fun reset() = change { delegate.reset() }
+        }
+
+    private fun sameGroup(old: ProxyGroup?, next: ProxyGroup): Boolean =
+        old != null && old.name == next.name && old.type == next.type &&
+            old.isSelector == next.isSelector && old.frontProxy == next.frontProxy &&
+            old.landingProxy == next.landingProxy && old.order == next.order
+
+    fun groups(delegate: ProxyGroup.Dao): ProxyGroup.Dao =
+        object : ProxyGroup.Dao by delegate {
+            override fun deleteById(groupId: Long) = change { delegate.deleteById(groupId) }
+            override fun deleteGroup(group: ProxyGroup) = change { delegate.deleteGroup(group) }
+            override fun deleteGroup(groupList: List<ProxyGroup>) = change { delegate.deleteGroup(groupList) }
+            override fun createGroup(group: ProxyGroup) = change { delegate.createGroup(group) }
+            override fun updateGroup(group: ProxyGroup) {
+                if (!store.tracked || sameGroup(delegate.getById(group.id), group)) delegate.updateGroup(group)
+                else change { delegate.updateGroup(group) }
+            }
+            override fun reset() = change { delegate.reset() }
+            override fun insert(groupList: List<ProxyGroup>) = change { delegate.insert(groupList) }
+        }
+}
