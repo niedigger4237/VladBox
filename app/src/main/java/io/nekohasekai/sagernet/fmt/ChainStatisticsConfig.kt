@@ -33,7 +33,7 @@ internal object ChainStatisticsConfig {
             val downstream = chain.hops[index + 1]
             val link = downstream.linkToIngress
             val inbound = link?.mappingInboundTag
-            if (inbound != null && link.ingressTag == hop.outboundTag &&
+            if (inbound != null && !downstream.sharedOutbound && link.ingressTag == hop.outboundTag &&
                 mappings[inbound] == hop.outboundTag)
                 return Source(Kind.EXTERNAL_MAPPING, "inbound:" + inbound)
             if (link != null && !link.externalMapping && link.ingressTag == hop.outboundTag &&
@@ -65,6 +65,7 @@ internal object ChainStatisticsConfig {
                 val link = hop.linkToIngress ?: return@mapNotNull null
                 val inbound = link.mappingInboundTag ?: return@mapNotNull null
                 (inbound to link.ingressTag).takeIf { validKey("inbound:" + inbound) && link.ingressTag.isNotBlank() }
+                    ?.let { Triple(it.first, it.second, hop.sharedOutbound) }
             }
         }.groupBy { it.first }
         val mappings = linkedMapOf<String, String>()
@@ -72,6 +73,9 @@ internal object ChainStatisticsConfig {
             if (routes.size + mappings.size >= MAX_COUNTERS) break
             // No ambiguous mapping is exposed as a chain-exclusive counter.
             val link = values.singleOrNull() ?: continue
+            // The same plugin outbound may also belong to an ineligible path
+            // omitted from this plan. Its mapping is not chain-exclusive.
+            if (link.third) continue
             mappings[inbound] = link.second
         }
         return Plan(routes, mappings)

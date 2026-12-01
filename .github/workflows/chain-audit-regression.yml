@@ -1,5 +1,5 @@
 name: Proxy Chain audit regression
-# Re-run native and JVM checks for the WireGuard peer-counter fallback.
+# Final chain isolation and Dashboard visibility regression; reuse verified native artifacts.
 on:
   push:
     branches:
@@ -16,4 +16,4 @@ jobs:
       fast: true
       compile_only: true
       run_unit_tests: true
-      force_core_rebuild: true
+      force_core_rebuild: false
