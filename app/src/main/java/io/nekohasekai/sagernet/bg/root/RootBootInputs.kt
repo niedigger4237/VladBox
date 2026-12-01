@@ -39,14 +39,16 @@ internal object RootBootInputs {
         object : KeyValuePair.Dao by delegate {
             override fun put(value: KeyValuePair): Long {
                 if (!affectsBoot(value.key) || !store.tracked) return delegate.put(value)
-                val old = delegate[value.key]
-                return if (old != null && old.valueType == value.valueType &&
-                    old.value.contentEquals(value.value)) delegate.put(value)
-                else change { delegate.put(value) }
+                return store.changeIf({
+                    val old = delegate[value.key]
+                    old == null || old.valueType != value.valueType ||
+                        !old.value.contentEquals(value.value)
+                }) { delegate.put(value) }
             }
             override fun delete(key: String): Int =
-                if (affectsBoot(key) && store.tracked && delegate[key] != null)
-                    change { delegate.delete(key) } else delegate.delete(key)
+                if (affectsBoot(key) && store.tracked)
+                    store.changeIf({ delegate[key] != null }) { delegate.delete(key) }
+                else delegate.delete(key)
             override fun reset(): Int = change { delegate.reset() }
             override fun insert(list: List<KeyValuePair>) = change { delegate.insert(list) }
         }
@@ -78,11 +80,13 @@ internal object RootBootInputs {
             override fun deleteProxy(proxy: ProxyEntity) = change { delegate.deleteProxy(proxy) }
             override fun deleteProxy(proxies: List<ProxyEntity>) = change { delegate.deleteProxy(proxies) }
             override fun updateProxy(proxy: ProxyEntity): Int =
-                if (!store.tracked || sameProfile(delegate.getById(proxy.id), proxy))
-                    delegate.updateProxy(proxy) else change { delegate.updateProxy(proxy) }
+                store.changeIf({ !sameProfile(delegate.getById(proxy.id), proxy) }) {
+                    delegate.updateProxy(proxy)
+                }
             override fun updateProxy(proxies: List<ProxyEntity>): Int =
-                if (!store.tracked || proxies.all { sameProfile(delegate.getById(it.id), it) })
-                    delegate.updateProxy(proxies) else change { delegate.updateProxy(proxies) }
+                store.changeIf({ proxies.any { !sameProfile(delegate.getById(it.id), it) } }) {
+                    delegate.updateProxy(proxies)
+                }
             override fun addProxy(proxy: ProxyEntity) = change { delegate.addProxy(proxy) }
             override fun insert(proxies: List<ProxyEntity>) = change { delegate.insert(proxies) }
             override fun deleteAll(groupId: Long) = change { delegate.deleteAll(groupId) }
@@ -101,8 +105,9 @@ internal object RootBootInputs {
             override fun deleteGroup(groupList: List<ProxyGroup>) = change { delegate.deleteGroup(groupList) }
             override fun createGroup(group: ProxyGroup) = change { delegate.createGroup(group) }
             override fun updateGroup(group: ProxyGroup) {
-                if (!store.tracked || sameGroup(delegate.getById(group.id), group)) delegate.updateGroup(group)
-                else change { delegate.updateGroup(group) }
+                store.changeIf({ !sameGroup(delegate.getById(group.id), group) }) {
+                    delegate.updateGroup(group)
+                }
             }
             override fun reset() = change { delegate.reset() }
             override fun insert(groupList: List<ProxyGroup>) = change { delegate.insert(groupList) }
