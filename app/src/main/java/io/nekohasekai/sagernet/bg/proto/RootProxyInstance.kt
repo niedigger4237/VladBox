@@ -143,6 +143,20 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // BaseService publishes the initial Connected/Waiting state first.
     }
 
+    /** Attach only; never start a new core as a side effect of discovery. */
+    internal suspend fun adoptBoot(): Boolean = withContext(Dispatchers.IO) {
+        if (config.externalIndex.any { it.chain.isNotEmpty() }) return@withContext false
+        val live = RootDaemon.adoptBoot(profile.id, !profile.isRawCoreConfig())
+            ?: return@withContext false
+        supervisorPid = live.pid
+        supervisorMode = live.mode.wire
+        serviceControlArmed = live.serviceControl
+        waitingAtStart = live.waiting
+        startWaitingOverride = live.waiting
+        started = true
+        true
+    }
+
     internal fun startMonitoring() {
         if (!started || rootScope != null) return
         val owner = service ?: return
