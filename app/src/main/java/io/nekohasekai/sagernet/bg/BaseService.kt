@@ -855,6 +855,10 @@ class BaseService {
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
             data.restartAfterStop = false
+            // Capture before reading the selected profile or generating its config.
+            val bootRevision = if (this is RootService &&
+                DataStore.configurationStore.getBoolean("startOnBoot", false))
+                io.nekohasekai.sagernet.bg.root.RootBootInputs.capture() else null
             val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
             this as Context
             if (profile == null) { // gracefully shutdown: https://stackoverflow.com/q/47337857/2245107
@@ -864,8 +868,10 @@ class BaseService {
             }
 
             val proxy = newProxyInstance(profile)
-            if (proxy is io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+            if (proxy is io.nekohasekai.sagernet.bg.proto.RootProxyInstance) {
                 proxy.startWaitingOverride = data.nextRootStartWaiting
+                proxy.bootInputRevision = bootRevision
+            }
             data.nextRootStartWaiting = null
             data.proxy = proxy
             data.selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
