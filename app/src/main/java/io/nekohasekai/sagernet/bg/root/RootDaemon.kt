@@ -612,7 +612,14 @@ object RootDaemon {
             else -> JsonNull.INSTANCE
         })
 
-        root.add("serviceControl", serviceControl.deepCopy())
+        // Without a native recovery pause contract, a retained WireGuard
+        // core could keep running recovery during an intentional policy STOP.
+        val nativeServiceControl = serviceControl.deepCopy()
+        nativeServiceControl.remove("nfFullCycle")
+        if (RootServiceControlCyclePolicy.requiresFullCycle(
+                mode != Mode.TUN, nativeServiceControl.get("enabled")?.asBoolean == true, singBoxConfig))
+            nativeServiceControl.addProperty("nfFullCycle", true)
+        root.add("serviceControl", nativeServiceControl)
         root.add("dnsEnhancement", JsonNull.INSTANCE)
         root.add("runtimeEventReceiver", JsonNull.INSTANCE)
         return gson.toJson(root) + "\n"
@@ -933,6 +940,10 @@ object RootDaemon {
             else Logs.w("ROOT HEV gateway DNS trial: no reliable active downstream or incompatible core config; using non-local DNS path")
         }
         val effectiveConfig = gatewayConfig?.let { gson.toJson(it) } ?: baseConfig
+        val fullServiceCycle = RootServiceControlCyclePolicy.requiresFullCycle(
+            mode != Mode.TUN, serviceControl.get("enabled")?.asBoolean == true, effectiveConfig)
+        if (fullServiceCycle)
+            Logs.i("ROOT Service Control: full native cycle for WireGuard/AWG; no retained core during Waiting")
         if (useFlow) Logs.i("ROOT flow metadata: enabled")
         val useMatcher = matcherAvailable(mode, ipv6)
         if (managed && mode == Mode.TUN) {
@@ -1032,7 +1043,8 @@ object RootDaemon {
             val nativeHealth = RootHealth.parse(statusResult, OWNER)
             val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
-                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString)
+                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString,
+                fullCycle = fullServiceCycle)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
                 if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&

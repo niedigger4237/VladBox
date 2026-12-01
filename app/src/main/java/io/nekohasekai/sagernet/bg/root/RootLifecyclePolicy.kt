@@ -22,6 +22,8 @@ internal object RootLifecyclePolicy {
     fun canRestart(waiting: Boolean?, hasStartRule: Boolean, sameService: Boolean): Boolean =
         sameService && (waiting != true || hasStartRule)
 
-    fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?): Boolean =
-        health == RootHealth.INACTIVE && (monitorOnly || (armed && phase == "paused"))
+    fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?,
+                     fullCycle: Boolean = false): Boolean =
+        health == RootHealth.INACTIVE &&
+            (monitorOnly || (armed && (phase == "paused" || (fullCycle && phase == "stopped"))))
 }

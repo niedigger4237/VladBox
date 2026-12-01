@@ -37,6 +37,13 @@ class RootLifecyclePolicyTest {
         assertFalse(RootLifecyclePolicy.readyWaiting(true, true, RootHealth.FAILED, "failed"))
     }
 
+    @Test fun fullCycleCanStopDuringStartupWithoutBeingTreatedAsFailed() {
+        assertTrue(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.INACTIVE, "stopped", fullCycle = true))
+        assertFalse(RootLifecyclePolicy.readyWaiting(false, false, RootHealth.INACTIVE, "stopped", fullCycle = true))
+        assertFalse(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.CYCLE_FAILED, "stopped", fullCycle = true))
+        assertFalse(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.TRANSITIONING, "stopping", fullCycle = true))
+    }
+
     @Test fun explicitReloadOfFailedResidentCycleKeepsWaiting() {
         assertEquals(true, RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.CYCLE_FAILED))
         assertFalse(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.CYCLE_FAILED, "stopped"))
