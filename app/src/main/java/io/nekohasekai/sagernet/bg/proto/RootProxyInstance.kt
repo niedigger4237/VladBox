@@ -203,6 +203,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
     }
 
+    internal fun onScreenInteractiveChanged() {
+        val owner = service ?: return
+        if (started && owner.data.proxy === this && !owner.data.destroyed)
+            rootLooper?.reconcileScreen()
+    }
+
     // Callbacks are serialized on Main by the session observer. No native
     // start/stop is performed by the observer itself.
     private suspend fun applyObservedHealth(state: RootHealth) {
