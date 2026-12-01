@@ -667,7 +667,7 @@ class BaseService {
                         // automatically create another ROOT session.
                         data.restartAfterStop = false
                         data.nextRootStartWaiting = null
-                    data.nextRootPolicyHandoff = null
+                        data.nextRootPolicyHandoff = null
                         stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
                     }
                 } finally {

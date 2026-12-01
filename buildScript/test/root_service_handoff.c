@@ -1,6 +1,7 @@
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -13,6 +14,103 @@ enum asteriskd_phase {
     ASTERISKD_PHASE_PAUSED, ASTERISKD_PHASE_COUNT
 };
 #include "decision.h"
+
+#define ASTERISKD_MAX_WIFI_SSID_BYTES 32U
+#define ASTERISKD_MAX_WIFI_IDENTIFIERS 64U
+struct asteriskd_cron_expression {
+    uint64_t minutes;
+    uint32_t hours, days_of_month;
+    uint16_t months;
+    uint8_t days_of_week;
+    bool any_day_of_month, any_day_of_week;
+};
+struct asteriskd_wifi_identity {
+    bool has_ssid;
+    unsigned char ssid[ASTERISKD_MAX_WIFI_SSID_BYTES];
+    size_t ssid_length;
+    bool has_bssid;
+    uint8_t bssid[6U];
+};
+struct asteriskd_wifi_ssid_config {
+    unsigned char bytes[ASTERISKD_MAX_WIFI_SSID_BYTES];
+    uint8_t length;
+};
+struct asteriskd_wifi_rule_config {
+    bool enabled;
+    struct asteriskd_wifi_ssid_config ssids[ASTERISKD_MAX_WIFI_IDENTIFIERS];
+    size_t ssid_count;
+    uint8_t bssids[ASTERISKD_MAX_WIFI_IDENTIFIERS][6U];
+    size_t bssid_count;
+};
+struct asteriskd_service_control_config {
+    bool enabled;
+    struct { bool enabled; struct asteriskd_cron_expression start, stop; } schedule;
+    struct { bool enabled; struct asteriskd_wifi_rule_config connect_start, connect_stop, disconnect_start, disconnect_stop; } wifi;
+    struct { bool enabled, lock_start, lock_stop, unlock_start, unlock_stop; } keyguard;
+};
+enum asteriskd_wifi_transition {
+    ASTERISKD_WIFI_TRANSITION_BASELINE_CONNECTED,
+    ASTERISKD_WIFI_TRANSITION_BASELINE_DISCONNECTED,
+    ASTERISKD_WIFI_TRANSITION_CONNECTED,
+    ASTERISKD_WIFI_TRANSITION_ROAMED,
+    ASTERISKD_WIFI_TRANSITION_DISCONNECTED
+};
+#include "policy.h"
+
+static void snapshot_tests(void) {
+    struct asteriskd_service_control_config policy = {0};
+    policy.enabled = true;
+    policy.schedule.enabled = true;
+    policy.schedule.start.minutes = 1U;
+    uint64_t fingerprint = nf_policy_fingerprint(&policy);
+    assert(fingerprint == nf_policy_fingerprint(&policy));
+    policy.schedule.start.minutes = 2U;
+    assert(fingerprint != nf_policy_fingerprint(&policy));
+    policy.schedule.start.minutes = 1U;
+    policy.keyguard.lock_stop = true;
+    assert(fingerprint != nf_policy_fingerprint(&policy));
+    policy.keyguard.lock_stop = false;
+    policy.wifi.connect_start.ssid_count = 1U;
+    policy.wifi.connect_start.ssids[0].length = 1U;
+    policy.wifi.connect_start.ssids[0].bytes[0] = 'a';
+    uint64_t wifi_hash = nf_policy_fingerprint(&policy);
+    policy.wifi.connect_start.ssids[0].bytes[0] = 'b';
+    assert(wifi_hash != nf_policy_fingerprint(&policy));
+
+    struct nf_policy_snapshot old = {0}, restored;
+    old.captured = 1000U; old.evaluated = 950U; old.fingerprint = fingerprint;
+    old.wifi_known = old.connected = old.keyguard_known = old.locked = true;
+    old.wifi.has_ssid = old.wifi.has_bssid = true;
+    old.wifi.ssid_length = 32U;
+    for (size_t i = 0; i < 32U; ++i) old.wifi.ssid[i] = (unsigned char)(i+128U);
+    for (size_t i = 0; i < 6U; ++i) old.wifi.bssid[i] = (unsigned char)i;
+    char wire[NF_POLICY_HEX+1U];
+    assert(nf_policy_encode(&old, wire));
+    assert(strlen(wire) == 130U);
+    assert(nf_policy_decode(wire, 1120U, &restored));
+    assert(restored.captured == old.captured && restored.evaluated == old.evaluated);
+    assert(restored.fingerprint == fingerprint && !restored.desired);
+    assert(restored.wifi_known && restored.connected && restored.keyguard_known && restored.locked);
+    assert(restored.wifi.has_ssid && restored.wifi.has_bssid && restored.wifi.ssid_length == 32U);
+    assert(memcmp(restored.wifi.ssid, old.wifi.ssid, 32U) == 0);
+    assert(memcmp(restored.wifi.bssid, old.wifi.bssid, 6U) == 0);
+    assert(!nf_policy_decode(wire, 1121U, &restored));
+    assert(!nf_policy_decode(wire, 999U, &restored));
+    wire[0] = 'g';
+    assert(!nf_policy_decode(wire, 1000U, &restored));
+    old.desired = true;
+    assert(nf_policy_encode(&old, wire));
+    assert(nf_policy_decode(wire, 1000U, &restored) && restored.desired);
+    wire[1] = '2';
+    assert(!nf_policy_decode(wire, 1000U, &restored));
+    old.evaluated = 1001U;
+    assert(!nf_policy_encode(&old, wire));
+    assert(nf_policy_wifi_transition(false, false) == ASTERISKD_WIFI_TRANSITION_BASELINE_DISCONNECTED);
+    assert(nf_policy_wifi_transition(false, true) == ASTERISKD_WIFI_TRANSITION_CONNECTED);
+    assert(nf_policy_wifi_transition(true, false) == ASTERISKD_WIFI_TRANSITION_DISCONNECTED);
+    assert(nf_policy_wifi_transition(true, true) == ASTERISKD_WIFI_TRANSITION_ROAMED);
+}
+
 
 static void expect(const char *actual, const char *expected) {
     assert((actual == NULL && expected == NULL) ||
@@ -48,6 +146,7 @@ int main(void) {
     expect(nf_handoff_decision(ASTERISKD_PHASE_RUNNING, 0,0,1,0,0,0,0,0,0), NULL);
     expect(nf_handoff_decision(ASTERISKD_PHASE_COUNT, 0,1,1,0,0,0,0,0,0), NULL);
     expect(nf_handoff_decision(ASTERISKD_PHASE_RUNNING, 1,1,1,0,0,1,0,0,0), NULL);
-    puts("root service handoff decision: OK");
+    snapshot_tests();
+    puts("root service handoff decision and snapshot: OK");
     return 0;
 }
