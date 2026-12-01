@@ -133,7 +133,17 @@ abstract class GroupUpdater {
                 if (!updating.add(proxyGroup.id)) return@coroutineScope false
                 val userInterface = GroupManager.userInterface
                 var current = proxyGroup
+                var lease: SubscriptionRefreshLease? = null
                 try {
+                    val layout = io.nekohasekai.sagernet.bg.root.RootRuntimeLayout
+                    check(layout.ensureSubscriptionLocks()) { "Cannot prepare subscription update lock" }
+                    lease = SubscriptionRefreshLease.tryAcquire(layout.subscriptionLocks, proxyGroup.id)
+                    if (lease == null) {
+                        if (byUser) userInterface?.onUpdateFailure(proxyGroup, "Subscription update already in progress")
+                        return@coroutineScope false
+                    }
+                    ensureActive()
+                    // Only the owner may re-read and apply the subscription.
                     current = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
                     if (current.type != GroupType.SUBSCRIPTION) return@coroutineScope false
                     val subscription = requireNotNull(current.subscription)
@@ -165,7 +175,13 @@ abstract class GroupUpdater {
                     }
                     false
                 } finally {
-                    withContext(NonCancellable) { finishUpdate(current) }
+                    // Release before invoking UI listeners: cancellation or
+                    // a listener failure must never keep a cross-process lock.
+                    try {
+                        lease?.close()
+                    } finally {
+                        withContext(NonCancellable) { finishUpdate(current) }
+                    }
                 }
             }
         }

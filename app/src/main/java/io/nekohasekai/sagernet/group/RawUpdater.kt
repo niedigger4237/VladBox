@@ -35,6 +35,8 @@ import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.YAMLException
 import androidx.core.net.toUri
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
@@ -104,8 +106,12 @@ object RawUpdater : GroupUpdater() {
         var reordered = false
         // RouteProfiles uses its monitor before taking the Room transaction.
         // Use the same lock order when checking inactive route snapshots.
+        val refreshContext = currentCoroutineContext()
+        refreshContext.ensureActive()
         synchronized(RouteProfiles) {
+        refreshContext.ensureActive()
         SagerDatabase.instance.runInTransaction {
+            refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
             val current = SagerDatabase.groupDao.getById(proxyGroup.id)

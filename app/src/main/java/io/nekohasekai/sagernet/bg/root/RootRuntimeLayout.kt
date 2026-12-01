@@ -14,6 +14,7 @@ internal object RootRuntimeLayout {
     val assets: File get() = File(base, "assets")
     val logs: File get() = File(base, "logs")
     val recovery: File get() = File(base, "recovery")
+    val subscriptionLocks: File get() = File(base, "subscription-locks")
 
     private fun privateDirectory(file: File): Boolean = runCatching {
         if (!file.exists() && !file.mkdir() && !file.isDirectory) return false
@@ -22,6 +23,10 @@ internal object RootRuntimeLayout {
             file.canonicalFile != file.absoluteFile) return false
         Os.chmod(file.absolutePath, 448) // 0700
         true
+    }.getOrDefault(false)
+
+    fun ensureSubscriptionLocks(): Boolean = runCatching {
+        privateDirectory(base) && privateDirectory(subscriptionLocks)
     }.getOrDefault(false)
 
     fun ensureAssets(): Boolean = runCatching {
