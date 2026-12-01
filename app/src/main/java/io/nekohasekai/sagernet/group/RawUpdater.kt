@@ -202,7 +202,10 @@ object RawUpdater : GroupUpdater() {
         }
         if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
-            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds)
+            // A remote group rename may affect the service notification title.
+            // Keep the conservative group-change path for that rare case.
+            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds,
+                subscriptionRefresh = previousGroupName == proxyGroup.name)
         // Reporting is not part of the committed transaction. A dismissed
         // activity must not turn a successful refresh into a second failure.
         try {
