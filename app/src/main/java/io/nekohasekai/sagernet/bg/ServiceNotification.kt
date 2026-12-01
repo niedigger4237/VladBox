@@ -199,6 +199,11 @@ class ServiceNotification(
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> listenPostSpeed = true
                 Intent.ACTION_SCREEN_OFF -> listenPostSpeed = false
+                else -> return
+            }
+            if (service is RootService && service.data.notification === this) {
+                (service.data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                    ?.onScreenInteractiveChanged()
             }
         }
     }
