@@ -220,7 +220,6 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
     private var cycleActive = false
     private var totalsAvailable = false
     @Volatile private var screen = VpnTrafficScreenState(false)
-    private var lastRateGeneration: Long? = null
 
     @Synchronized
     fun start() {
@@ -262,7 +261,6 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
     fun stop() {
         cycleActive = false
         totalsAvailable = false
-        lastRateGeneration = null
         closeStream()
     }
 
@@ -282,8 +280,13 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
         val context = currentCoroutineContext()
         var retryMs = 1000L
         var nextPost = 0L
+        var postedGeneration: Long? = null
         while (context.isActive) {
             try {
+                // A new /traffic connection has its own counter baseline and
+                // one-second ticker. A retained legacy stream does not.
+                val openedScreen = screen
+                var previousSampleGeneration: Long? = null
                 RootClashApi.streamTraffic(handle) { sample ->
                     context.ensureActive()
                     retryMs = 1000L
@@ -298,14 +301,22 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
                         rxTotal += sample.down
                     }
                     val sampledScreen = screen
+                    val validRate = RootTrafficSamplingPolicy.canPublishRate(
+                        sampledScreen, previousSampleGeneration, openedScreen, sample.hasTotals)
+                    previousSampleGeneration = sampledScreen.generation
                     // The legacy collector still accumulates deltas in IO,
                     // but does not schedule Main work for sleeping UI.
                     if (!sampledScreen.interactive && !sample.hasTotals) return@streamTraffic
                     val now = SystemClock.elapsedRealtime()
-                    if (now >= nextPost) {
-                        nextPost = now + interval.toLong()
-                        post(handle, SpeedDisplayData(sample.up, sample.down, 0L, 0L, txTotal, rxTotal,
-                            data.selectorSessionId, now), sample.hasTotals, sampledScreen)
+                    if (postedGeneration != sampledScreen.generation || now >= nextPost) {
+                        postedGeneration = sampledScreen.generation
+                        // A baseline must not consume a whole user-configured
+                        // refresh interval before the first real rate.
+                        nextPost = now + if (validRate) interval.toLong() else minOf(interval.toLong(), 1000L)
+                        post(handle, SpeedDisplayData(
+                            if (validRate) sample.up else 0L, if (validRate) sample.down else 0L,
+                            0L, 0L, txTotal, rxTotal, data.selectorSessionId, now,
+                            rateValid = validRate), sample.hasTotals, sampledScreen)
                     }
                 }
             } catch (e: CancellationException) {
@@ -337,10 +348,8 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
                 return@launch
             }
             if (screen != sampledScreen || !sampledScreen.interactive) return@launch
-            val validRate = sampledScreen.canPublishRate(lastRateGeneration)
-            lastRateGeneration = sampledScreen.generation
-            val frame = if (validRate) speed else speed.copy(txRateProxy = 0L, rxRateProxy = 0L, rateValid = false)
-            if (validRate) data.trafficHistory.record(frame.sessionId, frame.sampledAtMs, frame.rxRateProxy, frame.txRateProxy)
+            val frame = speed
+            if (frame.rateValid) data.trafficHistory.record(frame.sessionId, frame.sampledAtMs, frame.rxRateProxy, frame.txRateProxy)
             if (data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 data.binder.broadcast { b ->
                     if (stream === handle && data.state == BaseService.State.Connected &&

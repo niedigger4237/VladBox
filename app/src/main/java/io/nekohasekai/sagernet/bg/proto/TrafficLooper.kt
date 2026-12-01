@@ -138,7 +138,10 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             }
             // Wake immediately on a screen transition, without periodic wakeups
             // while the display is off. Generation catches rapid off/on events.
-            withTimeoutOrNull(delayMs) { screen.first { it != sampleScreen } }
+            // After the immediate counter drain, obtain a fresh rate within
+            // one second instead of waiting a long configured refresh interval.
+            val nextDelay = if (validRate) delayMs else minOf(delayMs, 1000L)
+            withTimeoutOrNull(nextDelay) { screen.first { it != sampleScreen } }
         }
     }
 }

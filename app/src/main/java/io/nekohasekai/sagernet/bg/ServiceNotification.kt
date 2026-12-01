@@ -61,9 +61,22 @@ class ServiceNotification(
 
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         useBuilder {
+            // A delayed sample cannot replace Waiting or a new session.
+            if (!listenPostSpeed || service.data.notification !== this ||
+                service.data.state != BaseService.State.Connected ||
+                stats.sessionId == 0L || service.data.selectorSessionId != stats.sessionId) return@useBuilder
+            val total = (service as Context).getString(
+                R.string.traffic,
+                Formatter.formatFileSize(service, stats.txTotal),
+                Formatter.formatFileSize(service, stats.rxTotal)
+            )
             if (!stats.rateValid) {
+                // Show the actual cumulative traffic while the fresh rate is
+                // being measured; never present sleep-averaged or fake speed.
                 it.setStyle(null)
-                it.setContentText((service as Context).getString(R.string.vpn_connected))
+                it.setContentText(total)
+                it.setSubText(null)
+                return@useBuilder
             } else if (showDirectSpeed) {
                 val speedDetail = (service as Context).getString(
                     R.string.speed_detail, service.getString(
@@ -90,13 +103,7 @@ class ServiceNotification(
                 )
                 it.setContentText(speedSimple)
             }
-            it.setSubText(
-                service.getString(
-                    R.string.traffic,
-                    Formatter.formatFileSize(service, stats.txTotal),
-                    Formatter.formatFileSize(service, stats.rxTotal)
-                )
-            )
+            it.setSubText(total)
         }
         update()
     }
