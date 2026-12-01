@@ -77,4 +77,27 @@ class ChainStatisticsRatesTest {
         precise.update(sample(1000, 0, 0))
         assertEquals(bytes(666, 1333), precise.update(sample(2500, 1000, 2000))!!.hops.single().bytesPerSecond)
     }
+
+    @Test fun peerResetAndDisappearanceDoNotAffectIndependentExitCounter() {
+        val peer = ChainStatisticsConfig.Source(ChainStatisticsConfig.Kind.WIREGUARD_PEER, "wg-peer:ingress")
+        val rates = ChainStatisticsRates(1, 2)
+        fun frame(at: Long, peerBytes: ChainStatisticsSnapshotPolicy.Bytes?, exitBytes: Long) =
+            ChainStatisticsSnapshot(1, 2, at, listOf(peer, route),
+                mapOf("route:exit" to bytes(exitBytes, exitBytes)) +
+                    (peerBytes?.let { mapOf("wg-peer:ingress" to it) } ?: emptyMap()))
+        rates.update(frame(1000, bytes(2000, 1000), 500))
+        val next = rates.update(frame(2000, bytes(3000, 1500), 900))!!.hops
+        assertEquals(bytes(1000, 500), next[0].bytesPerSecond)
+        assertEquals(bytes(400, 400), next[1].bytesPerSecond)
+        assertEquals(bytes(3000, 1500), next[0].total)
+        assertEquals(bytes(900, 900), next[1].total)
+        val reset = rates.update(frame(3000, bytes(20, 10), 1200))!!.hops
+        assertNull(reset[0].bytesPerSecond)
+        assertEquals(bytes(300, 300), reset[1].bytesPerSecond)
+        val missing = rates.update(frame(4000, null, 1500))!!.hops
+        assertNull(missing[0].total)
+        assertEquals(bytes(300, 300), missing[1].bytesPerSecond)
+        assertNull(rates.update(frame(5000, bytes(90, 50), 1800))!!.hops[0].bytesPerSecond)
+        assertEquals(bytes(10, 10), rates.update(frame(6000, bytes(100, 60), 2100))!!.hops[0].bytesPerSecond)
+    }
 }

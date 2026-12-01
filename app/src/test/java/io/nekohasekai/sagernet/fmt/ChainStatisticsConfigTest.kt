@@ -129,4 +129,17 @@ class ChainStatisticsConfigTest {
         val shared = chain(inbound = null, sharedExit = true)
         assertTrue(ChainStatisticsConfig.wireGuardPlan(base, mapOf(10L to shared), root, true).wireGuardBoundaries.isEmpty())
     }
+
+    @Test fun sharedExternalOutboundDoesNotLeakItsForwardingTraffic() {
+        val shared = chain(sharedExit = true)
+        val plan = ChainStatisticsConfig.plan(mapOf(shared.profileId to shared))
+        assertTrue(plan.mappings.isEmpty())
+        assertTrue(plan.routes.isEmpty())
+        assertEquals(ChainStatisticsConfig.Kind.UNAVAILABLE, plan.source(shared, 0).kind)
+        // A shared ingress is safe if the *downstream* plugin has a unique mapping.
+        val exclusive = chain()
+        val specific = ChainStatisticsConfig.plan(mapOf(exclusive.profileId to exclusive))
+        assertTrue(exclusive.hops.first().sharedOutbound)
+        assertEquals("inbound:c-0-mapping-0-2", specific.source(exclusive, 0).key)
+    }
 }

@@ -15,6 +15,7 @@ data class ConnectionUiState(
     val rxBytes: Long = 0,
     val trafficHistory: List<DashboardTrafficSample> = emptyList(),
     val trafficSessionId: Long = 0L,
+    val chainVisibilityRevision: Long = 0L,
     val lastSpeedSampleMs: Long = 0L,
     val serviceState: io.nekohasekai.sagernet.bg.BaseService.State = io.nekohasekai.sagernet.bg.BaseService.State.Stopped
 )
@@ -30,10 +31,14 @@ class ConnectionViewModel : ViewModel() {
         dashboardTabs.setSession(if (value.connected) sessionId else 0L)
         mutableState.update {
             val current = if (value.connected) sessionId else 0L
+            // The service also emits Connected for accepted selector hot switches.
+            // Keep an event revision even when the traffic session stays the same.
+            val revision = it.chainVisibilityRevision + 1
             if (!DashboardTrafficHistory.sameSession(it.trafficSessionId, current))
                 it.copy(serviceState = value, trafficSessionId = current, trafficHistory = emptyList(),
-                    txBytes = 0, rxBytes = 0, tx = "", rx = "", lastSpeedSampleMs = 0L)
-            else it.copy(serviceState = value)
+                    txBytes = 0, rxBytes = 0, tx = "", rx = "", lastSpeedSampleMs = 0L,
+                    chainVisibilityRevision = revision)
+            else it.copy(serviceState = value, chainVisibilityRevision = revision)
         }
     }
     fun restoreTrafficHistory(sessionId: Long, packed: LongArray) {

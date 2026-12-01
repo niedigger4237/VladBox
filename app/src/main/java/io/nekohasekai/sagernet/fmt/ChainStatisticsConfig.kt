@@ -10,7 +10,7 @@ import com.google.gson.JsonParser
 internal object ChainStatisticsConfig {
     private const val MAX_COUNTERS = 1024
 
-    enum class Kind { ROUTED_PAYLOAD, EXTERNAL_MAPPING, WIREGUARD_DATAGRAM, UNAVAILABLE }
+    enum class Kind { ROUTED_PAYLOAD, EXTERNAL_MAPPING, WIREGUARD_DATAGRAM, WIREGUARD_PEER, UNAVAILABLE }
 
     data class Source(val kind: Kind, val key: String? = null)
 
@@ -18,6 +18,7 @@ internal object ChainStatisticsConfig {
         val routes: Set<String>,
         val mappings: Map<String, String>,
         val wireGuardBoundaries: Map<String, String> = emptyMap(),
+        val wireGuardPeers: Set<String> = emptySet(),
     ) {
         // Map a boundary to the hop carrying that traffic, not the hop
         // opening its transport. Generic TCP/UDP wrappers are not enabled:
@@ -32,12 +33,14 @@ internal object ChainStatisticsConfig {
             val downstream = chain.hops[index + 1]
             val link = downstream.linkToIngress
             val inbound = link?.mappingInboundTag
-            if (inbound != null && link.ingressTag == hop.outboundTag &&
+            if (inbound != null && !downstream.sharedOutbound && link.ingressTag == hop.outboundTag &&
                 mappings[inbound] == hop.outboundTag)
                 return Source(Kind.EXTERNAL_MAPPING, "inbound:" + inbound)
             if (link != null && !link.externalMapping && link.ingressTag == hop.outboundTag &&
                 !downstream.sharedOutbound && wireGuardBoundaries[downstream.outboundTag] == hop.outboundTag)
                 return Source(Kind.WIREGUARD_DATAGRAM, "detour:" + downstream.outboundTag)
+            if (!hop.sharedOutbound && hop.outboundTag in wireGuardPeers)
+                return Source(Kind.WIREGUARD_PEER, "wg-peer:" + hop.outboundTag)
             return Source(Kind.UNAVAILABLE)
         }
     }
@@ -62,6 +65,7 @@ internal object ChainStatisticsConfig {
                 val link = hop.linkToIngress ?: return@mapNotNull null
                 val inbound = link.mappingInboundTag ?: return@mapNotNull null
                 (inbound to link.ingressTag).takeIf { validKey("inbound:" + inbound) && link.ingressTag.isNotBlank() }
+                    ?.let { Triple(it.first, it.second, hop.sharedOutbound) }
             }
         }.groupBy { it.first }
         val mappings = linkedMapOf<String, String>()
@@ -69,6 +73,9 @@ internal object ChainStatisticsConfig {
             if (routes.size + mappings.size >= MAX_COUNTERS) break
             // No ambiguous mapping is exposed as a chain-exclusive counter.
             val link = values.singleOrNull() ?: continue
+            // The same plugin outbound may also belong to an ineligible path
+            // omitted from this plan. Its mapping is not chain-exclusive.
+            if (link.third) continue
             mappings[inbound] = link.second
         }
         return Plan(routes, mappings)
@@ -103,6 +110,31 @@ internal object ChainStatisticsConfig {
         return base.copy(wireGuardBoundaries = boundaries)
     }
 
+    /** Read a WG endpoint's existing peer counters only if no more precise
+     * boundary counter exists for this hop. Shared endpoints are never claimed. */
+    private fun wireGuardPeerPlan(base: Plan, chains: Map<Long, ChainTrafficMapping>,
+                                  config: JsonObject): Plan {
+        val endpoints = config.getAsJsonArray("endpoints")?.mapNotNull {
+            it.takeIf { item -> item.isJsonObject }?.asJsonObject
+        }.orEmpty().groupBy { it.get("tag")?.asString }
+        val uses = chains.values.flatMap { it.hops }.groupingBy { it.outboundTag }.eachCount()
+        val peers = linkedSetOf<String>()
+        for (chain in chains.values.sortedBy { it.profileId }) {
+            for ((index, hop) in chain.hops.withIndex()) {
+                if (base.routes.size + base.mappings.size + base.wireGuardBoundaries.size + peers.size >= MAX_COUNTERS) break
+                if (index == chain.hops.lastIndex || hop.external || hop.sharedOutbound ||
+                    uses[hop.outboundTag] != 1 || !validKey("wg-peer:" + hop.outboundTag) ||
+                    base.source(chain, index).kind != Kind.UNAVAILABLE) continue
+                val endpoint = endpoints[hop.outboundTag]?.singleOrNull() ?: continue
+                if (endpoint.get("type")?.asString != "wireguard" ||
+                    endpoint.get("detour")?.asString.orEmpty() != hop.linkToIngress?.ingressTag.orEmpty() ||
+                    endpoint.has("nf_chain_peer_counter")) continue
+                peers += hop.outboundTag
+            }
+        }
+        return base.copy(wireGuardPeers = peers)
+    }
+
     data class Prepared(val config: String, val plan: Plan)
 
     /** Production session entry point for the reviewed bundled core only. */
@@ -125,8 +157,10 @@ internal object ChainStatisticsConfig {
         if (!bundled || chains.isEmpty()) return unchanged
         return runCatching {
             val root = JsonParser.parseString(config).asJsonObject
-            val plan = wireGuardPlan(plan(chains), chains, root, enableWireGuardBoundaries)
-            if (plan.routes.isEmpty() && plan.mappings.isEmpty() && plan.wireGuardBoundaries.isEmpty()) return unchanged
+            val boundaryPlan = wireGuardPlan(plan(chains), chains, root, enableWireGuardBoundaries)
+            val plan = if (enableWireGuardBoundaries) wireGuardPeerPlan(boundaryPlan, chains, root) else boundaryPlan
+            if (plan.routes.isEmpty() && plan.mappings.isEmpty() && plan.wireGuardBoundaries.isEmpty() &&
+                plan.wireGuardPeers.isEmpty()) return unchanged
             val api = root.getAsJsonObject("experimental")?.getAsJsonObject("clash_api")
                 ?: return unchanged
             val secret = api.get("secret")
@@ -139,13 +173,15 @@ internal object ChainStatisticsConfig {
             if (plan.mappings.isNotEmpty()) api.add("nf_chain_mappings", JsonObject().apply {
                 plan.mappings.forEach { (inbound, target) -> addProperty(inbound, target) }
             })
-            if (plan.wireGuardBoundaries.isNotEmpty()) {
+            if (plan.wireGuardBoundaries.isNotEmpty() || plan.wireGuardPeers.isNotEmpty()) {
                 root.getAsJsonArray("endpoints").forEach { element ->
                     if (element.isJsonObject) {
                         val endpoint = element.asJsonObject
                         val tag = endpoint.get("tag")?.asString
                         if (tag != null && tag in plan.wireGuardBoundaries)
                             endpoint.addProperty("nf_chain_counter", "detour:" + tag)
+                        if (tag != null && tag in plan.wireGuardPeers)
+                            endpoint.addProperty("nf_chain_peer_counter", "wg-peer:" + tag)
                     }
                 }
             }
