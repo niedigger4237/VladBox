@@ -543,6 +543,22 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (!io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled() ||
+            DataStore.serviceState.started) return
+        lifecycleScope.launch {
+            val profileId = DataStore.selectedProxy
+            val live = withContext(Dispatchers.IO) {
+                io.nekohasekai.sagernet.bg.root.RootDaemon.bootSession(profileId)
+            }
+            if (live != null && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                !DataStore.serviceState.started && DataStore.selectedProxy == profileId) {
+                SagerNet.requestRootBootAdoption()
+            }
+        }
+    }
+
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
