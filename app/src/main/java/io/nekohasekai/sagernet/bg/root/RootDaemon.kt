@@ -331,6 +331,15 @@ object RootDaemon {
     // response as a confirmed crash. Paused service-control sessions are not failures.
     internal fun health(): RootHealth = RootHealth.parse(control("status", 5000, telemetry = true), OWNER)
 
+    /** A power hint may target only the currently running owned native cycle. */
+    internal fun recoveryCorePid(pid: Int, mode: String): Int? = runCatching {
+        if (pid <= 0) return@runCatching null
+        val result = control("status", 3000, telemetry = true) ?: return@runCatching null
+        if (RootHealth.parse(result, OWNER, pid, mode) != RootHealth.RUNNING) return@runCatching null
+        result.getAsJsonObject("snapshot")?.get("corePid")?.takeUnless { it.isJsonNull }
+            ?.asInt?.takeIf { it > 0 }
+    }.getOrNull()
+
     internal fun sessionHealth(pid: Int, mode: String): RootHealth =
         RootHealth.parse(control("status", 5000, telemetry = true), OWNER,
             expectedPid = pid.takeIf { it > 0 }, expectedMode = mode)
