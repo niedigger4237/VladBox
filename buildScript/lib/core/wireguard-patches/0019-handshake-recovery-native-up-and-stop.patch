@@ -1,0 +1,79 @@
+diff --git a/device/device.go b/device/device.go
+--- a/device/device.go
++++ b/device/device.go
+@@ -233,6 +233,12 @@
+ 		if err == nil {
+ 			err = errDown
+ 		}
++		// A native NetworkWake/underlay Up may fail after cancelling the
++		// preceding recovery ticket. Up expresses intent to run; only
++		// re-arm after its failure, never on an explicit Down.
++		if want == deviceStateUp && err != nil {
++			device.nfArmNativeUpFailureLocked()
++		}
+ 	}
+ 	device.log.Verbosef(
+ 		"Interface state was %s, requested %s, now %s", old, want, device.deviceState())
+@@ -303,12 +309,20 @@
+ }
+ 
+ // Caller holds state.Lock, not net.Lock: stopping joins peer timers.
++// Do not retain peers.RLock across Stop. Timer sends may acquire
++// staticIdentity.RLock while concurrent SetPrivateKey owns staticIdentity
++// and waits for peers.Lock. The device is Down/Closed, so IPC must not
++// start newly added peers; Stop itself is idempotent.
+ func (device *Device) nfStopPeersLocked() {
+ 	device.peers.RLock()
++	peers := make([]*Peer, 0, len(device.peers.keyMap))
+ 	for _, peer := range device.peers.keyMap {
+-		peer.Stop()
++		peers = append(peers, peer)
+ 	}
+ 	device.peers.RUnlock()
++	for _, peer := range peers {
++		peer.Stop()
++	}
+ }
+ 
+ func (device *Device) Up() error {
+diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
+--- a/device/nf_handshake_restart.go
++++ b/device/nf_handshake_restart.go
+@@ -222,3 +222,37 @@
+ 		}
+ 	}()
+ }
++
++// Caller holds state.Lock after a failed native Up and its rollback. An
++// explicit Down/Close still clears the ticket and invalidates its generation.
++// Do not require an old ticket: NetworkPause may already have cleared it.
++func (device *Device) nfArmNativeUpFailureLocked() {
++	ctx := device.nfHandshakeRecoveryContext
++	if !device.nfHandshakeRecoveryEnabled.Load() || !device.nfHandshakeRestartEnabled.Load() ||
++		device.deviceState() != deviceStateDown || ctx == nil || ctx.Err() != nil {
++		return
++	}
++	device.peers.RLock()
++	var peer *Peer
++	if len(device.peers.keyMap) == 1 {
++		for _, candidate := range device.peers.keyMap {
++			if !candidate.deleteOnIdle {
++				peer = candidate
++			}
++		}
++	}
++	device.peers.RUnlock()
++	if peer == nil {
++		return
++	}
++	// BindUpdate may have reset net.port to zero on an open failure.
++	// Preserve the explicitly configured port for future Up/repair.
++	device.net.Lock()
++	device.net.port = device.net.nfConfiguredPort
++	device.net.Unlock()
++	device.nfDownRepair.Store(&nfDownRepairTicket{
++		peer: peer, lifecycle: device.nfLifecycleGeneration,
++		next: time.Now().Add(nfDownRepairInterval),
++	})
++	device.log.Verbosef("NieFigger handshake recovery: native Up failed; deferred repair armed")
++}
