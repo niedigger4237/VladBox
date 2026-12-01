@@ -6,7 +6,7 @@ diff --git a/device/peer.go b/device/peer.go
  	txBytes           atomic.Uint64  // bytes send to peer (endpoint)
  	rxBytes           atomic.Uint64  // bytes received from peer
  	lastHandshakeNano atomic.Int64   // nano seconds since epoch
-+	nfHandshake      nfHandshakeDetector
++	nfHandshake       nfHandshakeDetector
  
  	sessionState struct {
  		sync.Mutex
@@ -68,11 +68,12 @@ diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_handshake_detector.go
-@@ -0,0 +1,55 @@
+@@ -0,0 +1,64 @@
 +package device
 +
 +import (
 +	"sync"
++	"sync/atomic"
 +	"time"
 +)
 +
@@ -86,6 +87,7 @@ new file mode 100644
 +
 +type nfHandshakeDetector struct {
 +	mu       sync.Mutex
++	active   atomic.Bool
 +	first    time.Time
 +	last     time.Time
 +	retries  int
@@ -103,6 +105,7 @@ new file mode 100644
 +		d.reported = false
 +	}
 +	d.last = now
++	d.active.Store(true)
 +	if retry && d.retries < nfHandshakeMinRetries {
 +		d.retries++
 +	}
@@ -117,8 +120,14 @@ new file mode 100644
 +// Authenticated inbound traffic, successful handshake, or stopping the
 +// peer ends the silence episode. No inference from elapsed idle time alone.
 +func (d *nfHandshakeDetector) reset() {
++	// The healthy receive path only needs an atomic load. Do not take a
++	// mutex on every authenticated data packet when no failure is tracked.
++	if !d.active.Load() {
++		return
++	}
 +	d.mu.Lock()
 +	defer d.mu.Unlock()
++	d.active.Store(false)
 +	d.first = time.Time{}
 +	d.last = time.Time{}
 +	d.retries = 0
