@@ -1,6 +1,12 @@
 package io.nekohasekai.sagernet.ui
 
 import android.os.Bundle
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
+import io.nekohasekai.sagernet.SagerNet
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -32,9 +38,39 @@ import kotlinx.coroutines.delay
 
 class DashboardFragment : ToolbarFragment() {
     private var dashboardVisible by mutableStateOf(false)
+    private var screenInteractive by mutableStateOf(false)
+    private var screenReceiverRegistered = false
+    private val screenReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            screenInteractive = SagerNet.power.isInteractive
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        screenInteractive = SagerNet.power.isInteractive
+        if (!screenReceiverRegistered) {
+            ContextCompat.registerReceiver(requireContext(), screenReceiver, IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(Intent.ACTION_SCREEN_OFF)
+            }, ContextCompat.RECEIVER_NOT_EXPORTED)
+            screenReceiverRegistered = true
+        }
+    }
+
+    override fun onStop() {
+        dashboardVisible = false
+        screenInteractive = false
+        if (screenReceiverRegistered) {
+            requireContext().unregisterReceiver(screenReceiver)
+            screenReceiverRegistered = false
+        }
+        super.onStop()
+    }
 
     override fun onResume() {
         super.onResume()
+        screenInteractive = SagerNet.power.isInteractive
         dashboardVisible = !isHidden
     }
 
@@ -63,14 +99,15 @@ class DashboardFragment : ToolbarFragment() {
                 HubTheme {
                     val ui by model.state.collectAsState()
                     val connected = ui.serviceState.connected
+                    val dashboardActive = dashboardVisible && screenInteractive
                     val tabs = model.dashboardTabs
                     val tab = tabs.tab
                     var menuOpen by remember { mutableStateOf(false) }
                     // History is fed by the existing service speed callbacks.
                     // The clock only ages the visible chart; it never polls the core.
                     var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-                    LaunchedEffect(connected, dashboardVisible, tab) {
-                        if (tab == 0 && connected && dashboardVisible) {
+                    LaunchedEffect(connected, dashboardActive, tab) {
+                        if (tab == 0 && connected && dashboardActive) {
                             while (true) {
                                 chartNow = android.os.SystemClock.elapsedRealtime()
                                 delay(1000)
@@ -116,12 +153,12 @@ class DashboardFragment : ToolbarFragment() {
                         }
                         // Only attach the Overview scroll state while its content exists;
                         // an empty hidden layout would otherwise clamp the saved offset.
-                        val tabScroll = if (tab == 0 && dashboardVisible) rememberDashboardOverviewScroll(tabs) else null
+                        val tabScroll = if (tab == 0 && dashboardActive) rememberDashboardOverviewScroll(tabs) else null
                         val contentModifier = Modifier.weight(1f).fillMaxWidth().let {
                             if (tabScroll == null) it else it.verticalScroll(tabScroll)
                         }.padding(10.dp)
                         Column(contentModifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (!dashboardVisible) {
+                            if (!dashboardActive) {
                                 // Dispose all tab-specific effects and scopes while hidden or paused.
                             } else if (tab == 0) {
                                 val green = Color(0xFF81D99A)
@@ -218,7 +255,7 @@ class DashboardFragment : ToolbarFragment() {
                                         DashboardChainStatistics(ui.trafficSessionId) { activity.connection.service }
                                     }
                                 }
-                                DashboardMemory(dashboardVisible, connected, ui.mode, tabs, ui.trafficSessionId) { activity.connection.service }
+                                DashboardMemory(dashboardActive, connected, ui.mode, tabs, ui.trafficSessionId) { activity.connection.service }
                             } else if (tab == 2) {
                                 key(ui.trafficSessionId) {
                                     DashboardLiveProxies(connected, ui.trafficSessionId, model.dashboardCache, tabs) { activity.connection.service }
