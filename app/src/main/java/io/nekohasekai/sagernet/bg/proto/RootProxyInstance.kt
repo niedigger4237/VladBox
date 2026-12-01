@@ -33,6 +33,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     @Volatile private var started = false
     internal fun isStartedForProbe(): Boolean = started
     @Volatile internal var startWaitingOverride: Boolean? = null
+    internal var bootInputRevision: String? = null
     internal var waitingAtStart = false
         private set
     private var serviceControlArmed = false
@@ -106,7 +107,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             prepareChainRuntime(bundled = active.bundled)
         var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
-            allowAutonomousBoot = allowAutonomousBoot)
+            allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision)
         if (err != null && !core.bundled && RootCore.bundled.exists()) {
             // an installed (unpatched / incompatible) core must not leave the user without root mode
             Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
@@ -114,7 +115,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             err = RootDaemon.start(
                 mode, fallback, runtimeConfig(fallback), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
                 manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(fallback, RootCore.fingerprint(fallback.path)),
-                allowAutonomousBoot = allowAutonomousBoot
+                allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision
             )
         }
         if (err != null) throw IllegalStateException(err)
