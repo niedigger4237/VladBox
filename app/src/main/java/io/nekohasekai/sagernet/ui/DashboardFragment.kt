@@ -35,6 +35,9 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.ui.compose.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.CancellationException
 
 class DashboardFragment : ToolbarFragment() {
     private var dashboardVisible by mutableStateOf(false)
@@ -103,6 +106,30 @@ class DashboardFragment : ToolbarFragment() {
                     val tabs = model.dashboardTabs
                     val tab = tabs.tab
                     var menuOpen by remember { mutableStateOf(false) }
+                    // Ask the running service once per visible Overview/session/selection
+                    // event. Never infer the active chain from the saved editor profile,
+                    // and never poll while the card is hidden or the screen is off.
+                    val sessionId = ui.trafficSessionId
+                    val revision = ui.chainVisibilityRevision
+                    val checkChain = dashboardActive && tab == 0 && connected && sessionId != 0L
+                    var activeChainId by remember(checkChain, sessionId, revision) { mutableLongStateOf(0L) }
+                    LaunchedEffect(checkChain, sessionId, revision) {
+                        if (!checkChain) return@LaunchedEffect
+                        val binder = activity.connection.service ?: return@LaunchedEffect
+                        val id = try {
+                            withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (_: Exception) {
+                            0L
+                        }
+                        val latest = model.state.value
+                        if (activity.connection.service === binder && latest.serviceState.connected &&
+                            latest.trafficSessionId == sessionId && latest.chainVisibilityRevision == revision &&
+                            dashboardVisible && screenInteractive && tabs.tab == 0) {
+                            activeChainId = id
+                        }
+                    }
                     // History is fed by the existing service speed callbacks.
                     // The clock only ages the visible chart; it never polls the core.
                     var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
@@ -250,9 +277,9 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                     }
                                 }
-                                if (connected && ui.trafficSessionId != 0L) {
-                                    key(ui.trafficSessionId) {
-                                        DashboardChainStatistics(ui.trafficSessionId) { activity.connection.service }
+                                if (checkChain && activeChainId > 0L) {
+                                    key(sessionId, activeChainId) {
+                                        DashboardChainStatistics(sessionId) { activity.connection.service }
                                     }
                                 }
                                 DashboardMemory(dashboardActive, connected, ui.mode, tabs, ui.trafficSessionId) { activity.connection.service }
