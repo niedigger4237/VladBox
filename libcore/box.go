@@ -225,6 +225,21 @@ func (b *BoxInstance) refreshNetwork(refresh *adapter.AndroidNetworkRefresh) (er
 	return nil
 }
 
+// NotifyUnderlayRestored is a narrow recovery hint, not a network reset.
+// Healthy endpoints, other protocols and existing connections are untouched.
+func (b *BoxInstance) NotifyUnderlayRestored() {
+	b.access.Lock()
+	defer b.access.Unlock()
+	if b.state != 1 || b.Box == nil || b.ctx == nil || b.ctx.Err() != nil {
+		return
+	}
+	for _, endpoint := range b.Box.Endpoint().Endpoints() {
+		if listener, ok := endpoint.(interface{ NotifyAndroidUnderlayRestored() }); ok {
+			listener.NotifyAndroidUnderlayRestored()
+		}
+	}
+}
+
 func (b *BoxInstance) Sleep() {
 	if b.pauseManager != nil {
 		b.pauseManager.DevicePause()

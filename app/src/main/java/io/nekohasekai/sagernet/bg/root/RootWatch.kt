@@ -79,13 +79,22 @@ internal object RootWatchRetryPolicy {
     const val MAX_RETRY_MS = 60_000L
     private const val STABLE_MS = 30_000L
 
-    fun retryAfter(previous: Long, received: Boolean, durationMs: Long): Long =
-        if (received && durationMs >= STABLE_MS) MIN_RETRY_MS
-        else (previous * 2).coerceIn(MIN_RETRY_MS, MAX_RETRY_MS)
+    fun canWatch(pid: Int): Boolean = pid > 0
 
-    fun statusInterval(state: RootHealth): Long =
-        if (state == RootHealth.ABSENT || state == RootHealth.FAILED ||
-            state == RootHealth.TRANSITIONING) 2_000L else 5_000L
+    fun retryAfter(previous: Long, received: Boolean, durationMs: Long,
+                   serviceControlArmed: Boolean = true): Long =
+        if (received && durationMs >= STABLE_MS) MIN_RETRY_MS
+        else (previous * 2).coerceIn(
+            if (serviceControlArmed) MIN_RETRY_MS else 10_000L, MAX_RETRY_MS)
+
+    // Keep responsive native policy transitions and independent terminal
+    // confirmation. Without Service Control, fallback must not increase
+    // the old stable ten-second status cadence when watch is unavailable.
+    fun statusInterval(state: RootHealth, serviceControlArmed: Boolean = true): Long =
+        when (state) {
+            RootHealth.ABSENT, RootHealth.FAILED, RootHealth.TRANSITIONING -> 2_000L
+            else -> if (serviceControlArmed) 5_000L else 10_000L
+        }
 }
 
 /** An isolated stream, never queued on the shared read-only shell. One local

@@ -171,6 +171,7 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
                         RootHealth.INACTIVE -> if (serviceState == BaseService.State.Waiting) R.string.sc_ui_traffic_paused else R.string.sc_ui_traffic_stopped
                         RootHealth.ABSENT -> R.string.sc_ui_traffic_stopped
                         RootHealth.FAILED -> R.string.sc_ui_supervisor_failed
+                        RootHealth.CYCLE_FAILED -> R.string.nf_sc_cycle_failed
                         RootHealth.TRANSITIONING -> R.string.sc_ui_traffic_transitioning
                         RootHealth.UNKNOWN -> R.string.sc_ui_supervisor_unavailable
                     }

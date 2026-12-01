@@ -24,7 +24,7 @@ abstract class PublicDatabase : RoomDatabase() {
                 .build()
         }
 
-        val kvPairDao get() = instance.keyValuePairDao()
+        val kvPairDao by lazy { io.nekohasekai.sagernet.bg.root.RootBootInputs.preferences(instance.keyValuePairDao()) }
     }
 
     abstract fun keyValuePairDao(): KeyValuePair.Dao

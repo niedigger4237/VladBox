@@ -334,14 +334,27 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         findPreference<Preference>("serviceControl")!!.setOnPreferenceClickListener {
             startActivity(android.content.Intent(requireContext(), ServiceControlActivity::class.java)); true
         }
-        findPreference<Preference>("startOnBoot")!!.setOnPreferenceChangeListener { _, v ->
+        findPreference<SwitchPreference>("startOnBoot")!!.setOnPreferenceChangeListener { preference, v ->
+            val enable = v as Boolean
+            preference.isEnabled = false
             io.nekohasekai.sagernet.ktx.runOnDefaultDispatcher {
-                val err = io.nekohasekai.sagernet.bg.root.RootBoot.apply(v as Boolean)
-                if (err != null) io.nekohasekai.sagernet.ktx.onMainDispatcher {
-                    android.widget.Toast.makeText(requireContext(), err, android.widget.Toast.LENGTH_LONG).show()
+                val err = runCatching { io.nekohasekai.sagernet.bg.root.RootBoot.apply(enable) }
+                    .getOrElse { it.message ?: "Cannot change ROOT boot configuration" }
+                io.nekohasekai.sagernet.ktx.onMainDispatcher {
+                    (preference as SwitchPreference).isChecked =
+                        DataStore.configurationStore.getBoolean("startOnBoot", false)
+                    preference.isEnabled = true
+                    context?.let { ctx ->
+                        if (err != null) android.widget.Toast.makeText(ctx, err, android.widget.Toast.LENGTH_LONG).show()
+                        else if (enable) android.widget.Toast.makeText(ctx,
+                            getString(R.string.need_reload), android.widget.Toast.LENGTH_LONG).show()
+                    }
+                    if (err == null && enable && DataStore.serviceState.canStop &&
+                        DataStore.serviceMode.startsWith("root_")) SagerNet.reloadService()
                 }
             }
-            true
+            // RootBoot.apply owns persistence. Do not persist before its result.
+            false
         }
         enableDnsRouting.onPreferenceChangeListener = reloadListener
 

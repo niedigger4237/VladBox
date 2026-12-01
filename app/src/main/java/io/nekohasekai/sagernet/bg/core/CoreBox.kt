@@ -30,6 +30,7 @@ class LibcoreBox(val raw: libcore.BoxInstance) : CoreBox {
     override fun queryStats(tag: String, direction: String): Long = raw.queryStats(tag, direction)
     override fun enableStats(tags: String) = raw.setV2rayStats(tags)
     override fun resetConnections() = Libcore.resetAllConnections(true)
+    fun notifyUnderlayRestored() = raw.notifyUnderlayRestored()
     fun refreshNetwork() = raw.refreshNetwork()
     fun refreshNetworkForAndroid(networkId: String, interfaceName: String, physicalChanged: Boolean) =
         raw.refreshNetworkForAndroid(networkId, interfaceName, physicalChanged)

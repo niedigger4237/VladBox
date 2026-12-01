@@ -1,5 +1,19 @@
 name: Preview Build
 on:
+  workflow_call:
+    inputs:
+      fast:
+        type: boolean
+        default: true
+      compile_only:
+        type: boolean
+        default: true
+      run_unit_tests:
+        type: boolean
+        default: true
+      force_core_rebuild:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       fast:

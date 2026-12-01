@@ -61,7 +61,23 @@ class ServiceNotification(
 
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         useBuilder {
-            if (showDirectSpeed) {
+            // A delayed sample cannot replace Waiting or a new session.
+            if (!listenPostSpeed || service.data.notification !== this ||
+                service.data.state != BaseService.State.Connected ||
+                stats.sessionId == 0L || service.data.selectorSessionId != stats.sessionId) return@useBuilder
+            val total = (service as Context).getString(
+                R.string.traffic,
+                Formatter.formatFileSize(service, stats.txTotal),
+                Formatter.formatFileSize(service, stats.rxTotal)
+            )
+            if (!stats.rateValid) {
+                // Show the actual cumulative traffic while the fresh rate is
+                // being measured; never present sleep-averaged or fake speed.
+                it.setStyle(null)
+                it.setContentText(total)
+                it.setSubText(null)
+                return@useBuilder
+            } else if (showDirectSpeed) {
                 val speedDetail = (service as Context).getString(
                     R.string.speed_detail, service.getString(
                         R.string.speed, Formatter.formatFileSize(service, stats.txRateProxy)
@@ -87,13 +103,7 @@ class ServiceNotification(
                 )
                 it.setContentText(speedSimple)
             }
-            it.setSubText(
-                service.getString(
-                    R.string.traffic,
-                    Formatter.formatFileSize(service, stats.txTotal),
-                    Formatter.formatFileSize(service, stats.rxTotal)
-                )
-            )
+            it.setSubText(total)
         }
         update()
     }
@@ -199,6 +209,14 @@ class ServiceNotification(
             when (intent.action) {
                 Intent.ACTION_SCREEN_ON -> listenPostSpeed = true
                 Intent.ACTION_SCREEN_OFF -> listenPostSpeed = false
+                else -> return
+            }
+            if (service.data.notification === this) {
+                when (service) {
+                    is RootService -> (service.data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                        ?.onScreenInteractiveChanged(listenPostSpeed)
+                    is VpnService -> service.data.proxy?.looper?.onScreenInteractiveChanged(listenPostSpeed)
+                }
             }
         }
     }

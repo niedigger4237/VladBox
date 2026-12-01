@@ -56,4 +56,35 @@ class RootWatchDecoderTest {
         assertFalse(confirmation.observe(RootHealth.ABSENT))
         assertTrue(confirmation.observe(RootHealth.ABSENT))
     }
+
+    @Test fun failedCycleCanResumeOnSameSupervisor() {
+        val decoder = RootWatchDecoder(123, "tun")
+        assertEquals(RootHealth.RUNNING, decoder.accept(initial("running")))
+        val stopped = event(1, "stopped").replace(
+            "\"phase\":\"stopped\"", "\"phase\":\"stopped\",\"error\":{\"code\":\"child-exited\",\"component\":\"core\",\"message\":\"required core exited\"}")
+        assertEquals(RootHealth.CYCLE_FAILED, decoder.accept(stopped))
+        assertEquals(RootHealth.TRANSITIONING, decoder.accept(event(2, "starting")))
+        assertEquals(RootHealth.RUNNING, decoder.accept(event(3, "running")))
+    }
+
+    @Test fun watchAdmissionDependsOnVerifiedPidNotServiceControl() {
+        assertTrue(RootWatchRetryPolicy.canWatch(123))
+        assertFalse(RootWatchRetryPolicy.canWatch(0))
+        assertFalse(RootWatchRetryPolicy.canWatch(-1))
+    }
+
+    @Test fun fallbackWithoutServiceControlKeepsStableStatusCadence() {
+        assertEquals(10_000L, RootWatchRetryPolicy.retryAfter(2_000L, false, 50L, false))
+        assertEquals(20_000L, RootWatchRetryPolicy.retryAfter(10_000L, true, 50L, false))
+        assertEquals(60_000L, RootWatchRetryPolicy.retryAfter(60_000L, false, 50L, false))
+        assertEquals(2_000L, RootWatchRetryPolicy.retryAfter(60_000L, true, 300_000L, false))
+        for (health in listOf(RootHealth.RUNNING, RootHealth.UNKNOWN, RootHealth.INACTIVE)) {
+            assertEquals(10_000L, RootWatchRetryPolicy.statusInterval(health, false))
+            assertEquals(5_000L, RootWatchRetryPolicy.statusInterval(health, true))
+        }
+        for (health in listOf(RootHealth.ABSENT, RootHealth.FAILED, RootHealth.TRANSITIONING)) {
+            assertEquals(2_000L, RootWatchRetryPolicy.statusInterval(health, false))
+            assertEquals(2_000L, RootWatchRetryPolicy.statusInterval(health, true))
+        }
+    }
 }

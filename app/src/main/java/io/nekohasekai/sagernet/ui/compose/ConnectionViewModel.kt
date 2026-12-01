@@ -56,13 +56,15 @@ class ConnectionViewModel : ViewModel() {
     fun updateMode(value: String) { mutableState.update { it.copy(mode = value) } }
     fun updateConnected(value: Boolean) { mutableState.update { it.copy(connected = value) } }
     fun updateSpeed(tx: String, rx: String, txBytes: Long = 0, rxBytes: Long = 0,
-                    sessionId: Long = 0L, sampledAtMs: Long = 0L) {
+                    sessionId: Long = 0L, sampledAtMs: Long = 0L, rateValid: Boolean = true) {
         mutableState.update {
             if (!it.serviceState.connected) {
                 // The local StatsBar reset is allowed; delayed service samples are not.
                 if (sessionId == 0L) it.copy(tx = tx, rx = rx, txBytes = 0, rxBytes = 0) else it
             } else if (DashboardTrafficHistory.accepts(it.trafficSessionId, sessionId,
                     it.lastSpeedSampleMs, sampledAtMs)) {
+                if (!rateValid) return@update it.copy(tx = "", rx = "", txBytes = 0, rxBytes = 0,
+                    lastSpeedSampleMs = sampledAtMs)
                 // A resume snapshot may already contain this sample. Update the
                 // formatted speed independently, without appending it twice.
                 val history = if (DashboardTrafficHistory.accepts(it.trafficSessionId, sessionId,

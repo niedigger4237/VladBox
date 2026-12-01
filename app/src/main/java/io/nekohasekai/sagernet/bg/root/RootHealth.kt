@@ -5,7 +5,12 @@ import com.google.gson.JsonObject
 /** Only explicit terminal status is actionable. An idle/paused supervisor
  * remains owned by native service-control policy. */
 internal enum class RootHealth {
-    RUNNING, ABSENT, FAILED, INACTIVE, TRANSITIONING, UNKNOWN;
+    RUNNING, ABSENT, FAILED, INACTIVE, TRANSITIONING, UNKNOWN,
+    // Append to preserve existing binder snapshot ordinals.
+    CYCLE_FAILED;
+
+    fun forObserver(serviceControlArmed: Boolean): RootHealth =
+        if (this == CYCLE_FAILED && !serviceControlArmed) FAILED else this
 
     companion object {
         fun parse(result: JsonObject?, owner: String, expectedPid: Int? = null,
@@ -15,14 +20,34 @@ internal enum class RootHealth {
                 "not_running" -> ABSENT
                 "ok" -> {
                     val snapshot = result.getAsJsonObject("snapshot") ?: return UNKNOWN
-                    val pid = snapshot.get("supervisorPid")?.asInt ?: 0
+                    val pid = snapshot.get("supervisorPid")
+                        ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                        ?.asString?.toIntOrNull() ?: return UNKNOWN
                     if (snapshot.get("owner")?.asString != owner || pid <= 0 ||
                         (expectedPid != null && pid != expectedPid) ||
                         (expectedMode != null && snapshot.get("mode")?.asString != expectedMode)) return UNKNOWN
                     when (snapshot.get("phase")?.asString) {
                         "running" -> RUNNING
                         "failed" -> FAILED
-                        "stopped", "paused" -> INACTIVE
+                        "paused" -> INACTIVE
+                        "stopped" -> {
+                            // Native failure telemetry survives verified cleanup.
+                            val error = snapshot.get("error")
+                            when {
+                                error == null || error.isJsonNull -> INACTIVE
+                                !error.isJsonObject -> UNKNOWN
+                                else -> {
+                                    val detail = error.asJsonObject
+                                    val valid = listOf("code", "component", "message").all { key ->
+                                        detail.get(key)?.let {
+                                            it.isJsonPrimitive && it.asJsonPrimitive.isString &&
+                                                it.asString.isNotBlank()
+                                        } == true
+                                    }
+                                    if (valid) CYCLE_FAILED else UNKNOWN
+                                }
+                            }
+                        }
                         "validating", "acquiring", "starting", "applying-rules", "stopping" -> TRANSITIONING
                         else -> UNKNOWN
                     }

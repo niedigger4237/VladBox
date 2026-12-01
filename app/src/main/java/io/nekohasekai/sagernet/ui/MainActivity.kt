@@ -413,7 +413,10 @@ class MainActivity : ThemedActivity(),
         if (!state.connected) trafficRestoreJob?.cancel()
         else if (previousSession != sessionId && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
             restoreDashboardHistory()
-        if (msg != null) snackbar(getString(R.string.vpn_error, msg)).show()
+        if (msg != null) {
+            snackbar(getString(R.string.vpn_error, msg)).show()
+            if (state == BaseService.State.Stopped) checkDetachedRootSession()
+        }
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar {
@@ -481,6 +484,7 @@ class MainActivity : ThemedActivity(),
             if (!connection.noteStateSnapshot(service, at)) return@launch
             changeState(state, sessionId = sessionId)
             refreshSelectorSelection(DataStore.selectedProxy)
+            if (state == BaseService.State.Stopped) checkDetachedRootSession()
         }
     }
 
@@ -502,7 +506,8 @@ class MainActivity : ThemedActivity(),
     // may NOT called when app is in background
     // ONLY do UI update here, write DB in bg process
     override fun cbSpeedUpdate(stats: SpeedDisplayData) {
-        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy, stats.sessionId, stats.sampledAtMs)
+        binding.stats.updateSpeed(stats.txRateProxy, stats.rxRateProxy, stats.sessionId, stats.sampledAtMs,
+            rateValid = stats.rateValid)
     }
 
     override fun cbTrafficUpdate(data: TrafficData) {
@@ -543,6 +548,52 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private var rootRecoveryJob: Job? = null
+    private var rootRecoveryDialog: androidx.appcompat.app.AlertDialog? = null
+
+    private fun checkDetachedRootSession() {
+        if (SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
+            DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
+            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+            rootRecoveryJob?.isActive == true || rootRecoveryDialog?.isShowing == true) return
+        val binder = connection.service ?: return
+        rootRecoveryJob = lifecycleScope.launch {
+            val profileId = DataStore.selectedProxy
+            val result = withContext(Dispatchers.IO) {
+                if (runCatching { binder.state }.getOrNull() != BaseService.State.Stopped.ordinal)
+                    return@withContext null
+                if (!io.nekohasekai.sagernet.bg.root.RootRuntimeLayout.base.isDirectory)
+                    return@withContext null
+                val daemon = io.nekohasekai.sagernet.bg.root.RootDaemon
+                val live = daemon.bootSession(profileId)
+                if (live != null) live.pid to true
+                else daemon.ownedSupervisorPid()?.let { it to false }
+            } ?: return@launch
+            if (connection.service !== binder ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
+                SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
+                DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
+                DataStore.selectedProxy != profileId) return@launch
+            if (result.second) {
+                SagerNet.requestRootBootAdoption()
+            } else {
+                rootRecoveryDialog = MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle(R.string.root_recovery_title)
+                    .setMessage(R.string.root_recovery_message)
+                    .setPositiveButton(R.string.stop) { _, _ ->
+                        SagerNet.requestRootRecoveryStop(result.first)
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        checkDetachedRootSession()
+    }
+
     override fun onStart() {
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
@@ -553,6 +604,9 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onStop() {
+        rootRecoveryJob?.cancel()
+        rootRecoveryDialog?.dismiss()
+        rootRecoveryDialog = null
         trafficRestoreJob?.cancel()
         connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()

@@ -1,0 +1,202 @@
+diff --git a/device/peer.go b/device/peer.go
+--- a/device/peer.go
++++ b/device/peer.go
+@@ -25,7 +25,8 @@
+ 	stopping          sync.WaitGroup // routines pending stop
+ 	txBytes           atomic.Uint64  // bytes send to peer (endpoint)
+ 	rxBytes           atomic.Uint64  // bytes received from peer
+ 	lastHandshakeNano atomic.Int64   // nano seconds since epoch
++	nfHandshake       nfHandshakeDetector
+ 
+ 	sessionState struct {
+ 		sync.Mutex
+diff --git a/device/timers.go b/device/timers.go
+--- a/device/timers.go
++++ b/device/timers.go
+@@ -80,7 +80,12 @@
+ 	return peer.isRunning.Load() && peer.device != nil && peer.device.isUp()
+ }
+ 
+ func expiredRetransmitHandshake(peer *Peer, d time.Duration) {
++	if peer.timersActive() {
++		if retries, age, report := peer.nfHandshake.observe(time.Now(), true); report {
++			peer.device.log.Verbosef("NieFigger handshake detector: recovery candidate (at least %d retries, elapsed %d s)", retries, int(age.Seconds()))
++		}
++	}
+ 	maxAttempts := peer.timers.maxHandshakeAttempts.Load()
+ 
+ 	if peer.timers.handshakeAttempts.Load() > maxAttempts {
+@@ -185,7 +190,8 @@
+ }
+ 
+ /* Should be called after any type of authenticated packet is received -- keepalive, data, or handshake. */
+ func (peer *Peer) timersAnyAuthenticatedPacketReceived() {
++	peer.nfHandshake.reset()
+ 	if peer.timersActive() {
+ 		peer.timers.newHandshake.Del()
+ 	}
+@@ -192,7 +198,10 @@
+ }
+ 
+ /* Should be called after a handshake initiation message is sent. */
+ func (peer *Peer) timersHandshakeInitiated() {
++	if peer.timersActive() {
++		peer.nfHandshake.observe(time.Now(), false)
++	}
+ 	if peer.timersActive() {
+ 		peer.timers.retransmitHandshake.Mod(peer.retransmitHandshakeTimeout() + time.Millisecond*time.Duration(fastrandn(RekeyTimeoutJitterMaxMs)))
+ 	}
+@@ -200,7 +209,8 @@
+ }
+ 
+ /* Should be called after a handshake response message is received and processed or when getting key confirmation via the first data message. */
+ func (peer *Peer) timersHandshakeComplete() {
++	peer.nfHandshake.reset()
+ 	if peer.timersActive() {
+ 		peer.timers.retransmitHandshake.Del()
+ 	}
+@@ -254,7 +264,8 @@
+ 	peer.timers.newHandshake.DelSync()
+ 	peer.timers.sessionExpired.DelSync()
+ 	peer.timers.zeroKeyMaterial.DelSync()
+ 	peer.timers.persistentKeepalive.DelSync()
++	peer.nfHandshake.reset()
+ }
+ 
+ func (peer *Peer) retransmitHandshakeTimeout() time.Duration {
+diff --git a/device/nf_handshake_detector.go b/device/nf_handshake_detector.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_handshake_detector.go
+@@ -0,0 +1,64 @@
++package device
++
++import (
++	"sync"
++	"sync/atomic"
++	"time"
++)
++
++// Detection only. No timer, I/O, transport mutation or recovery goroutine.
++// The state belongs to a single peer, not a profile or the whole device.
++const (
++	nfHandshakeMinAge     = 30 * time.Second
++	nfHandshakeMinRetries = 5
++	nfHandshakeMaxGap     = 60 * time.Second
++)
++
++type nfHandshakeDetector struct {
++	mu       sync.Mutex
++	active   atomic.Bool
++	first    time.Time
++	last     time.Time
++	retries  int
++	reported bool
++}
++
++// Observe a real initiation or retransmit timeout, using monotonic time.
++// A new WireGuard retry round does not clear an ongoing silence episode.
++func (d *nfHandshakeDetector) observe(now time.Time, retry bool) (int, time.Duration, bool) {
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	if d.first.IsZero() || now.Before(d.last) || now.Sub(d.last) > nfHandshakeMaxGap {
++		d.first = now
++		d.retries = 0
++		d.reported = false
++	}
++	d.last = now
++	d.active.Store(true)
++	if retry && d.retries < nfHandshakeMinRetries {
++		d.retries++
++	}
++	age := now.Sub(d.first)
++	if d.reported || !retry || d.retries < nfHandshakeMinRetries || age < nfHandshakeMinAge {
++		return d.retries, age, false
++	}
++	d.reported = true
++	return d.retries, age, true
++}
++
++// Authenticated inbound traffic, successful handshake, or stopping the
++// peer ends the silence episode. No inference from elapsed idle time alone.
++func (d *nfHandshakeDetector) reset() {
++	// The healthy receive path only needs an atomic load. Do not take a
++	// mutex on every authenticated data packet when no failure is tracked.
++	if !d.active.Load() {
++		return
++	}
++	d.mu.Lock()
++	defer d.mu.Unlock()
++	d.active.Store(false)
++	d.first = time.Time{}
++	d.last = time.Time{}
++	d.retries = 0
++	d.reported = false
++}
+diff --git a/device/nf_handshake_detector_test.go b/device/nf_handshake_detector_test.go
+new file mode 100644
+--- /dev/null
++++ b/device/nf_handshake_detector_test.go
+@@ -0,0 +1,62 @@
++package device
++
++import (
++	"testing"
++	"time"
++)
++
++func TestNieFiggerHandshakeDetectorThreshold(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	for i := 1; i <= 6; i++ {
++		_, _, report := d.observe(start.Add(time.Duration(i)*5*time.Second), true)
++		if report != (i == 6) {
++			t.Fatalf("retry %d report=%t", i, report)
++		}
++	}
++	if _, _, report := d.observe(start.Add(35*time.Second), true); report {
++		t.Fatal("duplicate report in the same silence episode")
++	}
++}
++
++func TestNieFiggerHandshakeDetectorRetryRounds(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	for i := 1; i <= 15; i++ {
++		now := start.Add(time.Duration(i)*2*time.Second)
++		if i%6 == 0 {
++			d.observe(now, false)
++		}
++		_, _, report := d.observe(now, true)
++		if report != (i == 15) {
++			t.Fatalf("retry %d report=%t", i, report)
++		}
++	}
++}
++
++func TestNieFiggerHandshakeDetectorReset(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	for i := 1; i <= 5; i++ {
++		d.observe(start.Add(time.Duration(i)*5*time.Second), true)
++	}
++	d.reset()
++	if _, _, report := d.observe(start.Add(30*time.Second), true); report {
++		t.Fatal("authenticated receive or stop must clear old failures")
++	}
++}
++
++func TestNieFiggerHandshakeDetectorIdleGap(t *testing.T) {
++	var d nfHandshakeDetector
++	start := time.Now()
++	d.observe(start, false)
++	for i := 1; i <= 5; i++ {
++		d.observe(start.Add(time.Duration(i)*5*time.Second), true)
++	}
++	if _, _, report := d.observe(start.Add(5*time.Minute), true); report {
++		t.Fatal("idle gap is not proof of ongoing handshake failure")
++	}
++}

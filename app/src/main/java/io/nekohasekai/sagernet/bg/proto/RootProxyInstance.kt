@@ -5,10 +5,12 @@ import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
-import io.nekohasekai.sagernet.bg.root.RootLifecyclePolicy
-import kotlinx.coroutines.delay
+import io.nekohasekai.sagernet.bg.root.RootBootAdoptionPolicy
 import io.nekohasekai.sagernet.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import io.nekohasekai.sagernet.bg.root.ServiceControl
 import kotlinx.coroutines.withContext
@@ -33,6 +35,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     @Volatile private var started = false
     internal fun isStartedForProbe(): Boolean = started
     @Volatile internal var startWaitingOverride: Boolean? = null
+    @Volatile internal var serviceHandoff: String? = null
+    @Volatile private var handoffLaunchAttempted = false
+    internal var bootInputRevision: String? = null
     internal var waitingAtStart = false
         private set
     private var serviceControlArmed = false
@@ -104,17 +109,21 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
         fun runtimeConfig(active: RootCore.Active): String =
             prepareChainRuntime(bundled = active.bundled)
+        val inherited = serviceHandoff?.takeIf { serviceControlArmed }
+        handoffLaunchAttempted = inherited != null
+        serviceHandoff = null
         var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
-            allowAutonomousBoot = allowAutonomousBoot)
-        if (err != null && !core.bundled && RootCore.bundled.exists()) {
+            allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
+        // Do not replay a potentially consumed handoff on a fallback core.
+        if (err != null && inherited == null && !core.bundled && RootCore.bundled.exists()) {
             // an installed (unpatched / incompatible) core must not leave the user without root mode
             Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
             val fallback = RootCore.Active(RootCore.bundled.absolutePath, "bundled", true)
             err = RootDaemon.start(
                 mode, fallback, runtimeConfig(fallback), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
                 manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(fallback, RootCore.fingerprint(fallback.path)),
-                allowAutonomousBoot = allowAutonomousBoot
+                allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision
             )
         }
         if (err != null) throw IllegalStateException(err)
@@ -127,6 +136,42 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
     private var rootLooper: RootTrafficLooper? = null
     private var rootScope: kotlinx.coroutines.CoroutineScope? = null
+    private val recoveryPowerAccess = Mutex()
+    private var recoveryPowerSequence = 0L
+    private var managedRecoveryEndpoint = false
+
+    /** Called on Main, and serialized within the current observer scope. */
+    internal fun onRecoveryPowerChanged(refill: Boolean) {
+        val owner = service ?: return
+        val scope = rootScope ?: return
+        if (!managedRecoveryEndpoint || !started || owner.data.proxy !== this ||
+            owner.data.destroyed || owner.data.state != BaseService.State.Connected ||
+            owner.data.rootHealth != RootHealth.RUNNING) return
+        val session = owner.data.selectorSessionId
+        val sequence = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(recoveryPowerSequence + 1L)
+        recoveryPowerSequence = sequence
+        val idle = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
+            io.nekohasekai.sagernet.SagerNet.power.isDeviceIdleMode
+        scope.launch {
+            recoveryPowerAccess.withLock {
+                val current = withContext(Dispatchers.Main.immediate) {
+                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
+                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
+                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
+                }
+                if (!current) return@withLock
+                val pid = RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) ?: return@withLock
+                val stillCurrent = withContext(Dispatchers.Main.immediate) {
+                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
+                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
+                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
+                }
+                if (!stillCurrent) return@withLock
+                val applied = runCatching { RootRecoveryPower.send(pid, sequence, idle, refill) }.getOrDefault(false)
+                if (applied) Logs.d("ROOT recovery: power hint applied, idle=$idle refill=$refill")
+            }
+        }
+    }
     private var observer: RootServiceObserver? = null
 
     override fun launch() {
@@ -142,6 +187,20 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // BaseService publishes the initial Connected/Waiting state first.
     }
 
+    /** Attach only; never start a new core as a side effect of discovery. */
+    internal suspend fun adoptBoot(): Boolean = withContext(Dispatchers.IO) {
+        if (config.externalIndex.any { it.chain.isNotEmpty() }) return@withContext false
+        val live = RootDaemon.adoptBoot(profile.id, !profile.isRawCoreConfig())
+            ?: return@withContext false
+        supervisorPid = live.pid
+        supervisorMode = live.mode.wire
+        serviceControlArmed = live.serviceControl
+        waitingAtStart = live.waiting
+        startWaitingOverride = live.waiting
+        started = true
+        true
+    }
+
     internal fun startMonitoring() {
         if (!started || rootScope != null) return
         val owner = service ?: return
@@ -149,6 +208,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         rootScope = scope
+        managedRecoveryEndpoint = !profile.isRawCoreConfig() && runCatching {
+            val endpoints = org.json.JSONObject(config.config).optJSONArray("endpoints")
+            endpoints != null && (0 until endpoints.length()).any {
+                endpoints.optJSONObject(it)?.optString("type") == "wireguard"
+            }
+        }.getOrDefault(false)
+        onRecoveryPowerChanged(refill = false)
         rootLooper = RootTrafficLooper(owner.data, scope)
         if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(
@@ -187,6 +253,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         }
     }
 
+    internal fun onScreenInteractiveChanged(interactive: Boolean) {
+        val owner = service ?: return
+        if (started && owner.data.proxy === this && !owner.data.destroyed)
+            rootLooper?.reconcileScreen(interactive)
+    }
+
     // Callbacks are serialized on Main by the session observer. No native
     // start/stop is performed by the observer itself.
     private suspend fun applyObservedHealth(state: RootHealth) {
@@ -194,19 +266,26 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (owner.data.proxy !== this || !started || owner.data.destroyed ||
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val before = owner.data.state
+        val previousHealth = owner.data.rootHealth
         owner.data.rootHealth = state
         // Stop downstream confirmations before publishing Waiting. Resume
         // reconciliation only after the observer reports verified RUNNING.
         tunNetworkMonitor?.onServiceHealth(state)
         if (!serviceControlArmed) {
+            if (state == RootHealth.RUNNING && previousHealth != RootHealth.RUNNING)
+                onRecoveryPowerChanged(refill = false)
             owner.data.binder.serviceControlChanged()
             return
         }
-        if (state == RootHealth.INACTIVE && owner.data.state == BaseService.State.Connected) {
+        if (state == RootHealth.CYCLE_FAILED && previousHealth != state) {
+            Logs.w("ROOT service cycle failed; native Service Control remains armed")
+        }
+        if ((state == RootHealth.INACTIVE || state == RootHealth.CYCLE_FAILED) &&
+            owner.data.state == BaseService.State.Connected) {
             rootLooper?.stop()
             owner.data.changeState(BaseService.State.Waiting)
             owner.data.notification?.postServiceControlWaiting(true)
-            Logs.i("Service Control: waiting for next start condition")
+            if (state == RootHealth.INACTIVE) Logs.i("Service Control: waiting for next start condition")
         } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
             owner.data.changeState(BaseService.State.Connected)
             owner.data.notification?.postServiceControlWaiting(false)
@@ -214,6 +293,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             if (owner.data.proxy !== this || owner.data.destroyed ||
                 owner.data.state != BaseService.State.Connected || !started) return
             rootLooper?.start()
+            onRecoveryPowerChanged(refill = false)
             Logs.i("Service Control: service resumed")
         }
         // changeState already publishes an atomic snapshot for transitions.
@@ -250,10 +330,45 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     internal suspend fun stopNative(): Boolean {
         val owner = service
         val sessionJob = stopMonitoring()
-        if (!started) return true
+        if (!started) {
+            // Discovery failure alone is read-only. Only an explicit user
+            // Stop or requested reload can cancel an unadopted boot cycle.
+            if (owner == null) return true
+            if (!owner.data.cancelPendingBoot) {
+                if (owner.data.proxy === this && owner.data.restartAfterStop && !owner.data.destroyed) {
+                    // A rapid selection before native launch may carry the same
+                    // one-shot token. A launch already attempted must not replay it.
+                    if (handoffLaunchAttempted) {
+                        owner.data.restartAfterStop = false
+                        owner.data.nextRootStartWaiting = null
+                        owner.data.nextRootPolicyHandoff = null
+                    } else owner.data.nextRootPolicyHandoff = serviceHandoff
+                }
+                return true
+            }
+            val result = withContext(Dispatchers.IO + NonCancellable) {
+                RootDaemon.stopPendingBoot()
+            }
+            if (owner.data.proxy === this && owner.data.restartAfterStop && !owner.data.destroyed) {
+                val waiting = RootBootAdoptionPolicy.restartWaiting(
+                    owner.data.restartAfterStop, result.cleaned, result.waiting)
+                if (waiting == null) {
+                    owner.data.restartAfterStop = false
+                    owner.data.nextRootStartWaiting = null
+                    owner.data.nextRootPolicyHandoff = null
+                    Logs.w("ROOT pending adoption reload cancelled: native state not verified")
+                } else {
+                    owner.data.nextRootStartWaiting = waiting
+                    owner.data.nextRootPolicyHandoff = result.token
+                    Logs.i("ROOT pending adoption reload: verified native waiting=$waiting")
+                }
+            }
+            return result.cleaned
+        }
         // Capture on Main; a later manual Stop can still veto this restart.
         val verifyPolicy = serviceControlArmed && owner?.data?.restartAfterStop == true
         var verifiedWaiting: Boolean? = null
+        var verifiedToken: String? = null
         val cleaned = withContext(Dispatchers.IO + NonCancellable) {
             try {
                 // Join all session-owned coroutines, including traffic, rather
@@ -261,15 +376,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 val joined = sessionJob == null ||
                     withTimeoutOrNull(6000L) { sessionJob.join(); true } == true
                 if (!joined) Logs.w("ROOT session observers did not close within their join budget")
-                if (verifyPolicy && joined) {
-                    var health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
-                    if (health == RootHealth.TRANSITIONING) {
-                        delay(300L)
-                        health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
-                    }
-                    verifiedWaiting = RootLifecyclePolicy.verifiedRestartWaiting(health)
-                }
-                val stopped = RootDaemon.shutdown()
+                val stopped = if (verifyPolicy && joined) {
+                    val result = RootDaemon.shutdownForReload(supervisorPid, supervisorMode)
+                    verifiedWaiting = result.waiting
+                    verifiedToken = result.token
+                    result.cleaned
+                } else RootDaemon.shutdownOwned(supervisorPid, supervisorMode)
                 stopped && joined
             } finally {
                 started = false
@@ -283,9 +395,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             if (waiting == null) {
                 owner.data.restartAfterStop = false
                 owner.data.nextRootStartWaiting = null
+                owner.data.nextRootPolicyHandoff = null
                 Logs.w("ROOT reload cancelled: native Service Control state not verified")
             } else {
                 owner.data.nextRootStartWaiting = waiting
+                owner.data.nextRootPolicyHandoff = verifiedToken
                 Logs.i("ROOT reload: verified native waiting=$waiting")
             }
         }
@@ -298,7 +412,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // always await stopNative() before close().
         try {
             if (started) {
-                try { RootDaemon.shutdown() } finally { started = false }
+                try { RootDaemon.shutdownOwned(supervisorPid, supervisorMode) } finally { started = false }
             }
         } finally {
             super.close()

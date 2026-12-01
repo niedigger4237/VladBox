@@ -15,13 +15,15 @@ internal object RootLifecyclePolicy {
     // Native observation takes precedence over delayed Android UI state.
     fun verifiedRestartWaiting(health: RootHealth): Boolean? = when (health) {
         RootHealth.RUNNING -> false
-        RootHealth.INACTIVE -> true
+        RootHealth.INACTIVE, RootHealth.CYCLE_FAILED -> true
         else -> null
     }
 
     fun canRestart(waiting: Boolean?, hasStartRule: Boolean, sameService: Boolean): Boolean =
         sameService && (waiting != true || hasStartRule)
 
-    fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?): Boolean =
-        health == RootHealth.INACTIVE && (monitorOnly || (armed && phase == "paused"))
+    fun readyWaiting(monitorOnly: Boolean, armed: Boolean, health: RootHealth, phase: String?,
+                     fullCycle: Boolean = false): Boolean =
+        armed && health == RootHealth.INACTIVE &&
+            (phase == "paused" || (phase == "stopped" && (monitorOnly || fullCycle)))
 }

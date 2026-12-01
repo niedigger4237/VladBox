@@ -56,6 +56,7 @@ internal class RootServiceObserver(
 
     private suspend fun checkStatus(): Boolean {
         val state = runInterruptible(Dispatchers.IO) { RootDaemon.sessionHealth(pid, mode) }
+            .forObserver(serviceControlArmed)
         lastStatus = state
         publish(state)
         if (!confirmation.observe(state)) return false
@@ -65,9 +66,11 @@ internal class RootServiceObserver(
     }
 
     private suspend fun observe() {
-        if (!serviceControlArmed || pid <= 0) {
+        // Watch is read-only and independent of the native Service Control
+        // policy. Only a session without verified PID must use status alone.
+        if (!RootWatchRetryPolicy.canWatch(pid)) {
             while (currentCoroutineContext().isActive) {
-                delay(if (serviceControlArmed) 2_000L else 10_000L)
+                delay(RootWatchRetryPolicy.statusInterval(lastStatus, serviceControlArmed))
                 if (checkStatus()) return
             }
             return
@@ -86,10 +89,11 @@ internal class RootServiceObserver(
                         } ?: break
                         // Watch is a hint for terminal states. Only separate
                         // status observations can confirm a crash.
-                        if (next == RootHealth.ABSENT || next == RootHealth.FAILED) break
+                        val health = next.forObserver(serviceControlArmed)
+                        if (health == RootHealth.ABSENT || health == RootHealth.FAILED) break
                         received = true
                         confirmation.reset()
-                        publish(next)
+                        publish(health)
                     }
                 } finally {
                     events.cancel()
@@ -97,14 +101,14 @@ internal class RootServiceObserver(
             }
             val duration = SystemClock.elapsedRealtime() - watchStarted
             if (checkStatus()) return
-            retryMs = RootWatchRetryPolicy.retryAfter(retryMs, received, duration)
+            retryMs = RootWatchRetryPolicy.retryAfter(retryMs, received, duration, serviceControlArmed)
             val until = SystemClock.elapsedRealtime() + retryMs
             while (currentCoroutineContext().isActive) {
                 val remaining = until - SystemClock.elapsedRealtime()
                 if (remaining <= 0L) break
                 // Slow down stable fallback telemetry. Terminal and transition
                 // observations still get prompt independent confirmation.
-                val interval = RootWatchRetryPolicy.statusInterval(lastStatus)
+                val interval = RootWatchRetryPolicy.statusInterval(lastStatus, serviceControlArmed)
                 delay(minOf(remaining, interval))
                 if (checkStatus()) return
             }

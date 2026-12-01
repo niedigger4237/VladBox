@@ -1,0 +1,174 @@
+diff --git a/device/device.go b/device/device.go
+--- a/device/device.go
++++ b/device/device.go
+@@ -59,6 +59,8 @@
+ 	nfReserved atomic.Uint32
+ 	nfHandshakeRecoveryEnabled atomic.Bool
+ 	nfHandshakeRestartEnabled atomic.Bool
++	// Every external Up/Down request invalidates a deferred repair, even a no-op Down.
++	nfLifecycleGeneration uint64 // protected by state.Lock
+ 	nfHandshakeRecoveryContext context.Context
+ 	nfRecoveryIdleUntil atomic.Int64
+ 
+@@ -206,6 +208,7 @@
+ func (device *Device) changeState(want deviceState) (err error) {
+ 	device.state.Lock()
+ 	defer device.state.Unlock()
++	device.nfLifecycleGeneration++
+ 	old := device.deviceState()
+ 	if old == deviceStateClosed {
+ 		// once closed, always closed
+diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
+--- a/device/nf_handshake_restart.go
++++ b/device/nf_handshake_restart.go
+@@ -3,7 +3,7 @@
+ import "time"
+ 
+ // EnableNieFiggerHandshakeRestart is intentionally separate from UDP
+-// recovery. Keep disabled until the failed-Up repair path is integrated.
++// recovery. Activation is controlled by the sing-box endpoint integration.
+ func (device *Device) EnableNieFiggerHandshakeRestart(enabled bool) {
+ 	device.nfHandshakeRestartEnabled.Store(enabled)
+ }
+@@ -21,7 +21,10 @@
+ 	}
+ 
+ 	device.state.Lock()
+-	defer device.state.Unlock()
++	locked := true
++	defer func() {
++		if locked { device.state.Unlock() }
++	}()
+ 	device.net.Lock()
+ 	now := time.Now()
+ 	age, active := peer.nfHandshake.candidateAge(epoch, now)
+@@ -64,6 +67,55 @@
+ 		return true
+ 	}
+ 
++	// Preserve the lifecycle generation across our own Down/Up. An external
++	// Up or Down (including a no-op) supersedes every deferred attempt.
++	lifecycle := device.nfLifecycleGeneration
++	if err := device.nfRecoveryUpLocked(peer); err == nil {
++		return true
++	} else {
++		device.log.Errorf("NieFigger handshake recovery: device Up failed: %v", err)
++	}
++	bindGeneration := device.net.nfBindGeneration.Load()
++	device.state.Unlock()
++	locked = false
++
++	for _, delay := range nfRecoveryUpRetryDelays() {
++		timer := time.NewTimer(delay)
++		select {
++		case <-ctx.Done():
++			timer.Stop()
++			return true
++		case <-timer.C:
++		}
++		device.state.Lock()
++		// A true network pause is owned by the native NetworkWake path.
++		// A device-only pause does not prevent reopening an already-down
++		// transport; the native handshake timer waits for wake.
++		networkPaused := device.pauseManager != nil && device.pauseManager.IsNetworkPaused()
++		if !nfRecoveryUpRepairAllowed(lifecycle, device.nfLifecycleGeneration,
++			bindGeneration, device.net.nfBindGeneration.Load(),
++			device.deviceState() == deviceStateDown,
++			device.nfHandshakeRecoveryEnabled.Load() && device.nfHandshakeRestartEnabled.Load(),
++			networkPaused, ctx.Err() == nil) {
++			device.state.Unlock()
++			return true
++		}
++		err := device.nfRecoveryUpLocked(peer)
++		bindGeneration = device.net.nfBindGeneration.Load()
++		device.state.Unlock()
++		if err == nil {
++			device.log.Verbosef("NieFigger handshake recovery: device Up repair succeeded")
++			return true
++		}
++		device.log.Errorf("NieFigger handshake recovery: device Up repair failed: %v", err)
++	}
++	device.log.Errorf("NieFigger handshake recovery: device Up repair exhausted; waiting for native network recovery")
++	return true
++}
++
++// Caller owns device.state.Lock. On failure leave a clean Down device, not
++// partially started peers or sockets. Every attempt preserves listen_port.
++func (device *Device) nfRecoveryUpLocked(peer *Peer) error {
+ 	device.net.Lock()
+ 	device.net.port = device.net.nfConfiguredPort
+ 	device.net.Unlock()
+@@ -71,17 +123,12 @@
+ 	if err := device.nfUpLocked(false); err != nil {
+ 		device.state.state.Store(uint32(deviceStateDown))
+ 		_ = device.downLocked()
+-		device.log.Errorf("NieFigger handshake recovery: device Up failed: %v", err)
+-		// The next stage adds a generation-fenced repair. Do not enable
+-		// this executor in sing-box until that path is available.
+-		return true
++		return err
+ 	}
+-
+-	// Defer DNS/send to the normal timer; never initiate a synchronous
+-	// handshake while holding state.Lock. Stop cancels this timer.
++	// Defer DNS/send to the native timer; never send while holding state.
+ 	if peer.timersActive() {
+ 		peer.timers.retransmitHandshake.Mod(time.Millisecond)
+ 	}
+ 	device.log.Verbosef("NieFigger handshake recovery: device restarted; awaiting authenticated response")
+-	return true
++	return nil
+ }
+diff --git a/device/nf_handshake_recovery_policy.go b/device/nf_handshake_recovery_policy.go
+--- a/device/nf_handshake_recovery_policy.go
++++ b/device/nf_handshake_recovery_policy.go
+@@ -120,3 +120,15 @@
+ func nfRecoveryRestartAllowed(expected, current uint64, enabled, running, paused, contextActive bool) bool {
+ 	return enabled && running && !paused && contextActive && expected == current
+ }
++
++// Bounded repair of an already committed restart, not another escalation.
++// No timer is created on a healthy device.
++func nfRecoveryUpRetryDelays() [3]time.Duration {
++	return [3]time.Duration{250 * time.Millisecond, time.Second, 2 * time.Second}
++}
++
++func nfRecoveryUpRepairAllowed(expectedLifecycle, currentLifecycle, expectedBind, currentBind uint64,
++	down, enabled, networkPaused, contextActive bool) bool {
++	return expectedLifecycle == currentLifecycle && expectedBind == currentBind &&
++		down && enabled && !networkPaused && contextActive
++}
+diff --git a/device/nf_handshake_recovery_test.go b/device/nf_handshake_recovery_test.go
+--- a/device/nf_handshake_recovery_test.go
++++ b/device/nf_handshake_recovery_test.go
+@@ -269,3 +269,30 @@
+ 		t.Fatal("superseded bind must not restart")
+ 	}
+ }
++
++func TestNieFiggerRecoveryUpRepairFence(t *testing.T) {
++	if !nfRecoveryUpRepairAllowed(7, 7, 11, 11, true, true, false, true) {
++		t.Fatal("current failed restart must be repairable")
++	}
++	if nfRecoveryUpRepairAllowed(7, 8, 11, 11, true, true, false, true) ||
++		nfRecoveryUpRepairAllowed(7, 7, 11, 12, true, true, false, true) ||
++		nfRecoveryUpRepairAllowed(7, 7, 11, 11, false, true, false, true) ||
++		nfRecoveryUpRepairAllowed(7, 7, 11, 11, true, false, false, true) ||
++		nfRecoveryUpRepairAllowed(7, 7, 11, 11, true, true, true, true) ||
++		nfRecoveryUpRepairAllowed(7, 7, 11, 11, true, true, false, false) {
++		t.Fatal("superseded, stopped, paused or cancelled repair admitted")
++	}
++}
++
++func TestNieFiggerRecoveryUpRepairBudget(t *testing.T) {
++	delays := nfRecoveryUpRetryDelays()
++	if len(delays) != 3 || delays[0] != 250*time.Millisecond ||
++		delays[1] != time.Second || delays[2] != 2*time.Second {
++		t.Fatal("repair budget changed")
++	}
++	var total time.Duration
++	for _, delay := range delays { total += delay }
++	if total != 3250*time.Millisecond {
++		t.Fatal("repair wait budget must be bounded")
++	}
++}

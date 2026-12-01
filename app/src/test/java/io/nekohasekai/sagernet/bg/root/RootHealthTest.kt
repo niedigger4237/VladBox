@@ -25,6 +25,8 @@ class RootHealthTest {
         assertEquals(RootHealth.UNKNOWN, RootHealth.parse(null, "asteriskbox"))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"other","supervisorPid":123,"phase":"failed"}}"""))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":"bad","phase":"failed"}}"""))
+        assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":"123","phase":"running"}}"""))
+        assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123.5,"phase":"running"}}"""))
         assertEquals(RootHealth.UNKNOWN, parse("""{"code":"permission_denied"}"""))
     }
     @Test fun sessionStatusRejectsOtherPidOrMode() {
@@ -44,5 +46,19 @@ class RootHealthTest {
         assertTrue(c.observe(RootHealth.ABSENT))
         c.reset()
         assertFalse(c.observe(RootHealth.ABSENT))
+    }
+
+    @Test fun stoppedWithFailureIsNotOrdinaryPause() {
+        val failed = """{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"phase":"stopped","error":{"code":"child-exited","component":"core","message":"required core exited"}}}"""
+        assertEquals(RootHealth.CYCLE_FAILED, parse(failed))
+        assertEquals(RootHealth.CYCLE_FAILED, parse(failed).forObserver(true))
+        assertEquals(RootHealth.FAILED, parse(failed).forObserver(false))
+        assertEquals(RootHealth.INACTIVE, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"phase":"stopped","error":null}}"""))
+        assertEquals(RootHealth.UNKNOWN, parse("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"phase":"stopped","error":{}}}"""))
+        assertEquals(RootHealth.UNKNOWN, RootHealth.parse(JsonParser.parseString(failed).asJsonObject, "asteriskbox", 124))
+        val confirmation = RootHealthConfirmation()
+        repeat(4) { assertFalse(confirmation.observe(RootHealth.CYCLE_FAILED.forObserver(true))) }
+        assertFalse(confirmation.observe(RootHealth.CYCLE_FAILED.forObserver(false)))
+        assertTrue(confirmation.observe(RootHealth.CYCLE_FAILED.forObserver(false)))
     }
 }

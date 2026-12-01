@@ -60,6 +60,11 @@ class BaseService {
         val receiver = broadcastReceiver { ctx, intent ->
             when (intent.action) {
                 Intent.ACTION_SHUTDOWN -> service.persistStats()
+                Action.CLOSE -> {
+                    // User Stop must also fence a boot session not yet adopted.
+                    if (adoptionInProgress) cancelPendingBoot = true
+                    service.stopRunner()
+                }
                 Action.RELOAD -> service.reload()
                 Action.SELECT_PROFILE -> applyProfileSelection()
                 Action.SELECTOR_CHANGED -> selectorConfigurationChanged(
@@ -69,12 +74,35 @@ class BaseService {
                 // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        if (SagerNet.power.isDeviceIdleMode) {
-                            if (proxy?.isInitialized() == true) proxy?.box?.sleep()
+                        val idle = SagerNet.power.isDeviceIdleMode
+                        val owner = proxy
+                        val transitioned = lastDeviceIdle != idle
+                        lastDeviceIdle = idle
+                        if (transitioned && owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance) {
+                            owner.onRecoveryPowerChanged(refill = !idle)
+                        }
+                        if (idle) {
+                            if (owner?.isInitialized() == true) owner.box.sleep()
                         } else {
-                            if (proxy?.isInitialized() == true) proxy?.box?.wake()
+                            if (owner?.isInitialized() == true) owner.box.wake()
                             if (DataStore.wakeResetConnections) {
                                 io.nekohasekai.sagernet.bg.core.resetCoreConnections()
+                            }
+                            // A real Doze exit refills only the current embedded
+                            // WireGuard recovery episode. Do not gate on screen state.
+                            if (transitioned && service is VpnService && owner?.isBoxInitialized() == true) {
+                                val embedded = owner.box as? io.nekohasekai.sagernet.bg.core.LibcoreBox
+                                if (embedded != null) binder.launch {
+                                    if (proxy !== owner || destroyed || state != State.Connected ||
+                                        SagerNet.power.isDeviceIdleMode) return@launch
+                                    try {
+                                        withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        Logs.w("VPN recovery: Doze exit notification failed", e)
+                                    }
+                                }
                             }
                         }
                     }
@@ -92,6 +120,7 @@ class BaseService {
                 else -> service.stopRunner()
             }
         }
+        private var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && SagerNet.power.isDeviceIdleMode
         var closeReceiverRegistered = false
 
         val binder = Binder(this)
@@ -102,6 +131,9 @@ class BaseService {
         var networkReconnectJob: Job? = null
         @Volatile var restartAfterStop = false
         var nextRootStartWaiting: Boolean? = null
+        internal var nextRootPolicyHandoff: String? = null
+        internal var adoptionInProgress = false
+        internal var cancelPendingBoot = false
         @Volatile var selectorSessionId: Long = 0L
         internal val trafficHistory = io.nekohasekai.sagernet.bg.proto.SessionTrafficBuffer()
 
@@ -474,12 +506,14 @@ class BaseService {
             // its persisted selection while this reload is being processed.
             val requestedId = DataStore.selectedProxy
             if (requestedId == 0L) {
+                if (data.adoptionInProgress) data.cancelPendingBoot = true
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
             val requested = SagerDatabase.proxyDao.getById(requestedId)
             if (requested == null) {
                 if (DataStore.selectedProxy == requestedId) DataStore.selectedProxy = 0L
+                if (data.adoptionInProgress) data.cancelPendingBoot = true
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
@@ -593,10 +627,13 @@ class BaseService {
                 if (!restart) {
                     data.restartAfterStop = false
                     data.nextRootStartWaiting = null
+                    data.nextRootPolicyHandoff = null
                 }
                 return
             }
             data.restartAfterStop = restart
+            data.nextRootPolicyHandoff = null
+            if (restart && data.adoptionInProgress) data.cancelPendingBoot = true
             val rootOwner = data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             data.nextRootStartWaiting = if (restart && rootOwner != null)
                 RootLifecyclePolicy.restartWaiting(data.state, rootOwner.startWaitingOverride)
@@ -630,10 +667,13 @@ class BaseService {
                         // automatically create another ROOT session.
                         data.restartAfterStop = false
                         data.nextRootStartWaiting = null
+                        data.nextRootPolicyHandoff = null
                         stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
                     }
                 } finally {
                     data.proxy = null
+                    data.adoptionInProgress = false
+                    data.cancelPendingBoot = false
                     removeServiceNotification()
                     var resume = data.restartAfterStop && !data.destroyed
                     if (root && resume) {
@@ -646,7 +686,10 @@ class BaseService {
                         Logs.i("ROOT reload: restart=$resume waiting=${data.nextRootStartWaiting} sameService=$sameService hasStartRule=$hasStartRule")
                     }
                     data.restartAfterStop = false
-                    if (!resume) data.nextRootStartWaiting = null
+                    if (!resume) {
+                        data.nextRootStartWaiting = null
+                        data.nextRootPolicyHandoff = null
+                    }
                     // Keep the ROOT receiver registered during a successful
                     // in-service restart; no gap waiting for Android to deliver
                     // a new start Intent after the old session has stopped.
@@ -680,6 +723,7 @@ class BaseService {
             data.trafficHistory.setSession(0L)
             data.restartAfterStop = false
             data.nextRootStartWaiting = null
+            data.nextRootPolicyHandoff = null
             data.networkReconnectJob?.cancel()
             data.networkReconnectJob = null
             data.connectingJob?.cancel()
@@ -713,6 +757,7 @@ class BaseService {
             val externalRoot = owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             var previous: Network? = null
             var previousDns: UpstreamDnsSnapshot? = null
+            var previousValidated: Boolean? = null
             var lost = false
             // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
             var pendingPhysicalRefresh = false
@@ -726,12 +771,13 @@ class BaseService {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.privateDnsServerName else null
                     )
                 }
-                val isVpn = network?.let {
-                    SagerNet.connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                } == true
+                val capabilities = network?.let { SagerNet.connectivity.getNetworkCapabilities(it) }
+                val isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 main.post {
                     if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop || (ordinaryVpn && isVpn)) return@post
                     if (network == null) {
+                        previousValidated = null
                         if (ordinaryVpn) {
                             SagerNet.underlyingNetwork = null
                             if (data.state == State.Connected) DataStore.vpnService?.updateUnderlyingNetwork()
@@ -753,12 +799,19 @@ class BaseService {
                     val oldName = upstreamInterfaceName
                     val oldNetwork = previous
                     val restored = lost
+                    val validationRegained = oldNetwork == network && oldName == name && !restored &&
+                        previousValidated == false && validated == true
+                    previousValidated = validated
                     val dnsChanged = UpstreamDnsSnapshot.changed(previousDns, dns)
                     previousDns = dns
                     upstreamInterfaceName = name
                     previous = network
                     lost = false
                     if (externalRoot) {
+                        if (validationRegained && !isVpn) {
+                            (owner as io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                                .onRecoveryPowerChanged(refill = true)
+                        }
                         if (oldNetwork != null && (restored || oldNetwork != network || oldName != name)) {
                             Logs.i("ROOT upstream changed: $oldName -> $name, restored=$restored; native core owns socket recovery")
                         }
@@ -770,6 +823,22 @@ class BaseService {
                             io.nekohasekai.sagernet.bg.core.resetCoreConnections()
                         }
                         return@post
+                    }
+                    if (validationRegained && data.state == State.Connected && owner.isBoxInitialized()) {
+                        val embedded = owner.box as? io.nekohasekai.sagernet.bg.core.LibcoreBox
+                        if (embedded != null) {
+                            data.binder.launch {
+                                if (data.networkListenerKey !== key || data.proxy !== owner ||
+                                    data.state != State.Connected || previous != network || lost) return@launch
+                                try {
+                                    withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w("VPN recovery: underlay notification failed", e)
+                                }
+                            }
+                        }
                     }
                     val managedModernDnsChanged = dnsChanged && DataStore.dnsEngineMode == "modern" &&
                         !owner.profile.isRawCoreConfig()
@@ -847,14 +916,24 @@ class BaseService {
             }
         }
 
-        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startSession()
+        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+            startSession(
+                adoptOnly = this is RootService && intent?.action == RootService.ACTION_ADOPT_BOOT,
+                waitForBoot = intent?.getBooleanExtra(RootService.EXTRA_WAIT_FOR_BOOT, false) == true
+            )
 
         // Called only on service Main, by Android or by a verified ROOT reload.
-        private fun startSession(): Int {
+        private fun startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int {
             val data = data
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
             data.restartAfterStop = false
+            data.adoptionInProgress = adoptOnly
+            data.cancelPendingBoot = false
+            // Capture before reading the selected profile or generating its config.
+            val bootRevision = if (this is RootService && !adoptOnly &&
+                DataStore.configurationStore.getBoolean("startOnBoot", false))
+                io.nekohasekai.sagernet.bg.root.RootBootInputs.capture() else null
             val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
             this as Context
             if (profile == null) { // gracefully shutdown: https://stackoverflow.com/q/47337857/2245107
@@ -864,12 +943,17 @@ class BaseService {
             }
 
             val proxy = newProxyInstance(profile)
-            if (proxy is io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+            if (proxy is io.nekohasekai.sagernet.bg.proto.RootProxyInstance) {
                 proxy.startWaitingOverride = data.nextRootStartWaiting
+                proxy.serviceHandoff = data.nextRootPolicyHandoff
+                proxy.bootInputRevision = bootRevision
+            }
             data.nextRootStartWaiting = null
+            data.nextRootPolicyHandoff = null
             data.proxy = proxy
             data.selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
-            BootReceiver.enabled = DataStore.persistAcrossReboot
+            BootReceiver.enabled = DataStore.persistAcrossReboot ||
+                io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled()
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
                     addAction(Action.RELOAD)
@@ -920,10 +1004,25 @@ class BaseService {
                     // cleanup. Wait before touching any processes or configuration.
                     if (this@Interface is RootService) this@Interface.awaitPreviousCleanup()
 
+                    if (adoptOnly) {
+                        val revision = withContext(Dispatchers.IO) {
+                            io.nekohasekai.sagernet.bg.root.RootDaemon.bootSnapshotRevision(profile.id)
+                        }
+                        if (revision == null) {
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
+                            Logs.i("ROOT boot adoption: no current boot snapshot")
+                            stopRunner(false)
+                            return@launch
+                        }
+                    }
+
                     // Clear only our app's log, after previous-session cleanup and
                     // before the new core emits its startup diagnostics. Never clear
                     // Android logcat or erase logs on a mere network reset.
-                    if (DataStore.clearLogsOnConnect) {
+                    if (!adoptOnly && DataStore.clearLogsOnConnect) {
                         try {
                             libcore.Libcore.nekoLogClear()
                             Logs.i("New session: application log cleared")
@@ -931,7 +1030,7 @@ class BaseService {
                             Logs.w("Could not clear application log", e)
                         }
                     }
-                    Executable.killAll()    // clean up old processes
+                    if (!adoptOnly) Executable.killAll()    // clean up old processes
                     markRootStartup("cleanup plugins")
                     preInit()
                     markRootStartup("preInit")
@@ -946,8 +1045,33 @@ class BaseService {
                         }
                     }
 
-                    startProcesses()
-                    markRootStartup("start processes")
+                    if (adoptOnly) {
+                        val root = proxy as io.nekohasekai.sagernet.bg.proto.RootProxyInstance
+                        // BOOT_COMPLETED can precede native readiness. Wait only
+                        // for an existing session and never fall back to Start.
+                        val deadline = android.os.SystemClock.elapsedRealtime() + if (waitForBoot) 45_000L else 0L
+                        var adopted = false
+                        do {
+                            if (data.proxy !== proxy || data.destroyed || data.state != State.Connecting) return@launch
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
+                            adopted = root.adoptBoot()
+                            if (adopted || android.os.SystemClock.elapsedRealtime() >= deadline) break
+                            kotlinx.coroutines.delay(1000L)
+                        } while (true)
+                        if (!adopted) {
+                            if (DataStore.selectedProxy != profile.id) {
+                                reload()
+                                return@launch
+                            }
+                            Logs.i("ROOT boot adoption: no verified autonomous session")
+                            stopRunner(false)
+                            return@launch
+                        }
+                    } else startProcesses()
+                    markRootStartup(if (adoptOnly) "adopt native session" else "start processes")
                     // Only a successfully started core (or ready Service Control
                     // supervisor) may replace the last confirmed profile.
                     if (data.proxy !== proxy || data.state != State.Connecting || data.destroyed)
@@ -965,6 +1089,7 @@ class BaseService {
                     val rootProxy = proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance
                     val waiting = rootProxy?.waitingAtStart == true
                     if (rootProxy != null) data.rootHealth = if (waiting) RootHealth.INACTIVE else RootHealth.RUNNING
+                    data.adoptionInProgress = false
                     data.changeState(if (waiting) State.Waiting else State.Connected)
                     if (proxy.config.selectorGroupId >= 0) data.binder.selectorUpdated(profile.id)
                     if (waiting) data.notification?.postServiceControlWaiting(true)

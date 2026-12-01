@@ -331,9 +331,112 @@ object RootDaemon {
     // response as a confirmed crash. Paused service-control sessions are not failures.
     internal fun health(): RootHealth = RootHealth.parse(control("status", 5000, telemetry = true), OWNER)
 
+    /** A power hint may target only the currently running owned native cycle. */
+    internal fun recoveryCorePid(pid: Int, mode: String): Int? = runCatching {
+        if (pid <= 0) return@runCatching null
+        val result = control("status", 3000, telemetry = true) ?: return@runCatching null
+        if (RootHealth.parse(result, OWNER, pid, mode) != RootHealth.RUNNING) return@runCatching null
+        result.getAsJsonObject("snapshot")?.get("corePid")?.takeUnless { it.isJsonNull }
+            ?.asInt?.takeIf { it > 0 }
+    }.getOrNull()
+
     internal fun sessionHealth(pid: Int, mode: String): RootHealth =
         RootHealth.parse(control("status", 5000, telemetry = true), OWNER,
             expectedPid = pid.takeIf { it > 0 }, expectedMode = mode)
+
+    internal data class BootSession(
+        val pid: Int, val mode: Mode, val waiting: Boolean,
+        val serviceControl: Boolean, val configPath: String, val revision: String,
+    )
+
+    internal fun bootSnapshotRevision(profileId: Long): String? = runCatching {
+        if (!RootBoot.adoptionEnabled() || profileId <= 0 ||
+            DataStore.selectedProxy != profileId || DataStore.currentProfile != profileId) return null
+        val bootDir = File(RootBoot.bootConfigPath).parentFile ?: return null
+        val marker = File(bootDir, "ready")
+        val revisionFile = File(bootDir, "input-revision")
+        val result = RootShell.read(
+            "test -s ${RootShell.q(marker)} && cat ${RootShell.q(revisionFile)}", timeoutMs = 3000)
+        result.out.trim().takeIf { result.ok && RootBootInputs.matches(it) }
+    }.getOrNull()
+
+    /** An autonomous session must be ours by owner AND process command line.
+     * Never infer a session from a stored preference or a stale state file. */
+    internal fun bootSession(profileId: Long): BootSession? = runCatching {
+        if (!DataStore.configurationStore.getBoolean("startOnBoot", false) ||
+            profileId <= 0 || DataStore.selectedProxy != profileId ||
+            DataStore.currentProfile != profileId) return null
+        val mode = when (DataStore.serviceMode) {
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN -> Mode.TUN
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TPROXY -> Mode.TPROXY
+            io.nekohasekai.sagernet.Key.MODE_ROOT_TUN2SOCKS -> Mode.TUN2SOCKS
+            io.nekohasekai.sagernet.Key.MODE_ROOT_BPF2SOCKS -> Mode.BPF2SOCKS
+            else -> return null
+        }
+        val result = control("status", 5000, telemetry = true) ?: return null
+        val health = RootHealth.parse(result, OWNER, expectedMode = mode.wire)
+        if (health != RootHealth.RUNNING && health != RootHealth.INACTIVE &&
+            health != RootHealth.CYCLE_FAILED) return null
+        val snapshot = result.getAsJsonObject("snapshot")
+        val pid = snapshot.get("supervisorPid").asInt
+        val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        val path = owned.out.trim()
+        if (!owned.ok || path !in paths) return null
+        val revision = bootSnapshotRevision(profileId) ?: return null
+        val config = RootShell.read("cat ${RootShell.q(path)}", timeoutMs = 3000)
+        if (!config.ok) return null
+        val document = com.google.gson.JsonParser.parseString(config.out).asJsonObject
+        if (document.get("owner").asString != OWNER ||
+            document.get("mode").asString != mode.wire) return null
+        val armed = document.getAsJsonObject("serviceControl").get("enabled").asBoolean
+        val waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode.wire), armed) ?: return null
+        if (!RootBootInputs.matches(revision)) return null
+        BootSession(pid, mode, waiting, armed, path, revision)
+    }.getOrNull()
+
+    /** Transfer autonomous downstream ownership only after a verified discovery.
+     * No start, shutdown, publication, or log truncation is performed here. */
+    @Synchronized
+    internal fun adoptBoot(profileId: Long, managed: Boolean): BootSession? {
+        val candidate = bootSession(profileId) ?: return null
+        if (!RootBoot.quiesceMonitor()) return null
+        // The monitor may have completed a replacement before releasing its lock.
+        val live = bootSession(profileId) ?: return null
+        if (candidate.revision != live.revision || candidate.mode != live.mode) return null
+        val config = RootShell.read("cat ${RootShell.q(live.configPath)}", timeoutMs = 3000)
+        if (!config.ok) return null
+        val network = runCatching {
+            com.google.gson.JsonParser.parseString(config.out).asJsonObject.getAsJsonObject("network")
+        }.getOrNull() ?: return null
+        val ipv6 = network.get("enableIpv6")?.asBoolean == true
+        val blocked = network.get("disableSystemIpv6")?.asBoolean == true
+        // The autonomous configuration uses native selectors except for exact TUN
+        // templates. Do not enable the app's exact-interface refresh mailbox.
+        val observed = if (managed) resolveDownstreams(live.mode, requireReliable = true, ipv6 = ipv6) else null
+        val actualTunNames = if (live.mode == Mode.TUN)
+            network.getAsJsonArray("hotspotInterfaces")?.map { it.asString }?.sorted().orEmpty()
+        else emptyList()
+        val initial = if (!managed) null else if (live.mode == Mode.TUN) {
+            if (observed != null && observed.names == actualTunNames) observed
+            else DownstreamSnapshot(actualTunNames, emptyList(), ipv6, blockIpv6 = blocked, serviceIpv6 = ipv6)
+        } else observed ?: DownstreamSnapshot(emptyList(), emptyList(), false,
+            blockIpv6 = blocked, serviceIpv6 = ipv6)
+        val health = sessionHealth(live.pid, live.mode.wire)
+        if (!RootBootInputs.matches(live.revision)) return null
+        val waiting = RootBootAdoptionPolicy.waiting(health, live.serviceControl) ?: return null
+        val adopted = live.copy(waiting = waiting)
+        hotTetherEnabled = false
+        hotTetherServiceControl = adopted.serviceControl
+        appliedDownstreams = initial
+        startedWaiting = adopted.waiting
+        startedSupervisorPid = adopted.pid
+        startLogForward(adopted.mode)
+        Logs.i("ROOT boot adoption: supervisor pid=${adopted.pid} mode=${adopted.mode.wire} waiting=${adopted.waiting}")
+        return adopted
+    }
 
     // Read-only PID hint from the pinned asteriskd control snapshot.
     internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
@@ -509,7 +612,14 @@ object RootDaemon {
             else -> JsonNull.INSTANCE
         })
 
-        root.add("serviceControl", serviceControl.deepCopy())
+        // Without a native recovery pause contract, a retained WireGuard
+        // core could keep running recovery during an intentional policy STOP.
+        val nativeServiceControl = serviceControl.deepCopy()
+        nativeServiceControl.remove("nfFullCycle")
+        if (RootServiceControlCyclePolicy.requiresFullCycle(
+                mode != Mode.TUN, nativeServiceControl.get("enabled")?.asBoolean == true, singBoxConfig))
+            nativeServiceControl.addProperty("nfFullCycle", true)
+        root.add("serviceControl", nativeServiceControl)
         root.add("dnsEnhancement", JsonNull.INSTANCE)
         root.add("runtimeEventReceiver", JsonNull.INSTANCE)
         return gson.toJson(root) + "\n"
@@ -737,9 +847,12 @@ object RootDaemon {
     fun start(mode: Mode, core: RootCore.Active, singBoxConfig: String, tproxyPort: Int, ipv6: Boolean, managed: Boolean = false,
               serviceControl: JsonObject = ServiceControl.toJson(), monitorOnly: Boolean = false,
               manageDnsCache: Boolean = false, dnsCacheScope: String? = null,
-              allowAutonomousBoot: Boolean = true): String? {
+              allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null,
+              serviceHandoff: String? = null): String? {
         if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
             return "Service Control requires at least one valid start condition"
+        if (serviceHandoff != null && !RootShutdownHandoff.validToken(serviceHandoff))
+            return "Invalid Service Control handoff"
         startedWaiting = false
         startedSupervisorPid = 0
         hotTetherEnabled = false
@@ -827,6 +940,10 @@ object RootDaemon {
             else Logs.w("ROOT HEV gateway DNS trial: no reliable active downstream or incompatible core config; using non-local DNS path")
         }
         val effectiveConfig = gatewayConfig?.let { gson.toJson(it) } ?: baseConfig
+        val fullServiceCycle = RootServiceControlCyclePolicy.requiresFullCycle(
+            mode != Mode.TUN, serviceControl.get("enabled")?.asBoolean == true, effectiveConfig)
+        if (fullServiceCycle)
+            Logs.i("ROOT Service Control: full native cycle for WireGuard/AWG; no retained core during Waiting")
         if (useFlow) Logs.i("ROOT flow metadata: enabled")
         val useMatcher = matcherAvailable(mode, ipv6)
         if (managed && mode == Mode.TUN) {
@@ -896,8 +1013,9 @@ object RootDaemon {
         }
         // Publication happened only after the previous control socket disappeared.
         val command = if (monitorOnly) "monitor" else "start"
+        val environment = serviceHandoff?.let { "env NF_SERVICE_HANDOFF=${RootShell.q(it)} " }.orEmpty()
         val r = RootShell.run(
-            "nohup ${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
+            "nohup $environment${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
             timeoutMs = 10_000,
         )
         if (!r.ok) {
@@ -919,13 +1037,12 @@ object RootDaemon {
             val st = status()
             last = st
             val phase = PHASE.find(st)?.groupValues?.get(1)
-            val statusResult = runCatching {
-                com.google.gson.JsonParser.parseString(st).asJsonObject.getAsJsonObject("result")
-            }.getOrNull()
-            val nativeHealth = RootHealth.parse(statusResult, OWNER)
-            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly,
+            val statusResult = parseControlResult(st, "status")
+            val nativeHealth = RootHealth.parse(statusResult, OWNER, expectedMode = mode.wire)
+            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
-                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString)
+                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString,
+                fullCycle = fullServiceCycle || mode == Mode.TUN)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
                 if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&
@@ -980,7 +1097,7 @@ object RootDaemon {
                     } else null
                     val bootError = runCatching {
                         RootBoot.publish(withLogFile(bootCore), gson.toJson(bootDaemon), bootPolicy,
-                            templateCore, templateDaemon?.let { gson.toJson(it) })
+                            templateCore, templateDaemon?.let { gson.toJson(it) }, bootInputRevision)
                     }
                         .getOrElse { it.message ?: "boot snapshot write failed" }
                     bootError?.let { Logs.w("ROOT boot: snapshot not published: $it") }
@@ -998,7 +1115,7 @@ object RootDaemon {
                 if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
                 return null
             }
-            if (phase == "failed") break
+            if (nativeHealth == RootHealth.FAILED || nativeHealth == RootHealth.CYCLE_FAILED) break
             // The first fast poll can race daemon/control-socket initialization.
             // Give it the initial 2s window before interpreting stopped/no PID as failure.
             if (SystemClock.elapsedRealtime() - waitStarted >= 2000L &&
@@ -1052,9 +1169,17 @@ object RootDaemon {
         else RootShell.run("${RootShell.q(controlBinary)} $command", timeoutMs = timeout)
         return runCatching {
             if (response.code !in listOf(0, 3)) return null
-            com.google.gson.JsonParser.parseString(response.out).asJsonObject.getAsJsonObject("result")
+            parseControlResult(response.out, command)
         }.getOrNull()
     }
+
+    private fun parseControlResult(raw: String, command: String): JsonObject? = runCatching {
+        val envelope = com.google.gson.JsonParser.parseString(raw).asJsonObject
+        val version = envelope.get("protocolVersion") ?: return null
+        if (!version.isJsonPrimitive || !version.asJsonPrimitive.isNumber ||
+            version.asString.toIntOrNull() != 2 || envelope.get("requestId")?.asString != command) return null
+        envelope.getAsJsonObject("result")
+    }.getOrNull()
 
     /**
      * Wait for the native cleanup acknowledgement and disappearance of the control socket.
@@ -1063,7 +1188,7 @@ object RootDaemon {
      */
     // State is telemetry, not an ownership token. Never use its child PIDs
     // to kill processes or infer that an arbitrary kernel object is ours.
-    private fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
+    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
         val path = RootShell.q(file)
         val result = RootShell.run(
             "if [ -L $path ]; then exit 1; elif [ -f $path ]; then cat $path; elif [ -e $path ]; then exit 1; else echo NF_STATE_ABSENT; fi",
@@ -1084,7 +1209,10 @@ object RootDaemon {
         if (RootRuntimeLayout.ensure()) null else "Cannot create private ROOT directory"
 
     @Synchronized
-    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false): Boolean {
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
+                                 bootOnly: Boolean = false, expectedSupervisorPid: Int? = null,
+                                 expectedMode: String? = null,
+                                 handoff: ((JsonObject) -> Unit)? = null): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         hotTetherServiceControl = false
@@ -1092,7 +1220,8 @@ object RootDaemon {
         stopTunDiagnostics()
         stopLogForward()
         val evidencePath = statePath
-        val configPaths = listOf(daemonConfigPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val bootPaths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val configPaths = if (bootOnly) bootPaths else listOf(daemonConfigPath) + bootPaths
         val before = control("status", 5000) ?: return false
         if (before.get("code")?.asString == "not_running") {
             val evidence = cleanupEvidence(evidencePath)
@@ -1108,8 +1237,12 @@ object RootDaemon {
             return forStartup
         }
         val snapshot = before.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
-        val pid = snapshot.get("supervisorPid")?.asInt ?: return false
-        if (snapshot.get("owner")?.asString != OWNER || pid <= 0) {
+        val pid = snapshot.get("supervisorPid")
+            ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+            ?.asString?.toIntOrNull() ?: return false
+        if (snapshot.get("owner")?.asString != OWNER || pid <= 0 ||
+            (expectedSupervisorPid != null && expectedSupervisorPid != pid) ||
+            (expectedMode != null && snapshot.get("mode")?.asString != expectedMode)) {
             Logs.w("ROOT supervisor: refusing to stop a foreign owner")
             return false
         }
@@ -1123,11 +1256,20 @@ object RootDaemon {
         }
         // Remove only our tagged exceptions before the native TUN is torn down.
         RootTunForwarding.clear()
-        val result = control("shutdown", 30000) ?: return false
+        val result = control(if (handoff == null) "shutdown" else "shutdown-handoff", 30000) ?: return false
         val code = result.get("code")?.asString
         if (code != "ok" && code != "not_running") return false
-        if (code == "ok" && result.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject
-                ?.get("phase")?.asString != "stopped") return false
+        if (code == "ok") {
+            val ack = result.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
+            val ackPid = ack.get("supervisorPid")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.asString?.toIntOrNull()
+            if (ackPid != pid || ack.get("owner")?.asString != OWNER ||
+                ack.get("mode")?.asString != snapshot.get("mode")?.asString ||
+                ack.get("phase")?.asString != "stopped") return false
+        }
+        // An ACK is not sufficient: the existing cleanup proof is mandatory.
+        if (code == "ok") handoff?.invoke(result)
         repeat(6) {
             if (control("status", 5000)?.get("code")?.asString == "not_running") {
                 // Do not trust the pre-shutdown forwarding check: netd may
@@ -1144,9 +1286,149 @@ object RootDaemon {
         return false
     }
 
+    /** Read-only discovery of a live process independent of profile/snapshot freshness.
+     * A recovery Stop still verifies the identity again in the service process. */
+    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = runCatching {
+        val status = control("status", 5000) ?: return null
+        if (status.get("code")?.asString != "ok") return null
+        val snapshot = status.getAsJsonObject("snapshot") ?: return null
+        val pid = snapshot.get("supervisorPid")?.asInt ?: return null
+        if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
+            Mode.values().none { it.wire == snapshot.get("mode")?.asString }) return null
+        val bootPaths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val paths = if (bootOnly) bootPaths else listOf(daemonConfigPath) + bootPaths
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        pid.takeIf { owned.ok && owned.out.trim() in paths }
+    }.getOrNull()
+
+    /** A single bounded retry; never act on a replacement supervisor. */
+    @Synchronized
+    private fun shutdownWithRetry(bootOnly: Boolean = false,
+                                  expectedPid: Int? = null,
+                                  monitorAlreadyQuiesced: Boolean = false,
+                                  expectedMode: String? = null,
+                                  handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
+        val pid = expectedPid ?: ownedSupervisorPid(bootOnly)
+        fun attempt(): Boolean = runCatching {
+            shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,
+                expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)
+        }.getOrElse { Logs.w(it); false }
+        if (attempt()) return true
+        if (pid == null) return false
+        Thread.sleep(300)
+        val status = control("status", 5000) ?: return false
+        val absent = status.get("code")?.asString == "not_running"
+        if (!RootShutdownPolicy.mayRetry(pid, if (absent) null else ownedSupervisorPid(bootOnly), absent))
+            return false
+        Logs.w("ROOT shutdown: retrying cleanup once for verified supervisor pid=$pid")
+        return attempt()
+    }
+
+    /** User-confirmed recovery, with no dependency on selected profile or boot revision. */
+    @Synchronized
+    internal fun recoverStop(expectedPid: Int): Boolean {
+        if (expectedPid <= 0 || !RootBoot.quiesceMonitor()) return false
+        val status = control("status", 5000) ?: return false
+        if (status.get("code")?.asString != "not_running" &&
+            ownedSupervisorPid() != expectedPid) return false
+        val cleaned = shutdownWithRetry(expectedPid = expectedPid, monitorAlreadyQuiesced = true)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
+        return cleaned
+    }
+
+    internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
+
+    /**
+     * An explicit Stop or Reload may arrive before RootProxyInstance has
+     * adopted the autonomous supervisor. Fence service.d first. Unlike
+     * adoption, cancellation must not depend on the selected profile or the
+     * latest input revision: a legitimate edit may have invalidated both.
+     * Never stop an interactive or foreign supervisor through this path.
+     */
+    @Synchronized
+    internal fun stopPendingBoot(): PendingBootStop = runCatching {
+        val failed = PendingBootStop(false, null)
+        if (!RootBoot.quiesceMonitor()) return failed
+        val before = control("status", 5000) ?: return failed
+        if (before.get("code")?.asString == "not_running") {
+            // No live policy to inherit. A queued Reload cannot turn absence
+            // into authorization for an ordinary start.
+            return PendingBootStop(shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true), null)
+        }
+        if (before.get("code")?.asString != "ok") return failed
+        val snapshot = before.getAsJsonObject("snapshot") ?: return failed
+        val pid = snapshot.get("supervisorPid")?.asInt ?: return failed
+        val mode = snapshot.get("mode")?.asString ?: return failed
+        if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
+            Mode.values().none { it.wire == mode }) return failed
+        val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        val path = owned.out.trim()
+        if (!owned.ok || path !in paths) return failed
+
+        // Even if policy cannot be read, explicit Stop still shuts down the
+        // proven boot owner. Restart requires a separately verified state.
+        val policy = runCatching {
+            val config = RootShell.read("cat ${RootShell.q(path)}", timeoutMs = 3000)
+            if (!config.ok) return@runCatching null
+            val doc = com.google.gson.JsonParser.parseString(config.out).asJsonObject
+            if (doc.get("owner").asString != OWNER || doc.get("mode").asString != mode) null
+            else doc.getAsJsonObject("serviceControl").get("enabled").asBoolean
+        }.getOrNull()
+        var waiting: Boolean? = null
+        var token: String? = null
+        // Unarmed boot sessions cannot race an automatic Service Control stop.
+        if (policy == false)
+            waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode), false)
+        val handoff: ((JsonObject) -> Unit)? = if (policy == true) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
+        } else null
+        val cleaned = shutdownWithRetry(bootOnly = true, expectedPid = pid,
+            monitorAlreadyQuiesced = true, expectedMode = mode, handoff = handoff)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
+        Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
+        PendingBootStop(cleaned, if (cleaned) waiting else null, if (cleaned) token else null)
+    }.getOrElse {
+        Logs.w(it)
+        PendingBootStop(false, null)
+    }
+
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
-    fun shutdown(): Boolean {
-        val clean = runCatching { shutdownVerified() }.getOrElse {
+    fun shutdown(): Boolean = finishShutdown()
+
+    /** A session that already verified its native identity must never stop
+     * a replacement supervisor, even when the observer has been cancelled. */
+    internal fun shutdownOwned(pid: Int, mode: String): Boolean =
+        pid > 0 && Mode.values().any { it.wire == mode } && finishShutdown(pid, mode)
+
+    internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
+
+    internal fun shutdownForReload(pid: Int, mode: String): ReloadStop {
+        if (pid <= 0 || Mode.values().none { it.wire == mode }) return ReloadStop(false, null)
+        var waiting: Boolean? = null
+        var token: String? = null
+        val clean = finishShutdown(pid, mode) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
+        }
+        return ReloadStop(clean, if (clean) waiting else null, if (clean) token else null)
+    }
+
+    private fun finishShutdown(expectedPid: Int? = null, expectedMode: String? = null,
+                               handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        val clean = runCatching {
+            shutdownWithRetry(expectedPid = expectedPid, expectedMode = expectedMode, handoff = handoff)
+        }.getOrElse {
             Logs.w(it)
             false
         }
@@ -1161,6 +1443,7 @@ object RootDaemon {
             if (tail.ok && tail.out.isNotBlank())
                 Logs.w("ROOT native shutdown diagnostics:\n${tail.out}")
         }
+        if (clean) RootBoot.purgeDisabledSnapshot()
         return clean
     }
 }
