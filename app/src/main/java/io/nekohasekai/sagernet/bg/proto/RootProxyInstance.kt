@@ -6,6 +6,7 @@ import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
 import io.nekohasekai.sagernet.bg.root.RootLifecyclePolicy
+import io.nekohasekai.sagernet.bg.root.RootBootAdoptionPolicy
 import kotlinx.coroutines.delay
 import io.nekohasekai.sagernet.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
@@ -273,13 +274,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 RootDaemon.stopPendingBoot()
             }
             if (owner.data.proxy === this && owner.data.restartAfterStop && !owner.data.destroyed) {
-                if (!result.cleaned || result.waiting == null) {
+                val waiting = RootBootAdoptionPolicy.restartWaiting(
+                    owner.data.restartAfterStop, result.cleaned, result.waiting)
+                if (waiting == null) {
                     owner.data.restartAfterStop = false
                     owner.data.nextRootStartWaiting = null
                     Logs.w("ROOT pending adoption reload cancelled: native state not verified")
                 } else {
-                    owner.data.nextRootStartWaiting = result.waiting
-                    Logs.i("ROOT pending adoption reload: verified native waiting=${result.waiting}")
+                    owner.data.nextRootStartWaiting = waiting
+                    Logs.i("ROOT pending adoption reload: verified native waiting=$waiting")
                 }
             }
             return result.cleaned
