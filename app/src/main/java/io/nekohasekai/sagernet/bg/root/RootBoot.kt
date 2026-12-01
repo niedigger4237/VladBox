@@ -76,7 +76,8 @@ object RootBoot {
         if (DataStore.configurationStore.getBoolean("startOnBoot", false)) return
         runCatching {
             val evidence = RootDaemon.cleanupEvidence()
-            if (evidence !in listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)) return
+            if (!RootShutdownPolicy.mayPurgeDisabledSnapshot(
+                    DataStore.configurationStore.getBoolean("startOnBoot", false), evidence)) return
             val names = listOf("asteriskd.json", "config.json", "runtime-asteriskd.json",
                 "runtime-config.json", "tun-template.json", "daemon-template.json",
                 "tether-policy", "downstream-status", "input-revision",
