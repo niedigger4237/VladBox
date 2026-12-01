@@ -5,7 +5,10 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Only the symbolic phase values are needed by the extracted pure function. */
+#ifdef NF_REAL_ASTERISKD
+#include "asteriskd.h"
+#else
+/* Standalone fallback: the production build tests the pinned real header. */
 enum asteriskd_phase {
     ASTERISKD_PHASE_VALIDATING, ASTERISKD_PHASE_ACQUIRING,
     ASTERISKD_PHASE_STARTING, ASTERISKD_PHASE_APPLYING_RULES,
@@ -13,8 +16,6 @@ enum asteriskd_phase {
     ASTERISKD_PHASE_STOPPED, ASTERISKD_PHASE_FAILED,
     ASTERISKD_PHASE_PAUSED, ASTERISKD_PHASE_COUNT
 };
-#include "decision.h"
-
 #define ASTERISKD_MAX_WIFI_SSID_BYTES 32U
 #define ASTERISKD_MAX_WIFI_IDENTIFIERS 64U
 struct asteriskd_cron_expression {
@@ -55,6 +56,8 @@ enum asteriskd_wifi_transition {
     ASTERISKD_WIFI_TRANSITION_ROAMED,
     ASTERISKD_WIFI_TRANSITION_DISCONNECTED
 };
+#endif
+#include "decision.h"
 #include "policy.h"
 
 static void snapshot_tests(void) {
@@ -112,6 +115,48 @@ static void snapshot_tests(void) {
 }
 
 
+#ifdef NF_REAL_ASTERISKD
+/* Exercise the real upstream Service Control state machine with transferred
+ * baselines, not a parallel policy implementation. */
+static void policy_replay_tests(void) {
+    struct asteriskd_service_control_config policy = {0};
+    struct asteriskd_service_control_runtime rt;
+    struct asteriskd_wifi_identity wifi = {0};
+    wifi.has_ssid = true; wifi.ssid_length = 1; wifi.ssid[0] = 'a';
+    policy.enabled = policy.wifi.enabled = true;
+    policy.wifi.connect_stop.enabled = true;
+    policy.wifi.connect_stop.ssid_count = 1;
+    policy.wifi.connect_stop.ssids[0].length = 1;
+    policy.wifi.connect_stop.ssids[0].bytes[0] = 'a';
+    policy.wifi.disconnect_start.enabled = true;
+    policy.wifi.disconnect_start.ssid_count = 1;
+    policy.wifi.disconnect_start.ssids[0].length = 1;
+    policy.wifi.disconnect_start.ssids[0].bytes[0] = 'a';
+    asteriskd_service_control_init(&rt, &policy, true, 1000);
+    assert(asteriskd_service_control_on_wifi(&rt, ASTERISKD_WIFI_TRANSITION_BASELINE_DISCONNECTED, &wifi)
+        == ASTERISKD_SERVICE_ACTION_NONE);
+    assert(asteriskd_service_control_on_wifi(&rt, nf_policy_wifi_transition(false, true), &wifi)
+        == ASTERISKD_SERVICE_ACTION_STOP && !rt.desired_running);
+    assert(asteriskd_service_control_on_wifi(&rt, nf_policy_wifi_transition(true, true), &wifi)
+        == ASTERISKD_SERVICE_ACTION_NONE && !rt.desired_running);
+    assert(asteriskd_service_control_on_wifi(&rt, nf_policy_wifi_transition(true, false), NULL)
+        == ASTERISKD_SERVICE_ACTION_START && rt.desired_running);
+    policy.keyguard.enabled = policy.keyguard.lock_stop = policy.keyguard.unlock_start = true;
+    rt.keyguard_event_received = true; rt.keyguard_locked = false;
+    assert(asteriskd_service_control_on_keyguard(&rt, false, false) == ASTERISKD_SERVICE_ACTION_NONE);
+    assert(asteriskd_service_control_on_keyguard(&rt, true, false) == ASTERISKD_SERVICE_ACTION_STOP);
+    assert(asteriskd_service_control_on_keyguard(&rt, true, false) == ASTERISKD_SERVICE_ACTION_NONE);
+    assert(asteriskd_service_control_on_keyguard(&rt, false, false) == ASTERISKD_SERVICE_ACTION_START);
+    policy.schedule.enabled = true;
+    assert(asteriskd_cron_parse("0 0 * * *", &policy.schedule.start) == 0);
+    assert(asteriskd_cron_parse("* * * * *", &policy.schedule.stop) == 0);
+    rt.last_evaluated_time = 1700000000;
+    assert(asteriskd_service_control_reconcile_time(&rt, 1700000060) == ASTERISKD_SERVICE_ACTION_STOP);
+    assert(!rt.desired_running);
+    assert(asteriskd_service_control_reconcile_time(&rt, 1700000060) == ASTERISKD_SERVICE_ACTION_NONE);
+}
+#endif
+
 static void expect(const char *actual, const char *expected) {
     assert((actual == NULL && expected == NULL) ||
         (actual != NULL && expected != NULL && strcmp(actual, expected) == 0));
@@ -148,6 +193,9 @@ int main(void) {
     expect(nf_handoff_decision(ASTERISKD_PHASE_COUNT, 0,1,1,0,0,0,0,0,0), NULL);
     expect(nf_handoff_decision(ASTERISKD_PHASE_RUNNING, 1,1,1,0,0,1,0,0,0), NULL);
     snapshot_tests();
+#ifdef NF_REAL_ASTERISKD
+    policy_replay_tests();
+#endif
     puts("root service handoff decision and snapshot: OK");
     return 0;
 }

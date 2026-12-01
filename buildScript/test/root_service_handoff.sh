@@ -15,5 +15,14 @@ pathlib.Path(sys.argv[2]).write_text(decision)
 policy = replacement.split("/* NF_POLICY_SNAPSHOT_BEGIN */", 1)[1].split("/* NF_POLICY_SNAPSHOT_END */", 1)[0]
 pathlib.Path(sys.argv[3]).write_text(policy)
 PY
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -I"$TMP" "$ROOT/buildScript/test/root_service_handoff.c" -o "$TMP/test"
-"$TMP/test"
+if [ "$#" -eq 1 ]; then
+    SRC="$1"
+    test -f "$SRC/asteriskd.h"
+    # Compile with the exact patched upstream types and policy functions.
+    TZ=UTC "${CC:-cc}" -D_POSIX_C_SOURCE=200809L -DNF_REAL_ASTERISKD -std=c11 -Wall -Wextra -Werror \
+        -I"$TMP" -I"$SRC" "$ROOT/buildScript/test/root_service_handoff.c" \
+        "$SRC/service/service_control.c" "$SRC/service/cron.c" -o "$TMP/test"
+else
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -I"$TMP" "$ROOT/buildScript/test/root_service_handoff.c" -o "$TMP/test"
+fi
+TZ=UTC "$TMP/test"

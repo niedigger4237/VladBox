@@ -648,6 +648,9 @@ for name, old, new in replacements:
     path.write_text(source.replace(old, new, 1))
 NF_SERVICE_SHUTDOWN_HANDOFF
 
+# Run the host regression against the fully patched, pinned native sources.
+bash "$ROOT/buildScript/test/root_service_handoff.sh" "$SRC"
+
 SOURCES=$(cd "$SRC" && find . -name '*.c' -not -path './.git/*' | LC_ALL=C sort)
 # Compile the HEV gateway backend with the pinned supervisor. Runtime activation
 # remains gated until owned listener, conntrack and crash recovery are wired.
