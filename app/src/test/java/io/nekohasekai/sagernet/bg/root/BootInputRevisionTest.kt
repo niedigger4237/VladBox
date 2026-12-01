@@ -27,6 +27,16 @@ class BootInputRevisionTest {
         assertFalse(store.matches(old))
     }
 
+    @Test fun unchangedValueKeepsGenerationButFencesCaptureDuringWrite() {
+        val directory = File(tmp.root, "inputs")
+        val store = BootInputRevision(directory)
+        val old = requireNotNull(store.capture())
+        store.changeIf({ false }) {
+            assertNull(BootInputRevision(directory).capture())
+        }
+        assertTrue(store.matches(old))
+    }
+
     @Test fun concurrentAndNestedChangesBlockCapture() {
         val directory = File(tmp.root, "inputs")
         val writer = BootInputRevision(directory)
