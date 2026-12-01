@@ -106,9 +106,11 @@ object GroupManager {
 
     suspend fun deleteGroup(groupId: Long) {
         val removed = SagerDatabase.proxyDao.getIdsByGroup(groupId)
-        SagerDatabase.instance.runInTransaction {
-            SagerDatabase.groupDao.deleteById(groupId)
-            SagerDatabase.proxyDao.deleteByGroup(groupId)
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            SagerDatabase.instance.runInTransaction {
+                SagerDatabase.groupDao.deleteById(groupId)
+                SagerDatabase.proxyDao.deleteByGroup(groupId)
+            }
         }
         if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
         SagerNet.notifySelectorChanged(listOf(groupId), removed)
@@ -119,9 +121,11 @@ object GroupManager {
     suspend fun deleteGroup(group: List<ProxyGroup>) {
         val groupIds = group.map { it.id }
         val removed = groupIds.flatMap { SagerDatabase.proxyDao.getIdsByGroup(it) }
-        SagerDatabase.instance.runInTransaction {
-            SagerDatabase.groupDao.deleteGroup(group)
-            SagerDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            SagerDatabase.instance.runInTransaction {
+                SagerDatabase.groupDao.deleteGroup(group)
+                SagerDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
+            }
         }
         if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
         SagerNet.notifySelectorChanged(groupIds, removed)
