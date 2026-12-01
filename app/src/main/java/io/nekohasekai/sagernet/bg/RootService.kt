@@ -17,6 +17,9 @@ import io.nekohasekai.sagernet.database.ProxyEntity
 /** Root modes: the core runs as an external root process (tun2socks-style TUN or TPROXY). */
 class RootService : Service(), BaseService.Interface {
     companion object {
+        internal const val ACTION_ADOPT_BOOT = "io.nekohasekai.sagernet.action.ADOPT_ROOT_BOOT"
+        internal const val EXTRA_WAIT_FOR_BOOT = "waitForRootBoot"
+
         // All accesses happen on Main. A new RootService must not start while
         // a destroyed instance still owns a native startup/cleanup operation.
         private var pendingCleanup: Job? = null
