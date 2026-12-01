@@ -1155,7 +1155,11 @@ object RootDaemon {
         else RootShell.run("${RootShell.q(controlBinary)} $command", timeoutMs = timeout)
         return runCatching {
             if (response.code !in listOf(0, 3)) return null
-            com.google.gson.JsonParser.parseString(response.out).asJsonObject.getAsJsonObject("result")
+            val envelope = com.google.gson.JsonParser.parseString(response.out).asJsonObject
+            if (command == "shutdown-handoff" &&
+                (envelope.get("protocolVersion")?.asInt != 2 ||
+                    envelope.get("requestId")?.asString != command)) return null
+            envelope.getAsJsonObject("result")
         }.getOrNull()
     }
 
@@ -1188,7 +1192,9 @@ object RootDaemon {
 
     @Synchronized
     private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
-                                 bootOnly: Boolean = false, expectedSupervisorPid: Int? = null): Boolean {
+                                 bootOnly: Boolean = false, expectedSupervisorPid: Int? = null,
+                                 expectedMode: String? = null,
+                                 handoff: ((JsonObject) -> Unit)? = null): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         hotTetherEnabled = false
         hotTetherServiceControl = false
@@ -1215,7 +1221,8 @@ object RootDaemon {
         val snapshot = before.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject ?: return false
         val pid = snapshot.get("supervisorPid")?.asInt ?: return false
         if (snapshot.get("owner")?.asString != OWNER || pid <= 0 ||
-            (expectedSupervisorPid != null && expectedSupervisorPid != pid)) {
+            (expectedSupervisorPid != null && expectedSupervisorPid != pid) ||
+            (expectedMode != null && snapshot.get("mode")?.asString != expectedMode)) {
             Logs.w("ROOT supervisor: refusing to stop a foreign owner")
             return false
         }
@@ -1229,11 +1236,13 @@ object RootDaemon {
         }
         // Remove only our tagged exceptions before the native TUN is torn down.
         RootTunForwarding.clear()
-        val result = control("shutdown", 30000) ?: return false
+        val result = control(if (handoff == null) "shutdown" else "shutdown-handoff", 30000) ?: return false
         val code = result.get("code")?.asString
         if (code != "ok" && code != "not_running") return false
         if (code == "ok" && result.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject
                 ?.get("phase")?.asString != "stopped") return false
+        // An ACK is not sufficient: the existing cleanup proof is mandatory.
+        if (code == "ok") handoff?.invoke(result)
         repeat(6) {
             if (control("status", 5000)?.get("code")?.asString == "not_running") {
                 // Do not trust the pre-shutdown forwarding check: netd may
@@ -1271,12 +1280,14 @@ object RootDaemon {
     @Synchronized
     private fun shutdownWithRetry(bootOnly: Boolean = false,
                                   expectedPid: Int? = null,
-                                  monitorAlreadyQuiesced: Boolean = false): Boolean {
+                                  monitorAlreadyQuiesced: Boolean = false,
+                                  expectedMode: String? = null,
+                                  handoff: ((JsonObject) -> Unit)? = null): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
         val pid = expectedPid ?: ownedSupervisorPid(bootOnly)
         fun attempt(): Boolean = runCatching {
             shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,
-                expectedSupervisorPid = pid)
+                expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)
         }.getOrElse { Logs.w(it); false }
         if (attempt()) return true
         if (pid == null) return false
@@ -1342,14 +1353,15 @@ object RootDaemon {
             if (doc.get("owner").asString != OWNER || doc.get("mode").asString != mode) null
             else doc.getAsJsonObject("serviceControl").get("enabled").asBoolean
         }.getOrNull()
-        var health = sessionHealth(pid, mode)
-        if (health == RootHealth.TRANSITIONING) {
-            Thread.sleep(300)
-            health = sessionHealth(pid, mode)
-        }
-        val waiting = policy?.let { RootBootAdoptionPolicy.waiting(health, it) }
+        var waiting: Boolean? = null
+        // Unarmed boot sessions cannot race an automatic Service Control stop.
+        if (policy == false)
+            waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode), false)
+        val handoff: ((JsonObject) -> Unit)? = if (policy == true) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let { waiting = it }
+        } else null
         val cleaned = shutdownWithRetry(bootOnly = true, expectedPid = pid,
-            monitorAlreadyQuiesced = true)
+            monitorAlreadyQuiesced = true, expectedMode = mode, handoff = handoff)
         if (cleaned) RootBoot.purgeDisabledSnapshot()
         Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
         PendingBootStop(cleaned, if (cleaned) waiting else null)
@@ -1359,8 +1371,24 @@ object RootDaemon {
     }
 
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
-    fun shutdown(): Boolean {
-        val clean = runCatching { shutdownWithRetry() }.getOrElse {
+    fun shutdown(): Boolean = finishShutdown()
+
+    internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?)
+
+    internal fun shutdownForReload(pid: Int, mode: String): ReloadStop {
+        if (pid <= 0 || Mode.values().none { it.wire == mode }) return ReloadStop(false, null)
+        var waiting: Boolean? = null
+        val clean = finishShutdown(pid, mode) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let { waiting = it }
+        }
+        return ReloadStop(clean, if (clean) waiting else null)
+    }
+
+    private fun finishShutdown(expectedPid: Int? = null, expectedMode: String? = null,
+                               handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        val clean = runCatching {
+            shutdownWithRetry(expectedPid = expectedPid, expectedMode = expectedMode, handoff = handoff)
+        }.getOrElse {
             Logs.w(it)
             false
         }

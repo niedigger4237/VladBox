@@ -357,15 +357,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 val joined = sessionJob == null ||
                     withTimeoutOrNull(6000L) { sessionJob.join(); true } == true
                 if (!joined) Logs.w("ROOT session observers did not close within their join budget")
-                if (verifyPolicy && joined) {
-                    var health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
-                    if (health == RootHealth.TRANSITIONING) {
-                        delay(300L)
-                        health = RootDaemon.sessionHealth(supervisorPid, supervisorMode)
-                    }
-                    verifiedWaiting = RootLifecyclePolicy.verifiedRestartWaiting(health)
-                }
-                val stopped = RootDaemon.shutdown()
+                val stopped = if (verifyPolicy && joined) {
+                    val result = RootDaemon.shutdownForReload(supervisorPid, supervisorMode)
+                    verifiedWaiting = result.waiting
+                    result.cleaned
+                } else RootDaemon.shutdown()
                 stopped && joined
             } finally {
                 started = false
