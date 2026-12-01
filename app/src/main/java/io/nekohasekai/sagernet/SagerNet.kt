@@ -246,6 +246,21 @@ class SagerNet : Application(),
             application, Intent(application, SagerConnection.serviceClass)
         )
 
+        internal fun requestRootBootAdoption(waitForBoot: Boolean = false) {
+            if (!io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled() ||
+                DataStore.serviceState.started) return
+            val intent = Intent(application, io.nekohasekai.sagernet.bg.RootService::class.java).apply {
+                action = io.nekohasekai.sagernet.bg.RootService.ACTION_ADOPT_BOOT
+                putExtra(io.nekohasekai.sagernet.bg.RootService.EXTRA_WAIT_FOR_BOOT, waitForBoot)
+            }
+            try {
+                ContextCompat.startForegroundService(application, intent)
+            } catch (e: Exception) {
+                // A restricted background launch can be retried when the UI is visible.
+                io.nekohasekai.sagernet.ktx.Logs.w("ROOT boot adoption: Android service launch unavailable", e)
+            }
+        }
+
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))
 
