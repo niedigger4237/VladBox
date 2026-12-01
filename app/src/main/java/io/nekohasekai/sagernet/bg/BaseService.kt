@@ -847,10 +847,14 @@ class BaseService {
             }
         }
 
-        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startSession()
+        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int =
+            startSession(
+                adoptOnly = this is RootService && intent?.action == RootService.ACTION_ADOPT_BOOT,
+                waitForBoot = intent?.getBooleanExtra(RootService.EXTRA_WAIT_FOR_BOOT, false) == true
+            )
 
         // Called only on service Main, by Android or by a verified ROOT reload.
-        private fun startSession(): Int {
+        private fun startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int {
             val data = data
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
@@ -875,7 +879,8 @@ class BaseService {
             data.nextRootStartWaiting = null
             data.proxy = proxy
             data.selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
-            BootReceiver.enabled = DataStore.persistAcrossReboot
+            BootReceiver.enabled = DataStore.persistAcrossReboot ||
+                io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled()
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
                     addAction(Action.RELOAD)
@@ -929,7 +934,7 @@ class BaseService {
                     // Clear only our app's log, after previous-session cleanup and
                     // before the new core emits its startup diagnostics. Never clear
                     // Android logcat or erase logs on a mere network reset.
-                    if (DataStore.clearLogsOnConnect) {
+                    if (!adoptOnly && DataStore.clearLogsOnConnect) {
                         try {
                             libcore.Libcore.nekoLogClear()
                             Logs.i("New session: application log cleared")
@@ -937,7 +942,7 @@ class BaseService {
                             Logs.w("Could not clear application log", e)
                         }
                     }
-                    Executable.killAll()    // clean up old processes
+                    if (!adoptOnly) Executable.killAll()    // clean up old processes
                     markRootStartup("cleanup plugins")
                     preInit()
                     markRootStartup("preInit")
@@ -952,8 +957,25 @@ class BaseService {
                         }
                     }
 
-                    startProcesses()
-                    markRootStartup("start processes")
+                    if (adoptOnly) {
+                        val root = proxy as io.nekohasekai.sagernet.bg.proto.RootProxyInstance
+                        // BOOT_COMPLETED can precede native readiness. Wait only
+                        // for an existing session and never fall back to Start.
+                        val deadline = android.os.SystemClock.elapsedRealtime() + if (waitForBoot) 45_000L else 0L
+                        var adopted = false
+                        do {
+                            if (data.proxy !== proxy || data.destroyed || data.state != State.Connecting) return@launch
+                            adopted = root.adoptBoot()
+                            if (adopted || android.os.SystemClock.elapsedRealtime() >= deadline) break
+                            kotlinx.coroutines.delay(1000L)
+                        } while (true)
+                        if (!adopted) {
+                            Logs.i("ROOT boot adoption: no verified autonomous session")
+                            stopRunner(false)
+                            return@launch
+                        }
+                    } else startProcesses()
+                    markRootStartup(if (adoptOnly) "adopt native session" else "start processes")
                     // Only a successfully started core (or ready Service Control
                     // supervisor) may replace the last confirmed profile.
                     if (data.proxy !== proxy || data.state != State.Connecting || data.destroyed)
@@ -962,7 +984,7 @@ class BaseService {
                     // and receiver registration, or while native startup is in flight.
                     val latestSelection = DataStore.selectedProxy
                     if (latestSelection != profile.id) {
-                        if (latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
+                        if (!adoptOnly && latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
                             stopRunner(true)
                         else stopRunner(false, getString(R.string.profile_empty))
                         return@launch
