@@ -725,6 +725,7 @@ class BaseService {
             val externalRoot = owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance
             var previous: Network? = null
             var previousDns: UpstreamDnsSnapshot? = null
+            var previousValidated: Boolean? = null
             var lost = false
             // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
             var pendingPhysicalRefresh = false
@@ -738,12 +739,13 @@ class BaseService {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.privateDnsServerName else null
                     )
                 }
-                val isVpn = network?.let {
-                    SagerNet.connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-                } == true
+                val capabilities = network?.let { SagerNet.connectivity.getNetworkCapabilities(it) }
+                val isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 main.post {
                     if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop || (ordinaryVpn && isVpn)) return@post
                     if (network == null) {
+                        previousValidated = null
                         if (ordinaryVpn) {
                             SagerNet.underlyingNetwork = null
                             if (data.state == State.Connected) DataStore.vpnService?.updateUnderlyingNetwork()
@@ -765,6 +767,9 @@ class BaseService {
                     val oldName = upstreamInterfaceName
                     val oldNetwork = previous
                     val restored = lost
+                    val validationRegained = oldNetwork == network && oldName == name && !restored &&
+                        previousValidated == false && validated == true
+                    previousValidated = validated
                     val dnsChanged = UpstreamDnsSnapshot.changed(previousDns, dns)
                     previousDns = dns
                     upstreamInterfaceName = name
@@ -782,6 +787,22 @@ class BaseService {
                             io.nekohasekai.sagernet.bg.core.resetCoreConnections()
                         }
                         return@post
+                    }
+                    if (validationRegained && data.state == State.Connected && owner.isBoxInitialized()) {
+                        val embedded = owner.box as? io.nekohasekai.sagernet.bg.core.LibcoreBox
+                        if (embedded != null) {
+                            data.binder.launch {
+                                if (data.networkListenerKey !== key || data.proxy !== owner ||
+                                    data.state != State.Connected || previous != network || lost) return@launch
+                                try {
+                                    withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    Logs.w("VPN recovery: underlay notification failed", e)
+                                }
+                            }
+                        }
                     }
                     val managedModernDnsChanged = dnsChanged && DataStore.dnsEngineMode == "modern" &&
                         !owner.profile.isRawCoreConfig()
