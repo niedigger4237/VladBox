@@ -5,9 +5,7 @@ import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
-import io.nekohasekai.sagernet.bg.root.RootLifecyclePolicy
 import io.nekohasekai.sagernet.bg.root.RootBootAdoptionPolicy
-import kotlinx.coroutines.delay
 import io.nekohasekai.sagernet.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
