@@ -15,6 +15,12 @@ internal class BootInputRevision(private val directory: File) {
     private val revision get() = File(directory, "revision")
     private val pattern = Regex("[0-9a-f-]{36}")
 
+    companion object {
+        // Closing a second channel for the same inode may release POSIX
+        // process locks. Never open an active lease owned by this JVM.
+        private val localLeases = mutableSetOf<String>()
+    }
+
     val tracked: Boolean get() = directory.exists()
 
     private fun prepare() {
@@ -48,6 +54,10 @@ internal class BootInputRevision(private val directory: File) {
             // A crashed process releases its lease. Its revision was already
             // invalidated before the mutation, so recovery may remove the lease.
             val removed = try {
+                synchronized(localLeases) {
+                    if (file.absolutePath in localLeases) return false
+                }
+                if (!file.exists()) continue
                 RandomAccessFile(file, "rw").use { handle ->
                     val lock = handle.channel.tryLock() ?: return false
                     lock.use { file.delete() || !file.exists() }
@@ -80,12 +90,16 @@ internal class BootInputRevision(private val directory: File) {
         try {
             RandomAccessFile(tmp, "rw").use { handle ->
                 handle.channel.lock().use {
-                    check(tmp.renameTo(pending)) { "Cannot fence ROOT boot input change" }
+                    synchronized(localLeases) {
+                        localLeases.add(pending.absolutePath)
+                    }
                     try {
+                        check(tmp.renameTo(pending)) { "Cannot fence ROOT boot input change" }
                         rotate()
                         return block()
                     } finally {
                         pending.delete()
+                        synchronized(localLeases) { localLeases.remove(pending.absolutePath) }
                     }
                 }
             }
