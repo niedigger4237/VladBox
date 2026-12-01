@@ -38,7 +38,7 @@ internal object RootBootInputs {
     fun preferences(delegate: KeyValuePair.Dao): KeyValuePair.Dao =
         object : KeyValuePair.Dao by delegate {
             override fun put(value: KeyValuePair): Long {
-                if (!store.tracked || !affectsBoot(value.key)) return delegate.put(value)
+                if (!affectsBoot(value.key) || !store.tracked) return delegate.put(value)
                 val old = delegate[value.key]
                 return if (old != null && old.valueType == value.valueType &&
                     old.value.contentEquals(value.value)) delegate.put(value)
@@ -63,11 +63,12 @@ internal object RootBootInputs {
             override fun insert(rules: List<RuleEntity>) = change { delegate.insert(rules) }
         }
 
-    private fun sameProfile(old: ProxyEntity?, next: ProxyEntity): Boolean =
+    private fun sameProfile(old: ProxyEntity?, next: ProxyEntity): Boolean = runCatching {
         old != null && old.groupId == next.groupId && old.type == next.type &&
             old.userOrder == next.userOrder && old.uuid == next.uuid &&
             old.displayName() == next.displayName() &&
             old.requireBean() == next.requireBean()
+    }.getOrDefault(false)
 
     fun profiles(delegate: ProxyEntity.Dao): ProxyEntity.Dao =
         object : ProxyEntity.Dao by delegate {
