@@ -737,7 +737,7 @@ object RootDaemon {
     fun start(mode: Mode, core: RootCore.Active, singBoxConfig: String, tproxyPort: Int, ipv6: Boolean, managed: Boolean = false,
               serviceControl: JsonObject = ServiceControl.toJson(), monitorOnly: Boolean = false,
               manageDnsCache: Boolean = false, dnsCacheScope: String? = null,
-              allowAutonomousBoot: Boolean = true): String? {
+              allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null): String? {
         if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
             return "Service Control requires at least one valid start condition"
         startedWaiting = false
@@ -980,7 +980,7 @@ object RootDaemon {
                     } else null
                     val bootError = runCatching {
                         RootBoot.publish(withLogFile(bootCore), gson.toJson(bootDaemon), bootPolicy,
-                            templateCore, templateDaemon?.let { gson.toJson(it) })
+                            templateCore, templateDaemon?.let { gson.toJson(it) }, bootInputRevision)
                     }
                         .getOrElse { it.message ?: "boot snapshot write failed" }
                     bootError?.let { Logs.w("ROOT boot: snapshot not published: $it") }
