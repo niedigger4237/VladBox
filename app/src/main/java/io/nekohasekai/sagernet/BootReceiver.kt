@@ -27,21 +27,22 @@ class BootReceiver : BroadcastReceiver() {
             SubscriptionUpdater.reconfigureUpdater()
         }
 
-        if (!DataStore.persistAcrossReboot) {   // sanity check
+        if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
+            intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
+        val unlocked = Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
+        val nativeRootBoot = io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled()
+        if (nativeRootBoot) {
+            // Native service.d is the only authority for starting the core.
+            // The Android service may only attach to an existing session.
+            if (unlocked && DataStore.selectedProxy > 0) {
+                SagerNet.requestRootBootAdoption(waitForBoot = intent.action == Intent.ACTION_BOOT_COMPLETED)
+            }
+            return
+        }
+        if (!DataStore.persistAcrossReboot) {
             enabled = false
             return
         }
-
-        val doStart = when (intent.action) {
-            Intent.ACTION_LOCKED_BOOT_COMPLETED -> false // DataStore.directBootAware
-            else -> Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
-        } && DataStore.selectedProxy > 0
-
-        // Native service.d owns ROOT boot when explicitly enabled. Do not
-        // race it with the ordinary Android foreground-service auto-start.
-        val nativeRootBoot = DataStore.configurationStore.getBoolean("startOnBoot", false) &&
-            DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TUN2SOCKS,
-                Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_BPF2SOCKS)
-        if (doStart && !nativeRootBoot) SagerNet.startService()
+        if (unlocked && DataStore.selectedProxy > 0) SagerNet.startService()
     }
 }
