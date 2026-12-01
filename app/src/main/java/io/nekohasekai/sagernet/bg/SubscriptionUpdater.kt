@@ -12,6 +12,9 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.group.GroupUpdater
+import io.nekohasekai.sagernet.group.SubscriptionSchedulePolicy
+import kotlinx.coroutines.ensureActive
+import kotlin.coroutines.coroutineContext
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.app
 import java.util.concurrent.TimeUnit
@@ -21,29 +24,25 @@ object SubscriptionUpdater {
     private const val WORK_NAME = "SubscriptionUpdater"
 
     suspend fun reconfigureUpdater() {
-        RemoteWorkManager.getInstance(app).cancelUniqueWork(WORK_NAME)
-
+        val manager = RemoteWorkManager.getInstance(app)
         val subscriptions = SagerDatabase.groupDao.subscriptions()
-            .filter { it.subscription!!.autoUpdate }
-        if (subscriptions.isEmpty()) return
+            .mapNotNull { it.subscription?.takeIf { sub -> sub.autoUpdate == true } }
+        val schedule = SubscriptionSchedulePolicy.schedule(
+            subscriptions.map { SubscriptionSchedulePolicy.Entry(it.autoUpdateDelay, it.lastUpdated.toLong()) },
+            System.currentTimeMillis() / 1000L
+        )
+        if (schedule == null) {
+            manager.cancelUniqueWork(WORK_NAME)
+            return
+        }
 
-        // PeriodicWorkRequest.MIN_PERIODIC_INTERVAL_MILLIS
-        var minDelay =
-            subscriptions.minByOrNull { it.subscription!!.autoUpdateDelay }!!.subscription!!.autoUpdateDelay.toLong()
-        val now = System.currentTimeMillis() / 1000L
-        var minInitDelay =
-            subscriptions.minOf { now - it.subscription!!.lastUpdated - (minDelay * 60) }
-        if (minDelay < 15) minDelay = 15
-        if (minInitDelay > 60) minInitDelay = 60
-
-        // main process
-        RemoteWorkManager.getInstance(app).enqueueUniquePeriodicWork(
+        // UPDATE preserves the existing unique periodic job instead of
+        // cancelling an active refresh and immediately racing its replacement.
+        manager.enqueueUniquePeriodicWork(
             WORK_NAME,
             UPDATE,
-            PeriodicWorkRequest.Builder(UpdateTask::class.java, minDelay, TimeUnit.MINUTES)
-                .apply {
-                    if (minInitDelay > 0) setInitialDelay(minInitDelay, TimeUnit.SECONDS)
-                }
+            PeriodicWorkRequest.Builder(UpdateTask::class.java, schedule.intervalMinutes, TimeUnit.MINUTES)
+                .setInitialDelay(schedule.initialDelaySeconds, TimeUnit.SECONDS)
                 .build()
         )
     }
@@ -62,35 +61,32 @@ object SubscriptionUpdater {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
         override suspend fun doWork(): Result {
-            var subscriptions =
-                SagerDatabase.groupDao.subscriptions().filter { it.subscription!!.autoUpdate }
-            if (!DataStore.serviceState.connected) {
-                Logs.d("work: not connected")
-                subscriptions = subscriptions.filter { !it.subscription!!.updateWhenConnectedOnly }
-            }
-
-            if (subscriptions.isNotEmpty()) for (profile in subscriptions) {
-                val subscription = profile.subscription!!
-
-                if (((System.currentTimeMillis() / 1000).toInt() - subscription.lastUpdated) < subscription.autoUpdateDelay * 60) {
-                    Logs.d("work: not updating " + profile.displayName())
-                    continue
-                }
-                Logs.d("work: updating " + profile.displayName())
-
-                notification.setContentText(
-                    applicationContext.getString(
-                        R.string.subscription_update_message, profile.displayName()
+            val ids = SagerDatabase.groupDao.subscriptions().map { it.id }
+            try {
+                for (id in ids) {
+                    coroutineContext.ensureActive()
+                    // Earlier downloads can take time. Check the latest group,
+                    // connection policy and due time for each entry.
+                    val profile = SagerDatabase.groupDao.getById(id) ?: continue
+                    val subscription = profile.subscription ?: continue
+                    if (profile.type != io.nekohasekai.sagernet.GroupType.SUBSCRIPTION ||
+                        subscription.autoUpdate != true ||
+                        (subscription.updateWhenConnectedOnly == true && !DataStore.serviceState.connected) ||
+                        !SubscriptionSchedulePolicy.isDue(
+                            SubscriptionSchedulePolicy.Entry(subscription.autoUpdateDelay, subscription.lastUpdated.toLong()),
+                            System.currentTimeMillis() / 1000L
+                        )) continue
+                    Logs.d("work: updating " + profile.displayName())
+                    notification.setContentText(
+                        applicationContext.getString(R.string.subscription_update_message, profile.displayName())
                     )
-                )
-                nm.notify(2, notification.build())
-
-                GroupUpdater.executeUpdate(profile, false)
+                    nm.notify(2, notification.build())
+                    GroupUpdater.executeUpdate(profile, false)
+                }
+                return Result.success()
+            } finally {
+                nm.cancel(2)
             }
-
-            nm.cancel(2)
-
-            return Result.success()
         }
     }
 

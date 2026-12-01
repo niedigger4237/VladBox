@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SubscriptionBean
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
@@ -131,36 +132,55 @@ abstract class GroupUpdater {
             return coroutineScope {
                 if (!updating.add(proxyGroup.id)) return@coroutineScope false
                 val userInterface = GroupManager.userInterface
+                var current = proxyGroup
                 try {
-                    GroupManager.postReload(proxyGroup.id)
-                    val subscription = requireNotNull(proxyGroup.subscription)
+                    current = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
+                    if (current.type != GroupType.SUBSCRIPTION) return@coroutineScope false
+                    val subscription = requireNotNull(current.subscription)
                     val connected = DataStore.serviceState.connected
+                    if (!byUser && (subscription.autoUpdate != true ||
+                            (subscription.updateWhenConnectedOnly == true && !connected) ||
+                            !SubscriptionSchedulePolicy.isDue(
+                                SubscriptionSchedulePolicy.Entry(subscription.autoUpdateDelay, subscription.lastUpdated.toLong()),
+                                System.currentTimeMillis() / 1000L
+                            ))) return@coroutineScope false
 
+                    GroupManager.postReload(current.id)
                     if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
-                        if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
-                            finishUpdate(proxyGroup)
+                        if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning)))
                             return@coroutineScope false
-                        }
                     }
-                    RawUpdater.doUpdate(proxyGroup, subscription, userInterface, byUser)
+                    RawUpdater.doUpdate(current, subscription, userInterface, byUser)
                     true
                 } catch (e: CancellationException) {
-                    withContext(NonCancellable) { finishUpdate(proxyGroup) }
                     throw e
-                } catch (e: Throwable) {
+                } catch (e: Exception) {
                     Logs.w(e)
-                    userInterface?.onUpdateFailure(proxyGroup, e.readableMessage)
-                    finishUpdate(proxyGroup)
+                    try {
+                        userInterface?.onUpdateFailure(current, e.readableMessage)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (uiError: Exception) {
+                        Logs.w(uiError)
+                    }
                     false
+                } finally {
+                    withContext(NonCancellable) { finishUpdate(current) }
                 }
             }
         }
 
 
-        suspend fun finishUpdate(proxyGroup: ProxyGroup) {
-            updating.remove(proxyGroup.id)
+        private suspend fun finishUpdate(proxyGroup: ProxyGroup) {
+            // Exactly one owner releases progress and the in-process guard.
             progress.remove(proxyGroup.id)
-            GroupManager.postUpdate(proxyGroup)
+            updating.remove(proxyGroup.id)
+            try {
+                // Re-read rather than publishing a stale/deleted group snapshot.
+                GroupManager.postUpdate(proxyGroup.id)
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
         }
 
     }

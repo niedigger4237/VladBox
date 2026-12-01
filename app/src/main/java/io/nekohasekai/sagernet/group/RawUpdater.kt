@@ -112,7 +112,11 @@ object RawUpdater : GroupUpdater() {
                 ?: error("Subscription group no longer exists")
             val settings = current.subscription ?: error("Group is no longer a subscription")
             require(settings.link == link && settings.forceResolve == subscription.forceResolve &&
-                settings.deduplication == subscription.deduplication) {
+                settings.deduplication == subscription.deduplication &&
+                settings.customUserAgent == subscription.customUserAgent &&
+                settings.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly &&
+                (byUser || (settings.autoUpdate == true &&
+                    (!settings.updateWhenConnectedOnly || DataStore.serviceState.connected)))) {
                 "Subscription settings changed during update; refresh again"
             }
             val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
@@ -193,11 +197,17 @@ object RawUpdater : GroupUpdater() {
         if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
             SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds)
-        finishUpdate(proxyGroup)
-
-        userInterface?.onUpdateSuccess(
-            proxyGroup, changed, added, updated, deleted, duplicate, byUser
-        )
+        // Reporting is not part of the committed transaction. A dismissed
+        // activity must not turn a successful refresh into a second failure.
+        try {
+            userInterface?.onUpdateSuccess(
+                proxyGroup, changed, added, updated, deleted, duplicate, byUser
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+        }
     }
 
     @Suppress("UNCHECKED_CAST")
