@@ -340,6 +340,17 @@ object RootDaemon {
         val serviceControl: Boolean, val configPath: String, val revision: String,
     )
 
+    internal fun bootSnapshotRevision(profileId: Long): String? = runCatching {
+        if (!RootBoot.adoptionEnabled() || profileId <= 0 ||
+            DataStore.selectedProxy != profileId || DataStore.currentProfile != profileId) return null
+        val bootDir = File(RootBoot.bootConfigPath).parentFile ?: return null
+        val marker = File(bootDir, "ready")
+        val revisionFile = File(bootDir, "input-revision")
+        val result = RootShell.read(
+            "test -s ${RootShell.q(marker)} && cat ${RootShell.q(revisionFile)}", timeoutMs = 3000)
+        result.out.trim().takeIf { result.ok && RootBootInputs.matches(it) }
+    }.getOrNull()
+
     /** An autonomous session must be ours by owner AND process command line.
      * Never infer a session from a stored preference or a stale state file. */
     internal fun bootSession(profileId: Long): BootSession? = runCatching {
@@ -364,19 +375,16 @@ object RootDaemon {
                 paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
         val path = owned.out.trim()
         if (!owned.ok || path !in paths) return null
-        val revisionFile = File(RootBoot.bootConfigPath).parentFile!!.resolve("input-revision")
-        val revisionResult = RootShell.read("cat ${RootShell.q(revisionFile)}", timeoutMs = 3000)
-        val revision = revisionResult.out.trim()
-        if (!revisionResult.ok || !RootBootInputs.matches(revision)) return null
+        val revision = bootSnapshotRevision(profileId) ?: return null
         val config = RootShell.read("cat ${RootShell.q(path)}", timeoutMs = 3000)
         if (!config.ok) return null
         val document = com.google.gson.JsonParser.parseString(config.out).asJsonObject
         if (document.get("owner").asString != OWNER ||
             document.get("mode").asString != mode.wire) return null
         val armed = document.getAsJsonObject("serviceControl").get("enabled").asBoolean
-        if (health == RootHealth.INACTIVE && !armed) return null
-        if (sessionHealth(pid, mode.wire) != health || !RootBootInputs.matches(revision)) return null
-        BootSession(pid, mode, health == RootHealth.INACTIVE, armed, path, revision)
+        val waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode.wire), armed) ?: return null
+        if (!RootBootInputs.matches(revision)) return null
+        BootSession(pid, mode, waiting, armed, path, revision)
     }.getOrNull()
 
     /** Transfer autonomous downstream ownership only after a verified discovery.
@@ -406,16 +414,18 @@ object RootDaemon {
             else DownstreamSnapshot(actualTunNames, emptyList(), ipv6, blockIpv6 = blocked, serviceIpv6 = ipv6)
         } else observed ?: DownstreamSnapshot(emptyList(), emptyList(), false,
             blockIpv6 = blocked, serviceIpv6 = ipv6)
-        if (sessionHealth(live.pid, live.mode.wire) !=
-            (if (live.waiting) RootHealth.INACTIVE else RootHealth.RUNNING)) return null
+        val health = sessionHealth(live.pid, live.mode.wire)
+        if (!RootBootInputs.matches(live.revision)) return null
+        val waiting = RootBootAdoptionPolicy.waiting(health, live.serviceControl) ?: return null
+        val adopted = live.copy(waiting = waiting)
         hotTetherEnabled = false
-        hotTetherServiceControl = live.serviceControl
+        hotTetherServiceControl = adopted.serviceControl
         appliedDownstreams = initial
-        startedWaiting = live.waiting
-        startedSupervisorPid = live.pid
-        startLogForward(live.mode)
-        Logs.i("ROOT boot adoption: supervisor pid=${live.pid} mode=${live.mode.wire} waiting=${live.waiting}")
-        return live
+        startedWaiting = adopted.waiting
+        startedSupervisorPid = adopted.pid
+        startLogForward(adopted.mode)
+        Logs.i("ROOT boot adoption: supervisor pid=${adopted.pid} mode=${adopted.mode.wire} waiting=${adopted.waiting}")
+        return adopted
     }
 
     // Read-only PID hint from the pinned asteriskd control snapshot.
