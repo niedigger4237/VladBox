@@ -1156,7 +1156,7 @@ object RootDaemon {
      */
     // State is telemetry, not an ownership token. Never use its child PIDs
     // to kill processes or infer that an arbitrary kernel object is ours.
-    private fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
+    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
         val path = RootShell.q(file)
         val result = RootShell.run(
             "if [ -L $path ]; then exit 1; elif [ -f $path ]; then cat $path; elif [ -e $path ]; then exit 1; else echo NF_STATE_ABSENT; fi",
@@ -1240,6 +1240,56 @@ object RootDaemon {
         return false
     }
 
+    /** Read-only discovery of a live process independent of profile/snapshot freshness.
+     * A recovery Stop still verifies the identity again in the service process. */
+    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = runCatching {
+        val status = control("status", 5000) ?: return null
+        if (status.get("code")?.asString != "ok") return null
+        val snapshot = status.getAsJsonObject("snapshot") ?: return null
+        val pid = snapshot.get("supervisorPid")?.asInt ?: return null
+        if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
+            Mode.values().none { it.wire == snapshot.get("mode")?.asString }) return null
+        val bootPaths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
+        val paths = if (bootOnly) bootPaths else listOf(daemonConfigPath) + bootPaths
+        val owned = RootShell.read(
+            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
+                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
+        pid.takeIf { owned.ok && owned.out.trim() in paths }
+    }.getOrNull()
+
+    /** A single bounded retry; never act on a replacement supervisor. */
+    @Synchronized
+    private fun shutdownWithRetry(bootOnly: Boolean = false,
+                                  expectedPid: Int? = null,
+                                  monitorAlreadyQuiesced: Boolean = false): Boolean {
+        if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
+        val pid = expectedPid ?: ownedSupervisorPid(bootOnly)
+        fun attempt(): Boolean = runCatching {
+            shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,
+                expectedSupervisorPid = pid)
+        }.getOrElse { Logs.w(it); false }
+        if (attempt()) return true
+        if (pid == null) return false
+        Thread.sleep(300)
+        val status = control("status", 5000) ?: return false
+        if (status.get("code")?.asString != "not_running" &&
+            ownedSupervisorPid(bootOnly) != pid) return false
+        Logs.w("ROOT shutdown: retrying cleanup once for verified supervisor pid=$pid")
+        return attempt()
+    }
+
+    /** User-confirmed recovery, with no dependency on selected profile or boot revision. */
+    @Synchronized
+    internal fun recoverStop(expectedPid: Int): Boolean {
+        if (expectedPid <= 0 || !RootBoot.quiesceMonitor()) return false
+        val status = control("status", 5000) ?: return false
+        if (status.get("code")?.asString != "not_running" &&
+            ownedSupervisorPid() != expectedPid) return false
+        val cleaned = shutdownWithRetry(expectedPid = expectedPid, monitorAlreadyQuiesced = true)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
+        return cleaned
+    }
+
     internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?)
 
     /**
@@ -1287,8 +1337,9 @@ object RootDaemon {
             health = sessionHealth(pid, mode)
         }
         val waiting = policy?.let { RootBootAdoptionPolicy.waiting(health, it) }
-        val cleaned = shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true,
-            expectedSupervisorPid = pid)
+        val cleaned = shutdownWithRetry(bootOnly = true, expectedPid = pid,
+            monitorAlreadyQuiesced = true)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
         Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
         PendingBootStop(cleaned, if (cleaned) waiting else null)
     }.getOrElse {
@@ -1298,7 +1349,7 @@ object RootDaemon {
 
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
     fun shutdown(): Boolean {
-        val clean = runCatching { shutdownVerified() }.getOrElse {
+        val clean = runCatching { shutdownWithRetry() }.getOrElse {
             Logs.w(it)
             false
         }
@@ -1313,6 +1364,7 @@ object RootDaemon {
             if (tail.ok && tail.out.isNotBlank())
                 Logs.w("ROOT native shutdown diagnostics:\n${tail.out}")
         }
+        if (clean) RootBoot.purgeDisabledSnapshot()
         return clean
     }
 }
