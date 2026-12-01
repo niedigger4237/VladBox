@@ -24,6 +24,19 @@ object RootBoot {
     private val monitorLock get() = "$BOOT/monitor.lock"
     private val libDir get() = SagerNet.application.applicationInfo.nativeLibraryDir
 
+    internal fun adoptionEnabled(): Boolean =
+        DataStore.configurationStore.getBoolean("startOnBoot", false) &&
+            DataStore.serviceMode in listOf(
+                io.nekohasekai.sagernet.Key.MODE_ROOT_TUN,
+                io.nekohasekai.sagernet.Key.MODE_ROOT_TPROXY,
+                io.nekohasekai.sagernet.Key.MODE_ROOT_TUN2SOCKS,
+                io.nekohasekai.sagernet.Key.MODE_ROOT_BPF2SOCKS)
+
+    private fun syncBootReceiver() {
+        io.nekohasekai.sagernet.BootReceiver.enabled =
+            DataStore.persistAcrossReboot || adoptionEnabled()
+    }
+
     /** a file from the app's lib dir, or its persistent copy when start-on-boot is on */
     fun exec(f: File): File =
         if (DataStore.configurationStore.getBoolean("startOnBoot", false) && f.parent == libDir) File(BIN, f.name) else f
@@ -268,12 +281,14 @@ fi
                     if (!result.ok) result.err.ifBlank { "Cannot remove boot script" }
                     else {
                         DataStore.configurationStore.putBoolean("startOnBoot", false)
+                        syncBootReceiver()
                         null
                     }
                 } else {
                     val error = stage(enabled = true)
                     if (error == null) {
                         DataStore.configurationStore.putBoolean("startOnBoot", true)
+                        syncBootReceiver()
                         Logs.i("ROOT boot: waiting for a verified connection")
                     }
                     error
