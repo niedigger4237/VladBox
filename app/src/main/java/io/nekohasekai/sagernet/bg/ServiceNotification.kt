@@ -201,9 +201,12 @@ class ServiceNotification(
                 Intent.ACTION_SCREEN_OFF -> listenPostSpeed = false
                 else -> return
             }
-            if (service is RootService && service.data.notification === this) {
-                (service.data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
-                    ?.onScreenInteractiveChanged()
+            if (service.data.notification === this) {
+                when (service) {
+                    is RootService -> (service.data.proxy as? io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
+                        ?.onScreenInteractiveChanged()
+                    is VpnService -> service.data.proxy?.looper?.onScreenInteractiveChanged(listenPostSpeed)
+                }
             }
         }
     }
