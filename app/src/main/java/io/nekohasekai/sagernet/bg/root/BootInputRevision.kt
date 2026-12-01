@@ -82,7 +82,9 @@ internal class BootInputRevision(private val directory: File) {
     fun matches(token: String?): Boolean =
         token != null && read() == token && noPending(recover = false) && read() == token
 
-    fun <T> change(block: () -> T): T {
+    fun <T> change(block: () -> T): T = changeIf({ true }, block)
+
+    fun <T> changeIf(changed: () -> Boolean, block: () -> T): T {
         if (!tracked) return block()
         prepare()
         val tmp = File.createTempFile(".lease-", ".tmp", directory)
@@ -95,7 +97,7 @@ internal class BootInputRevision(private val directory: File) {
                     }
                     try {
                         check(tmp.renameTo(pending)) { "Cannot fence ROOT boot input change" }
-                        rotate()
+                        if (changed()) rotate()
                         return block()
                     } finally {
                         pending.delete()
