@@ -90,7 +90,7 @@ object RouteProfiles {
      * Legacy active-only backups retain inactive profiles.
      */
     @Synchronized
-    internal fun restoreBackup(backup: Backup) {
+    internal fun restoreBackup(backup: Backup) = io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
         val validated = decodeBackup(encodeBackup(backup))
         val previous = backupSnapshot()
         val target = validated.profiles.first { it.id == validated.selected }
@@ -158,26 +158,28 @@ object RouteProfiles {
         val previousRules = current.rules
         val previousFinal = current.routeFinal
         val previousDns = current.dnsMain
-        try {
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.rulesDao.reset()
-                SagerDatabase.rulesDao.insert(target.rules.map { it.copy() })
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            try {
+                SagerDatabase.instance.runInTransaction {
+                    SagerDatabase.rulesDao.reset()
+                    SagerDatabase.rulesDao.insert(target.rules.map { it.copy() })
+                }
+                DataStore.routeFinal = target.routeFinal
+                DataStore.dnsMain = target.dnsMain
+                DataStore.activeDnsRulesJson = target.dnsRulesJson ?: "[]"
+                persist(profiles, id)
+            } catch (e: Exception) {
+                SagerDatabase.instance.runInTransaction {
+                    SagerDatabase.rulesDao.reset()
+                    SagerDatabase.rulesDao.insert(previousRules.map { it.copy() })
+                }
+                DataStore.routeFinal = previousFinal
+                DataStore.dnsMain = previousDns
+                DataStore.activeDnsRulesJson = previousDnsRules
+                throw e
             }
-            DataStore.routeFinal = target.routeFinal
-            DataStore.dnsMain = target.dnsMain
-            DataStore.activeDnsRulesJson = target.dnsRulesJson ?: "[]"
-            persist(profiles, id)
-            SagerNet.reloadService()
-        } catch (e: Exception) {
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.rulesDao.reset()
-                SagerDatabase.rulesDao.insert(previousRules.map { it.copy() })
-            }
-            DataStore.routeFinal = previousFinal
-            DataStore.dnsMain = previousDns
-            DataStore.activeDnsRulesJson = previousDnsRules
-            throw e
         }
+        SagerNet.reloadService()
     }
 
     @Synchronized
