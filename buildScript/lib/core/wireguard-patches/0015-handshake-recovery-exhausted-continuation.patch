@@ -186,7 +186,7 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
 +	// does not pause ordinary traffic, so defer recovery to the lease expiry.
 +	if device.nfRecoveryPaused() {
 +		idleRemaining := time.Until(time.Unix(0, device.nfRecoveryIdleUntil.Load()))
-+		peer.timers.nfExhaustedHandshake.Mod(max(delay, idleRemaining, time.Second))
++		peer.timers.nfExhaustedHandshake.Mod(max(delay, idleRemaining, nfRecoveryMinInterval))
 +		return
 +	}
 +	peer.handshake.mutex.RLock()
