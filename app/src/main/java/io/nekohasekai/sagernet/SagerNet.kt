@@ -261,6 +261,22 @@ class SagerNet : Application(),
             }
         }
 
+        internal fun requestRootRecoveryStop(pid: Int) {
+            if (pid <= 0 || DataStore.serviceState.started ||
+                DataStore.serviceState == io.nekohasekai.sagernet.bg.BaseService.State.Stopping) return
+            val intent = Intent(application, io.nekohasekai.sagernet.bg.RootService::class.java).apply {
+                action = io.nekohasekai.sagernet.bg.RootService.ACTION_RECOVER_STOP
+                putExtra(io.nekohasekai.sagernet.bg.RootService.EXTRA_SUPERVISOR_PID, pid)
+            }
+            try {
+                ContextCompat.startForegroundService(application, intent)
+            } catch (e: Exception) {
+                io.nekohasekai.sagernet.ktx.Logs.w("ROOT recovery service launch unavailable", e)
+                android.widget.Toast.makeText(application, R.string.root_cleanup_unconfirmed,
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))
 
