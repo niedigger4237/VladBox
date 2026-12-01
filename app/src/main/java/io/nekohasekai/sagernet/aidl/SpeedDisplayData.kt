@@ -19,4 +19,6 @@ data class SpeedDisplayData(
     // Identity and monotonic measurement time of the producing core session.
     val sessionId: Long = 0L,
     val sampledAtMs: Long = 0L,
+    // A counter synchronization is not a measured speed (including zero).
+    val rateValid: Boolean = true,
 ) : Parcelable
