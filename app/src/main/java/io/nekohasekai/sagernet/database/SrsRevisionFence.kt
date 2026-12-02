@@ -33,7 +33,7 @@ internal class SrsRevisionFence(private val directory: File, private val syncDir
         } finally { temp.delete() }
     }
     fun ticket(name: String) = Ticket(name, read(".srs-epoch"), read(key(name)))
-    fun isCurrent(ticket: Ticket): Boolean = ticket == ticket(ticket.name)
+    fun isCurrent(expected: Ticket): Boolean = expected == ticket(expected.name)
     fun changed(name: String) = bump(key(name))
     fun replacedAll() = bump(".srs-epoch")
 }
