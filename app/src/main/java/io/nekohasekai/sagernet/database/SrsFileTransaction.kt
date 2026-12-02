@@ -92,7 +92,7 @@ internal class SrsFileTransaction(
             if (old.existed) publishCopy(safe(active, "old-$i"), target, safe(active, "restore-$i"))
             else check(target.delete() || !target.exists()) { "Cannot roll back SRS file" }
         }
-        restoreDeleted(journal.deleted)
+        if (journal.deleted.isNotEmpty()) restoreDeleted(journal.deleted)
         syncDirectory(directory)
         finish()
     }
