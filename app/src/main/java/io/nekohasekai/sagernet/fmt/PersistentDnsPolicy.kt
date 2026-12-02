@@ -99,6 +99,12 @@ internal object PersistentDnsPolicy {
         return scope(config, proxyId, routeProfile, generation, network = network)
     }
 
+    /** Autonomous boot uses memory, so a handover must not invalidate the
+     * boot input revision through a write to the disk cache generation.
+     * Manual cache clearing still changes the persisted generation. */
+    fun invalidateRootScopeOnHandover(persistentRequested: Boolean, bootRequested: Boolean): Boolean =
+        persistentRequested && !bootRequested
+
     /** Autonomous ROOT starts cannot recapture Android's network context.
      * Only admit a disk scope at an interactive start with known identity.
      * The standalone core still owns live network changes. */
