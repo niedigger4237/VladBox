@@ -24,6 +24,55 @@ class SnLinkIntegrityTest {
     }
     private fun rejects(link: String) = assertTrue(runCatching { parseUniversal(link) }.isFailure)
 
+    @Test fun everyRegisteredTypeMatchesItsCurrentSerializerVersion() {
+        assertEquals(TypeMap.keys.toSet(), SnProfileSchema.entries.keys.toSet())
+        for ((type, schema) in SnProfileSchema.entries) {
+            val bean = schema.newBean().apply {
+                initializeDefaultValues()
+                serverAddress = "example.org"
+                serverPort = 443
+                name = "Schema fixture"
+            }
+            val bytes = KryoConverters.serialize(bean)
+            val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
+            try {
+                assertEquals(type, schema.maxVersion, input.readInt())
+            } finally {
+                input.close()
+            }
+            assertEquals(type, TypeMap.reversed[io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).type])
+        }
+    }
+
+    @Test fun legacySocksVersionZeroKeepsCredentialsAndDefaults() {
+        val bytes = ByteArrayOutputStream().let { out ->
+            val buffer = com.esotericsoftware.kryo.io.ByteBufferOutput(out)
+            buffer.writeInt(0)
+            buffer.writeString("example.org")
+            buffer.writeInt(1080)
+            buffer.writeString("legacy-user")
+            buffer.writeString("legacy-pass")
+            buffer.writeInt(1)
+            buffer.writeString("Legacy SOCKS")
+            buffer.writeString("")
+            buffer.writeString("")
+            buffer.close()
+            out.toByteArray()
+        }
+        for (link in listOf("sn://socks:" + base64(bytes), "sn://socks?" + SnPayload.encode(bytes))) {
+            val bean = parseUniversal(link) as io.nekohasekai.sagernet.fmt.socks.SOCKSBean
+            assertEquals("legacy-user", bean.username)
+            assertEquals("legacy-pass", bean.password)
+            assertEquals("Legacy SOCKS", bean.name)
+            assertEquals(1080, bean.serverPort.toInt())
+            assertEquals(io.nekohasekai.sagernet.fmt.socks.SOCKSBean.PROTOCOL_SOCKS5, bean.protocol.toInt())
+            assertFalse(bean.sUoT)
+            assertEquals("", bean.outboundDialer)
+            val restored = parseUniversal(bean.toUniversalLink())
+            assertArrayEquals(KryoConverters.serialize(bean), KryoConverters.serialize(restored))
+        }
+    }
+
     @Test fun modernAndLegacyLinksPreserveProfile() {
         val original = profile()
         val bytes = KryoConverters.serialize(original)

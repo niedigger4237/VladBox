@@ -68,3 +68,8 @@ Do not add unsupported Xray or standard URI protocol claims merely to fill the m
 - Shared URI builder: only the authority is modified when adding an explicit default port; never replace matching path/query text.
 - XHTTP standard capability: validate normalized transport equivalence after share conversion; otherwise use the existing SN fallback in compact exports.
 - Tests compare selected original connection fields directly. The JVM suite and device/third-party checks are still required. Non-standard protocol extensions are not claimed to be universally portable.
+
+
+## Stage 5.1 — SN schema inventory
+
+The compressed URI uses sn://type?payload (zlib and Base64URL), and the legacy URI uses sn://type:payload (uncompressed Base64). Both share the same binary schema. The outer versions are now declared in SnProfileSchema; the current serializers are checked against the registry without changing their wire format. Nested StandardV2RayBean, AbstractBean metadata and subscription versions remain independently checked. The SOCKS v0 test constructs the historical layout directly rather than merely wrapping current bytes in the legacy URI.
