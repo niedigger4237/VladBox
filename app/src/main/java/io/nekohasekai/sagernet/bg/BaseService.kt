@@ -784,7 +784,10 @@ class BaseService {
                 // identity even when the user stops before debounce completes.
                 if (ordinaryVpn && DataStore.dnsCacheStorage == "persistent") {
                     DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
-                } else if (externalRoot && DataStore.dnsRootCacheStorage == "persistent") {
+                } else if (externalRoot &&
+                    io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.invalidateRootScopeOnHandover(
+                        DataStore.dnsRootCacheStorage == "persistent",
+                        DataStore.configurationStore.getBoolean("startOnBoot", false))) {
                     DataStore.dnsRootCacheGeneration = java.util.UUID.randomUUID().toString()
                 }
             }
