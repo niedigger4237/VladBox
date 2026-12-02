@@ -27,6 +27,7 @@ internal object SrsDownloads {
 
     suspend fun install(file: File, source: String, label: String,
                                                admission: BackupAssets.Admission): Boolean {
+        require(!SrsSourcePolicy.protectedLocal(file.name)) { "Built-in local SRS cannot be downloaded" }
         BackupAssets.requireCurrent(admission.ticket)
         return withDownloadedSrs(file, source) { temp ->
             val operation = currentCoroutineContext()
