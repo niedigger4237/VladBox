@@ -8,6 +8,7 @@ on:
       - .github/workflows/legacy-cleanup-baseline.yml
       - app/build.gradle.kts
       - app/proguard-rules.pro
+      - buildScript/test/legacy_r8_audit.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,4 +20,5 @@ jobs:
       compile_only: false
       run_unit_tests: true
       force_core_rebuild: false
+      r8_audit: true
     secrets: inherit

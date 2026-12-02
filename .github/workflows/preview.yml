@@ -14,6 +14,9 @@ on:
       force_core_rebuild:
         type: boolean
         default: false
+      r8_audit:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       fast:
@@ -136,6 +139,18 @@ jobs:
           test -d "$APK"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK" >> "$GITHUB_ENV"
+      - name: Collect R8 and APK baseline
+        if: ${{ !inputs.compile_only && inputs.r8_audit }}
+        run: |
+          python3 buildScript/test/legacy_r8_audit.py --self-test
+          python3 buildScript/test/legacy_r8_audit.py --apk-dir "$APK" --mapping-dir app/build/outputs/mapping/previewRelease --output audit-output/r8
+      - name: Upload R8 audit evidence
+        if: ${{ always() && !inputs.compile_only && inputs.r8_audit }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: R8-audit-report
+          path: audit-output/r8/
+          if-no-files-found: warn
       - name: Upload Gradle profile
         if: always()
         uses: actions/upload-artifact@v6
