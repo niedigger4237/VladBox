@@ -399,8 +399,7 @@ class AssetsActivity : ThemedActivity() {
                 val target = withContext(Dispatchers.IO) { BackupAssets.sourceTarget(file.name) }
                 if (loading || isFinishing || isDestroyed) return@launch
                 val choices = mutableListOf<Pair<String, String?>>()
-                SrsSourcePolicy.providerUrl(0, file.name)?.let { choices.add("SagerNet" to it) }
-                SrsSourcePolicy.providerUrl(5, file.name)?.let { choices.add("RunetFreedom" to it) }
+                SrsSourcePolicy.candidates(file.name).forEach { choices.add(SrsSourcePolicy.label(it) to it) }
                 if (!SrsSourcePolicy.protectedLocal(file.name)) choices.add("Custom URL" to null)
                 choices.add("Local — no updates" to null)
                 MaterialAlertDialogBuilder(this@AssetsActivity)
@@ -525,7 +524,10 @@ class AssetsActivity : ThemedActivity() {
                             for (url in SrsSourcePolicy.candidates(file.name)) {
                                 try {
                                     withDownloadedSrs(file, url) { temp ->
-                                        if (SrsMetadata.identity(temp) == target.identity) matches.add(url)
+                                        if (SrsMetadata.identity(temp) == target.identity) {
+                                            require(temp.inputStream().buffered().use { io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(it) }) { "Invalid SRS candidate" }
+                                            matches.add(url)
+                                        }
                                     }
                                 } catch (e: Exception) {
                                     if (e is CancellationException) throw e
