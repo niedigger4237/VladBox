@@ -58,12 +58,13 @@ class DnsRulesActivity : ThemedActivity() {
         LaunchedEffect(Unit) {
             try {
                 withContext(Dispatchers.IO) {
-                    val id = RouteProfiles.selectedId()
-                    val json = DataStore.activeDnsRulesJson
-                    val name = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()
+                    val routing = RouteProfiles.activeInputs()
+                    val id = routing.id
+                    val json = routing.dnsRulesJson ?: "[]"
+                    val name = routing.name
                     val parsed = ManagedDnsRules.decode(json)
                     val modernMode = DataStore.dnsEngineMode == "modern"
-                    val useRemote = DataStore.dnsMain != "direct_only"
+                    val useRemote = routing.dnsMain != "direct_only"
                     val useBootstrap = DataStore.dnsBootstrapPreset != "system"
                     val sets = SagerNet.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geosite-[A-Za-z0-9._!-]+[.]srs")) }
@@ -71,7 +72,7 @@ class DnsRulesActivity : ThemedActivity() {
                     val geoIp = (SagerNet.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geoip-[A-Za-z0-9._!-]+[.]srs")) }
                         .map { "geoip:" + it.name.removePrefix("geoip-").removeSuffix(".srs") } + "geoip:private").distinct().sorted()
-                    val sources = SagerDatabase.rulesDao.allRules().filter { it.domains.isNotBlank() }
+                    val sources = routing.rules.filter { it.domains.isNotBlank() }
                         .map { it.displayName() to it.domains }
                     withContext(Dispatchers.Main) {
                         bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources

@@ -242,17 +242,17 @@ object ProfileManager {
     }
 
     suspend fun updateRule(rule: RuleEntity) {
-        SagerDatabase.rulesDao.updateRule(rule)
+        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.updateRule(rule) }
         ruleIterator { onUpdated(rule) }
     }
 
     suspend fun deleteRule(ruleId: Long) {
-        SagerDatabase.rulesDao.deleteById(ruleId)
+        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteById(ruleId) }
         ruleIterator { onRemoved(ruleId) }
     }
 
     suspend fun deleteRules(rules: List<RuleEntity>) {
-        SagerDatabase.rulesDao.deleteRules(rules)
+        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteRules(rules) }
         ruleIterator {
             rules.forEach {
                 onRemoved(it.id)

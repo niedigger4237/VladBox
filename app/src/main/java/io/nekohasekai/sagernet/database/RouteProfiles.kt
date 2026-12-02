@@ -90,38 +90,47 @@ object RouteProfiles {
         Backup(selected, items)
     }
 
-    /** Replace all routing profiles only for a validated full Rules backup.
-     * Legacy active-only backups retain inactive profiles.
-     */
-    @Synchronized
-    internal fun restoreBackup(backup: Backup) = withDependencyFence {
-        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-        val validated = decodeBackup(encodeBackup(backup))
-        val previous = backupSnapshot()
-        val target = validated.profiles.first { it.id == validated.selected }
-        fun applyActive(item: Snapshot) {
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.rulesDao.reset()
-                SagerDatabase.rulesDao.insert(item.rules.map { it.copy() })
-            }
-            io.nekohasekai.sagernet.database.preference.PublicDatabase.instance.runInTransaction {
-                DataStore.routeFinal = item.routeFinal
-                DataStore.dnsMain = item.dnsMain
-                DataStore.activeDnsRulesJson = item.dnsRulesJson ?: "[]"
-            }
+    /** Capture only the active inputs while holding the same fence as profile switching.
+     * ConfigBuilder uses this detached view after releasing the lock. */
+    internal fun activeInputs(): Snapshot = withDependencyFence {
+        val stored = readSnapshot()
+        stored.profiles.first { it.id == stored.selected }.copy(
+            rules = SagerDatabase.rulesDao.allRules(),
+            routeFinal = DataStore.routeFinal,
+            dnsMain = DataStore.dnsMain,
+            dnsRulesJson = DataStore.activeDnsRulesJson
+        )
+    }
+
+    private fun applyActive(backup: Backup) {
+        val target = backup.profiles.first { it.id == backup.selected }
+        SagerDatabase.instance.runInTransaction {
+            SagerDatabase.rulesDao.reset()
+            SagerDatabase.rulesDao.insert(target.rules.map { it.copy() })
         }
-        try {
-            applyActive(target)
-            persist(validated.profiles, validated.selected)
-        } catch (e: Exception) {
-            runCatching {
-                applyActive(previous.profiles.first { it.id == previous.selected })
-                persist(previous.profiles, previous.selected)
-            }.onFailure { e.addSuppressed(it) }
-            throw e
-        }
+        io.nekohasekai.sagernet.database.preference.PublicDatabase.instance.runInTransaction {
+            DataStore.routeFinal = target.routeFinal
+            DataStore.dnsMain = target.dnsMain
+            DataStore.activeDnsRulesJson = target.dnsRulesJson ?: "[]"
         }
     }
+
+    private fun transition(previous: Backup, next: Backup) {
+        val validated = decodeBackup(encodeBackup(next))
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            RouteSwitchTransaction.apply(previous, validated, ::applyActive) {
+                persist(it.profiles, it.selected)
+            }
+        }
+    }
+
+    /** Replace all routing profiles only for a validated full Rules backup.
+     * Legacy active-only backups retain inactive profiles. */
+    @Synchronized
+    internal fun restoreBackup(backup: Backup) = withDependencyFence {
+        transition(backupSnapshot(), backup)
+    }
+
     private val type = TypeToken.getParameterized(List::class.java, Snapshot::class.java).type
     private val storage by lazy {
         val directory = SagerNet.application.filesDir.canonicalFile
@@ -191,51 +200,24 @@ object RouteProfiles {
     }
 
     /** Save the active profile before switching; never modify another profile's rules. */
-    @Synchronized
-    fun select(id: String) = withDependencyFence {
-        val snapshot = readSnapshot()
-        if (id == snapshot.selected) return@withDependencyFence
-        val profiles = snapshot.profiles
-        val current = profiles.firstOrNull { it.id == snapshot.selected } ?: error("Current profile missing")
-        val target = profiles.firstOrNull { it.id == id } ?: error("Profile missing")
-        if (id == "default") {
-            target.rules.forEach { rule ->
-                if (rule.name == "Analysis" &&
-                    rule.domains == "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com") {
-                    rule.domains = "appcenter.ms\nfirebase.io\ncrashlytics.com"
-                }
+    fun select(id: String) {
+        val changed = withDependencyFence {
+            val previous = backupSnapshot()
+            if (id == previous.selected) return@withDependencyFence false
+            require(previous.profiles.any { it.id == id }) { "Profile missing" }
+            val profiles = previous.profiles.map { item ->
+                if (item.id == id && id == "default") item.copy(rules = item.rules.map { rule ->
+                    if (rule.name == "Analysis" &&
+                        rule.domains == "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com") {
+                        rule.copy(domains = "appcenter.ms\nfirebase.io\ncrashlytics.com")
+                    } else rule
+                }) else item
             }
+            transition(previous, Backup(id, profiles))
+            true
         }
-        current.rules = SagerDatabase.rulesDao.allRules()
-        current.routeFinal = DataStore.routeFinal
-        current.dnsMain = DataStore.dnsMain
-        current.dnsRulesJson = DataStore.activeDnsRulesJson
-        val previousDnsRules = DataStore.activeDnsRulesJson
-        val previousRules = current.rules
-        val previousFinal = current.routeFinal
-        val previousDns = current.dnsMain
-        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-            try {
-                SagerDatabase.instance.runInTransaction {
-                    SagerDatabase.rulesDao.reset()
-                    SagerDatabase.rulesDao.insert(target.rules.map { it.copy() })
-                }
-                DataStore.routeFinal = target.routeFinal
-                DataStore.dnsMain = target.dnsMain
-                DataStore.activeDnsRulesJson = target.dnsRulesJson ?: "[]"
-                persist(profiles, id)
-            } catch (e: Exception) {
-                SagerDatabase.instance.runInTransaction {
-                    SagerDatabase.rulesDao.reset()
-                    SagerDatabase.rulesDao.insert(previousRules.map { it.copy() })
-                }
-                DataStore.routeFinal = previousFinal
-                DataStore.dnsMain = previousDns
-                DataStore.activeDnsRulesJson = previousDnsRules
-                throw e
-            }
-        }
-        SagerNet.reloadService()
+        // Reload only after publishing the new selection and releasing the fence.
+        if (changed) SagerNet.reloadService()
     }
 
     internal fun copiedProfile(source: Snapshot, id: String, name: String): Snapshot {
@@ -295,12 +277,13 @@ object RouteProfiles {
         persist(updated.profiles, updated.selected)
     }
 
-    @Synchronized
-    fun saveActiveDnsRules(id: String, expected: String, updated: String) = withDependencyFence {
-        check(id == selectedId()) { "Routing profile changed. Reopen DNS Rules." }
-        check(expected == DataStore.activeDnsRulesJson) { "DNS rules changed. Reopen DNS Rules." }
-        io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(updated)
-        DataStore.activeDnsRulesJson = updated
+    fun saveActiveDnsRules(id: String, expected: String, updated: String) {
+        withDependencyFence {
+            check(id == selectedId()) { "Routing profile changed. Reopen DNS Rules." }
+            check(expected == DataStore.activeDnsRulesJson) { "DNS rules changed. Reopen DNS Rules." }
+            io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(updated)
+            DataStore.activeDnsRulesJson = updated
+        }
         SagerNet.reloadService()
     }
 

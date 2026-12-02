@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.bg.TunAddressPlan
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_CONFIG
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.ConfigBuildResult.IndexEntity
@@ -147,7 +148,8 @@ fun buildConfig(
         ).toMutableList()
     }
 
-    val extraRules = if (forTest) listOf() else SagerDatabase.rulesDao.enabledRules().filter { rule ->
+    val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
+    val extraRules = routingInputs?.rules.orEmpty().filter { it.enabled }.filter { rule ->
         val mode = DataStore.serviceMode
         RouteAdvancedConditions.supported(rule.config, rule.network, mode == Key.MODE_VPN,
             mode == Key.MODE_ROOT_TUN, rule.outbound).also { supported ->
@@ -175,8 +177,8 @@ fun buildConfig(
     val isRootTproxy = inboundPlan.tproxy
     val isRootSocksHelper = inboundPlan.socksHelper
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
-    val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(DataStore.routeFinal, forTest)
-    val dnsRouting = DnsRoutingPolicy.resolve(DataStore.dnsMain, forTest, defaultOutboundDirect)
+    val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(routingInputs?.routeFinal ?: "proxy", forTest)
+    val dnsRouting = DnsRoutingPolicy.resolve(routingInputs?.dnsMain ?: "direct", forTest, defaultOutboundDirect)
     val remoteDns = (if (dnsRouting.useRemote) DnsPresets.remote() else "").split("\n")
         .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
     val directDNS = DnsPresets.direct().split("\n")
@@ -937,7 +939,7 @@ fun buildConfig(
         // Explicit DNS rules override automatic route-derived DNS rules.
         // The mandatory server bootstrap rules inserted below retain priority.
         if (modernDns && !forTest) {
-            val managedRules = ManagedDnsRules.decode(DataStore.activeDnsRulesJson)
+            val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: "[]")
             val bootstrapAvailable = bootstrap != null
             val activeRules = ManagedDnsRules.effective(managedRules, dnsRouting.useRemote, bootstrapAvailable)
             val dnsRuleSets = activeRules.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
