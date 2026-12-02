@@ -73,8 +73,8 @@ class SagerNet : Application(),
                     assets.open("$prefix/$name").use { input ->
                         temporary.outputStream().use { output -> input.copyTo(output) }
                     }
-                    temporary.inputStream().use { input ->
-                        check(input.read() == 0x53 && input.read() == 0x52 && input.read() == 0x53) {
+                    temporary.inputStream().buffered().use { input ->
+                        check(io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(input)) {
                             "Invalid bundled SRS: $name"
                         }
                     }
