@@ -1,11 +1,13 @@
 name: Legacy cleanup baseline
-# One-time branch-scoped baseline; ordinary source pushes do not trigger this build.
+# Branch-scoped APK regression for dependency/shrinker changes; ordinary Kotlin pushes do not trigger.
 on:
   push:
     branches:
       - audit/legacy-cleanup
     paths:
       - .github/workflows/legacy-cleanup-baseline.yml
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
   workflow_dispatch:
 permissions:
   contents: read
