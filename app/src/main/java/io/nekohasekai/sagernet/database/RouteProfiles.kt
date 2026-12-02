@@ -238,15 +238,43 @@ object RouteProfiles {
         SagerNet.reloadService()
     }
 
+    internal fun copiedProfile(source: Snapshot, id: String, name: String): Snapshot {
+        require(id.isNotBlank() && id != source.id && id != "default") { "Invalid new profile ID" }
+        require(name.isNotBlank()) { "Profile name cannot be empty" }
+        // Preserve effective priority, including legacy equal-order rows.
+        val rules = source.rules.sortedWith(compareBy<RuleEntity> { it.userOrder }.thenBy { it.id })
+            .map { it.copy(id = 0L, packages = it.packages.toSet()) }
+        return Snapshot(id, name.trim(), rules, source.routeFinal, source.dnsMain,
+            source.dnsRulesJson ?: "[]")
+    }
+
+    internal fun withoutProfile(snapshot: Backup, id: String): Backup {
+        require(id != "default") { "Default profile cannot be deleted" }
+        require(id != snapshot.selected) { "Select another routing profile before deleting the active profile" }
+        require(snapshot.profiles.any { it.id == id }) { "Profile not found" }
+        return snapshot.copy(profiles = snapshot.profiles.filterNot { it.id == id })
+    }
+
+    @Synchronized
+    fun duplicate(sourceId: String, name: String): String = withDependencyFence {
+        val snapshot = backupSnapshot()
+        val source = snapshot.profiles.firstOrNull { it.id == sourceId } ?: error("Profile not found")
+        val id = UUID.randomUUID().toString()
+        persist(snapshot.profiles + copiedProfile(source, id, name), snapshot.selected)
+        id
+    }
+
     @Synchronized
     fun create(name: String, copyActive: Boolean = false): String = withDependencyFence {
         require(name.isNotBlank()) { "Profile name cannot be empty" }
         val snapshot = readSnapshot()
         val profiles = snapshot.profiles.toMutableList()
         val id = UUID.randomUUID().toString()
-        val rules = if (copyActive) SagerDatabase.rulesDao.allRules().map { it.copy(id = 0L) } else emptyList()
-        profiles.add(Snapshot(id, name.trim(), rules, DataStore.routeFinal, DataStore.dnsMain,
-            if (copyActive) DataStore.activeDnsRulesJson else "[]"))
+        val fresh = if (copyActive) {
+            val source = backupSnapshot().profiles.first { it.id == snapshot.selected }
+            copiedProfile(source, id, name)
+        } else Snapshot(id, name.trim(), emptyList(), DataStore.routeFinal, DataStore.dnsMain, "[]")
+        profiles.add(fresh)
         persist(profiles, snapshot.selected)
         id
     }
@@ -256,18 +284,15 @@ object RouteProfiles {
         require(name.isNotBlank())
         val snapshot = readSnapshot()
         val profiles = snapshot.profiles
-        profiles.first { it.id == id }.name = name.trim()
+        val target = profiles.firstOrNull { it.id == id } ?: error("Profile not found")
+        target.name = name.trim()
         persist(profiles, snapshot.selected)
     }
 
     @Synchronized
     fun delete(id: String) = withDependencyFence {
-        require(id != "default") { "Default profile cannot be deleted" }
-        if (id == selectedId()) select("default")
-        val snapshot = readSnapshot()
-        val profiles = snapshot.profiles.toMutableList()
-        check(profiles.removeAll { it.id == id }) { "Profile not found" }
-        persist(profiles, snapshot.selected)
+        val updated = withoutProfile(readSnapshot(), id)
+        persist(updated.profiles, updated.selected)
     }
 
     @Synchronized

@@ -201,19 +201,22 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
     }
 
-    private fun profileNameDialog(id: String? = null) {
+    private fun profileNameDialog(id: String? = null, duplicate: Boolean = false) {
         val input = EditText(requireContext()).apply {
             hint = "Profile name"
             setSingleLine()
-            setText(RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty())
+            val original = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()
+            setText(if (duplicate) "$original copy" else original)
         }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(if (id == null) "New routing profile" else "Rename profile")
+            .setTitle(if (duplicate) "Duplicate routing profile" else if (id == null) "New routing profile" else "Rename profile")
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) profileAction {
-                    if (id == null) RouteProfiles.create(name) else RouteProfiles.rename(id, name)
+                    if (id == null) RouteProfiles.create(name)
+                    else if (duplicate) RouteProfiles.duplicate(id, name)
+                    else RouteProfiles.rename(id, name)
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -228,13 +231,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         ruleListView.visibility = View.GONE
         (profileHome.parent as View).visibility = View.VISIBLE
         profileHome.removeAllViews()
-        val selected = RouteProfiles.selectedId()
-        val tiles = RouteProfiles.all().map { profile ->
-            val active = profile.id == selected
+        val snapshot = RouteProfiles.backupSnapshot()
+        val tiles = snapshot.profiles.map { profile ->
+            val active = profile.id == snapshot.selected
             io.nekohasekai.sagernet.ui.compose.RouteProfileTile(
                 profile.id, profile.name, active,
-                if (active) DataStore.routeFinal else profile.routeFinal,
-                if (active) ruleAdapter.ruleList.size else profile.rules.size
+                profile.routeFinal,
+                profile.rules.size
             )
         }
         val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -244,6 +247,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             select = { id -> profileAction { RouteProfiles.select(id) } },
             edit = { openRules() },
             rename = { id -> profileNameDialog(id) },
+            duplicate = { id -> profileNameDialog(id, duplicate = true) },
             delete = { id ->
                 val profile = RouteProfiles.all().firstOrNull { it.id == id }
                 if (profile != null) MaterialAlertDialogBuilder(requireContext())

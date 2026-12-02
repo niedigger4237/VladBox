@@ -63,22 +63,24 @@ class RouteProfilesActivity : ThemedActivity() {
         }
     }
 
-    private fun nameDialog(profileId: String?) {
+    private fun nameDialog(profileId: String?, duplicate: Boolean = false) {
         val input = EditText(this).apply {
             hint = "Profile name"
             setSingleLine(true)
             setPadding(32, 16, 32, 16)
             if (profileId != null) {
-                setText(RouteProfiles.all().firstOrNull { it.id == profileId }?.name.orEmpty())
+                val original = RouteProfiles.all().firstOrNull { it.id == profileId }?.name.orEmpty()
+                setText(if (duplicate) "$original copy" else original)
             }
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (profileId == null) "New routing profile" else "Rename profile")
+            .setTitle(if (duplicate) "Duplicate routing profile" else if (profileId == null) "New routing profile" else "Rename profile")
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotBlank()) perform {
                     if (profileId == null) RouteProfiles.create(name)
+                    else if (duplicate) RouteProfiles.duplicate(profileId, name)
                     else RouteProfiles.rename(profileId, name)
                 }
             }
@@ -87,11 +89,11 @@ class RouteProfilesActivity : ThemedActivity() {
 
     private fun refresh() {
         cards.removeAllViews()
-        val selected = RouteProfiles.selectedId()
+        val snapshot = RouteProfiles.backupSnapshot()
         val density = resources.displayMetrics.density
         fun dp(n: Int) = (n * density).toInt()
-        for (profile in RouteProfiles.all()) {
-            val active = profile.id == selected
+        for (profile in snapshot.profiles) {
+            val active = profile.id == snapshot.selected
             val card = MaterialCardView(this).apply {
                 radius = dp(24).toFloat()
                 cardElevation = 0f
@@ -111,7 +113,7 @@ class RouteProfilesActivity : ThemedActivity() {
                 textSize = 20f
             }
             column.addView(title)
-            val count = RouteProfiles.ruleCount(profile)
+            val count = profile.rules.size
             column.addView(TextView(this).apply {
                 text = "${profile.routeFinal} · $count rules"
                 textSize = 13f
@@ -135,7 +137,8 @@ class RouteProfilesActivity : ThemedActivity() {
                 if (active) finish() else perform { RouteProfiles.select(profile.id) }
             }
             action("Rename") { nameDialog(profile.id) }
-            if (profile.id != "default") {
+            action("Duplicate") { nameDialog(profile.id, duplicate = true) }
+            if (profile.id != "default" && !active) {
                 action("Delete") {
                     MaterialAlertDialogBuilder(this)
                         .setTitle("Delete ${profile.name}?")

@@ -20,7 +20,8 @@ import io.nekohasekai.sagernet.R
 data class RouteProfileTile(val id: String, val name: String, val active: Boolean, val outbound: String, val count: Int)
 
 fun installRouteProfiles(host: ComposeView, profiles: List<RouteProfileTile>, create: () -> Unit,
-    select: (String) -> Unit, edit: () -> Unit, rename: (String) -> Unit, delete: (String) -> Unit) {
+    select: (String) -> Unit, edit: () -> Unit, rename: (String) -> Unit, delete: (String) -> Unit,
+    duplicate: (String) -> Unit) {
     host.setContent {
         HubTheme {
             val colors = MaterialTheme.colorScheme
@@ -47,7 +48,8 @@ fun installRouteProfiles(host: ComposeView, profiles: List<RouteProfileTile>, cr
                                         IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More") }
                                         DropdownMenu(menu, { menu = false }) {
                                             DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; rename(profile.id) })
-                                            if (profile.id != "default") DropdownMenuItem(text = { Text("Delete", color = colors.error) }, onClick = { menu = false; delete(profile.id) })
+                                            DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; duplicate(profile.id) })
+                                            if (profile.id != "default" && !profile.active) DropdownMenuItem(text = { Text("Delete", color = colors.error) }, onClick = { menu = false; delete(profile.id) })
                                         }
                                     }
                                 }
