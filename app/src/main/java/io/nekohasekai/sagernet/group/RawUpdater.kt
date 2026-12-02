@@ -252,10 +252,10 @@ object RawUpdater : GroupUpdater() {
 
         // Detect Xray before generic JSON/YAML and preserve its validation errors.
         // JSONTokener also accepts bare words; only structured JSON is a config.
-        val jsonCandidate = if (normalized.startsWith("{") || normalized.startsWith("[")) {
-            runCatching { JSONTokener(normalized).nextValue() }.getOrNull()
-        } else null
+        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized) else null
+        val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
+            require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
         }
 

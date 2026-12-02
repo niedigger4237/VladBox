@@ -30,6 +30,31 @@ class ClipboardLinksImportTest {
         assertEquals(links.map { it.substringAfterLast('#') }, beans.map { it.name })
     }
 
+    private val xray = """{"protocol":"vless","settings":{"address":"example.org","port":443,"id":"00000000-0000-4000-8000-000000000001"}}"""
+
+    @Test fun xrayClipboardAndFileNameUseManagedParser() = runBlocking {
+        var recognized = false
+        val beans = RawUpdater.parseRaw("\uFEFF" + xray + "\r\n", "Example VPN.json",
+            onXrayProfiles = { recognized = true })!!
+        assertTrue(recognized)
+        assertEquals("Example VPN", beans.single().name)
+        assertEquals("example.org", beans.single().serverAddress)
+    }
+
+    @Test fun rejectsTrailingXrayDataAndInvalidBatchBeforeCallbacks() = runBlocking {
+        for (input in listOf(xray + xray, xray + " garbage",
+            """[$xray,{"protocol":"unsupported","settings":{}}]""")) {
+            var recognized = false
+            var chains = false
+            assertTrue(runCatching {
+                RawUpdater.parseRaw(input, onXrayChains = { chains = true },
+                    onXrayProfiles = { recognized = true })
+            }.isFailure)
+            assertFalse(recognized)
+            assertFalse(chains)
+        }
+    }
+
     @Test fun subscriptionLinkStillPropagates() = runBlocking {
         val result = runCatching { RawUpdater.parseRaw("clash://install-config?url=https%3A%2F%2Fexample.org%2Fsub") }
         assertTrue(result.exceptionOrNull() is SubscriptionFoundException)

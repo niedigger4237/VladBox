@@ -44,3 +44,15 @@ This is a source-code capability inventory, not proof of third-party interoperab
 The first additional regression fixture exercises every public persisted WireGuardBean field and inherited AbstractBean field, including AWG 3.1, auto MTU, NAT and dialer options. It is deliberately synthetic and tests serialization only, not the validity of a runtime tunnel configuration.
 
 Do not add unsupported Xray or standard URI protocol claims merely to fill the matrix.
+
+
+## Stage 3 — Xray JSON import
+
+- Modern and legacy account layouts: protocol-specific fields and credential types.
+- Transport envelopes: reject mixed nested XHTTP settings, conflicting transport aliases and invalid gRPC/mKCP values.
+- TLS/REALITY: shared primary and download validation, explicit hybrid mode, conflicting aliases, TLS version range.
+- Additional profiles: HTTP, SOCKS5, Shadowsocks, single-peer WireGuard and Hysteria2.
+- Mixed native chains: reuse runtime TCP/UDP policy and preserve physical hop order. Unknown capabilities are not proof of compatibility.
+- File/clipboard path: reject trailing data for recognized Xray JSON, propagate validation errors and insert managed Xray profiles atomically.
+- Scope: imports managed outbound profiles, not the full Xray routing, DNS, or inbound policy. Subscription chains, Xray-specific unsupported parameters, and independent download detours remain unsupported.
+- Verification: regression workflow uses the existing Preview compile/test workflow without forcing a native rebuild. A successful device connection is not implied by these source changes.

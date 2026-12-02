@@ -163,7 +163,7 @@ object XrayJsonImport {
             if (dependencies[index].isNotBlank() && active(sock.opt("tcpFastOpen"))) {
                 throw IllegalArgumentException("Xray chained tcpFastOpen has no equivalent on an inner dialer")
             }
-            require(!obj(outbound, "mux").optBoolean("enabled")) { "Xray Mux.Cool is not equivalent to sing-box multiplex" }
+            require(!transportBoolean(obj(outbound, "mux"), "enabled")) { "Xray Mux.Cool is not equivalent to sing-box multiplex" }
             checkKeys(outbound, setOf("protocol", "tag", "settings", "streamSettings", "mux", "proxySettings", "remarks", "name"), "outbound")
             val settings = outbound.getJSONObject("settings")
             val tagName = meaningfulTag(outbound)
@@ -235,7 +235,7 @@ object XrayJsonImport {
             bean.initializeDefaultValues()
             readStream(bean, localStream)
             bean.initializeDefaultValues()
-            if (bean.type == "xhttp" && dependencies[index].isNotBlank()) {
+            if (bean.type == "xhttp") {
                 val extra = XhttpExtra.toSingBox(bean.xhttpExtra, bean.xhttpMode, bean.realityPubKey.isNotBlank())
                 val download = extra["download"] as? Map<*, *>
                 require(download?.get("detour") == null) { "Independent XHTTP download detour requires explicit conversion" }
@@ -548,8 +548,8 @@ object XrayJsonImport {
         // Xray uses seconds here; negative values have special meanings.
         for ((from, to) in listOf("tcpKeepAliveInterval" to "tcp_keep_alive_interval", "tcpKeepAliveIdle" to "tcp_keep_alive")) {
             if (sock.has(from)) {
-                val seconds = sock.getLong(from)
-                require(seconds >= 0) { "Unsupported Xray $from value" }
+                val seconds = sock.opt(from)?.toString()?.toLongOrNull()
+                require(seconds != null && seconds >= 0) { "Unsupported Xray $from value" }
                 if (seconds > 0) dialer.put(to, "${seconds}s")
             }
         }

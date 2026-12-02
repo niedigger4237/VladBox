@@ -380,7 +380,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     suspend fun import(proxies: List<AbstractBean>, xrayProfiles: Boolean = false, xrayChains: List<XrayJsonImport.ImportedChain> = emptyList()) {
         val targetId = DataStore.selectedGroupForImport()
-        if (xrayChains.isNotEmpty()) {
+        if (xrayProfiles || xrayChains.isNotEmpty()) {
             ProfileManager.createImportedChains(targetId, proxies, xrayChains)
         } else {
             for (proxy in proxies) ProfileManager.createProfile(targetId, proxy)
