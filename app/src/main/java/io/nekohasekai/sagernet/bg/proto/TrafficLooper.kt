@@ -98,11 +98,10 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             if (screen.value != sampleScreen) continue
             val validRate = sampleScreen.canPublishRate(lastSampleGeneration)
             lastSampleGeneration = sampleScreen.generation
-            val bytes = totals()
-            val session = activeLedger.sessionTotal(bytes)
-            val rates = activeLedger.sessionTotal(counters.mapValues { (_, item) ->
-                TrafficLedger.Bytes(item.rxRate, item.txRate)
-            })
+            val session = activeLedger.sessionTotal(counters, { it.rx }, { it.tx })
+            val rates = if (validRate) {
+                activeLedger.sessionTotal(counters, { it.rxRate }, { it.txRate })
+            } else TrafficLedger.Bytes()
             val bypass = counters[TAG_BYPASS]
             val speed = SpeedDisplayData(
                 if (validRate) rates.tx else 0L, if (validRate) rates.rx else 0L,
@@ -121,7 +120,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
                 data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 // The full per-profile totals are only consumed by the foreground
                 // activity. Final persistence drains native counters even when asleep.
-                val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
+                val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(totals()) else emptyMap()
                 data.binder.broadcast { callback ->
                     if (screen.value == sampleScreen && data.selectorSessionId == sessionId && data.state == BaseService.State.Connected &&
                         data.proxy === preparedOwner &&
