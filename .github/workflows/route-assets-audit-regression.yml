@@ -10,6 +10,9 @@ on:
       - app/build.gradle.kts
       - libcore/**
       - buildScript/lib/core/**
+      - buildScript/lib/assets.sh
+      - buildScript/rules/**
+      - buildScript/test/check_srs_envelope.py
       - .github/workflows/native-build.yml
       - .github/workflows/preview.yml
   workflow_dispatch:
