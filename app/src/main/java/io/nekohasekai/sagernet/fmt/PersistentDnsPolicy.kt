@@ -90,10 +90,22 @@ internal object PersistentDnsPolicy {
         val servers: List<String>, val privateDnsActive: Boolean, val privateDnsName: String?)
 
     fun vpnScope(config: String, proxyId: Long, routeProfile: String, generation: String,
-                 network: NetworkScope?): String? {
+                 network: NetworkScope?, networkResetEnabled: Boolean = true): String? {
+        // Without the handover restart, the immutable disk scope could be
+        // contaminated by answers from a different physical network.
+        if (!networkResetEnabled) return null
         if (network == null || network.bootCount < 0 || network.handle == 0L ||
             network.interfaceName.isBlank() || network.servers.isEmpty()) return null
         return scope(config, proxyId, routeProfile, generation, network = network)
+    }
+
+    /** Autonomous ROOT starts cannot recapture Android's network context.
+     * Only admit a disk scope at an interactive start with known identity.
+     * The standalone core still owns live network changes. */
+    fun rootScope(config: String, proxyId: Long, routeProfile: String, generation: String,
+                  network: NetworkScope?, autonomousRestart: Boolean): String? {
+        if (autonomousRestart) return null
+        return vpnScope(config, proxyId, routeProfile, generation, network)
     }
 
     fun scope(config: String, proxyId: Long, routeProfile: String, generation: String,
