@@ -16,7 +16,6 @@ import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.Executable
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.database.preference.KeyValuePair
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
@@ -195,8 +194,8 @@ class BackupFragment : NamedFragment() {
 
     fun Parcelable.toBase64Str(): String {
         val parcel = Parcel.obtain()
-        writeToParcel(parcel, 0)
         try {
+            writeToParcel(parcel, 0)
             return Util.b64EncodeUrlSafe(parcel.marshall())
         } finally {
             parcel.recycle()
@@ -275,19 +274,15 @@ class BackupFragment : NamedFragment() {
 
         val content = try {
             JSONObject((requireContext().contentResolver.openInputStream(file) ?: return).use {
-                it.bufferedReader().readText()
-            })
+                it.bufferedReader().use { reader ->
+                    BackupImportPlan.readBounded(reader)
+                }
+            }).also { BackupImportPlan.validateEnvelope(it) }
         } catch (e: Exception) {
             Logs.w(e)
             invalid()
             return
         }
-        val version = content.optInt("version", 0)
-        if (version < 1 || version > 1) {
-            invalid()
-            return
-        }
-
         onMainDispatcher {
             val import = LayoutImportBinding.inflate(layoutInflater)
             if (!content.has("profiles")) {
@@ -302,8 +297,9 @@ class BackupFragment : NamedFragment() {
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
                 .setView(import.root)
                 .setPositiveButton(R.string.backup_import) { _, _ ->
-                    SagerNet.stopService()
-
+                    val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked
+                    val selectedRules = import.backupRules.isVisible && import.backupRules.isChecked
+                    val selectedSettings = import.backupSettings.isVisible && import.backupSettings.isChecked
                     val binding = LayoutProgressBinding.inflate(layoutInflater)
                     binding.content.text = getString(R.string.backup_importing)
                     val dialog = AlertDialog.Builder(requireContext())
@@ -312,12 +308,10 @@ class BackupFragment : NamedFragment() {
                         .show()
                     runOnDefaultDispatcher {
                         runCatching {
-                            finishImport(
-                                content,
-                                import.backupConfigurations.isChecked,
-                                import.backupRules.isChecked,
-                                import.backupSettings.isChecked
-                            )
+                            val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings)
+                            // Do not interrupt the active VPN for an invalid file.
+                            SagerNet.stopService()
+                            finishImport(plan)
                             triggerFullRestart(requireContext())
                         }.onFailure {
                             Logs.w(it)
@@ -336,86 +330,33 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    fun finishImport(
-        content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
-    ) = io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-        val previousDnsRules = DataStore.activeDnsRulesJson
-        // Validate every DNS snapshot before any destructive database operation.
-        val routingBackup = if (rule && content.has("rules") && content.has("routingProfilesV1")) {
-            RouteProfiles.decodeBackup(content.getJSONObject("routingProfilesV1").toString())
-        } else null
-        val importedDnsRules = if (routingBackup == null && rule && content.has("rules")) {
-            (if (content.has("dnsRulesV1")) content.getJSONArray("dnsRulesV1").toString() else "[]").also {
-                io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(it)
+    private fun finishImport(plan: BackupImportPlan) =
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            val previousDnsRules = DataStore.activeDnsRulesJson
+            if (plan.profiles != null && plan.groups != null) {
+                SagerDatabase.proxyDao.reset()
+                SagerDatabase.proxyDao.insert(plan.profiles)
+                SagerDatabase.groupDao.reset()
+                SagerDatabase.groupDao.insert(plan.groups)
             }
-        } else previousDnsRules
-        if (profile && content.has("profiles")) {
-            val profiles = mutableListOf<ProxyEntity>()
-            val jsonProfiles = content.getJSONArray("profiles")
-            for (i in 0 until jsonProfiles.length()) {
-                val data = Util.b64Decode(jsonProfiles[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                profiles.add(ProxyEntity.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+            plan.legacyRules?.let { rules ->
+                SagerDatabase.instance.runInTransaction {
+                    SagerDatabase.rulesDao.reset()
+                    SagerDatabase.rulesDao.insert(rules)
+                }
             }
-            SagerDatabase.proxyDao.reset()
-            SagerDatabase.proxyDao.insert(profiles)
-
-            val groups = mutableListOf<ProxyGroup>()
-            val jsonGroups = content.getJSONArray("groups")
-            for (i in 0 until jsonGroups.length()) {
-                val data = Util.b64Decode(jsonGroups[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                groups.add(ProxyGroup.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+            plan.settings?.let { settings ->
+                // DNS rules belong to Rules, not Settings.
+                PublicDatabase.instance.runInTransaction {
+                    PublicDatabase.kvPairDao.reset()
+                    PublicDatabase.kvPairDao.insert(settings.filterNot { it.key == "activeDnsRulesV1" })
+                    PublicDatabase.kvPairDao.put(KeyValuePair("activeDnsRulesV1").put(previousDnsRules))
+                }
             }
-            SagerDatabase.groupDao.reset()
-            SagerDatabase.groupDao.insert(groups)
-        }
-        if (routingBackup == null && rule && content.has("rules")) {
-            val rules = mutableListOf<RuleEntity>()
-            val jsonRules = content.getJSONArray("rules")
-            for (i in 0 until jsonRules.length()) {
-                val data = Util.b64Decode(jsonRules[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                rules.add(ParcelizeBridge.createRule(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.rulesDao.reset()
-                SagerDatabase.rulesDao.insert(rules)
+            if (plan.routingBackup != null) {
+                RouteProfiles.restoreBackup(plan.routingBackup)
+            } else if (plan.legacyDnsRules != null) {
+                DataStore.activeDnsRulesJson = plan.legacyDnsRules
             }
         }
-        if (setting && content.has("settings")) {
-            val settings = mutableListOf<KeyValuePair>()
-            val jsonSettings = content.getJSONArray("settings")
-            for (i in 0 until jsonSettings.length()) {
-                val data = Util.b64Decode(jsonSettings[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                settings.add(KeyValuePair.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
-            }
-            // DNS rules belong to Rules, not Settings, including old backups.
-            PublicDatabase.instance.runInTransaction {
-                PublicDatabase.kvPairDao.reset()
-                PublicDatabase.kvPairDao.insert(settings.filterNot { it.key == "activeDnsRulesV1" })
-                PublicDatabase.kvPairDao.put(KeyValuePair("activeDnsRulesV1").put(previousDnsRules))
-            }
-        }
-        if (routingBackup != null) {
-            // Apply the profile's routeFinal/dnsMain after global settings.
-            RouteProfiles.restoreBackup(routingBackup)
-        } else {
-            DataStore.activeDnsRulesJson = importedDnsRules
-        }
-    }
-
 }
