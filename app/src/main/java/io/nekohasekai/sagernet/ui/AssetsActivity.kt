@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.BackupAssets
 import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
 import io.nekohasekai.sagernet.fmt.SrsMetadata
+import io.nekohasekai.sagernet.fmt.SrsDownloads
 import io.nekohasekai.sagernet.fmt.SrsTransfer
 import io.nekohasekai.sagernet.fmt.SrsCoreValidation
 import kotlinx.coroutines.Dispatchers
@@ -16,7 +17,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.provider.OpenableColumns
@@ -51,7 +51,6 @@ import io.nekohasekai.sagernet.databinding.LayoutAssetItemBinding
 import io.nekohasekai.sagernet.databinding.LayoutAssetsBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
-import libcore.Libcore
 import java.io.File
 import android.util.Log
 import java.util.Date
@@ -102,6 +101,8 @@ class AssetsActivity : ThemedActivity() {
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                     DropdownMenuItem(text = { Text(getString(R.string.route_rules_provider)) },
                                         onClick = { expanded = false; showProvider() })
+                                    DropdownMenuItem(text = { Text("Online SRS repository") },
+                                        onClick = { expanded = false; showOnlineCatalog() })
                                     DropdownMenuItem(text = { Text("Download / replace SRS rule sets") },
                                         onClick = { expanded = false; downloadSelectedRuleSets() })
                                     DropdownMenuItem(text = { Text("Update all installed SRS") },
@@ -123,7 +124,7 @@ class AssetsActivity : ThemedActivity() {
         val parent = layout.refreshLayout.parent as LinearLayout
         parent.addView(panel, parent.indexOfChild(layout.refreshLayout), LinearLayout.LayoutParams(-1, -2))
         io.nekohasekai.sagernet.ui.compose.installAssetsPanel(panel, assetCount, assetBytes, assetLoading, assetQuery,
-            update = { updateAllInstalledSrs() }, download = { downloadSelectedRuleSets() },
+            update = { updateAllInstalledSrs() }, download = { showOnlineCatalog() },
             search = { assetQuery.value = it; adapter.applyFilter() })
         layout.recyclerView.layoutManager = FixedLinearLayoutManager(layout.recyclerView)
         adapter = AssetAdapter()
@@ -222,6 +223,7 @@ class AssetsActivity : ThemedActivity() {
             R.id.action_import_file -> startFilesForResult(importFile, "*/*")
             R.id.action_geo_custom -> editSources()
             R.id.action_download_rule_sets -> downloadSelectedRuleSets()
+            R.id.action_online_srs -> showOnlineCatalog()
             R.id.action_update_all_srs -> updateAllInstalledSrs()
             R.id.action_geo_provider -> showProvider()
             R.id.action_srs_detect_sources -> detectSources()
@@ -276,6 +278,33 @@ class AssetsActivity : ThemedActivity() {
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
+    private fun showOnlineCatalog() {
+        if (loading) return
+        lifecycleScope.launch {
+            try {
+                val installed = withContext(Dispatchers.IO) {
+                    BackupAssets.withStableAssets {
+                        SagerNet.application.externalAssets.listFiles().orEmpty()
+                            .filter { it.isFile && it.name.endsWith(".srs", true) }
+                            .map { it.name }.toSet()
+                    }
+                }
+                if (loading || isFinishing || isDestroyed) return@launch
+                OnlineSrsPicker.show(this@AssetsActivity, installed) { item ->
+                    runSourceOperation {
+                        val changed = SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)
+                        if (changed) "Installed: ${item.name}" + reconnectHint(1)
+                        else "SRS unchanged: ${item.name}"
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+            }
+        }
+    }
+
     private fun downloadSelectedRuleSets() {
         if (loading) return
         val selectedProvider = DataStore.rulesProvider
@@ -306,7 +335,7 @@ class AssetsActivity : ThemedActivity() {
                                     skipped++
                                     continue
                                 }
-                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
+                                if (SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
                             } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
@@ -348,7 +377,7 @@ class AssetsActivity : ThemedActivity() {
                         }
                     }
                     admissions.forEach { (name, source, admission) ->
-                        if (downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name),
+                        if (SrsDownloads.install(File(SagerNet.application.externalAssets, name),
                                 source, "Custom", admission)) updated++ else unchanged++
                     }
                 }
@@ -524,7 +553,7 @@ class AssetsActivity : ThemedActivity() {
                             var uncertain = false
                             for (url in SrsSourcePolicy.candidates(file.name)) {
                                 try {
-                                    withDownloadedSrs<Unit>(file, url) { temp ->
+                                    SrsDownloads.withDownloadedSrs<Unit>(file, url) { temp ->
                                         if (SrsMetadata.identity(temp) == target.identity) {
                                             require(temp.inputStream().buffered().use { io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(it) }) { "Invalid SRS candidate" }
                                             matches.add(url)
@@ -575,7 +604,7 @@ class AssetsActivity : ThemedActivity() {
                             val url = admission.source?.let(SrsSourcePolicy::exact)
                             if (url == null) skipped++
                             else {
-                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
+                                if (SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -711,42 +740,7 @@ class AssetsActivity : ThemedActivity() {
         check(admission.exists) { "SRS no longer installed: ${file.name}" }
         val url = admission.source?.let(SrsSourcePolicy::exact)
             ?: error("No recorded download source for ${file.name}")
-        return downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)
-    }
-
-    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String,
-                                               admission: BackupAssets.Admission): Boolean {
-        BackupAssets.requireCurrent(admission.ticket)
-        return withDownloadedSrs(file, source) { temp ->
-            val operation = currentCoroutineContext()
-            runInterruptible { SrsCoreValidation.requireValid(temp) }
-            BackupAssets.withLock {
-                operation.ensureActive()
-                BackupAssets.install(temp, file.name, SrsSourcePolicy.exact(source), label, admission.ticket)
-            }
-        }
-    }
-
-    private suspend fun <T> withDownloadedSrs(file: File, source: String, consume: suspend (File) -> T): T {
-        val url = SrsSourcePolicy.exact(source)
-        currentCoroutineContext().ensureActive()
-        val temp = File.createTempFile("srs-", ".download", file.parentFile)
-        try {
-            // The cancellation handler can interrupt Go's network context even
-            // while the synchronous gomobile call is running on Dispatchers.IO.
-            suspendCancellableCoroutine<Unit> { continuation ->
-                val download = Libcore.newSrsDownload()
-                continuation.invokeOnCancellation { download.cancel() }
-                try {
-                    download.download(url, temp.absolutePath, DataStore.mixedPort)
-                    continuation.resumeWith(Result.success(Unit))
-                } catch (e: Exception) {
-                    continuation.resumeWith(Result.failure(e))
-                } finally { download.cancel() }
-            }
-            currentCoroutineContext().ensureActive()
-            return consume(temp)
-        } finally { temp.delete() }
+        return SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }
