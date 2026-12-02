@@ -31,7 +31,7 @@ internal object ModernDnsValidation {
     private fun inspect(rule: JsonObject, path: String, nested: Boolean): Use {
         val action = rule.string("action").orEmpty().ifEmpty { "route" }
         require(!rule.nonEmpty("strategy")) {
-            "$path: legacy DNS rule strategy is not supported in Modern mode; use global DNS Strategy or Legacy mode"
+            "$path: legacy DNS rule strategy is not supported in Modern mode; use global DNS Strategy"
         }
         require(!rule.enabled("rule_set_ip_cidr_accept_empty")) {
             "$path: rule_set_ip_cidr_accept_empty is not supported in Modern mode"
@@ -71,6 +71,22 @@ internal object ModernDnsValidation {
 
     fun check(config: JsonObject) {
         val dns = config.get("dns")?.takeIf { it.isJsonObject }?.asJsonObject ?: return
+        require(!dns.nonEmpty("fakeip")) { "dns.fakeip uses the removed legacy format; use a typed fakeip DNS server" }
+        val servers = dns.get("servers")
+        if (servers != null) {
+            require(servers.isJsonArray) { "dns.servers must be an array" }
+            servers.asJsonArray.forEachIndexed { i, entry ->
+                require(entry.isJsonObject) { "dns.servers[$i]: expected DNS server object" }
+                val server = entry.asJsonObject
+                require(!server.string("type").isNullOrBlank()) {
+                    "dns.servers[$i]: use a typed DNS server (type and server)"
+                }
+                require(listOf("address", "address_resolver", "address_strategy", "address_fallback_delay", "strategy")
+                    .none { server.nonEmpty(it) }) {
+                    "dns.servers[$i]: legacy server fields are unsupported; use typed DNS server options"
+                }
+            }
+        }
         val optimistic = dns.get("optimistic")
         val optimisticEnabled = optimistic?.let {
             when {

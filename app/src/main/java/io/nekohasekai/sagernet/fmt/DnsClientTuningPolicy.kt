@@ -7,8 +7,8 @@ internal object DnsClientTuningPolicy {
 
     data class Options(val timeout: String? = null, val cacheCapacity: Int? = null)
 
-    fun options(modern: Boolean, forTest: Boolean, timeout: String, capacity: String): Options {
-        if (!modern || forTest) return Options()
+    fun options(forTest: Boolean, timeout: String, capacity: String): Options {
+        if (forTest) return Options()
         return Options(timeout.takeIf { it in timeouts },
             capacity.takeIf { it in capacities }?.toInt())
     }

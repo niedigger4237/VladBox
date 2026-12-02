@@ -110,8 +110,10 @@ class SagerNet : Application(),
             }.isSuccess
             // Retire stored Legacy engine selection, including upgrades from old builds.
             // Removing the boot-affecting key also invalidates any old ROOT boot inputs.
-            if (DataStore.configurationStore.getString(Key.DNS_ENGINE_MODE) != null) {
-                DataStore.configurationStore.remove(Key.DNS_ENGINE_MODE)
+            for (key in listOf(Key.DNS_ENGINE_MODE, "domain_strategy_for_direct", "domain_strategy_for_remote")) {
+                if (DataStore.configurationStore.getString(key) != null) {
+                    DataStore.configurationStore.remove(key)
+                }
             }
             if (isMainProcess) installBundledDefaultRuleSets()
             // earlier builds defaulted the log level to "none" and the settings screen persisted it

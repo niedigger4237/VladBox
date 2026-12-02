@@ -259,7 +259,7 @@ fun buildConfig(
         )
         // Modern DNS uses a global strategy. IPv4 FakeIP is unavailable
         // for IPv6-only strategy; never emit a legacy per-rule override.
-        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, true, defaultDnsStrategy)
+        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, defaultDnsStrategy)
         if (requestedFakeDns && !useFakeDns) {
             Logs.i("Modern DNS: IPv4 FakeDNS disabled for IPv6-only strategy")
         }
@@ -781,7 +781,7 @@ fun buildConfig(
                         // Both default Proxy and a pinned proxy profile can use FakeDNS.
                         if (rule.outbound >= 0L && useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-fake"
-                            query_type = listOf("A", "AAAA")
+                            query_type = DnsRuleStrategy.fakeQueryTypes
                             inbound = listOf("tun-in")
                         }
                         pendingDnsRules += makeDnsRuleObj().apply {
@@ -916,10 +916,10 @@ fun buildConfig(
         // Keep the global DNS strategy; matching rules need no duplicate override.
         dns.strategy = defaultDnsStrategy
         dns.optimistic = DnsOptimisticPolicy.options(
-            true, forTest, DataStore.dnsOptimisticWindow
+            forTest, DataStore.dnsOptimisticWindow
         )
         val dnsTuning = DnsClientTuningPolicy.options(
-            true, forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
+            forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
         )
         dns.timeout = dnsTuning.timeout
         dns.cache_capacity = dnsTuning.cacheCapacity
@@ -1003,7 +1003,7 @@ fun buildConfig(
                 dns.rules.add(DNSRule_DefaultOptions().apply {
                     inbound = listOf("tun-in")
                     server = "dns-fake"
-                    query_type = listOf("A", "AAAA")
+                    query_type = DnsRuleStrategy.fakeQueryTypes
                     disable_cache = true
                 })
             }
