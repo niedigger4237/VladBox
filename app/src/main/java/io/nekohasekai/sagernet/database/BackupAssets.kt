@@ -108,6 +108,23 @@ internal object BackupAssets {
         return listOf(name, "$stem.source-url.txt", "$stem.version.txt")
     }
 
+    private fun readMetadata(file: File): String? =
+        if (file.isFile && file.length() <= MAX_METADATA) file.readText().trim().takeIf { it.isNotEmpty() } else null
+
+    /** Called on IO while listing stable assets. Older files need no download
+     * to expose their actual SRS format and fingerprint. */
+    fun displayDescription(name: String): String = withStableAssets {
+        require(validName(name))
+        val previous = readMetadata(sidecar(name, ".version.txt"))
+        val source = readMetadata(sidecar(name, ".source-url.txt"))
+        val fallback = source?.let {
+            runCatching { io.nekohasekai.sagernet.fmt.SrsSourcePolicy.label(
+                io.nekohasekai.sagernet.fmt.SrsSourcePolicy.exact(it)) }.getOrNull()
+        } ?: "Local / unknown source"
+        val identity = SrsMetadata.identity(safeFile(name))
+        SrsMetadata.complete(previous, fallback, identity)
+    }
+
     /** Caller has already validated the staged bytes. */
     fun install(staged: File, name: String, source: String?, version: String?,
                 expected: SrsRevisionFence.Ticket? = null): Boolean = withLock {
@@ -128,6 +145,17 @@ internal object BackupAssets {
         if (!prefs.getBoolean(name, false) && oldSource == source &&
             (if (source == null) !sourceFile.exists() else sourceFile.length() <= MAX_METADATA) &&
             runCatching { SrsMetadata.sameContent(target, staged) }.getOrDefault(false)) {
+            // A legacy install may contain the same bytes but lack the new
+            // format/hash metadata. Publish only its sidecar; preserve mtime,
+            // provenance, revision ticket and DNS cache generation.
+            val versionFile = sidecar(name, ".version.txt")
+            val previous = readMetadata(versionFile)
+            val description = SrsMetadata.complete(previous, version ?: "Local", identity)
+            if (description != previous) {
+                transaction().run(listOf(versionFile.name), emptyList()) {
+                    write(versionFile, description.toByteArray(Charsets.UTF_8))
+                }
+            }
             return@withLock false
         }
         val description = SrsMetadata.describe(version ?: "Local", identity)
