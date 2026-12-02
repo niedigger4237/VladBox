@@ -777,6 +777,17 @@ class BaseService {
             var lost = false
             // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
             var pendingPhysicalRefresh = false
+            var refreshRevision = 0L
+            fun invalidateDiskScope() {
+                if (owner.profile.type == ProxyEntity.TYPE_CONFIG || owner.profile.isRawCoreConfig()) return
+                // Never clear the live database here. Rotate its next-start
+                // identity even when the user stops before debounce completes.
+                if (ordinaryVpn && DataStore.dnsCacheStorage == "persistent") {
+                    DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
+                } else if (externalRoot && DataStore.dnsRootCacheStorage == "persistent") {
+                    DataStore.dnsRootCacheGeneration = java.util.UUID.randomUUID().toString()
+                }
+            }
             val main = Handler(Looper.getMainLooper())
             DefaultNetworkListener.start(key) { network ->
                 val link = network?.let { SagerNet.connectivity.getLinkProperties(it) }
@@ -788,36 +799,34 @@ class BaseService {
                     )
                 }
                 val capabilities = network?.let { SagerNet.connectivity.getNetworkCapabilities(it) }
-                val isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+                val physical = VpnDnsCacheNetwork.accepts(capabilities)
                 val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 main.post {
                     if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop) return@post
-                    // Default-network callbacks on older Android may report
-                    // the VPN itself. Never publish it to the local resolver.
-                    if (ordinaryVpn && isVpn) {
-                        SagerNet.underlyingNetwork = null
-                        return@post
-                    }
-                    if (network == null) {
+                    // A VPN, vanished network or incomplete link is not a
+                    // usable physical upstream. Preserve loss until restoration.
+                    val name = link?.interfaceName
+                    if (network == null || !physical || name.isNullOrBlank()) {
                         previousValidated = null
-                        if (ordinaryVpn) {
-                            SagerNet.underlyingNetwork = null
-                            if (data.state == State.Connected) DataStore.vpnService?.updateUnderlyingNetwork()
-                            if (previous != null) {
-                                lost = true
+                        SagerNet.underlyingNetwork = null
+                        if (previous != null && !lost) {
+                            lost = true
+                            refreshRevision++
+                            invalidateDiskScope()
+                            if (ordinaryVpn) {
                                 Logs.i("VPN reconnect: upstream lost ($previous); waiting for network")
+                            } else if (externalRoot) {
+                                Logs.i("ROOT upstream lost; native core monitors interface availability")
                             }
+                        }
+                        if (ordinaryVpn) {
+                            if (data.state == State.Connected) (this as VpnService).updateUnderlyingNetwork()
                             data.networkReconnectJob?.cancel()
                             data.networkReconnectJob = null
-                        } else if (externalRoot && previous != null && !lost) {
-                            lost = true
-                            Logs.i("ROOT upstream lost; native core monitors interface availability")
                         }
                         return@post
                     }
-                    val name = link?.interfaceName ?: return@post
                     SagerNet.underlyingNetwork = network
-                    if (ordinaryVpn && data.state == State.Connected) DataStore.vpnService?.updateUnderlyingNetwork()
                     val oldName = upstreamInterfaceName
                     val oldNetwork = previous
                     val restored = lost
@@ -829,8 +838,16 @@ class BaseService {
                     upstreamInterfaceName = name
                     previous = network
                     lost = false
+                    val physicalChanged = oldNetwork != null && (restored || oldNetwork != network || oldName != name)
+                    val managedModernDnsChanged = dnsChanged && !owner.profile.isRawCoreConfig()
+                    if (physicalChanged || managedModernDnsChanged) {
+                        refreshRevision++
+                        invalidateDiskScope()
+                    }
+                    if (ordinaryVpn && data.state == State.Connected && (oldNetwork == null || physicalChanged))
+                        (this as VpnService).updateUnderlyingNetwork()
                     if (externalRoot) {
-                        if (validationRegained && !isVpn) {
+                        if (validationRegained) {
                             (owner as io.nekohasekai.sagernet.bg.proto.RootProxyInstance)
                                 .onRecoveryPowerChanged(refill = true)
                         }
@@ -862,14 +879,13 @@ class BaseService {
                             }
                         }
                     }
-                    val managedModernDnsChanged = dnsChanged && !owner.profile.isRawCoreConfig()
                     if (oldNetwork == null) return@post
-                    val physicalChanged = restored || oldNetwork != network || oldName != name
                     if (physicalChanged) pendingPhysicalRefresh = true
                     if (!physicalChanged && !managedModernDnsChanged) return@post
                     Logs.i("VPN reconnect: $oldName ($oldNetwork) -> $name ($network), restored=$restored, dnsChanged=$managedModernDnsChanged")
                     data.networkReconnectJob?.cancel()
                     if (!DataStore.networkChangeResetConnections) return@post
+                    val revision = refreshRevision
                     data.networkReconnectJob = data.binder.launch {
                         // Coalesce handovers, then allow a startup already in progress to finish.
                         delay(900)
@@ -877,7 +893,7 @@ class BaseService {
                             data.state == State.Connecting) delay(250)
                         if (data.proxy === owner && data.networkListenerKey === key &&
                             data.state == State.Connected && !lost && previous == network &&
-                            DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {
+                            refreshRevision == revision && DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {
                             // Raw configurations and external processes may have their own
                             // network lifecycle. Keep their proven full-restart path.
                             val embedded = if (owner.isBoxInitialized())
@@ -897,6 +913,9 @@ class BaseService {
                                     withContext(Dispatchers.IO) {
                                         embedded.refreshNetworkForAndroid(network.toString(), name, physicalRefresh)
                                     }
+                                    if (data.proxy !== owner || data.networkListenerKey !== key ||
+                                        data.state != State.Connected || lost || previous != network ||
+                                        refreshRevision != revision) return@launch
                                     pendingPhysicalRefresh = false
                                     Logs.i("VPN reconnect: in-place network reset completed on $name ($network), physicalChanged=$physicalRefresh")
                                     data.networkReconnectJob = null
@@ -910,14 +929,9 @@ class BaseService {
                             // A newer handover or stop may have arrived during the native call.
                             if (data.proxy !== owner || data.networkListenerKey !== key ||
                                 data.state != State.Connected || lost || previous != network ||
-                                !DataStore.networkChangeResetConnections || DataStore.serviceMode != Key.MODE_VPN) return@launch
+                                refreshRevision != revision || !DataStore.networkChangeResetConnections ||
+                                DataStore.serviceMode != Key.MODE_VPN) return@launch
                             data.networkReconnectJob = null
-                            // A full restart must not reopen a database from the old upstream.
-                            // Change the managed scope rather than touching a live database.
-                            if (DataStore.dnsCacheStorage == "persistent" &&
-                                owner.profile.type != ProxyEntity.TYPE_CONFIG && !owner.profile.isRawCoreConfig()) {
-                                DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
-                            }
                             Logs.i("VPN reconnect: restarting active session on $name ($network)")
                             stopRunner(restart = true)
                         }
