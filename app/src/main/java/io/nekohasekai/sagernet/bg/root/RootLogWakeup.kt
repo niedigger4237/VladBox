@@ -2,8 +2,6 @@ package io.nekohasekai.sagernet.bg.root
 
 import android.os.FileObserver
 import android.os.SystemClock
-import java.util.concurrent.Semaphore
-import java.util.concurrent.TimeUnit
 
 /** The log directory belongs to the app UID. Android's shared FileObserver
  * thread now replaces the extra su/inotifyd process. Missed events are only
@@ -11,7 +9,7 @@ import java.util.concurrent.TimeUnit
 internal class RootLogWakeup(private val directory: String, private val names: Set<String>) {
     private var observer: FileObserver? = null
     private var closed = false
-    private val signal = Semaphore(0)
+    private val signal = RootLogSignal()
     @Volatile var hasEvents = false
         private set
 
@@ -27,8 +25,8 @@ internal class RootLogWakeup(private val directory: String, private val names: S
                     if (event and (FileObserver.DELETE_SELF or FileObserver.MOVE_SELF) != 0) {
                         hasEvents = false
                     }
-                    if (RootLogWakeupPolicy.matches(event, path, names) && signal.availablePermits() == 0) {
-                        signal.release()
+                    if (RootLogWakeupPolicy.matches(event, path, names)) {
+                        signal.changed()
                     }
                 }
             }
@@ -42,12 +40,13 @@ internal class RootLogWakeup(private val directory: String, private val names: S
         }
     }
 
+    fun beforeRead() = signal.beforeRead()
+
     fun awaitChange(timeoutMs: Long) {
         val at = SystemClock.elapsedRealtime()
-        if (signal.tryAcquire(timeoutMs, TimeUnit.MILLISECONDS)) {
+        if (signal.await(timeoutMs)) {
             val remaining = 1500L - (SystemClock.elapsedRealtime() - at)
             if (remaining > 0) Thread.sleep(remaining)
-            signal.drainPermits()
         }
     }
 
