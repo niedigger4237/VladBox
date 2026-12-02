@@ -279,15 +279,6 @@ func (b *BoxInstance) QueryStats(tag, direct string) int64 {
 	return b.v2api.QueryStats(fmt.Sprintf("outbound>>>%s>>>traffic>>>%s", tag, direct))
 }
 
-// selectOutboundAndInvalidateDNS leaves the cache alone on rejected selections.
-func selectOutboundAndInvalidateDNS(tag string, selectOutbound func(string) bool, invalidateDNS func()) bool {
-	if !selectOutbound(tag) {
-		return false
-	}
-	invalidateDNS()
-	return true
-}
-
 func (b *BoxInstance) SelectOutbound(tag string) bool {
 	b.access.Lock()
 	defer b.access.Unlock()
