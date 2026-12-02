@@ -3,7 +3,9 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 
 gradle.projectsEvaluated {
-    def app = gradle.rootProject.project(':app')
+    // Init scripts also run for buildSrc and included builds. Only register in the application build.
+    def app = gradle.rootProject.findProject(':app')
+    if (app == null) return
     app.tasks.register('legacyDependencyAudit') {
         group = 'verification'
         description = 'Resolve and record Android compile/runtime dependency graphs without assembling.'
