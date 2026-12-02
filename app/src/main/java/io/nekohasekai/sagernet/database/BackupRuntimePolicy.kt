@@ -30,10 +30,10 @@ internal object BackupRuntimePolicy {
             previous.firstOrNull { it.key == key }?.let { rows[key] = it }
         }
         rows[Key.PROFILE_CURRENT] = KeyValuePair(Key.PROFILE_CURRENT).put(0L)
-        if (settingsSelected) {
-            for (key in cacheGenerations)
-                rows[key] = KeyValuePair(key).put(UUID.randomUUID().toString())
-        }
+        // A changed route, profile or asset can invalidate cached DNS answers
+        // even without a Settings import. Every restore gets a fresh generation.
+        for (key in cacheGenerations)
+            rows[key] = KeyValuePair(key).put(UUID.randomUUID().toString())
     }
 }
 

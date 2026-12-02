@@ -52,25 +52,30 @@ class BackupFragment : NamedFragment() {
 
     override fun name0() = app.getString(R.string.backup)
 
-    var content = ""
+    private var pendingExport: File? = null
     private val exportSettings =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { data ->
-            if (data != null) {
+            val source = pendingExport
+            pendingExport = null
+            if (source == null) {
+                if (data != null && isAdded) snackbar("Backup export expired; export again").show()
+            } else if (data == null) {
+                source.delete()
+            } else {
                 runOnDefaultDispatcher {
                     try {
-                        requireActivity().contentResolver.openOutputStream(
-                            data
-                        )!!.bufferedWriter().use {
-                            it.write(content)
+                        val resolver = app.contentResolver
+                        source.inputStream().use { input ->
+                            requireNotNull(resolver.openOutputStream(data, "wt")).use { output ->
+                                input.copyTo(output)
+                            }
                         }
-                        onMainDispatcher {
-                            snackbar(getString(R.string.action_export_msg)).show()
-                        }
+                        onMainDispatcher { if (isAdded) snackbar(getString(R.string.action_export_msg)).show() }
                     } catch (e: Exception) {
                         Logs.w(e)
-                        onMainDispatcher {
-                            snackbar(e.readableMessage).show()
-                        }
+                        onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
+                    } finally {
+                        source.delete()
                     }
                 }
             }
@@ -172,19 +177,38 @@ class BackupFragment : NamedFragment() {
     private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean, done: () -> Unit) {
         runOnDefaultDispatcher {
             try {
-                content = doBackup(profiles, rules, settings, assets)
                 val name = "niefigger_hub_backup_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.json"
-                if (share) {
-                    val cacheFile = File(app.cacheDir, name)
-                    cacheFile.writeText(content)
-                    onMainDispatcher {
-                        if (isAdded) startActivity(Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("application/json")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", cacheFile)),
-                            app.getString(R.string.abc_shareactionprovider_share_with)))
+                app.cacheDir.listFiles()?.filter {
+                    it.name.startsWith("niefigger_hub_backup-") && it.name.endsWith(".json") &&
+                        it != pendingExport && System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L
+                }?.forEach { it.delete() }
+                val cacheFile = File.createTempFile("niefigger_hub_backup-", ".json", app.cacheDir)
+                var handedOff = false
+                try {
+                    cacheFile.bufferedWriter().use { output ->
+                        android.util.JsonWriter(BackupBoundedWriter(output, BackupImportPlan.MAX_FILE_CHARS)).use { writer ->
+                            writeBackup(writer, profiles, rules, settings, assets)
+                        }
                     }
-                } else onMainDispatcher { if (isAdded) startFilesForResult(exportSettings, name) }
+                    onMainDispatcher {
+                        if (!isAdded) return@onMainDispatcher
+                        if (share) {
+                            startActivity(Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("application/json")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", cacheFile)),
+                                app.getString(R.string.abc_shareactionprovider_share_with)))
+                        } else {
+                            check(pendingExport == null) { "Another export is pending" }
+                            pendingExport = cacheFile
+                            try { startFilesForResult(exportSettings, name) }
+                            catch (e: Exception) { pendingExport = null; throw e }
+                        }
+                        handedOff = true
+                    }
+                } finally {
+                    if (!handedOff) cacheFile.delete()
+                }
             } catch (e: Exception) {
                 Logs.w(e)
                 onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
@@ -204,46 +228,45 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean, assets: Boolean = false): String =
-        RouteProfiles.withDependencyFence {
-        val out = JSONObject().apply {
-            put("version", 1)
-            if (profile) {
-                // Capture the group IDs and their member IDs in the same
-                // database transaction, including concurrent refreshes.
-                SagerDatabase.instance.runInTransaction {
-                    put("profiles", JSONArray().apply {
-                        SagerDatabase.proxyDao.getAll().forEach { put(it.toBase64Str()) }
-                    })
-                    put("groups", JSONArray().apply {
-                        SagerDatabase.groupDao.allGroups().forEach { put(it.toBase64Str()) }
-                    })
-                }
+    private fun writeBackup(writer: android.util.JsonWriter, profile: Boolean, rule: Boolean,
+                            setting: Boolean, assets: Boolean) = RouteProfiles.withDependencyFence {
+        writer.beginObject()
+        writer.name("version").value(1L)
+        if (profile) {
+            SagerDatabase.instance.runInTransaction {
+                writer.name("profiles").beginArray()
+                SagerDatabase.proxyDao.getAll().forEach { writer.value(it.toBase64Str()) }
+                writer.endArray()
+                writer.name("groups").beginArray()
+                SagerDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }
+                writer.endArray()
             }
-            if (rule) {
-                val snapshot = RouteProfiles.backupSnapshot()
-                val active = snapshot.profiles.first { it.id == snapshot.selected }
-                // Keep the active-only fields for older readers of version 1.
-                put("routingProfilesV1", JSONObject(RouteProfiles.encodeBackup(snapshot)))
-                put("dnsRulesV1", JSONArray(active.dnsRulesJson ?: "[]"))
-                put("rules", JSONArray().apply {
-                    active.rules.forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-            }
-            if (setting) {
-                put("settings", JSONArray().apply {
-                    PublicDatabase.kvPairDao.all().filter { BackupRuntimePolicy.exportable(it.key) && it.key != "activeDnsRulesV1" }.forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-            }
-            if (assets) put("assetsV1", BackupAssets.encode(BackupAssets.capture()))
         }
-        out.toStringPretty().also {
-            require(it.length <= BackupImportPlan.MAX_FILE_CHARS) { "Backup exceeds supported size" }
+        if (rule) {
+            val snapshot = RouteProfiles.backupSnapshot()
+            val active = snapshot.profiles.first { it.id == snapshot.selected }
+            // Only these relatively small sections are held as JSON trees.
+            writer.name("routingProfilesV1")
+            BackupJson.write(writer, JSONObject(RouteProfiles.encodeBackup(snapshot)))
+            writer.name("dnsRulesV1")
+            BackupJson.write(writer, JSONArray(active.dnsRulesJson ?: "[]"))
+            writer.name("rules").beginArray()
+            active.rules.forEach { writer.value(it.toBase64Str()) }
+            writer.endArray()
         }
+        if (setting) {
+            writer.name("settings").beginArray()
+            PublicDatabase.kvPairDao.all().filter {
+                BackupRuntimePolicy.exportable(it.key) && it.key != "activeDnsRulesV1"
+            }.forEach { writer.value(it.toBase64Str()) }
+            writer.endArray()
+        }
+        if (assets) {
+            writer.name("assetsV1")
+            BackupAssets.writeJson(writer, BackupAssets.capture())
+        }
+        writer.endObject()
+        Unit
     }
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->

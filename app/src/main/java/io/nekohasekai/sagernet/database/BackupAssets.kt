@@ -35,6 +35,9 @@ internal object BackupAssets {
     private fun validate(snapshot: Snapshot) {
         require(snapshot.entries.size <= MAX_FILES && snapshot.deleted.size <= MAX_FILES)
         require(snapshot.entries.map { it.name }.distinct().size == snapshot.entries.size)
+        require(snapshot.entries.map { it.name.substringBeforeLast('.') }.distinct().size == snapshot.entries.size) {
+            "Conflicting SRS metadata filenames"
+        }
         require(snapshot.entries.sumOf { it.bytes.size.toLong() } <= MAX_BYTES) { "SRS backup exceeds 24 MiB" }
         require(snapshot.deleted.all(::validName))
         require(snapshot.entries.none { it.name in snapshot.deleted })
@@ -63,6 +66,29 @@ internal object BackupAssets {
                 })
             })
         }
+    }
+
+    fun writeJson(writer: android.util.JsonWriter, snapshot: Snapshot) {
+        validate(snapshot)
+        writer.beginObject()
+        writer.name("provider").value(snapshot.provider.toLong())
+        writer.name("geoipSource").value(snapshot.geoipSource)
+        writer.name("geositeSource").value(snapshot.geositeSource)
+        writer.name("deleted").beginArray()
+        snapshot.deleted.sorted().forEach { writer.value(it) }
+        writer.endArray()
+        writer.name("files").beginArray()
+        for (entry in snapshot.entries) {
+            writer.beginObject()
+            writer.name("name").value(entry.name)
+            writer.name("data").value(Base64.getEncoder().encodeToString(entry.bytes))
+            writer.name("sha256").value(digest(entry.bytes))
+            entry.source?.let { writer.name("source").value(it) }
+            entry.version?.let { writer.name("version").value(it) }
+            writer.endObject()
+        }
+        writer.endArray()
+        writer.endObject()
     }
 
     fun decode(json: JSONObject): Snapshot {
