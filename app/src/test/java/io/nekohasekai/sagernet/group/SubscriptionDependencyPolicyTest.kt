@@ -60,4 +60,23 @@ class SubscriptionDependencyPolicyTest {
         assertFalse(SelectorRoutingPolicy.configurationAffected(30, 3, 3, setOf(10), setOf(3),
             setOf(30), setOf(5), setOf(40)))
     }
+
+    @Test fun deletingAGroupIgnoresOnlyDependenciesRemovedWithIt() {
+        val removed = leaf(10)
+        val internalChain = chain(20, 10, 11)
+        val group = ProxyGroup(id = 2, name = "Removed group", frontProxy = 10)
+        val otherGroup = ProxyGroup(id = 3, name = "Retained group", landingProxy = 10)
+        val all = listOf(removed, internalChain)
+        assertTrue(SubscriptionDependencyPolicy.conflicts(all, all, listOf(group), emptyList(),
+            removedGroupIds = setOf(2L)).isEmpty())
+        assertEquals(listOf("Server 10 -> Front Proxy: Removed group"),
+            SubscriptionDependencyPolicy.conflicts(all, all, listOf(group), emptyList()))
+        val conflicts = SubscriptionDependencyPolicy.conflicts(all, all, listOf(group, otherGroup),
+            listOf("Inactive" to RuleEntity(name = "Disabled pinned", enabled = false, outbound = 20)),
+            removedGroupIds = setOf(2L))
+        assertTrue(conflicts.any { it.contains("Retained group") })
+        assertTrue(conflicts.any { it.contains("Inactive / Disabled pinned") })
+        assertEquals(2, conflicts.size)
+    }
+
 }

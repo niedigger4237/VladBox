@@ -153,24 +153,40 @@ object ProfileManager {
         }
     }
 
-    suspend fun deleteProfile2(groupId: Long, profileId: Long) {
-        if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
-        if (DataStore.selectedProxy == profileId) {
-            DataStore.selectedProxy = 0L
+    /** Validate the complete removal set before touching any rows. */
+    suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {
+        val removed = RouteProfiles.withDependencyFence {
+            val existing = SagerDatabase.proxyDao.getEntities(ids.distinct())
+            ProxyRemovalGuard.check(existing)
+            if (existing.isNotEmpty()) {
+                io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                    SagerDatabase.instance.runInTransaction {
+                        check(SagerDatabase.proxyDao.deleteProxy(existing) == existing.size) {
+                            "Proxy profiles changed during deletion"
+                        }
+                    }
+                }
+            }
+            if (existing.any { it.id == DataStore.selectedProxy }) DataStore.selectedProxy = 0L
+            existing
         }
-        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profileId))
+        if (removed.isEmpty()) return removed
+        SagerNet.notifySelectorChanged(removed.map { it.groupId }.distinct(), removed.map { it.id })
+        if (notifyListeners) {
+            for (profile in removed) iterator { onRemoved(profile.groupId, profile.id) }
+            for (groupId in removed.map { it.groupId }.distinct()) {
+                if (SagerDatabase.proxyDao.countByGroup(groupId) > 1) GroupManager.rearrange(groupId)
+            }
+        }
+        return removed
+    }
+
+    suspend fun deleteProfile2(groupId: Long, profileId: Long) {
+        deleteProfiles(listOf(profileId), notifyListeners = false)
     }
 
     suspend fun deleteProfile(groupId: Long, profileId: Long) {
-        if (SagerDatabase.proxyDao.deleteById(profileId) == 0) return
-        if (DataStore.selectedProxy == profileId) {
-            DataStore.selectedProxy = 0L
-        }
-        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profileId))
-        iterator { onRemoved(groupId, profileId) }
-        if (SagerDatabase.proxyDao.countByGroup(groupId) > 1) {
-            GroupManager.rearrange(groupId)
-        }
+        deleteProfiles(listOf(profileId))
     }
 
     fun getProfile(profileId: Long): ProxyEntity? {
@@ -215,6 +231,9 @@ object ProfileManager {
         RouteProfiles.withDependencyFence {
             io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
                 SagerDatabase.instance.runInTransaction {
+                    io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
+                        SagerDatabase.proxyDao.getById(it) != null
+                    }
                     rule.userOrder = SagerDatabase.rulesDao.nextOrder() ?: 1
                     rule.id = SagerDatabase.rulesDao.createRule(rule)
                 }
@@ -242,7 +261,12 @@ object ProfileManager {
     }
 
     suspend fun updateRule(rule: RuleEntity) {
-        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.updateRule(rule) }
+        RouteProfiles.withDependencyFence {
+            io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
+                SagerDatabase.proxyDao.getById(it) != null
+            }
+            SagerDatabase.rulesDao.updateRule(rule)
+        }
         ruleIterator { onUpdated(rule) }
     }
 

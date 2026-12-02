@@ -259,8 +259,17 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         override fun commit(actions: List<Pair<Int, ProxyGroup>>) {
             val groups = actions.map { it.second }
             runOnDefaultDispatcher {
-                GroupManager.deleteGroup(groups)
-                reload()
+                try {
+                    GroupManager.deleteGroup(groups)
+                } catch (e: Exception) {
+                    onMainDispatcher {
+                        if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                            .setMessage(e.message ?: "Unable to delete groups")
+                            .setPositiveButton(android.R.string.ok, null).show()
+                    }
+                } finally {
+                    reload()
+                }
             }
         }
 
@@ -396,7 +405,15 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                         .setMessage(R.string.clear_profiles_message)
                         .setPositiveButton(R.string.yes) { _, _ ->
                             runOnDefaultDispatcher {
-                                GroupManager.clearGroup(proxyGroup.id)
+                                try {
+                                    GroupManager.clearGroup(proxyGroup.id)
+                                } catch (e: Exception) {
+                                    onMainDispatcher {
+                                        if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                                            .setMessage(e.message ?: "Unable to clear group")
+                                            .setPositiveButton(android.R.string.ok, null).show()
+                                    }
+                                }
                             }
                         }
                         .setNegativeButton(android.R.string.cancel, null)

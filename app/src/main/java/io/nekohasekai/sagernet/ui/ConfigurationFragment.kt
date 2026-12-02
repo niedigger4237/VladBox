@@ -581,21 +581,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                                 .setMessage(R.string.delete_confirm_prompt)
                                 .setPositiveButton(R.string.yes) { _, _ ->
-                                    for (profile in toClear) {
-                                        adapter.groupFragments[DataStore.selectedGroup]?.adapter?.apply {
-                                            val index = configurationIdList.indexOf(profile.id)
-                                            if (index >= 0) {
-                                                configurationIdList.removeAt(index)
-                                                configurationList.remove(profile.id)
-                                                notifyItemRemoved(index)
-                                            }
-                                        }
-                                    }
                                     runOnDefaultDispatcher {
-                                        for (profile in toClear) {
-                                            ProfileManager.deleteProfile2(
-                                                profile.groupId, profile.id
-                                            )
+                                        try {
+                                            ProfileManager.deleteProfiles(toClear.map { it.id })
+                                        } catch (e: Exception) {
+                                            onMainDispatcher {
+                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                                                    .setMessage(e.message ?: "Unable to delete profiles")
+                                                    .setPositiveButton(android.R.string.ok, null).show()
+                                            }
                                         }
                                     }
                                 }
@@ -633,21 +627,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                                             }.joinToString("\n")
                                 )
                                 .setPositiveButton(R.string.yes) { _, _ ->
-                                    for (profile in toClear) {
-                                        adapter.groupFragments[DataStore.selectedGroup]?.adapter?.apply {
-                                            val index = configurationIdList.indexOf(profile.id)
-                                            if (index >= 0) {
-                                                configurationIdList.removeAt(index)
-                                                configurationList.remove(profile.id)
-                                                notifyItemRemoved(index)
-                                            }
-                                        }
-                                    }
                                     runOnDefaultDispatcher {
-                                        for (profile in toClear) {
-                                            ProfileManager.deleteProfile2(
-                                                profile.groupId, profile.id
-                                            )
+                                        try {
+                                            ProfileManager.deleteProfiles(toClear.map { it.id })
+                                        } catch (e: Exception) {
+                                            onMainDispatcher {
+                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                                                    .setMessage(e.message ?: "Unable to delete profiles")
+                                                    .setPositiveButton(android.R.string.ok, null).show()
+                                            }
                                         }
                                     }
                                 }
@@ -1503,13 +1491,13 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override suspend fun onRemoved(groupId: Long, profileId: Long) {
                 if (groupId != proxyGroup.id) return
-                val index = configurationIdList.indexOf(profileId)
-                if (index < 0) return
-
                 configurationListView.post {
-                    configurationIdList.removeAt(index)
+                    val index = configurationIdList.indexOf(profileId)
                     configurationList.remove(profileId)
-                    notifyItemRemoved(index)
+                    if (index >= 0) {
+                        configurationIdList.removeAt(index)
+                        notifyItemRemoved(index)
+                    }
                 }
             }
 
@@ -1674,9 +1662,20 @@ class ConfigurationFragment @JvmOverloads constructor(
                     adapter?.let {
                         val index = it.configurationIdList.indexOf(proxyEntity.id)
                         if (index < 0) return@let
-                        it.remove(index)
-                        runOnDefaultDispatcher { ProfileManager.deleteProfile(proxyEntity.groupId, proxyEntity.id) }
-                        undoManager.remove(index to proxyEntity)
+                        runOnDefaultDispatcher {
+                            try {
+                                val removed = ProfileManager.deleteProfiles(listOf(proxyEntity.id))
+                                if (removed.isNotEmpty()) onMainDispatcher {
+                                    if (isAdded && view != null) undoManager.remove(index to removed.single())
+                                }
+                            } catch (e: Exception) {
+                                onMainDispatcher {
+                                    if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                                        .setMessage(e.message ?: "Unable to delete profile")
+                                        .setPositiveButton(android.R.string.ok, null).show()
+                                }
+                            }
+                        }
                     }
                 }
                 cardState.value = io.nekohasekai.sagernet.ui.compose.ProfileUiState(
