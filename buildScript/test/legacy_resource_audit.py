@@ -34,6 +34,71 @@ def binding(name):
     return "".join(part[:1].upper() + part[1:] for part in name.split("_")) + "Binding"
 
 
+
+def id_dependencies(sources, rows, warnings):
+    """Report ID dependencies for removing the entire no-reference file set.
+
+    Explicit references and weak names are separate. An ID declared in another
+    source set is not proof of availability in every Android variant.
+    """
+    definitions = collections.defaultdict(set)
+    declaration = re.compile(r"@\+id/([A-Za-z_][A-Za-z0-9_]*)\b")
+    explicit_ref = re.compile(r"\bR(?:\.|\$)id\.([A-Za-z_][A-Za-z0-9_]*)\b|"
+                              r"@id/([A-Za-z_][A-Za-z0-9_]*)\b")
+    candidate_paths = {p for row in rows if row["status"] == "no-text-reference"
+                       for p in row["declarations"]
+                       if Path(p).parent.name.split("-")[0] in KINDS}
+    for path, content in sources.items():
+        if not path.endswith(".xml"):
+            continue
+        parts = Path(path).parts
+        if len(parts) < 3 or parts[-3] != "res":
+            continue
+        try:
+            tree = ET.fromstring(content)
+        except ET.ParseError:
+            warnings.append({"path": path, "reason": "resource XML parse failure for ID audit"})
+            continue
+        for node in tree.iter():
+            for value in node.attrib.values():
+                for name in declaration.findall(value):
+                    definitions[name].add(path)
+            if node.tag == "item" and node.get("type") == "id" and node.get("name"):
+                definitions[node.get("name")].add(path)
+
+    affected = {name for name, paths in definitions.items() if paths & candidate_paths}
+    references = collections.defaultdict(set)
+    weak = collections.defaultdict(set)
+    for path, content in sources.items():
+        if path in candidate_paths:
+            continue
+        for number, line in enumerate(content.splitlines(), 1):
+            explicit = {a or b for a, b in explicit_ref.findall(line)} & affected
+            for name in explicit:
+                references[name].add((path, number))
+            # Weak evidence includes imported IDs, dynamic strings and unrelated
+            # tokens; do not mistake it for a direct R.id reference.
+            for name in (set(TOKEN.findall(line)) & affected) - explicit:
+                if path not in definitions[name]:
+                    weak[name].add((path, number))
+
+    def evidence(items):
+        return [{"path": p, "line": n} for p, n in sorted(items)]
+
+    result = []
+    for name in sorted(affected):
+        removed = definitions[name] & candidate_paths
+        retained = definitions[name] - candidate_paths
+        result.append({"name": name, "candidate_declarations": sorted(removed),
+                       "other_declarations": sorted(retained),
+                       "external_explicit_references": evidence(references[name]),
+                       "external_weak_references": evidence(weak[name]),
+                       "status": ("check-variant-declarations" if retained else
+                                  "possible-missing-id" if references[name] or weak[name]
+                                  else "no-external-text-evidence")})
+    return result
+
+
 def inspect(root, paths):
     declarations = collections.defaultdict(set)
     sources = {}
@@ -117,7 +182,9 @@ def inspect(root, paths):
         rows.append({"type": key[0], "name": key[1], "declarations": sorted(files),
                      "status": "review-references" if hits else "no-text-reference",
                      "references": [{"path": p, "line": n, "kind": k} for p, n, k in hits]})
+    ids = id_dependencies(sources, rows, warnings)
     return {"scanned_text_files": len(sources), "resources": rows,
+            "candidate_id_dependencies": ids,
             "manifest_entrypoints": entrypoints, "dynamic_lookup_sites": dynamic,
             "warnings": warnings,
             "limitations": [
@@ -138,11 +205,13 @@ def self_test():
             "app/src/main/res/layout/row_item.xml": '<View />',
             "app/src/main/res/layout/tv_screen.xml": '<View />',
             "app/src/main/res/layout/unused.xml": '<View />',
+            "app/src/main/res/layout/unused_ids.xml": '<View id="@+id/only_old" other="@+id/shared_id" extra="@+id/unique_old" />',
+            "app/src/main/res/values/ids.xml": '<resources><item type="id" name="shared_id"/></resources>',
             "app/src/main/res/menu/actions.xml": '<menu />',
             "app/src/main/res/xml/backup_rules.xml": '<rules />',
             "app/src/main/res/values/aliases.xml": '<resources><item type="layout" name="alias_host">@layout/layout_host</item></resources>',
             "app/src/main/AndroidManifest.xml": '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:name=".App" android:dataExtractionRules="@xml/backup_rules"><activity-alias android:name=".Alias" android:targetActivity=".Main"/></application></manifest>',
-            "app/src/main/java/Ui.kt": 'LayoutHostBinding.inflate(inflater)\nif (tv) setContentView(R.layout.tv_screen)\nresources.getIdentifier("row_item", "layout", packageName)\nmenuInflater.inflate(R.menu.actions, menu)',
+            "app/src/main/java/Ui.kt": 'LayoutHostBinding.inflate(inflater)\nif (tv) setContentView(R.layout.tv_screen)\nresources.getIdentifier("row_item", "layout", packageName)\nmenuInflater.inflate(R.menu.actions, menu)\nview.findViewById(R.id.only_old)\nview.findViewById(R.id.shared_id)',
             "app/src/main/java/Native.cpp": 'FindClass("pkg/Main");',
             "app/src/main/res/layout/alias_consumer.xml": '<include layout="@layout/alias_host" />',
         }
@@ -160,6 +229,10 @@ def self_test():
             assert rows[(kind, name)]["status"] == "review-references"
         assert len(report["manifest_entrypoints"]) == 3
         assert len(report["dynamic_lookup_sites"]) == 2
+        ids = {row["name"]: row for row in report["candidate_id_dependencies"]}
+        assert ids["only_old"]["status"] == "possible-missing-id"
+        assert ids["shared_id"]["status"] == "check-variant-declarations"
+        assert ids["unique_old"]["status"] == "no-external-text-evidence"
         assert not report["warnings"]
     print("Legacy resource inventory self-test passed")
 
@@ -185,6 +258,12 @@ def main():
     print("Manifest entry points:", len(report["manifest_entrypoints"]))
     print("Dynamic lookup sites:", len(report["dynamic_lookup_sites"]))
     print("Warnings:", len(report["warnings"]))
+    print("Candidate ID dependencies:", len(report["candidate_id_dependencies"]))
+    for row in report["candidate_id_dependencies"]:
+        print("ID", row["name"], row["status"],
+              "other declarations:", len(row["other_declarations"]),
+              "external explicit:", len(row["external_explicit_references"]),
+              "external weak:", len(row["external_weak_references"]))
     print("Review candidates only; no resources deleted.")
 
 
