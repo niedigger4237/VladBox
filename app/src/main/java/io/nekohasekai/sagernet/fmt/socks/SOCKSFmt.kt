@@ -1,6 +1,6 @@
 package io.nekohasekai.sagernet.fmt.socks
 
-import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
+import java.util.Base64
 import io.nekohasekai.sagernet.ktx.toLink
 import io.nekohasekai.sagernet.ktx.unUrlSafe
 import io.nekohasekai.sagernet.ktx.urlSafe
@@ -10,6 +10,12 @@ import moe.matsuri.nb4a.utils.Util
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+/** Both v2rayN Base64 alphabets, with optional padding. Use the same
+ * strict decoder for import and the standard-link ambiguity check. */
+internal fun decodeLegacySocksBase64(value: String): String =
+    Base64.getDecoder().decode(value.replace('-', '+').replace('_', '/'))
+        .toString(Charsets.UTF_8)
+
 fun parseSOCKS(link: String): SOCKSBean {
     val scheme = link.substringBefore("://").lowercase(java.util.Locale.ROOT)
     require(scheme in setOf("socks", "socks4", "socks4a", "socks5")) { "Invalid SOCKS scheme" }
@@ -17,7 +23,7 @@ fun parseSOCKS(link: String): SOCKSBean {
     // v2rayN also encodes the entire authority rather than just user info.
     val authority = payload.substringBefore('#')
     val legacy = if (scheme == "socks" && '@' !in authority && ':' !in authority) {
-        runCatching { authority.decodeBase64UrlSafe() }.getOrNull()?.takeIf { decoded ->
+        runCatching { decodeLegacySocksBase64(authority) }.getOrNull()?.takeIf { decoded ->
             decoded.none { it.isISOControl() } && (decoded.substringAfterLast(':').toIntOrNull()?.let { it in 1..65535 } == true)
         }
     } else null
@@ -43,7 +49,7 @@ fun parseSOCKS(link: String): SOCKSBean {
         // v2rayN user-info format (not the already decoded whole authority).
         if (legacy == null && protocol == SOCKSBean.PROTOCOL_SOCKS5 && password.isEmpty() && username.isNotEmpty()) {
             try {
-                val n = username.decodeBase64UrlSafe()
+                val n = decodeLegacySocksBase64(username)
                 if (n.contains(":") && n.none { it.isISOControl() }) {
                     username = n.substringBefore(":")
                     password = n.substringAfter(":")

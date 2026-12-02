@@ -16,7 +16,7 @@ import io.nekohasekai.sagernet.fmt.v2ray.XhttpExtra
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.anytls.validateAnyTlsShareExtras
 import io.nekohasekai.sagernet.fmt.trojan_go.validTrojanGoEncryption
-import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
+import io.nekohasekai.sagernet.fmt.socks.decodeLegacySocksBase64
 import org.json.JSONObject
 import java.util.Base64
 
@@ -85,7 +85,7 @@ internal object StandardLinkPolicy {
     private fun ambiguousSocksUsername(bean: SOCKSBean): Boolean {
         if (bean.protocol != SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isNotBlank() || bean.username.isBlank()) return false
         return runCatching {
-            val decoded = bean.username.decodeBase64UrlSafe()
+            val decoded = decodeLegacySocksBase64(bean.username)
             decoded.contains(":") && decoded.none { it.isISOControl() }
         }.getOrDefault(false)
     }

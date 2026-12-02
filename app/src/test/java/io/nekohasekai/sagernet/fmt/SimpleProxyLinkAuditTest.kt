@@ -45,6 +45,27 @@ class SimpleProxyLinkAuditTest {
         assertTrue(runCatching { parseSOCKS("socks5://example.org:1080/path") }.isFailure)
     }
 
+    @Test fun legacySocksAcceptsBothBase64AlphabetsAndUserInfo() {
+        val authority = "user:p%40ss%2B%25@example.org:1080"
+        val bytes = authority.toByteArray(Charsets.UTF_8)
+        for (encoded in listOf(Base64.getEncoder().encodeToString(bytes), b64(authority))) {
+            val bean = parseSOCKS("socks://$encoded#Fixture").apply { initializeDefaultValues() }
+            assertEquals("user", bean.username)
+            assertEquals("p@ss+%", bean.password)
+            assertEquals("example.org", bean.serverAddress)
+            assertEquals(1080, bean.serverPort.toInt())
+        }
+        val auth = b64("user:p@ss:+%")
+        val legacy = parseSOCKS("socks://$auth@example.org:1080")
+        assertEquals("user", legacy.username)
+        assertEquals("p@ss:+%", legacy.password)
+        val ambiguous = parseSOCKS("socks5://ordinary@example.org:1080").apply { initializeDefaultValues() }
+        ambiguous.username = auth
+        assertFalse(StandardLinkPolicy.supports(ambiguous))
+        ambiguous.username = "ordinary"
+        assertTrue(StandardLinkPolicy.supports(ambiguous))
+    }
+
     @Test fun httpsVerificationAliasesAndConflicts() {
         val uri = "https://user:p%40ss@example.org:8443"
         for (key in listOf("insecure", "allowInsecure", "allow_insecure")) {
