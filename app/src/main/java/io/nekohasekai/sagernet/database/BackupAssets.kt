@@ -47,7 +47,15 @@ internal object BackupAssets {
     private fun revisions() = SrsRevisionFence(directory, ::syncDirectory)
 
     /** Scope capture must share the publication lock with asset mutations. */
-    fun <T> withCacheEpoch(block: (String) -> T): T = withLock {
+    // Background config readers must not restore main-process preferences.
+    fun <T> withStableAssets(block: () -> T): T = fence.withLock {
+        check(!File(directory, ".srs-txn-active").exists()) {
+            "Unfinished SRS transaction; reopen the app to recover Assets"
+        }
+        block()
+    }
+
+    fun <T> withCacheEpoch(block: (String) -> T): T = withStableAssets {
         block(revisions().cacheEpoch())
     }
 
