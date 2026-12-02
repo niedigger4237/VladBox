@@ -160,16 +160,19 @@ class RouteSettingsActivity(
     lateinit var apps: AppListPreference
 
 
-    private var onlineSrsInstalling = false
+    @Volatile private var onlineSrsInstalling = false
 
     private fun installOnlineSrs(item: OnlineSrsPicker.Item) {
         if (onlineSrsInstalling) return
         onlineSrsInstalling = true
+        val expectedId = DataStore.editingId
+        val expectedProfile = editorProfileId
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
                     io.nekohasekai.sagernet.fmt.SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)
                 }
+                if (isFinishing || isDestroyed || DataStore.editingId != expectedId || editorProfileId != expectedProfile) return@launch
                 val selector = item.name.removeSuffix(".srs").let {
                     if (it.startsWith("geoip-")) "geoip:" + it.removePrefix("geoip-")
                     else "geosite:" + it.removePrefix("geosite-")
@@ -444,6 +447,13 @@ class RouteSettingsActivity(
     }
 
     suspend fun saveAndExit(skipSrsWarning: Boolean = false) {
+        if (onlineSrsInstalling) {
+            onMainDispatcher {
+                if (!isFinishing && !isDestroyed) Toast.makeText(this@RouteSettingsActivity,
+                    "SRS download in progress", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
 
         if (!needSave()) {
             onMainDispatcher {
