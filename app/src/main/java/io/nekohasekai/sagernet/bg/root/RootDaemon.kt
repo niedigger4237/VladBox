@@ -1401,6 +1401,22 @@ object RootDaemon {
         PendingBootStop(false, null)
     }
 
+    /** Restore does not take ownership of a detached or unknown supervisor.
+     * Quiesce autonomous starts, then require both native absence and cleanup
+     * evidence. A vanished socket or a failed su command is not proof. */
+    @Synchronized
+    internal fun confirmStoppedForRestore(): Boolean {
+        if (!RootBoot.quiesceMonitor()) return false
+        if (control("status", 5000)?.get("code")?.asString != "not_running") return false
+        val noLauncher = RootShell.run(
+            "command -v pgrep >/dev/null 2>&1 || exit 1",
+            "if pgrep -x libasteriskd.so >/dev/null; then exit 1; else test \"\$?\" = 1; fi",
+            timeoutMs = 5000
+        ).ok
+        return noLauncher && cleanupEvidence() in
+            listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)
+    }
+
     /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
     fun shutdown(): Boolean = finishShutdown()
 

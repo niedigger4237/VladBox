@@ -16,7 +16,6 @@ import com.jakewharton.processphoenix.ProcessPhoenix
 import io.nekohasekai.sagernet.BuildConfig
 import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.SagerNet
-import io.nekohasekai.sagernet.bg.Executable
 import io.nekohasekai.sagernet.database.*
 import io.nekohasekai.sagernet.database.preference.KeyValuePair
 import io.nekohasekai.sagernet.database.preference.PublicDatabase
@@ -53,25 +52,30 @@ class BackupFragment : NamedFragment() {
 
     override fun name0() = app.getString(R.string.backup)
 
-    var content = ""
+    private var pendingExport: File? = null
     private val exportSettings =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { data ->
-            if (data != null) {
+            val source = pendingExport
+            pendingExport = null
+            if (source == null) {
+                if (data != null && isAdded) snackbar("Backup export expired; export again").show()
+            } else if (data == null) {
+                source.delete()
+            } else {
                 runOnDefaultDispatcher {
                     try {
-                        requireActivity().contentResolver.openOutputStream(
-                            data
-                        )!!.bufferedWriter().use {
-                            it.write(content)
+                        val resolver = app.contentResolver
+                        source.inputStream().use { input ->
+                            requireNotNull(resolver.openOutputStream(data, "wt")).use { output ->
+                                input.copyTo(output)
+                            }
                         }
-                        onMainDispatcher {
-                            snackbar(getString(R.string.action_export_msg)).show()
-                        }
+                        onMainDispatcher { if (isAdded) snackbar(getString(R.string.action_export_msg)).show() }
                     } catch (e: Exception) {
                         Logs.w(e)
-                        onMainDispatcher {
-                            snackbar(e.readableMessage).show()
-                        }
+                        onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
+                    } finally {
+                        source.delete()
                     }
                 }
             }
@@ -90,6 +94,7 @@ class BackupFragment : NamedFragment() {
                     var profiles by rememberSaveable { mutableStateOf(true) }
                     var rules by rememberSaveable { mutableStateOf(true) }
                     var settings by rememberSaveable { mutableStateOf(true) }
+                    var assets by rememberSaveable { mutableStateOf(false) }
                     var busy by remember { mutableStateOf(false) }
                     var reset by rememberSaveable { mutableStateOf(false) }
                     Column(Modifier.fillMaxSize()) {
@@ -104,18 +109,19 @@ class BackupFragment : NamedFragment() {
                                     BackupChoice(stringResource(R.string.backup_groups_and_configurations), profiles, !busy) { profiles = it }
                                     BackupChoice(stringResource(R.string.backup_rules), rules, !busy) { rules = it }
                                     BackupChoice(stringResource(R.string.backup_settings), settings, !busy) { settings = it }
+                                    BackupChoice(stringResource(R.string.backup_assets), assets, !busy) { assets = it }
                                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
                                             busy = true
-                                            prepareBackup(profiles, rules, settings, false) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings), modifier = Modifier.weight(1f)) {
+                                            prepareBackup(profiles, rules, settings, assets, false) { busy = false }
+                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                             Text(stringResource(R.string.action_export))
                                         }
                                         FilledTonalButton(onClick = {
                                             busy = true
-                                            prepareBackup(profiles, rules, settings, true) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings), modifier = Modifier.weight(1f)) {
+                                            prepareBackup(profiles, rules, settings, assets, true) { busy = false }
+                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                             Text(stringResource(R.string.share))
                                         }
                                     }
@@ -168,22 +174,41 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, share: Boolean, done: () -> Unit) {
+    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean, done: () -> Unit) {
         runOnDefaultDispatcher {
             try {
-                content = doBackup(profiles, rules, settings)
                 val name = "niefigger_hub_backup_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.json"
-                if (share) {
-                    val cacheFile = File(app.cacheDir, name)
-                    cacheFile.writeText(content)
-                    onMainDispatcher {
-                        if (isAdded) startActivity(Intent.createChooser(
-                            Intent(Intent.ACTION_SEND).setType("application/json")
-                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", cacheFile)),
-                            app.getString(R.string.abc_shareactionprovider_share_with)))
+                app.cacheDir.listFiles()?.filter {
+                    it.name.startsWith("niefigger_hub_backup-") && it.name.endsWith(".json") &&
+                        it != pendingExport && System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L
+                }?.forEach { it.delete() }
+                val cacheFile = File.createTempFile("niefigger_hub_backup-", ".json", app.cacheDir)
+                var handedOff = false
+                try {
+                    cacheFile.bufferedWriter().use { output ->
+                        android.util.JsonWriter(BackupBoundedWriter(output, BackupImportPlan.MAX_FILE_CHARS)).use { writer ->
+                            writeBackup(writer, profiles, rules, settings, assets)
+                        }
                     }
-                } else onMainDispatcher { if (isAdded) startFilesForResult(exportSettings, name) }
+                    onMainDispatcher {
+                        if (!isAdded) return@onMainDispatcher
+                        if (share) {
+                            startActivity(Intent.createChooser(
+                                Intent(Intent.ACTION_SEND).setType("application/json")
+                                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", cacheFile)),
+                                app.getString(R.string.abc_shareactionprovider_share_with)))
+                        } else {
+                            check(pendingExport == null) { "Another export is pending" }
+                            pendingExport = cacheFile
+                            try { startFilesForResult(exportSettings, name) }
+                            catch (e: Exception) { pendingExport = null; throw e }
+                        }
+                        handedOff = true
+                    }
+                } finally {
+                    if (!handedOff) cacheFile.delete()
+                }
             } catch (e: Exception) {
                 Logs.w(e)
                 onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
@@ -195,51 +220,53 @@ class BackupFragment : NamedFragment() {
 
     fun Parcelable.toBase64Str(): String {
         val parcel = Parcel.obtain()
-        writeToParcel(parcel, 0)
         try {
+            writeToParcel(parcel, 0)
             return Util.b64EncodeUrlSafe(parcel.marshall())
         } finally {
             parcel.recycle()
         }
     }
 
-    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String {
-        val out = JSONObject().apply {
-            put("version", 1)
-            if (profile) {
-                put("profiles", JSONArray().apply {
-                    SagerDatabase.proxyDao.getAll().forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-
-                put("groups", JSONArray().apply {
-                    SagerDatabase.groupDao.allGroups().forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-            }
-            if (rule) {
-                val snapshot = RouteProfiles.backupSnapshot()
-                val active = snapshot.profiles.first { it.id == snapshot.selected }
-                // Keep the active-only fields for older readers of version 1.
-                put("routingProfilesV1", JSONObject(RouteProfiles.encodeBackup(snapshot)))
-                put("dnsRulesV1", JSONArray(active.dnsRulesJson ?: "[]"))
-                put("rules", JSONArray().apply {
-                    active.rules.forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-            }
-            if (setting) {
-                put("settings", JSONArray().apply {
-                    PublicDatabase.kvPairDao.all().filterNot { it.key == "activeDnsRulesV1" }.forEach {
-                        put(it.toBase64Str())
-                    }
-                })
+    private fun writeBackup(writer: android.util.JsonWriter, profile: Boolean, rule: Boolean,
+                            setting: Boolean, assets: Boolean) = RouteProfiles.withDependencyFence {
+        writer.beginObject()
+        writer.name("version").value(1L)
+        if (profile) {
+            SagerDatabase.instance.runInTransaction {
+                writer.name("profiles").beginArray()
+                SagerDatabase.proxyDao.getAll().forEach { writer.value(it.toBase64Str()) }
+                writer.endArray()
+                writer.name("groups").beginArray()
+                SagerDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }
+                writer.endArray()
             }
         }
-        return out.toStringPretty()
+        if (rule) {
+            val snapshot = RouteProfiles.backupSnapshot()
+            val active = snapshot.profiles.first { it.id == snapshot.selected }
+            // Only these relatively small sections are held as JSON trees.
+            writer.name("routingProfilesV1")
+            BackupJson.write(writer, JSONObject(RouteProfiles.encodeBackup(snapshot)))
+            writer.name("dnsRulesV1")
+            BackupJson.write(writer, JSONArray(active.dnsRulesJson ?: "[]"))
+            writer.name("rules").beginArray()
+            active.rules.forEach { writer.value(it.toBase64Str()) }
+            writer.endArray()
+        }
+        if (setting) {
+            writer.name("settings").beginArray()
+            PublicDatabase.kvPairDao.all().filter {
+                BackupRuntimePolicy.exportable(it.key) && it.key != "activeDnsRulesV1"
+            }.forEach { writer.value(it.toBase64Str()) }
+            writer.endArray()
+        }
+        if (assets) {
+            writer.name("assetsV1")
+            BackupAssets.writeJson(writer, BackupAssets.capture())
+        }
+        writer.endObject()
+        Unit
     }
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
@@ -275,19 +302,15 @@ class BackupFragment : NamedFragment() {
 
         val content = try {
             JSONObject((requireContext().contentResolver.openInputStream(file) ?: return).use {
-                it.bufferedReader().readText()
-            })
+                it.bufferedReader().use { reader ->
+                    BackupImportPlan.readBounded(reader)
+                }
+            }).also { BackupImportPlan.validateEnvelope(it) }
         } catch (e: Exception) {
             Logs.w(e)
             invalid()
             return
         }
-        val version = content.optInt("version", 0)
-        if (version < 1 || version > 1) {
-            invalid()
-            return
-        }
-
         onMainDispatcher {
             val import = LayoutImportBinding.inflate(layoutInflater)
             if (!content.has("profiles")) {
@@ -299,11 +322,14 @@ class BackupFragment : NamedFragment() {
             if (!content.has("settings")) {
                 import.backupSettings.isVisible = false
             }
+            import.backupAssets.isVisible = content.has("assetsV1")
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
                 .setView(import.root)
                 .setPositiveButton(R.string.backup_import) { _, _ ->
-                    SagerNet.stopService()
-
+                    val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked
+                    val selectedRules = import.backupRules.isVisible && import.backupRules.isChecked
+                    val selectedSettings = import.backupSettings.isVisible && import.backupSettings.isChecked
+                    val selectedAssets = import.backupAssets.isVisible && import.backupAssets.isChecked
                     val binding = LayoutProgressBinding.inflate(layoutInflater)
                     binding.content.text = getString(R.string.backup_importing)
                     val dialog = AlertDialog.Builder(requireContext())
@@ -312,12 +338,21 @@ class BackupFragment : NamedFragment() {
                         .show()
                     runOnDefaultDispatcher {
                         runCatching {
-                            finishImport(
-                                content,
-                                import.backupConfigurations.isChecked,
-                                import.backupRules.isChecked,
-                                import.backupSettings.isChecked
-                            )
+                            val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
+                            // Do not interrupt the active VPN for an invalid file.
+                            BackupRestore.validateDependencies(plan)
+                            val gate = BackupRestoreGate.tryAcquire()
+                                ?: error("Another restore or service start is in progress")
+                            gate.use {
+                                stopBeforeRestore()
+                                BackupRestore.apply(plan)
+                                io.nekohasekai.sagernet.BootReceiver.enabled =
+                                    DataStore.persistAcrossReboot ||
+                                        io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled()
+                            }
+                            // Existing WorkManager job must reflect restored subscription settings.
+                            runCatching { io.nekohasekai.sagernet.bg.SubscriptionUpdater.reconfigureUpdater() }
+                                .onFailure { Logs.w(it) }
                             triggerFullRestart(requireContext())
                         }.onFailure {
                             Logs.w(it)
@@ -336,86 +371,27 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    fun finishImport(
-        content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean
-    ) = io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-        val previousDnsRules = DataStore.activeDnsRulesJson
-        // Validate every DNS snapshot before any destructive database operation.
-        val routingBackup = if (rule && content.has("rules") && content.has("routingProfilesV1")) {
-            RouteProfiles.decodeBackup(content.getJSONObject("routingProfilesV1").toString())
-        } else null
-        val importedDnsRules = if (routingBackup == null && rule && content.has("rules")) {
-            (if (content.has("dnsRulesV1")) content.getJSONArray("dnsRulesV1").toString() else "[]").also {
-                io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(it)
-            }
-        } else previousDnsRules
-        if (profile && content.has("profiles")) {
-            val profiles = mutableListOf<ProxyEntity>()
-            val jsonProfiles = content.getJSONArray("profiles")
-            for (i in 0 until jsonProfiles.length()) {
-                val data = Util.b64Decode(jsonProfiles[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                profiles.add(ProxyEntity.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.proxyDao.reset()
-            SagerDatabase.proxyDao.insert(profiles)
-
-            val groups = mutableListOf<ProxyGroup>()
-            val jsonGroups = content.getJSONArray("groups")
-            for (i in 0 until jsonGroups.length()) {
-                val data = Util.b64Decode(jsonGroups[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                groups.add(ProxyGroup.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.groupDao.reset()
-            SagerDatabase.groupDao.insert(groups)
-        }
-        if (routingBackup == null && rule && content.has("rules")) {
-            val rules = mutableListOf<RuleEntity>()
-            val jsonRules = content.getJSONArray("rules")
-            for (i in 0 until jsonRules.length()) {
-                val data = Util.b64Decode(jsonRules[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                rules.add(ParcelizeBridge.createRule(parcel))
-                parcel.recycle()
-            }
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.rulesDao.reset()
-                SagerDatabase.rulesDao.insert(rules)
+    private suspend fun stopBeforeRestore() {
+        val activity = requireActivity() as MainActivity
+        val binder = activity.connection.service ?: error("Cannot verify VPN service state")
+        SagerNet.stopService()
+        // Finite, operation-scoped wait only. No persistent observer or timer.
+        // A binder failure or timeout aborts before any database changes.
+        kotlinx.coroutines.withTimeout(120_000L) {
+            while (binder.state != io.nekohasekai.sagernet.bg.BaseService.State.Stopped.ordinal) {
+                kotlinx.coroutines.delay(100L)
             }
         }
-        if (setting && content.has("settings")) {
-            val settings = mutableListOf<KeyValuePair>()
-            val jsonSettings = content.getJSONArray("settings")
-            for (i in 0 until jsonSettings.length()) {
-                val data = Util.b64Decode(jsonSettings[i] as String)
-                val parcel = Parcel.obtain()
-                parcel.unmarshall(data, 0, data.size)
-                parcel.setDataPosition(0)
-                settings.add(KeyValuePair.CREATOR.createFromParcel(parcel))
-                parcel.recycle()
+        // A stopped Android binder does not prove a detached ROOT supervisor
+        // or its service.d monitor has stopped. Fail closed for existing runtime.
+        val runtime = io.nekohasekai.sagernet.bg.root.RootRuntimeLayout.base
+        val hasRootRuntime = java.io.File(runtime, "run").exists() ||
+            java.io.File(runtime, "boot").exists() ||
+            java.io.File(runtime, "boot-inputs").exists()
+        if (hasRootRuntime || DataStore.configurationStore.getBoolean("startOnBoot", false)) {
+            check(io.nekohasekai.sagernet.bg.root.RootDaemon.confirmStoppedForRestore()) {
+                "ROOT cleanup not confirmed; stop or recover the native session before restoring"
             }
-            // DNS rules belong to Rules, not Settings, including old backups.
-            PublicDatabase.instance.runInTransaction {
-                PublicDatabase.kvPairDao.reset()
-                PublicDatabase.kvPairDao.insert(settings.filterNot { it.key == "activeDnsRulesV1" })
-                PublicDatabase.kvPairDao.put(KeyValuePair("activeDnsRulesV1").put(previousDnsRules))
-            }
-        }
-        if (routingBackup != null) {
-            // Apply the profile's routeFinal/dnsMain after global settings.
-            RouteProfiles.restoreBackup(routingBackup)
-        } else {
-            DataStore.activeDnsRulesJson = importedDnsRules
         }
     }
-
 }

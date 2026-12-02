@@ -46,7 +46,35 @@ public class KryoConverters {
         return out.toByteArray();
     }
 
+    // Backup decoding is scoped to this synchronous call, including nested
+    // protocol beans decoded by ProxyEntity. Database reads remain forgiving.
+    private static final ThreadLocal<Boolean> strictBackup = new ThreadLocal<>();
+
+    public static <T extends Serializable> T deserializeBackup(T bean, byte[] bytes) {
+        Boolean previous = strictBackup.get();
+        strictBackup.set(true);
+        try {
+            return deserialize(bean, bytes);
+        } finally {
+            if (previous == null) strictBackup.remove();
+            else strictBackup.set(previous);
+        }
+    }
+
     public static <T extends Serializable> T deserialize(T bean, byte[] bytes) {
+        if (Boolean.TRUE.equals(strictBackup.get())) {
+            if (bytes == null || bytes.length < 4) throw new IllegalArgumentException("Truncated backup record");
+            ByteBufferInput strict = new ByteBufferInput(bytes);
+            try {
+                bean.deserializeFromBuffer(strict);
+                if (strict.position() != bytes.length)
+                    throw new IllegalArgumentException("Trailing backup record data");
+                bean.initializeDefaultValues();
+                return bean;
+            } finally {
+                strict.close();
+            }
+        }
         if (bytes == null) return bean;
         ByteArrayInputStream input = new ByteArrayInputStream(bytes);
         ByteBufferInput buffer = KryosKt.byteBuffer(input);
