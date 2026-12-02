@@ -163,6 +163,7 @@ GEOSITE_COMMIT="$(clone_rule_sets sing-geosite geosite)"
 fetch_runetfreedom_ru_sets
 fetch_default_route_sets
 compile_ru_suffixes
+python3 "$ROOT/buildScript/test/check_srs_envelope.py" "$RULESET_DIR"/*.srs
 (
   cd "$RULESET_DIR"
   find . -maxdepth 1 -type f -name '*.srs' -printf '%f\n' | sort > manifest.txt
