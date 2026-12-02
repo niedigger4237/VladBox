@@ -93,10 +93,12 @@ internal data class BackupImportPlan(
             val legacy = if (rule && routing == null) records(content, "rules") {
                 ParcelizeBridge.createRule(it)
             }.also { validateIds(it.map { row -> row.id }, true, "rules") } else null
-            val dns = if (legacy != null) {
-                (if (content.has("dnsRulesV1")) content.getJSONArray("dnsRulesV1").toString() else "[]")
-                    .also { ManagedDnsRules.decode(it) }
+            val dns = if (legacy != null && content.has("dnsRulesV1")) {
+                content.getJSONArray("dnsRulesV1").toString().also { ManagedDnsRules.decode(it) }
             } else null
+            // Older backups without a DNS section preserve the current DNS rules.
+            routing?.profiles?.forEach { snapshot -> snapshot.rules.forEach(BackupRoutePolicy::validateRule) }
+            legacy?.forEach(BackupRoutePolicy::validateRule)
             val settings = if (setting) records(content, "settings") {
                 KeyValuePair.CREATOR.createFromParcel(it).also { row -> validateSetting(row) }
             }.also { rows ->

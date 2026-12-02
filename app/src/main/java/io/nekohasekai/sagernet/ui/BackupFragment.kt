@@ -310,6 +310,7 @@ class BackupFragment : NamedFragment() {
                         runCatching {
                             val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings)
                             // Do not interrupt the active VPN for an invalid file.
+                            BackupRestore.validateDependencies(plan)
                             stopBeforeRestore()
                             BackupRestore.apply(plan)
                             triggerFullRestart(requireContext())

@@ -10,7 +10,17 @@ import io.nekohasekai.sagernet.database.preference.PublicDatabase
  * In-process failure recovery is not a crash-durable distributed transaction.
  */
 internal object BackupRestore {
+    /** Preflight before stopping the service, repeated under the write fence. */
+    fun validateDependencies(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
+        if (plan.profiles != null || plan.routingBackup != null || plan.legacyRules != null) {
+            val currentProfiles = SagerDatabase.proxyDao.getAll()
+            val currentRoutes = RouteProfiles.backupSnapshot()
+            BackupRoutePolicy.validateReferences(plan, currentProfiles, currentRoutes)
+        }
+    }
+
     fun apply(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
+        validateDependencies(plan)
         RootBootInputs.change {
             val replaceProfiles = plan.profiles != null && plan.groups != null
             val newRules = plan.routingBackup?.let { backup ->
@@ -39,11 +49,10 @@ internal object BackupRestore {
             val oldRoute = if (plan.routingBackup != null) RouteProfiles.storedBackupSnapshot() else null
             val newSettings = if (changePreferences) {
                 val rows = (plan.settings ?: oldSettings).associateBy { it.key }.toMutableMap()
-                // An explicit Settings restore does not own active DNS rules.
-                if (plan.settings != null) {
-                    rows.remove("activeDnsRulesV1")
-                    oldSettings.firstOrNull { it.key == "activeDnsRulesV1" }?.let { rows[it.key] = it }
-                }
+                BackupRoutePolicy.preserveUnselectedRouteSettings(
+                    rows, oldSettings, plan.routingBackup != null || plan.legacyRules != null,
+                    plan.legacyDnsRules != null || plan.routingBackup != null
+                )
                 fun put(key: String, value: String) {
                     rows[key] = KeyValuePair(key).put(value)
                 }
@@ -65,7 +74,15 @@ internal object BackupRestore {
                     val selected = rows[Key.PROFILE_ID]?.long ?: 0L
                     // A profiles-only import may come from another device
                     // with reused numeric IDs; never retain a stale selection.
-                    if ((replaceProfiles && plan.settings == null) || selected !in profileIds)
+                    if (!replaceProfiles && plan.settings != null) {
+                        // Settings alone must not select a different server by numeric ID.
+                        val previous = oldSettings.firstOrNull { it.key == Key.PROFILE_ID }?.long ?: 0L
+                        rows[Key.PROFILE_ID] = KeyValuePair(Key.PROFILE_ID)
+                            .put(previous.takeIf { it in profileIds } ?: 0L)
+                        val previousGroup = oldSettings.firstOrNull { it.key == Key.PROFILE_GROUP }?.long
+                        rows[Key.PROFILE_GROUP] = KeyValuePair(Key.PROFILE_GROUP)
+                            .put(previousGroup?.takeIf { it in groupIds } ?: (effectiveGroups.firstOrNull()?.id ?: -1L))
+                    } else if ((replaceProfiles && plan.settings == null) || selected !in profileIds)
                         rows[Key.PROFILE_ID] = KeyValuePair(Key.PROFILE_ID).put(0L)
                     val selectedGroup = rows[Key.PROFILE_GROUP]?.long
                     if ((replaceProfiles && plan.settings == null) || selectedGroup !in groupIds)
