@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/legacy-resource-inventory.yml
       - buildScript/test/legacy_resource_audit.py
+      - buildScript/test/legacy_code_audit.py
       - app/src/**
       - app/build.gradle.kts
       - libcore/**
@@ -27,6 +28,14 @@ jobs:
           mkdir -p audit-output
           python3 buildScript/test/legacy_resource_audit.py --output audit-output/legacy-resource-inventory.json | tee audit-output/summary.txt
           cat audit-output/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Code inventory fixture self-test
+        run: python3 buildScript/test/legacy_code_audit.py --self-test
+      - name: Scan code and dependency references
+        shell: bash
+        run: |
+          set -o pipefail
+          python3 buildScript/test/legacy_code_audit.py --output audit-output/legacy-code-inventory.json | tee audit-output/code-summary.txt
+          cat audit-output/code-summary.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Upload inventory report
         uses: actions/upload-artifact@v6
         with:
