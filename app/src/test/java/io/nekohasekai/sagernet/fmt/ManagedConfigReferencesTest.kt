@@ -30,4 +30,23 @@ class ManagedConfigReferencesTest {
     @Test fun missingOutboundFails() = rejects(fixture.replace("\"outbound\":\"direct\"", "\"outbound\":\"absent\""), "route.rules[0].outbound")
     @Test fun resolverCycleFails() = rejects(fixture.replace("\"domain_resolver\":\"dns-local\"", "\"domain_resolver\":\"dns-remote\""), "DNS resolver cycle")
     @Test fun duplicateServerTagsFail() = rejects(fixture.replace("\"tag\":\"dns-local\"", "\"tag\":\"dns-direct\""), "Duplicate tag")
+
+    @Test fun bootstrapMustRemainIndependentAfterCustomMerge() {
+        val original = """{"tag":"dns-bootstrap","type":"https","server":"9.9.9.9","tls":{"enabled":true,"server_name":"dns.quad9.net"}}"""
+        fun withBootstrap(server: String) = fixture.replace(
+            """{"tag":"dns-local","type":"local"}""",
+            """{"tag":"dns-local","type":"local"},$server"""
+        )
+        check(withBootstrap(original))
+        rejects(withBootstrap(original.replace("9.9.9.9", "dns.quad9.net")), "literal IP")
+        rejects(withBootstrap(original.replace("\"type\":\"https\"", "\"type\":\"local\"")), "literal IP")
+        rejects(withBootstrap(original.replace("\"server\":\"9.9.9.9\"",
+            "\"server\":\"9.9.9.9\",\"detour\":\"proxy\"")), "proxy detour")
+        rejects(withBootstrap(original.replace("\"server\":\"9.9.9.9\"",
+            "\"server\":\"9.9.9.9\",\"domain_resolver\":\"dns-direct\"")), "another DNS resolver")
+        rejects(withBootstrap(original.replace("\"enabled\":true", "\"enabled\":true,\"insecure\":true")), "certificate verification")
+        rejects(withBootstrap(original.replace("\"enabled\":true", "\"enabled\":false")), "cannot disable TLS")
+        rejects(withBootstrap(original.replace("dns.quad9.net", "bad/name")), "TLS server name")
+    }
+
 }

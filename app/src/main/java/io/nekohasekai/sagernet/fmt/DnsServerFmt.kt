@@ -9,7 +9,7 @@ internal object DnsServerAddress {
     data class Parsed(val type: String, val host: String? = null, val port: Int? = null,
         val path: String? = null, val interfaceName: String? = null, val literal: Boolean = false)
 
-    private fun literalIp(host: String): Boolean =
+    internal fun literalIp(host: String): Boolean =
         host.isNotBlank() && '/' !in host && runCatching {
             RouteConditionValidation.ips(host, "DNS server", false) == listOf(host)
         }.getOrDefault(false)

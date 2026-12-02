@@ -864,19 +864,7 @@ fun buildConfig(
             tag = "dns-local"
         })
 
-        if (bootstrap != null) {
-            dns.servers.add(DNSServerOptions().apply {
-                tag = "dns-bootstrap"
-                type = bootstrap.type
-                server = bootstrap.host
-                server_port = bootstrap.port
-                path = bootstrap.path
-                if (bootstrap.tlsName != null) {
-                    _hack_config_map["tls"] = mapOf("enabled" to true, "server_name" to bootstrap.tlsName)
-                }
-                // IP literal, no domain_resolver and no proxy detour.
-            })
-        }
+        if (bootstrap != null) dns.servers.add(BootstrapDnsPolicy.options(bootstrap))
         dns.servers.add(buildDnsServer(
             dnsServers.direct, "dns-direct",
             if (bootstrap == null) "dns-local" else "dns-bootstrap"

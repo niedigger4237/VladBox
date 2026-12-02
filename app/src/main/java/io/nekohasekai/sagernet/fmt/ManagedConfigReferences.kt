@@ -4,7 +4,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 
 /** Check references in the actual merged managed configuration, not only
- * the visual editor's fields. Both DNS engines use the typed server schema.
+ * the visual editor's fields. Managed DNS uses the typed server schema.
  * Leave rule semantics, SRS contents and runtime checks to sing-box.
  */
 internal object ManagedConfigReferences {
@@ -64,6 +64,36 @@ internal object ManagedConfigReferences {
             val path = "dns.servers[$i]"
             val target = resolver(server, "domain_resolver", path)
             val tag = server.string("tag")
+            if (tag == "dns-bootstrap") {
+                require(server.string("type") in setOf("udp", "tcp", "tls", "https") &&
+                    server.string("server")?.let(DnsServerAddress::literalIp) == true) {
+                    "$path: Bootstrap DNS requires a literal IP and an independent network transport"
+                }
+                require(target == null && server.string("detour").isNullOrBlank()) {
+                    "$path: Bootstrap DNS must not depend on another DNS resolver or proxy detour"
+                }
+                val tls = server.get("tls")
+                if (tls != null && !tls.isJsonNull) {
+                    require(tls.isJsonObject) { "$path.tls: expected TLS options" }
+                    val insecure = tls.asJsonObject.get("insecure")
+                    require(insecure == null || insecure.isJsonNull ||
+                        insecure.isJsonPrimitive && insecure.asJsonPrimitive.isBoolean && !insecure.asBoolean) {
+                        "$path: Bootstrap DNS requires TLS certificate verification"
+                    }
+                    val name = tls.asJsonObject.get("server_name")
+                    require(name == null || name.isJsonNull ||
+                        name.isJsonPrimitive && name.asJsonPrimitive.isString && BootstrapDnsPolicy.validTlsName(name.asString)) {
+                        "$path: invalid Bootstrap DNS TLS server name"
+                    }
+                    if (server.string("type") in setOf("tls", "https")) {
+                        val enabled = tls.asJsonObject.get("enabled")
+                        require(enabled == null || enabled.isJsonNull ||
+                            enabled.isJsonPrimitive && enabled.asJsonPrimitive.isBoolean && enabled.asBoolean) {
+                            "$path: encrypted Bootstrap DNS cannot disable TLS"
+                        }
+                    }
+                }
+            }
             if (target != null && !tag.isNullOrBlank()) edges[tag] = target
             reference(server.string("detour"), outboundTags, "$path.detour")
         }
