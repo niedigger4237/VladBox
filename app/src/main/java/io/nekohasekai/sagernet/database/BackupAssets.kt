@@ -24,9 +24,15 @@ internal object BackupAssets {
     private val fence by lazy { RouteProfileFence(File(directory, ".srs-mutation.lock")) }
 
     private fun syncDirectory(dir: File) {
-        val fd = android.system.Os.open(dir.absolutePath, android.system.OsConstants.O_RDONLY or
-            android.system.OsConstants.O_DIRECTORY, 0)
-        try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
+        // Android's public OsConstants has no O_DIRECTORY. Open the known
+        // app-private directory read-only, as in RouteProfiles, and verify
+        // the descriptor type before syncing its metadata.
+        check(dir.isDirectory && dir.canonicalFile == dir.absoluteFile) { "Invalid SRS directory" }
+        val fd = android.system.Os.open(dir.absolutePath, android.system.OsConstants.O_RDONLY, 0)
+        try {
+            check(android.system.OsConstants.S_ISDIR(android.system.Os.fstat(fd).st_mode)) { "Invalid SRS directory descriptor" }
+            android.system.Os.fsync(fd)
+        } finally { android.system.Os.close(fd) }
     }
 
     private fun transaction() = SrsFileTransaction(directory, ::syncDirectory,
