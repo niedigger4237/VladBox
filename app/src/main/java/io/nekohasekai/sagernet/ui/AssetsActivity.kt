@@ -124,8 +124,6 @@ class AssetsActivity : ThemedActivity() {
         parent.addView(panel, parent.indexOfChild(layout.refreshLayout), LinearLayout.LayoutParams(-1, -2))
         io.nekohasekai.sagernet.ui.compose.installAssetsPanel(panel, assetCount, assetBytes, assetLoading, assetQuery,
             update = { updateAllInstalledSrs() }, download = { downloadSelectedRuleSets() },
-            sources = { editSources() }, provider = { showProvider() },
-            importFile = { startFilesForResult(importFile, "*/*") },
             search = { assetQuery.value = it; adapter.applyFilter() })
         layout.recyclerView.layoutManager = FixedLinearLayoutManager(layout.recyclerView)
         adapter = AssetAdapter()
