@@ -90,16 +90,7 @@ class AssetsActivity : ThemedActivity() {
                         lifecycleScope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
-                                    io.nekohasekai.sagernet.database.BackupAssets.withLock {
-                                    if (!file.delete() && file.exists()) {
-                                        throw java.io.IOException("Could not delete ${file.name}")
-                                    }
-                                    File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").delete()
-                                    File(file.parentFile, "${file.nameWithoutExtension}.version.txt").delete()
-                                    getSharedPreferences("deleted_srs", MODE_PRIVATE)
-                                        .edit().putBoolean(file.name, true).commit()
-                                        .also { check(it) { "Could not save deletion state for ${file.name}" } }
-                                    }
+                                    io.nekohasekai.sagernet.database.BackupAssets.delete(file.name)
                                 }
                             } catch (e: Exception) {
                                 alert(e.readableMessage).tryToShow()
@@ -152,8 +143,7 @@ class AssetsActivity : ThemedActivity() {
                             }
                             io.nekohasekai.sagernet.database.BackupAssets.withLock {
                                 operation.ensureActive()
-                                installRuleSet(temp, target, "Custom")
-                                File(target.parentFile, "${target.nameWithoutExtension}.source-url.txt").delete()
+                                io.nekohasekai.sagernet.database.BackupAssets.install(temp, target.name, null, "Custom")
                             }
                         } finally { temp.delete() }
                     }
@@ -395,10 +385,7 @@ class AssetsActivity : ThemedActivity() {
             runOnDefaultDispatcher {
                 io.nekohasekai.sagernet.database.BackupAssets.withLock {
                     actions.forEach { (_, file) ->
-                        check(file.delete() || !file.exists())
-                        File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").delete()
-                        File(file.parentFile, "${file.nameWithoutExtension}.version.txt").delete()
-                        check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().putBoolean(file.name, true).commit())
+                        io.nekohasekai.sagernet.database.BackupAssets.delete(file.name)
                     }
                 }
             }
@@ -468,16 +455,9 @@ class AssetsActivity : ThemedActivity() {
             runInterruptible { SrsCoreValidation.requireValid(temp) }
             io.nekohasekai.sagernet.database.BackupAssets.withLock {
                 operation.ensureActive()
-                installRuleSet(temp, file, label)
-                File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").writeText(url)
+                io.nekohasekai.sagernet.database.BackupAssets.install(temp, file.name, url, label)
             }
         } finally { temp.delete() }
-    }
-
-    private fun installRuleSet(temp: File, file: File, label: String) {
-        check(temp.renameTo(file)) { "Cannot install ${file.name}" }
-        File(file.parentFile, "${file.nameWithoutExtension}.version.txt").writeText(label)
-        check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).commit())
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }
