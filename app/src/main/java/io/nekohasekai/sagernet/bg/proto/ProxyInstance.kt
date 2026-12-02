@@ -57,7 +57,8 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
             config.selectorGroupId < 0 && config.externalIndex.all { it.chain.isEmpty() }) {
             cache.vpnScope(config.config, profile.id,
                 io.nekohasekai.sagernet.database.RouteProfiles.selectedId(), data.dnsCacheGeneration,
-                io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture())
+                io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
+                networkResetEnabled = data.networkChangeResetConnections)
         } else null
         val directory = cache.directory()
         if (scope == null && !directory.exists()) {
