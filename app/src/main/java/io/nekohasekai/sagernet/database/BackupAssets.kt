@@ -92,7 +92,14 @@ internal object BackupAssets {
         }
     }
 
+    private fun cleanupRevisionMarkers(block: () -> Unit) {
+        // Asset deletion/restore has already committed. A cleanup failure
+        // must not report that the committed operation failed; retry at startup.
+        runCatching(block).onFailure { io.nekohasekai.sagernet.ktx.Logs.w(it) }
+    }
+
     fun recoverOnStartup() = withLock {
+        cleanupRevisionMarkers { revisions().pruneOrphans() }
         // Main-process startup precedes its UI transfers. Restrict cleanup to
         // recognized staging names and older files; never touch journals or live SRS.
         val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
@@ -237,6 +244,7 @@ internal object BackupAssets {
             namesFor(name).forEach { write(safeFile(it), null) }
             check(prefs.edit().putBoolean(name, true).commit()) { "Cannot save SRS deletion state" }
         }
+        cleanupRevisionMarkers { revisions().removeDeleted(name) }
     }
 
     internal fun validName(name: String): Boolean = name.length <= 200 &&
@@ -403,5 +411,6 @@ internal object BackupAssets {
             snapshot.deleted.forEach { editor.putBoolean(it, true) }
             check(editor.commit()) { "Cannot save SRS deletion state" }
         }
+        cleanupRevisionMarkers { revisions().pruneOrphans() }
     }
 }
