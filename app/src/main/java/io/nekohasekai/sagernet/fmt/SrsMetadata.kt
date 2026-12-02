@@ -37,6 +37,16 @@ internal object SrsMetadata {
     fun describe(label: String, identity: Identity): String =
         "${label.substringBefore(" | SRS v").take(200)} | SRS v${identity.format} | SHA-256 ${identity.sha256}"
 
+    private val fingerprintSuffix = Regex(" \\| SRS v[1-5] \\| SHA-256 [0-9a-f]{64}$")
+
+    /** Preserve a known label (including a bundled revision), but fill legacy
+     * metadata from the bytes. Never change the SRS payload just for display. */
+    fun complete(previous: String?, fallbackLabel: String, identity: Identity): String =
+        describe(previous?.trim()?.takeIf { it.isNotEmpty() } ?: fallbackLabel, identity)
+
+    fun hasIdentity(value: String?): Boolean =
+        value != null && fingerprintSuffix.containsMatchIn(value.trim())
+
     fun display(value: String): String = value.replace(Regex("SHA-256 ([0-9a-f]{12})[0-9a-f]{52}"), "SHA-256 $1")
 
     /** Compare actual bytes, not mtime or a possibly stale sidecar. */
