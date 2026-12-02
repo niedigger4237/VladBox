@@ -97,6 +97,8 @@ internal object OnlineSrsPicker {
             .setView(container).setNegativeButton(android.R.string.cancel, null).create()
         var catalog: List<Item>? = null
         var requestId = 0
+        var requestedProvider = -1
+        var loadedProvider = -1
         var request: Job? = null
         fun status(message: String) {
             list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1, listOf(message))
@@ -104,34 +106,42 @@ internal object OnlineSrsPicker {
         }
         fun refresh() {
             val loaded = catalog ?: return
+            if (loadedProvider != provider.selectedItemPosition) return
             val query = search.text.toString().trim()
             val visible = loaded.filter { it.name.contains(query, ignoreCase = true) }
             if (visible.isEmpty()) { status("No matching SRS"); return }
             list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1,
                 visible.map { it.name.removeSuffix(".srs") + if (it.name in installed) "  · Installed" else "" })
             list.setOnItemClickListener { _, _, position, _ ->
+                if (loadedProvider != provider.selectedItemPosition) return@setOnItemClickListener
                 val item = visible.getOrNull(position) ?: return@setOnItemClickListener
                 dialog.dismiss()
                 onSelect(item)
             }
         }
         fun load() {
+            val selected = provider.selectedItemPosition
+            if (selected == requestedProvider) return
+            requestedProvider = selected
             val id = ++requestId
             request?.cancel()
             catalog = null
-            val selected = provider.selectedItemPosition
+            loadedProvider = -1
             status("Loading repository catalog…")
             request = activity.lifecycleScope.launch {
                 try {
                     val loaded = runInterruptible(Dispatchers.IO) { onlineCatalog(selected) }
                     if (id != requestId || !dialog.isShowing) return@launch
                     catalog = loaded
+                    loadedProvider = selected
                     refresh()
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     if (id != requestId || !dialog.isShowing) return@launch
-                    status("Catalog error: ${e.message}")
+                    requestedProvider = -1
+                    status("Catalog error: ${e.message} — tap to retry")
+                    list.setOnItemClickListener { _, _, _, _ -> load() }
                 }
             }
         }
