@@ -63,9 +63,6 @@ object XrayJsonImport {
             it.matches(Regex("(?i)^(?:proxy|outbound|vless|vmess|trojan|http|socks|shadowsocks|wireguard|hysteria)(?:[-_ ]?\\d+)?$"))
         }.orEmpty()
 
-    private fun required(value: JSONObject, key: String): String =
-        value.optString(key).takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("Missing Xray $key")
-
     // Account values are not interchangeable: JSONObject.optString/optInt
     // would otherwise coerce malformed credentials or replace an invalid alterId.
     private fun accountString(value: JSONObject, key: String, fallback: String = ""): String {
@@ -82,13 +79,6 @@ object XrayJsonImport {
         val raw = value.opt("alterId")
         return raw?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
             ?: throw IllegalArgumentException("Invalid Xray alterId")
-    }
-
-    private fun stringList(value: JSONObject, key: String): String = when (val v = value.opt(key)) {
-        null, JSONObject.NULL -> ""
-        is String -> v
-        is JSONArray -> (0 until v.length()).joinToString(",") { v.getString(it) }
-        else -> throw IllegalArgumentException("Invalid Xray $key")
     }
 
     /** Hop order is physical ingress to exit, matching ChainBean.proxies. */
