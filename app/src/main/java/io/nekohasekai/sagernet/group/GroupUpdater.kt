@@ -5,6 +5,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.GroupManager
 import io.nekohasekai.sagernet.database.ProxyGroup
 import io.nekohasekai.sagernet.database.SubscriptionBean
+import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.AbstractBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
@@ -19,7 +20,7 @@ import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.*
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.Executors
+
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 abstract class GroupUpdater {
@@ -41,20 +42,26 @@ abstract class GroupUpdater {
         profiles: List<AbstractBean>, groupId: Long?
     ) {
         val ipv6Mode = DataStore.ipv6Mode
-        val progress = Progress(profiles.size)
+        val pending = profiles.filterNot { it is NaiveBean || it.serverAddress.isIpAddress() }
+        val progress = Progress(pending.size)
+        if (pending.isEmpty()) return
         if (groupId != null) {
             GroupUpdater.progress[groupId] = progress
             GroupManager.postReload(groupId)
         }
         val ipv6First = ipv6Mode >= IPv6Mode.PREFER
 
-        // Preserve five workers per group, without the delicate coroutine
-        // thread-pool factory. The dispatcher is closed even on cancellation.
-        Executors.newFixedThreadPool(5).asCoroutineDispatcher().use { lookupPool ->
-            coroutineScope {
-                for (profile in profiles) {
-                    if (profile is NaiveBean || profile.serverAddress.isIpAddress()) continue
-                    launch(lookupPool) {
+        // Bound DNS concurrency across all simultaneous subscription
+        // refreshes. At most five tasks per group, not one per entry.
+        val cursor = AtomicInteger()
+        coroutineScope {
+            repeat(minOf(5, pending.size)) {
+                launch(resolveDispatcher) {
+                    while (true) {
+                        ensureActive()
+                        val index = cursor.getAndIncrement()
+                        if (index >= pending.size) break
+                        val profile = pending[index]
                         try {
                             val underlying = SagerNet.underlyingNetwork
                             val results = if (
@@ -118,6 +125,7 @@ abstract class GroupUpdater {
 
     companion object {
 
+        private val resolveDispatcher by lazy { Dispatchers.IO.limitedParallelism(5) }
         val updating = Collections.synchronizedSet<Long>(mutableSetOf())
         val progress = Collections.synchronizedMap<Long, Progress>(mutableMapOf())
 
@@ -131,36 +139,71 @@ abstract class GroupUpdater {
             return coroutineScope {
                 if (!updating.add(proxyGroup.id)) return@coroutineScope false
                 val userInterface = GroupManager.userInterface
+                var current = proxyGroup
+                var lease: SubscriptionRefreshLease? = null
                 try {
-                    GroupManager.postReload(proxyGroup.id)
-                    val subscription = requireNotNull(proxyGroup.subscription)
-                    val connected = DataStore.serviceState.connected
-
-                    if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
-                        if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning))) {
-                            finishUpdate(proxyGroup)
-                            return@coroutineScope false
-                        }
+                    val layout = io.nekohasekai.sagernet.bg.root.RootRuntimeLayout
+                    check(layout.ensureSubscriptionLocks()) { "Cannot prepare subscription update lock" }
+                    lease = SubscriptionRefreshLease.tryAcquire(layout.subscriptionLocks, proxyGroup.id)
+                    if (lease == null) {
+                        if (byUser) userInterface?.onUpdateFailure(proxyGroup, "Subscription update already in progress")
+                        return@coroutineScope false
                     }
-                    RawUpdater.doUpdate(proxyGroup, subscription, userInterface, byUser)
+                    ensureActive()
+                    // Only the owner may re-read and apply the subscription.
+                    current = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
+                    if (current.type != GroupType.SUBSCRIPTION) return@coroutineScope false
+                    val subscription = requireNotNull(current.subscription)
+                    val connected = DataStore.serviceState.connected
+                    if (!byUser && (subscription.autoUpdate != true ||
+                            (subscription.updateWhenConnectedOnly == true && !connected) ||
+                            !SubscriptionSchedulePolicy.isDue(
+                                SubscriptionSchedulePolicy.Entry(subscription.autoUpdateDelay, subscription.lastUpdated.toLong()),
+                                System.currentTimeMillis() / 1000L
+                            ))) return@coroutineScope false
+
+                    GroupManager.postReload(current.id)
+                    if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
+                        if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning)))
+                            return@coroutineScope false
+                    }
+                    RawUpdater.doUpdate(current, subscription, userInterface, byUser)
                     true
                 } catch (e: CancellationException) {
-                    withContext(NonCancellable) { finishUpdate(proxyGroup) }
                     throw e
-                } catch (e: Throwable) {
+                } catch (e: Exception) {
                     Logs.w(e)
-                    userInterface?.onUpdateFailure(proxyGroup, e.readableMessage)
-                    finishUpdate(proxyGroup)
+                    try {
+                        userInterface?.onUpdateFailure(current, e.readableMessage)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (uiError: Exception) {
+                        Logs.w(uiError)
+                    }
                     false
+                } finally {
+                    // Release before invoking UI listeners: cancellation or
+                    // a listener failure must never keep a cross-process lock.
+                    try {
+                        lease?.close()
+                    } finally {
+                        withContext(NonCancellable) { finishUpdate(current) }
+                    }
                 }
             }
         }
 
 
-        suspend fun finishUpdate(proxyGroup: ProxyGroup) {
-            updating.remove(proxyGroup.id)
+        private suspend fun finishUpdate(proxyGroup: ProxyGroup) {
+            // Exactly one owner releases progress and the in-process guard.
             progress.remove(proxyGroup.id)
-            GroupManager.postUpdate(proxyGroup)
+            updating.remove(proxyGroup.id)
+            try {
+                // Re-read rather than publishing a stale/deleted group snapshot.
+                GroupManager.postUpdate(proxyGroup.id)
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
         }
 
     }

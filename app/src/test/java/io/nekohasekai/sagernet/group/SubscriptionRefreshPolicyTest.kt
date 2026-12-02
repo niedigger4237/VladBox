@@ -90,4 +90,50 @@ class SubscriptionRefreshPolicyTest {
         assertEquals("Same (2001)", names[1999])
         assertEquals(listOf("Same (1)", "Same (1000)"), names.takeLast(2))
     }
+
+    @Test fun rotatedDuplicateNamesDoNotTransferIdsByGeneratedSuffix() {
+        val previous = SubscriptionRefreshPolicy.prepare(
+            listOf(profile("A", "first"), profile("A", "second")), false).beans
+            .mapIndexed { index, bean -> ProxyEntity(id = index + 1L).putBean(bean) }
+        val next = SubscriptionRefreshPolicy.prepare(
+            listOf(profile("A", "new-second"), profile("A", "new-first")), false).beans
+        val plan = SubscriptionRefreshPolicy.match(previous, next)
+        assertTrue(plan.entries.all { it.previous == null })
+        assertEquals(listOf(1L, 2L), plan.removed.map { it.id })
+    }
+
+    @Test fun exactIdentityStillWinsWhenDuplicateNamesReorder() {
+        val previous = SubscriptionRefreshPolicy.prepare(
+            listOf(profile("A", "first"), profile("A", "second")), false).beans
+            .mapIndexed { index, bean -> ProxyEntity(id = index + 1L).putBean(bean) }
+        val next = SubscriptionRefreshPolicy.prepare(
+            listOf(profile("A", "second"), profile("A", "first")), false).beans
+        val plan = SubscriptionRefreshPolicy.match(previous, next)
+        assertEquals(listOf(2L, 1L), plan.entries.map { it.previous?.id })
+        assertTrue(plan.removed.isEmpty())
+    }
+
+    @Test fun renameKeepsLatencyButConnectionRotationClearsOnlyTestResult() {
+        val entity = old(42, profile("Old").apply { customConfigJson = """{"local":true}""" })
+        entity.uuid = "stable"
+        entity.status = 1
+        entity.ping = 123
+        entity.error = "old result"
+        val renamed = profile("New")
+        assertTrue(SubscriptionRefreshPolicy.applyMatchedUpdate(entity, renamed))
+        assertEquals(1, entity.status)
+        assertEquals(123, entity.ping)
+        assertEquals("old result", entity.error)
+        assertFalse(SubscriptionRefreshPolicy.applyMatchedUpdate(entity, profile("New")))
+        val rotated = profile("New", "rotated", "new.example.org")
+        assertTrue(SubscriptionRefreshPolicy.applyMatchedUpdate(entity, rotated))
+        assertEquals(0, entity.status)
+        assertEquals(0, entity.ping)
+        assertNull(entity.error)
+        assertEquals(42L, entity.id)
+        assertEquals("stable", entity.uuid)
+        assertEquals(123L, entity.tx)
+        assertEquals(456L, entity.rx)
+        assertEquals("""{"local":true}""", entity.requireBean().customConfigJson)
+    }
 }

@@ -69,7 +69,8 @@ class BaseService {
                 Action.SELECT_PROFILE -> applyProfileSelection()
                 Action.SELECTOR_CHANGED -> selectorConfigurationChanged(
                     intent.getLongArrayExtra("groups") ?: longArrayOf(),
-                    intent.getLongArrayExtra("profiles") ?: longArrayOf()
+                    intent.getLongArrayExtra("profiles") ?: longArrayOf(),
+                    intent.getBooleanExtra("subscriptionRefresh", false)
                 )
                 // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
@@ -148,19 +149,26 @@ class BaseService {
             service.reload()
         }
 
-        private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray) {
+        private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean) {
             if (destroyed || !state.canStop) return
             val owner = proxy ?: return
             // Managed ordinary chains and pinned route outbounds also depend on
             // immutable profile snapshots. Config may not be ready during startup.
             val config = runCatching { owner.config }.getOrNull()
-            val affected = io.nekohasekai.sagernet.fmt.SelectorRoutingPolicy.configurationAffected(
+            val policy = io.nekohasekai.sagernet.fmt.SelectorRoutingPolicy
+            val changedGroups = groups.toSet()
+            val changedProfiles = profiles.toSet()
+            val affected = if (subscriptionRefresh) policy.subscriptionAffected(
+                config != null, owner.profile.id, config?.selectorGroupId ?: -1L,
+                config?.selectorDependencyIds.orEmpty(), config?.selectorProfileTags?.keys.orEmpty(),
+                changedGroups, changedProfiles
+            ) else policy.configurationAffected(
                 owner.profile.id, owner.profile.groupId,
                 config?.selectorGroupId ?: -1L,
                 config?.selectorDependencyIds.orEmpty(),
                 config?.selectorDependencyGroups.orEmpty(),
                 config?.selectorProfileTags?.keys.orEmpty(),
-                groups.toSet(), profiles.toSet()
+                changedGroups, changedProfiles
             )
             if (!affected) return
             val selected = DataStore.selectedProxy

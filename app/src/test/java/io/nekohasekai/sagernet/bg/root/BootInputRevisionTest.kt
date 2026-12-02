@@ -71,4 +71,42 @@ class BootInputRevisionTest {
         assertFalse(store.matches(old))
         assertTrue(store.matches(store.capture()))
     }
+
+    @Test fun outerTransactionLeasePreventsCaptureAfterIndividualDaoWrites() {
+        val directory = File(tmp.root, "inputs")
+        val store = BootInputRevision(directory)
+        val observer = BootInputRevision(directory)
+        val initial = requireNotNull(store.capture())
+
+        // A no-op subscription refresh writes only its metadata.
+        store.changeIf({ false }) {
+            store.changeIf({ false }) { assertNull(observer.capture()) }
+            assertNull(observer.capture())
+        }
+        assertTrue(observer.matches(initial))
+
+        // The outer transaction is not yet committed when its DAO lease ends.
+        store.changeIf({ false }) {
+            store.change { assertNull(observer.capture()) }
+            assertNull(observer.capture())
+            assertFalse(observer.matches(initial))
+        }
+        val committed = requireNotNull(observer.capture())
+        assertNotEquals(initial, committed)
+        assertTrue(store.matches(committed))
+    }
+
+    @Test fun failedOuterTransactionReleasesFenceWithoutRestoringStaleRevision() {
+        val directory = File(tmp.root, "inputs")
+        val store = BootInputRevision(directory)
+        val old = requireNotNull(store.capture())
+        assertTrue(runCatching {
+            store.changeIf({ false }) {
+                store.change { }
+                error("transaction rolled back")
+            }
+        }.isFailure)
+        assertFalse(store.matches(old))
+        assertTrue(store.matches(store.capture()))
+    }
 }

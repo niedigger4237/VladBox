@@ -35,6 +35,8 @@ import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.error.YAMLException
 import androidx.core.net.toUri
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
@@ -102,29 +104,44 @@ object RawUpdater : GroupUpdater() {
         val deletedIds = mutableSetOf<Long>()
         var changed = 0
         var reordered = false
-        // RouteProfiles uses its monitor before taking the Room transaction.
-        // Use the same lock order when checking inactive route snapshots.
-        synchronized(RouteProfiles) {
+        // Route profiles and subscription removals share a process-wide file
+        // fence before the Room transaction; inactive snapshots are fresh.
+        val refreshContext = currentCoroutineContext()
+        refreshContext.ensureActive()
+        RouteProfiles.withDependencyFence {
+        refreshContext.ensureActive()
+        // Individual DAO leases end before Room commits. Keep a single
+        // outer boot lease over the entire transaction and selection cleanup.
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.fenceTransaction {
         SagerDatabase.instance.runInTransaction {
+            refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
             val current = SagerDatabase.groupDao.getById(proxyGroup.id)
                 ?: error("Subscription group no longer exists")
+            require(current.type == io.nekohasekai.sagernet.GroupType.SUBSCRIPTION) {
+                "Group is no longer a subscription"
+            }
             val settings = current.subscription ?: error("Group is no longer a subscription")
             require(settings.link == link && settings.forceResolve == subscription.forceResolve &&
-                settings.deduplication == subscription.deduplication) {
+                settings.deduplication == subscription.deduplication &&
+                settings.customUserAgent == subscription.customUserAgent &&
+                settings.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly &&
+                (byUser || (settings.autoUpdate == true &&
+                    (!settings.updateWhenConnectedOnly || DataStore.serviceState.connected)))) {
                 "Subscription settings changed during update; refresh again"
             }
             val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
             if (plan.removed.isNotEmpty()) {
-                val selectedRoute = RouteProfiles.selectedId()
-                val inactiveRules = RouteProfiles.all().filter { it.id != selectedRoute }
-                    .flatMap { snapshot -> snapshot.rules.map { snapshot.name to it } }
+                val routes = RouteProfiles.backupSnapshot()
+                val routeRules = routes.profiles.flatMap { snapshot ->
+                    snapshot.rules.map { snapshot.name to it }
+                }
                 val conflicts = SubscriptionDependencyPolicy.conflicts(
                     plan.removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(),
-                    SagerDatabase.rulesDao.allRules().map { "Active routing profile" to it } + inactiveRules)
+                    routeRules)
                 require(conflicts.isEmpty()) {
                     "Subscription update would remove referenced profiles. Change these dependencies first: " +
                         conflicts.take(8).joinToString("; ") +
@@ -143,15 +160,11 @@ object RawUpdater : GroupUpdater() {
                     changedIds.add(newId)
                     added.add(bean.displayName())
                 } else {
-                    val old = entity.requireBean()
-                    val oldName = old.displayName()
-                    SubscriptionRefreshPolicy.preserveLocalOptions(old, bean)
-                    val modified = !io.nekohasekai.sagernet.fmt.KryoConverters.serialize(old)
-                        .contentEquals(io.nekohasekai.sagernet.fmt.KryoConverters.serialize(bean))
+                    val oldName = entity.displayName()
+                    val modified = SubscriptionRefreshPolicy.applyMatchedUpdate(entity, bean)
                     if (modified) {
                         changed++
                         changedIds.add(entity.id)
-                        entity.putBean(bean)
                         updated[oldName] = bean.displayName()
                     }
                     if (modified || entity.userOrder != order) {
@@ -189,15 +202,27 @@ object RawUpdater : GroupUpdater() {
             proxyGroup.name = current.name
             proxyGroup.subscription = settings
         }
-        }
         if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
+        }
+        }
+        // Only send the event after Room commits and the boot fence is
+        // released, so a required restart can capture the new revision.
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
-            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds)
-        finishUpdate(proxyGroup)
-
-        userInterface?.onUpdateSuccess(
-            proxyGroup, changed, added, updated, deleted, duplicate, byUser
-        )
+            // A remote group rename may affect the service notification title.
+            // Keep the conservative group-change path for that rare case.
+            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds,
+                subscriptionRefresh = previousGroupName == proxyGroup.name)
+        // Reporting is not part of the committed transaction. A dismissed
+        // activity must not turn a successful refresh into a second failure.
+        try {
+            userInterface?.onUpdateSuccess(
+                proxyGroup, changed, added, updated, deleted, duplicate, byUser
+            )
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Logs.w(e)
+        }
     }
 
     @Suppress("UNCHECKED_CAST")

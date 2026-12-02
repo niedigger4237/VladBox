@@ -286,11 +286,13 @@ class SagerNet : Application(),
 
         // Deliver committed configuration changes to the service process, even
         // when the subscription worker and UI run in different processes.
-        fun notifySelectorChanged(groupIds: Collection<Long>, profileIds: Collection<Long> = emptyList()) {
+        fun notifySelectorChanged(groupIds: Collection<Long>, profileIds: Collection<Long> = emptyList(),
+                                  subscriptionRefresh: Boolean = false) {
             if (groupIds.isEmpty() && profileIds.isEmpty()) return
             application.sendBroadcast(Intent(Action.SELECTOR_CHANGED).setPackage(application.packageName)
                 .putExtra("groups", groupIds.distinct().toLongArray())
-                .putExtra("profiles", profileIds.distinct().toLongArray()))
+                .putExtra("profiles", profileIds.distinct().toLongArray())
+                .putExtra("subscriptionRefresh", subscriptionRefresh))
         }
 
         fun stopService() =

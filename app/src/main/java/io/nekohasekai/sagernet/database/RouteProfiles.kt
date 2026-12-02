@@ -6,11 +6,14 @@ import io.nekohasekai.sagernet.fmt.ManagedDnsRules
 import com.google.gson.reflect.TypeToken
 import io.nekohasekai.sagernet.SagerNet
 import java.util.UUID
+import java.io.File
+import android.util.AtomicFile
 
 /**
  * Independent routing profiles. The selected profile lives in the existing rules table,
  * so the VPN engine and existing rule editor keep using the same active rules.
- * Inactive profiles are saved as JSON snapshots in app-private preferences.
+ * Inactive profiles are saved as one atomic app-private JSON snapshot.
+ * A process-shared fence serializes changes with subscription deletion checks.
  */
 object RouteProfiles {
     data class Snapshot(
@@ -72,9 +75,10 @@ object RouteProfiles {
 
     /** The active table is authoritative; the stored active snapshot may be stale. */
     @Synchronized
-    fun backupSnapshot(): Backup {
-        val selected = selectedId()
-        val items = all().map { item ->
+    fun backupSnapshot(): Backup = withDependencyFence {
+        val snapshot = readSnapshot()
+        val selected = snapshot.selected
+        val items = snapshot.profiles.map { item ->
             if (item.id == selected) item.copy(
                 rules = SagerDatabase.rulesDao.allRules(),
                 routeFinal = DataStore.routeFinal,
@@ -83,14 +87,15 @@ object RouteProfiles {
             ) else item
         }
         check(items.any { it.id == selected }) { "Current profile missing" }
-        return Backup(selected, items)
+        Backup(selected, items)
     }
 
     /** Replace all routing profiles only for a validated full Rules backup.
      * Legacy active-only backups retain inactive profiles.
      */
     @Synchronized
-    internal fun restoreBackup(backup: Backup) = io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+    internal fun restoreBackup(backup: Backup) = withDependencyFence {
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
         val validated = decodeBackup(encodeBackup(backup))
         val previous = backupSnapshot()
         val target = validated.profiles.first { it.id == validated.selected }
@@ -115,32 +120,75 @@ object RouteProfiles {
             }.onFailure { e.addSuppressed(it) }
             throw e
         }
+        }
     }
     private val type = TypeToken.getParameterized(List::class.java, Snapshot::class.java).type
-    private val prefs get() = SagerNet.application.getSharedPreferences("routing_profiles_v1", 0)
-
-    @Synchronized
-    fun all(): MutableList<Snapshot> {
-        val saved = prefs.getString("profiles", null)
-        if (saved != null) return gson.fromJson<MutableList<Snapshot>>(saved, type)
-        val defaults = mutableListOf(Snapshot("default", "Default", emptyList(), "proxy", "remote"))
-        persist(defaults, "default")
-        return defaults
+    private val storage by lazy {
+        val directory = SagerNet.application.filesDir.canonicalFile
+        RouteProfileFence(File(directory, "routing_profiles_v2.lock"))
+    }
+    private val atomicSnapshot by lazy {
+        AtomicFile(File(SagerNet.application.filesDir, "routing_profiles_v2.json"))
     }
 
-    fun selectedId(): String = prefs.getString("selected", "default") ?: "default"
+    /** All writers and subscription deletion checks use this lock before
+     * entering Room. Never hold it across network I/O or UI suspension. */
+    @Synchronized
+    internal fun <T> withDependencyFence(block: () -> T): T = storage.withLock(block)
+
+    private fun readSnapshot(): Backup {
+        val file = atomicSnapshot.baseFile
+        if (file.exists() || File(file.path + ".bak").exists() || File(file.path + ".new").exists()) {
+            // Fail closed on unreadable/corrupt storage. Never replace it with
+            // a cached legacy copy after migration.
+            return decodeBackup(atomicSnapshot.readFully().toString(Charsets.UTF_8))
+        }
+        // One-time import of the previous preference format. Keep the old
+        // preferences untouched; subsequent reads use only the atomic file.
+        val legacy = SagerNet.application.getSharedPreferences("routing_profiles_v1", 0)
+        val saved = legacy.getString("profiles", null)
+        val items = if (saved != null) gson.fromJson<List<Snapshot>>(saved, type)
+            else listOf(Snapshot("default", "Default", emptyList(), "proxy", "remote"))
+        val selected = legacy.getString("selected", "default") ?: "default"
+        val snapshot = Backup(selected, items)
+        persist(snapshot.profiles, snapshot.selected)
+        return snapshot
+    }
+
+    @Synchronized
+    fun all(): MutableList<Snapshot> = withDependencyFence {
+        readSnapshot().profiles.toMutableList()
+    }
+
+    @Synchronized
+    fun selectedId(): String = withDependencyFence { readSnapshot().selected }
 
     private fun persist(items: List<Snapshot>, selected: String) {
-        check(prefs.edit().putString("profiles", gson.toJson(items))
-            .putString("selected", selected).commit()) { "Unable to save routing profiles" }
+        val json = encodeBackup(Backup(selected, items))
+        decodeBackup(json)
+        val stream = atomicSnapshot.startWrite()
+        try {
+            stream.write(json.toByteArray(Charsets.UTF_8))
+            // AtomicFile may log rather than throw on a failed sync/rename.
+            // Sync explicitly and verify that the new snapshot was published.
+            stream.fd.sync()
+        } catch (e: Exception) {
+            atomicSnapshot.failWrite(stream)
+            throw e
+        }
+        atomicSnapshot.finishWrite(stream)
+        check(atomicSnapshot.readFully().contentEquals(json.toByteArray(Charsets.UTF_8))) {
+            "Unable to publish routing profiles"
+        }
     }
 
     /** Save the active profile before switching; never modify another profile's rules. */
     @Synchronized
-    fun select(id: String) {
-        if (id == selectedId()) return
-        val profiles = all()
-        val current = profiles.firstOrNull { it.id == selectedId() } ?: error("Current profile missing")
+    fun select(id: String) = withDependencyFence {
+        val snapshot = readSnapshot()
+        if (id == snapshot.selected) return@withDependencyFence
+        val profiles = snapshot.profiles
+        val current = profiles.firstOrNull { it.id == snapshot.selected } ?: error("Current profile missing")
         val target = profiles.firstOrNull { it.id == id } ?: error("Profile missing")
         if (id == "default") {
             target.rules.forEach { rule ->
@@ -183,36 +231,39 @@ object RouteProfiles {
     }
 
     @Synchronized
-    fun create(name: String, copyActive: Boolean = false): String {
+    fun create(name: String, copyActive: Boolean = false): String = withDependencyFence {
         require(name.isNotBlank()) { "Profile name cannot be empty" }
-        val profiles = all()
+        val snapshot = readSnapshot()
+        val profiles = snapshot.profiles.toMutableList()
         val id = UUID.randomUUID().toString()
         val rules = if (copyActive) SagerDatabase.rulesDao.allRules().map { it.copy(id = 0L) } else emptyList()
         profiles.add(Snapshot(id, name.trim(), rules, DataStore.routeFinal, DataStore.dnsMain,
             if (copyActive) DataStore.activeDnsRulesJson else "[]"))
-        persist(profiles, selectedId())
-        return id
+        persist(profiles, snapshot.selected)
+        id
     }
 
     @Synchronized
-    fun rename(id: String, name: String) {
+    fun rename(id: String, name: String) = withDependencyFence {
         require(name.isNotBlank())
-        val profiles = all()
+        val snapshot = readSnapshot()
+        val profiles = snapshot.profiles
         profiles.first { it.id == id }.name = name.trim()
-        persist(profiles, selectedId())
+        persist(profiles, snapshot.selected)
     }
 
     @Synchronized
-    fun delete(id: String) {
+    fun delete(id: String) = withDependencyFence {
         require(id != "default") { "Default profile cannot be deleted" }
         if (id == selectedId()) select("default")
-        val profiles = all()
+        val snapshot = readSnapshot()
+        val profiles = snapshot.profiles.toMutableList()
         check(profiles.removeAll { it.id == id }) { "Profile not found" }
-        persist(profiles, selectedId())
+        persist(profiles, snapshot.selected)
     }
 
     @Synchronized
-    fun saveActiveDnsRules(id: String, expected: String, updated: String) {
+    fun saveActiveDnsRules(id: String, expected: String, updated: String) = withDependencyFence {
         check(id == selectedId()) { "Routing profile changed. Reopen DNS Rules." }
         check(expected == DataStore.activeDnsRulesJson) { "DNS rules changed. Reopen DNS Rules." }
         io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(updated)

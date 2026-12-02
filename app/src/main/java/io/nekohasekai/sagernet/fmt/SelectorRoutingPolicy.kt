@@ -22,6 +22,21 @@ internal object SelectorRoutingPolicy {
             changedProfiles.any { it == mainId || it in dependencyIds || it in selectorMembers } ||
             (changedProfiles.isEmpty() && changedGroups.any { it == mainGroup || it in dependencyGroups })
 
+    /** Subscription changes cannot change group Front/Landing/Selector settings.
+     * Membership and ordering matter only in the actual managed selector group.
+     * All other paths are identified by their concrete runtime dependency IDs.
+     * During startup the dependency graph may not yet be available: fail safe. */
+    fun subscriptionAffected(
+        configReady: Boolean, mainId: Long, selectorGroup: Long,
+        dependencyIds: Set<Long>, selectorMembers: Set<Long>,
+        changedGroups: Set<Long>, changedProfiles: Set<Long>
+    ): Boolean {
+        if (changedGroups.isEmpty() && changedProfiles.isEmpty()) return false
+        if (!configReady) return true
+        return (selectorGroup >= 0 && selectorGroup in changedGroups) ||
+            changedProfiles.any { it == mainId || it in dependencyIds || it in selectorMembers }
+    }
+
     fun sameConfigOverride(startup: String?, requested: String?): Boolean =
         startup.orEmpty().trim() == requested.orEmpty().trim()
 }
