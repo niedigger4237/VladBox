@@ -234,7 +234,7 @@ class BackupFragment : NamedFragment() {
             }
             if (setting) {
                 put("settings", JSONArray().apply {
-                    PublicDatabase.kvPairDao.all().filterNot { it.key == "activeDnsRulesV1" }.forEach {
+                    PublicDatabase.kvPairDao.all().filter { BackupRuntimePolicy.exportable(it.key) && it.key != "activeDnsRulesV1" }.forEach {
                         put(it.toBase64Str())
                     }
                 })
@@ -318,8 +318,18 @@ class BackupFragment : NamedFragment() {
                             val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
                             // Do not interrupt the active VPN for an invalid file.
                             BackupRestore.validateDependencies(plan)
-                            stopBeforeRestore()
-                            BackupRestore.apply(plan)
+                            val gate = BackupRestoreGate.tryAcquire()
+                                ?: error("Another restore or service start is in progress")
+                            gate.use {
+                                stopBeforeRestore()
+                                BackupRestore.apply(plan)
+                                io.nekohasekai.sagernet.BootReceiver.enabled =
+                                    DataStore.persistAcrossReboot ||
+                                        io.nekohasekai.sagernet.bg.root.RootBoot.adoptionEnabled()
+                            }
+                            // Existing WorkManager job must reflect restored subscription settings.
+                            runCatching { io.nekohasekai.sagernet.bg.SubscriptionUpdater.reconfigureUpdater() }
+                                .onFailure { Logs.w(it) }
                             triggerFullRestart(requireContext())
                         }.onFailure {
                             Logs.w(it)
@@ -344,9 +354,20 @@ class BackupFragment : NamedFragment() {
         SagerNet.stopService()
         // Finite, operation-scoped wait only. No persistent observer or timer.
         // A binder failure or timeout aborts before any database changes.
-        kotlinx.coroutines.withTimeout(30_000L) {
+        kotlinx.coroutines.withTimeout(120_000L) {
             while (binder.state != io.nekohasekai.sagernet.bg.BaseService.State.Stopped.ordinal) {
                 kotlinx.coroutines.delay(100L)
+            }
+        }
+        // A stopped Android binder does not prove a detached ROOT supervisor
+        // or its service.d monitor has stopped. Fail closed for existing runtime.
+        val runtime = io.nekohasekai.sagernet.bg.root.RootRuntimeLayout.base
+        val hasRootRuntime = java.io.File(runtime, "run").exists() ||
+            java.io.File(runtime, "boot").exists() ||
+            java.io.File(runtime, "boot-inputs").exists()
+        if (hasRootRuntime || DataStore.configurationStore.getBoolean("startOnBoot", false)) {
+            check(io.nekohasekai.sagernet.bg.root.RootDaemon.confirmStoppedForRestore()) {
+                "ROOT cleanup not confirmed; stop or recover the native session before restoring"
             }
         }
     }

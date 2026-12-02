@@ -51,6 +51,7 @@ internal object BackupRestore {
             val oldAssets = if (plan.assets != null) BackupAssets.capture() else null
             val newSettings = if (changePreferences) {
                 val rows = (plan.settings ?: oldSettings).associateBy { it.key }.toMutableMap()
+                BackupRuntimePolicy.sanitize(rows, oldSettings, plan.settings != null)
                 BackupRoutePolicy.preserveUnselectedRouteSettings(
                     rows, oldSettings, plan.routingBackup != null || plan.legacyRules != null,
                     plan.legacyDnsRules != null || plan.routingBackup != null

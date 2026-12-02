@@ -105,6 +105,7 @@ internal data class BackupImportPlan(
                 KeyValuePair.CREATOR.createFromParcel(it).also { row -> validateSetting(row) }
             }.also { rows ->
                 require(rows.map { it.key }.distinct().size == rows.size) { "Duplicate backup settings" }
+                BackupRuntimePolicy.validate(rows)
             } else null
             return BackupImportPlan(profiles, groups, legacy, routing, dns, settings,
                 if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null)

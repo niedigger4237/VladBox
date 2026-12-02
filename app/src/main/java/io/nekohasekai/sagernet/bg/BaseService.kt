@@ -932,6 +932,18 @@ class BaseService {
 
         // Called only on service Main, by Android or by a verified ROOT reload.
         private fun startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int {
+            if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
+            val gate = runCatching { io.nekohasekai.sagernet.database.BackupRestoreGate.tryAcquire() }
+                .onFailure { Logs.w(it) }.getOrNull()
+            if (gate == null) {
+                Logs.w("Service start refused while backup restore is in progress")
+                (this as Service).stopSelf()
+                return Service.START_NOT_STICKY
+            }
+            return gate.use { startSessionUnlocked(adoptOnly, waitForBoot) }
+        }
+
+        private fun startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int {
             val data = data
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
             DataStore.baseService = this
