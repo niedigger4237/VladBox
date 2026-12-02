@@ -1,0 +1,46 @@
+# Route & Assets reliability audit
+
+Baseline: material-interface at 5a137383790e82b9b31bc80dc48fbfcc6c282123. Import & Export audit merged before this branch. Preserve current native core, Room schema, routing profile format, provider IDs and default policies unless a specific defect requires a change.
+
+## Stage 1 — inventory (static, not a runtime verification)
+
+| Area | Production entry points | Existing focused JVM tests |
+| --- | --- | --- |
+| Traffic rules | RuleEntity, RouteFragment, RouteSettingsActivity, RouteEditor, ConfigBuilder, LogicalRulePolicy, RouteAdvancedConditions | LogicalRulePolicyTest, RouteAdvancedConditionsTest, DashboardRulePolicyTest |
+| Route profiles | RouteProfiles, RouteProfileFence, BackupRoutePolicy, RootBootInputs | RouteProfileFenceTest, RouteProfilesBackupTest, BackupRoutePolicyTest |
+| DNS derivation | RouteDnsChoice, DnsRoutingPolicy, DnsRuleStrategy, ConfigBuilder | RouteDnsChoiceTest, DnsRoutingPolicyTest, DnsRuleStrategyTest |
+| Managed DNS | ManagedDnsRules, DnsRulesActivity, DnsTargetCatalog, ModernDnsValidation, DnsServerFmt | ManagedDnsRulesTest, ModernDnsValidationTest |
+| DNS transports and cache | BootstrapDnsPolicy, DnsClientTuningPolicy, DnsOptimisticPolicy, DnsHijackPolicy, PersistentDnsPolicy, UpstreamDnsSnapshot | Corresponding policy and snapshot tests |
+| SRS assets | AssetsActivity, BackupAssets, ConfigBuilder | BackupAssetsTest (backup validity, not network installation) |
+| ROOT / tether DNS | RootSystemDnsPolicy, RootTetherDnsPolicy, HevGatewayDnsConfig, RootPersistentDnsCache | RootSystemDnsPolicyTest, RootTetherDnsPolicyTest, TetherDnsRedirectTest |
+
+### Existing invariants to retain
+- Active routing rules are stored in Room; inactive profiles are persisted in the atomic routing_profiles_v2.json snapshot under RouteProfileFence. The selected profile owns routeFinal, dnsMain and active managed DNS rules.
+- Rules are read in userOrder; visual logical modes opt into AND/OR/NOT while ordinary rules use native sing-box matching. Outbound IDs 0/-1/-2 mean proxy/bypass/block, positive IDs resolve explicit profiles.
+- ConfigBuilder queues derived DNS rules until the corresponding traffic rule is accepted. Explicit DNS targets are app metadata, not raw core fields. Traffic-only match conditions are not blindly converted into DNS conditions.
+- Missing application UIDs and unsupported ROOT conditions are filtered; ROOT TUN exclusion sets are registered separately.
+- Assets accept local SRS files, downloaded provider files and custom HTTPS sources. BackupAssets records bytes and source/version metadata; explicit deleted-file markers are preserved.
+- Do not rewrite existing policies or introduce new UI options merely for this audit.
+
+### Prioritized findings to reproduce
+| ID | Observed source behavior | Risk / required verification |
+| --- | --- | --- |
+| R1 | ConfigBuilder port/sourcePort parsing uses toIntOrNull and drops nonnumeric tokens; ranges are passed through. | A malformed condition can disappear while another condition remains; test rejection and no widening. |
+| R2 | RuleEntity queries order by userOrder only. | Check deterministic behavior for equal order values and concurrent edits; do not change order semantics prematurely. |
+| R3 | Custom JSON is applied after visual fields, while rule-set registration and DNS derivation occur earlier. | Verify effective match/action consistency, custom rule-set registration and unsupported rules before commit. |
+| R4 | Explicit DNS choice may be unavailable; current code logs and skips its override. | Verify documented fallback and no unexpected provider DNS under each mode. |
+| R5 | RouteProfiles.select changes Room, preferences and atomic snapshot in separate operations with rollback. | Verify failure/restart recovery, dependency fence and reload behavior; existing rollback is not proof of crash atomicity. |
+| A1 | AssetsActivity.installRuleSet checks only SRS magic, nonzero version and one further byte. BackupAssets uses a similar header check. | A damaged compressed payload may pass installation. Determine actual supported SRS versions and validation through existing core APIs before replacing valid files. |
+| A2 | Per-file update calls downloadRuleSet using current provider; bulk installed update reads stored source metadata. | Verify consistent provenance, custom files and provider changes. |
+| A3 | Network download is staged in a temp file, then file/sidecars/deletion marker are published under BackupAssets.withLock. | Verify cancellation, concurrent update/delete, metadata failure, disk failures and retained original file. |
+| M1 | ConfigBuilder filters rules by service mode and available application metadata. | Verify effective routes in VPN, ROOT TUN2SOCKS, ROOT BPF2SOCKS, ROOT TUN and ROOT MIXED, including tethering and selector routing. |
+
+## Remaining stages
+2. Route rules: strict token validation, ordering, logical/custom semantics, action/outbound resolution and effective SRS registration.
+3. Routing profiles: lifecycle, dependency checks, snapshot/prefs consistency, hot switching and recovery.
+4. DNS and Split DNS: Modern/Legacy, System/Direct/Remote, explicit targets, bootstrap, cache and managed DNS rule order.
+5. SRS assets: source resolution, integrity, bounded download, installation/rollback, metadata, concurrent updates and deletion.
+6. Five service modes: route/DNS parity where supported, explicit handling of unsupported conditions, tethering and hot switching.
+7. Regression: compile and all JVM tests, Preview APK, targeted device smoke test, then merge.
+
+No production changes in stage 1. Findings are source-review hypotheses or observed behavior, not yet verified runtime regressions. Record tests and fixes next to each finding.
