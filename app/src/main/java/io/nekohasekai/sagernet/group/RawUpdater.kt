@@ -240,6 +240,12 @@ object RawUpdater : GroupUpdater() {
         require(!normalized.lineSequence().any { it.trim().startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX) }) {
             "Import SN chain bundles separately"
         }
+        // Preserve errors for a single SN profile instead of falling back
+        // to generic link parsing, which intentionally tolerates bad list entries.
+        if (normalized.startsWith("sn://") && !normalized.startsWith("sn://subscription?") &&
+            normalized.none { it.isWhitespace() }) {
+            return listOf(io.nekohasekai.sagernet.fmt.parseUniversal(normalized))
+        }
         // A single VLESS URI is unambiguous. Keep its parse error instead of
         // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
         if (normalized.startsWith("vless://", ignoreCase = true) &&

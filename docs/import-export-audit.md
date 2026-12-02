@@ -88,3 +88,8 @@ All fields of the current WireGuard v7 serializer are already independently cove
 ## Stage 5.4 — portable chain bundles
 
 Keep bundle version 1 and package-local indexes; dependencies are emitted before dependent chains and remapped by identity in the existing database transaction. Repeated hops and distinct profiles with identical settings are not deduplicated by value. Apply the existing runtime transport policy to each expanded chain at export and import, including nested chains, fixed WireGuard listen ports, full config hops and external engine restrictions. Reject coerced bundle version/name values, trailing JSON, duplicate supplied IDs and mismatched lookup IDs. Unknown transport capabilities remain unknown, not proof of connectivity. Subscription groups and group front/landing routing are not encoded by this bundle.
+
+
+## Stage 5.5 — SN integrity and final validation
+
+Preserve the current zlib/Base64URL and historical uncompressed encodings, all existing per-profile size and version checks, and strict trailing-data rejection. A portable bundle additionally charges each independently decoded or encoded leaf against a 16 MiB aggregate raw member budget, preventing a small outer JSON from multiplying the 4 MiB per-profile limit by hundreds of members. The single-profile import path now propagates SN parser failures directly; mixed subscription lists retain their existing tolerant behavior. Regression fixtures cover the aggregate boundary and the managed single-link import path. No binary format change or native core change. Full JVM/device regression remains pending.

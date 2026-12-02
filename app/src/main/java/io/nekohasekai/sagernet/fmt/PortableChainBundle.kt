@@ -17,6 +17,16 @@ internal object PortableChainBundle {
     private const val MAX_NODES = 512
     private const val MAX_HOPS = 256
     private const val MAX_DEPTH = 32
+    // The outer compressed JSON limit alone cannot bound the sum of
+    // independently compressed member profiles.
+    internal const val MAX_MEMBER_BYTES = 16 * 1024 * 1024
+    private class MemberBudget {
+        private var remaining = MAX_MEMBER_BYTES
+        fun charge(size: Int) {
+            require(size in 1..remaining) { "SN bundle member data exceeds total size limit" }
+            remaining -= size
+        }
+    }
 
     data class Imported(val beans: List<AbstractBean>, val chains: List<XrayJsonImport.ImportedChain>)
 
@@ -43,6 +53,7 @@ internal object PortableChainBundle {
     fun export(profiles: List<ProxyEntity>, lookup: (Long) -> ProxyEntity?): String {
         require(profiles.isNotEmpty()) { "Empty SN bundle" }
         val nodes = JSONArray()
+        val budget = MemberBudget()
         val indexes = mutableMapOf<Long, Int>()
         val local = profiles.associateBy { it.id }
         require(local.size == profiles.size) { "Duplicate SN bundle profile IDs" }
@@ -80,7 +91,7 @@ internal object PortableChainBundle {
                 size = 1
                 depth = 0
                 physical = listOf(entity)
-                node = JSONObject().put("link", bean.toUniversalLink())
+                node = JSONObject().put("link", bean.toUniversalLinkBounded(budget::charge))
             }
             active.remove(entity.id)
             require(nodes.length() < MAX_NODES) { "Too many SN bundle profiles" }
@@ -105,6 +116,7 @@ internal object PortableChainBundle {
         }
         val nodes = json.getJSONArray("nodes")
         require(nodes.length() in 1..MAX_NODES) { "Invalid SN bundle size" }
+        val budget = MemberBudget()
         val all = mutableListOf<AbstractBean>()
         val beans = mutableListOf<AbstractBean>()
         val chains = mutableListOf<XrayJsonImport.ImportedChain>()
@@ -117,7 +129,7 @@ internal object PortableChainBundle {
                 setOf("link") -> {
                     val uri = node.opt("link") as? String ?: error("Invalid SN bundle member link")
                     require(!uri.startsWith(PREFIX) && !uri.startsWith("sn://neko")) { "Unsupported SN bundle member" }
-                    val bean = parseUniversal(uri)
+                    val bean = parseUniversalBounded(uri, budget::charge)
                     all.add(bean); beans.add(bean); sizes.add(1); depths.add(0)
                     expanded.add(listOf(ProxyEntity().putBean(bean)))
                 }

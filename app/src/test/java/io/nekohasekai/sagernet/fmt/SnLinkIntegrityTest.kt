@@ -107,6 +107,33 @@ class SnLinkIntegrityTest {
         assertArrayEquals(allowed, SnPayload.decode(SnPayload.encode(allowed), true))
     }
 
+    @Test fun bundleBudgetCountsDecompressedMembersNotJustCompressedJson() {
+        // Four near-limit members fit; a fifth exceeds the aggregate budget.
+        val profile = profile().apply {
+            customConfigJson = "x".repeat(SnPayload.MAX_PROFILE_BYTES - 8192)
+        }
+        val uri = profile.toUniversalLink()
+        fun bundle(count: Int): String {
+            val nodes = org.json.JSONArray()
+            repeat(count) { nodes.put(org.json.JSONObject().put("link", uri)) }
+            nodes.put(org.json.JSONObject().put("name", "Chain").put("hops", org.json.JSONArray(listOf(0, 1))))
+            val json = org.json.JSONObject().put("version", 1).put("nodes", nodes)
+            return PortableChainBundle.PREFIX + SnPayload.encode(json.toString().toByteArray(Charsets.UTF_8))
+        }
+        assertEquals(4, PortableChainBundle.parse(bundle(4)).beans.size)
+        val failure = runCatching { PortableChainBundle.parse(bundle(5)) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message?.contains("total size limit") == true)
+    }
+
+    @Test fun invalidSingleSnLinkDoesNotDisappearIntoFallbackParser() = kotlinx.coroutines.runBlocking {
+        val valid = profile().toUniversalLink()
+        val restored = io.nekohasekai.sagernet.group.RawUpdater.parseRaw("\uFEFF" + valid + "\r\n")!!.single()
+        assertEquals("Fixture", restored.name)
+        val result = runCatching { io.nekohasekai.sagernet.group.RawUpdater.parseRaw("sn://vmess?!!!!") }
+        assertTrue(result.isFailure)
+    }
+
     @Test fun subscriptionRoundTripAndCorruption() {
         val group = ProxyGroup(type = GroupType.SUBSCRIPTION, name = "Fixture",
             subscription = SubscriptionBean().apply { link = "https://example.org/sub"; initializeDefaultValues() })

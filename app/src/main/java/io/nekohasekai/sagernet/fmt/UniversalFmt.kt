@@ -104,23 +104,29 @@ internal object SnProfileSchema {
     )
 }
 
-fun parseUniversal(link: String): AbstractBean {
+fun parseUniversal(link: String): AbstractBean = parseUniversalBounded(link) {}
+
+internal fun parseUniversalBounded(link: String, charge: (Int) -> Unit): AbstractBean {
     require(link.startsWith("sn://")) { "Invalid SN link scheme" }
     val body = link.substringAfter("sn://")
     val delimiter = if ('?' in body) '?' else ':'
     require(delimiter in body) { "Missing SN payload" }
     val schema = SnProfileSchema.entries[body.substringBefore(delimiter)]
         ?: throw IllegalArgumentException("Unsupported SN profile type")
-    return KryoConverters.deserializeShare(schema.newBean(),
-        SnPayload.decode(body.substringAfter(delimiter), delimiter == '?'), schema.maxVersion)
+    val bytes = SnPayload.decode(body.substringAfter(delimiter), delimiter == '?')
+    charge(bytes.size)
+    return KryoConverters.deserializeShare(schema.newBean(), bytes, schema.maxVersion)
 }
 
-fun AbstractBean.toUniversalLink(): String {
+fun AbstractBean.toUniversalLink(): String = toUniversalLinkBounded {}
+
+internal fun AbstractBean.toUniversalLinkBounded(charge: (Int) -> Unit): String {
     val type = TypeMap.reversed[ProxyEntity().putBean(this).type]
         ?: throw IllegalArgumentException("Profile has no portable SN link")
     val schema = SnProfileSchema.entries[type]
         ?: throw IllegalArgumentException("Profile has no portable SN schema")
     val bytes = KryoConverters.serialize(this)
+    charge(bytes.size)
     // Guard against serializer/registry drift: never emit an unreadable
     // future version from the current build.
     require(bytes.size >= 4) { "Invalid serialized SN profile" }
