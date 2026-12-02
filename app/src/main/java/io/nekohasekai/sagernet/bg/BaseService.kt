@@ -575,6 +575,10 @@ class BaseService {
             if (owner is io.nekohasekai.sagernet.bg.proto.RootProxyInstance ||
                 data.state != State.Connected || !owner.isInitialized()) return false
             val groupId = owner.config.selectorGroupId
+            if (owner.config.managedServiceMode != DataStore.serviceMode) return false
+            val routeInputs = runCatching { io.nekohasekai.sagernet.database.RouteProfiles.activeInputs() }
+                .getOrNull() ?: return false
+            if (owner.config.routingProfileId != routeInputs.id) return false
             if (groupId < 0) return false
             if (ent == null) return false
             if (ent.id == DataStore.currentProfile || ent.groupId != groupId ||
@@ -590,8 +594,8 @@ class BaseService {
                     owner.profile.requireBean().customConfigJson, ent.requireBean().customConfigJson)) return false
             // Explicit rules referencing the original or requested profile may depend
             // on the generated main-profile mapping. Preserve their restart semantics.
-            if (SagerDatabase.rulesDao.enabledRules().any {
-                    it.outbound == owner.config.mainEntId || it.outbound == ent.id
+            if (routeInputs.rules.any {
+                    it.enabled && (it.outbound == owner.config.mainEntId || it.outbound == ent.id)
                 }) return false
             return true
         }
@@ -969,6 +973,7 @@ class BaseService {
             val bootRevision = if (this is RootService && !adoptOnly &&
                 DataStore.configurationStore.getBoolean("startOnBoot", false))
                 io.nekohasekai.sagernet.bg.root.RootBootInputs.capture() else null
+            val requestedMode = DataStore.serviceMode
             val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
             this as Context
             if (profile == null) { // gracefully shutdown: https://stackoverflow.com/q/47337857/2245107
@@ -1071,6 +1076,11 @@ class BaseService {
                     preInit()
                     markRootStartup("preInit")
                     proxy.init()
+                    check(DataStore.serviceMode == requestedMode &&
+                        SagerConnection.serviceClass == this@Interface.javaClass &&
+                        (proxy.config.managedServiceMode == null || proxy.config.managedServiceMode == requestedMode)) {
+                        "Service mode changed during startup; reconnect in the selected mode"
+                    }
                     markRootStartup("build profile config")
 
                     proxy.processes = GuardedProcessPool {
@@ -1114,6 +1124,10 @@ class BaseService {
                         return@launch
                     // A selection can be persisted between the initial DB read
                     // and receiver registration, or while native startup is in flight.
+                    check(DataStore.serviceMode == requestedMode &&
+                        SagerConnection.serviceClass == this@Interface.javaClass) {
+                        "Service mode changed during startup; reconnect in the selected mode"
+                    }
                     val latestSelection = DataStore.selectedProxy
                     if (latestSelection != profile.id) {
                         if (latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
