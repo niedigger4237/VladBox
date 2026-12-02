@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.fmt
 
 import io.nekohasekai.sagernet.database.BackupAssets
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.SagerNet
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
@@ -11,6 +12,19 @@ import java.io.File
 
 /** Shared bounded SRS transfer and validated, revision-fenced publication. */
 internal object SrsDownloads {
+    /** An online catalog selection may install a missing asset or update
+     * its recorded source. Changing an existing source requires Assign source. */
+    suspend fun installCatalog(name: String, source: String, label: String): Boolean {
+        require(BackupAssets.validName(name) && !SrsSourcePolicy.protectedLocal(name))
+        val url = SrsSourcePolicy.exact(source)
+        val file = File(SagerNet.application.externalAssets, name)
+        val admission = BackupAssets.admission(name)
+        check(SrsSourcePolicy.mayDownload(admission.exists, admission.source, url)) {
+            "Existing SRS has a different or unknown source. Use Assign source in Assets first."
+        }
+        return install(file, url, label, admission)
+    }
+
     suspend fun install(file: File, source: String, label: String,
                                                admission: BackupAssets.Admission): Boolean {
         BackupAssets.requireCurrent(admission.ticket)
