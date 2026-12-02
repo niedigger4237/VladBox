@@ -82,6 +82,8 @@ fetch_runetfreedom_ru_sets() {
     target="$RULESET_DIR/$name"
     echo "Fetching required RU Rule Set: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+      --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+      --max-redirs 5 --max-filesize 33554432 \
       "$base/rule-set-$kind/$name" -o "$target"
     printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
     [[ -s "$target" ]] || { echo "Empty RU Rule Set: $name" >&2; return 1; }
@@ -114,6 +116,8 @@ fetch_default_route_sets() {
     if [[ -s "$target" && "$(head -c 3 "$target")" == "SRS" ]]; then continue; fi
     echo "Fetching missing Default SRS: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+      --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+      --max-redirs 5 --max-filesize 33554432 \
       "$base/rule-set-$kind/$name" -o "$target"
     printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
     [[ -s "$target" && "$(head -c 3 "$target")" == "SRS" ]] || {
