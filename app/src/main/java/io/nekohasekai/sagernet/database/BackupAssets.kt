@@ -65,7 +65,7 @@ internal object BackupAssets {
             sourceFile.readText().trim().takeIf { it.isNotEmpty() } else null
         // Never trust a version sidecar as proof of current contents.
         if (!prefs.getBoolean(name, false) && oldSource == source &&
-            (!sourceFile.exists() || sourceFile.length() <= MAX_METADATA) &&
+            (if (source == null) !sourceFile.exists() else sourceFile.length() <= MAX_METADATA) &&
             runCatching { SrsMetadata.sameContent(target, staged) }.getOrDefault(false)) {
             return@withLock false
         }
@@ -236,7 +236,9 @@ internal object BackupAssets {
             for (entry in snapshot.entries) {
                 write(safeFile(entry.name), entry.bytes)
                 write(sidecar(entry.name, ".source-url.txt"), entry.source?.toByteArray(Charsets.UTF_8))
-                write(sidecar(entry.name, ".version.txt"), entry.version?.toByteArray(Charsets.UTF_8))
+                val description = SrsMetadata.describe(entry.version ?: "Restored",
+                    entry.bytes.inputStream().use(SrsMetadata::identity))
+                write(sidecar(entry.name, ".version.txt"), description.toByteArray(Charsets.UTF_8))
             }
             for (name in before.filterNot { it in keep }) {
                 write(safeFile(name), null)
