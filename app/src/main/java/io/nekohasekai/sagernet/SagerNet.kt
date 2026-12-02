@@ -68,29 +68,25 @@ class SagerNet : Application(),
             check(name in files) { "Missing bundled Default rule set: $name" }
             val destination = File(externalAssets, name)
             if (!destination.isFile || destination.length() == 0L) {
-                val temporary = File(externalAssets, ".$name.installing")
+                val temporary = File.createTempFile("bundled-srs-", ".tmp", externalAssets)
                 try {
                     assets.open("$prefix/$name").use { input ->
-                        temporary.outputStream().use { output -> input.copyTo(output) }
+                        temporary.outputStream().use { output ->
+                            io.nekohasekai.sagernet.fmt.SrsTransfer.copy(input, output)
+                        }
                     }
                     temporary.inputStream().buffered().use { input ->
                         check(io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(input)) {
                             "Invalid bundled SRS: $name"
                         }
                     }
-                    check(temporary.renameTo(destination)) { "Cannot install $name" }
+                    // Only newly installed bytes inherit bundled provenance.
+                    val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
+                    val source = if (sourceName in files) assets.open("$prefix/$sourceName").bufferedReader().use {
+                        it.readText().trim().let(io.nekohasekai.sagernet.fmt.SrsSourcePolicy::exact)
+                    } else null
+                    io.nekohasekai.sagernet.database.BackupAssets.install(temporary, name, source, null)
                 } finally { temporary.delete() }
-                // Only newly installed bundled bytes may inherit bundled provenance.
-                // Never relabel an existing imported or user-updated file.
-                val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
-                val sourceFile = File(externalAssets, sourceName)
-                if (sourceName in files) {
-                    assets.open("$prefix/$sourceName").use { input ->
-                        sourceFile.outputStream().use { output -> input.copyTo(output) }
-                    }
-                } else {
-                    check(sourceFile.delete() || !sourceFile.exists()) { "Cannot remove stale SRS source: $name" }
-                }
             }
         }
     }
@@ -119,7 +115,17 @@ class SagerNet : Application(),
                     DataStore.configurationStore.remove(key)
                 }
             }
-            if (isMainProcess) installBundledDefaultRuleSets()
+            if (isMainProcess) {
+                // Resolve interrupted file/metadata commits before installing defaults.
+                val recovered = runCatching {
+                    io.nekohasekai.sagernet.database.BackupAssets.recoverOnStartup()
+                }.onFailure {
+                    Logs.w("SRS transaction recovery failed; retaining rollback journal", it)
+                }.isSuccess
+                if (recovered) io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                    installBundledDefaultRuleSets()
+                }
+            }
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
             if (!DataStore.configurationStore.getBoolean("logLevelDefaultInfo", false)) {
                 if (DataStore.logLevel == 0) DataStore.logLevel = 2
