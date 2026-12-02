@@ -59,4 +59,17 @@ class SrsRevisionFenceTest {
         fence.replacedAll()
         assertNotEquals(third, fence.cacheEpoch())
     }
+
+    @Test fun sourceAssignmentInvalidatesPendingTransferButNotDnsCache() {
+        val dir = folder.newFolder()
+        val fence = SrsRevisionFence(dir) {}
+        val before = fence.cacheEpoch()
+        val ticket = fence.ticket("geosite-ru.srs")
+        val other = fence.ticket("geoip-ru.srs")
+        fence.sourceChanged(ticket.name)
+        assertFalse(fence.isCurrent(ticket))
+        assertTrue(fence.isCurrent(other))
+        assertEquals(before, fence.cacheEpoch())
+        assertEquals(before, SrsRevisionFence(dir) {}.cacheEpoch())
+    }
 }
