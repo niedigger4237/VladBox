@@ -7,6 +7,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
+import io.nekohasekai.sagernet.fmt.SrsMetadata
 import io.nekohasekai.sagernet.fmt.SrsTransfer
 import io.nekohasekai.sagernet.fmt.SrsCoreValidation
 import kotlinx.coroutines.Dispatchers
@@ -219,6 +220,7 @@ class AssetsActivity : ThemedActivity() {
             lifecycleScope.launch {
                 try {
                     var updated = 0
+                    var unchanged = 0
                     var skipped = 0
                     withContext(Dispatchers.IO) {
                         val provider = selectedProvider
@@ -234,15 +236,14 @@ class AssetsActivity : ThemedActivity() {
                                     skipped++
                                     continue
                                 }
-                                downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
-                                updated++
+                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))) updated++ else unchanged++
                             } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
                             throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n"))
                         }
                     }
-                    snackbar("Updated: $updated, skipped (unsupported or different/unknown source): $skipped").show()
+                    snackbar("Updated: $updated, unchanged: $unchanged, skipped (unsupported or different/unknown source): $skipped").show()
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
@@ -295,6 +296,7 @@ class AssetsActivity : ThemedActivity() {
         layout.refreshLayout.isRefreshing = true
         lifecycleScope.launch {
             var updated = 0
+            var unchanged = 0
             var skipped = 0
             val errors = mutableListOf<String>()
             try {
@@ -306,8 +308,7 @@ class AssetsActivity : ThemedActivity() {
                             val url = recordedSource(file)
                             if (url == null) skipped++
                             else {
-                                downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
-                                updated++
+                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))) updated++ else unchanged++
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -315,7 +316,7 @@ class AssetsActivity : ThemedActivity() {
                         }
                     }
                 }
-                val result = "Updated: $updated, skipped (unknown source): $skipped, failed: ${errors.size}"
+                val result = "Updated: $updated, unchanged: $unchanged, skipped (unknown source): $skipped, failed: ${errors.size}"
                 MaterialAlertDialogBuilder(this@AssetsActivity)
                     .setTitle("Update all installed SRS")
                     .setMessage(result + if (errors.isEmpty()) "" else "\n\n" + errors.take(8).joinToString("\n"))
@@ -397,8 +398,10 @@ class AssetsActivity : ThemedActivity() {
     inner class AssetHolder(private val binding: LayoutAssetItemBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(file: File) {
             val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
-            val version = if (versionFile.isFile) runCatching { versionFile.readText().trim() }.getOrDefault("<unknown>")
-                else "Local-${DateFormat.getDateFormat(app).format(Date(file.lastModified()))}"
+            val date = DateFormat.getDateFormat(app).format(Date(file.lastModified()))
+            val version = if (versionFile.isFile && versionFile.length() <= 16384) runCatching {
+                SrsMetadata.display(versionFile.readText().trim()) + " | " + date
+            }.getOrDefault("Unknown | $date") else "Local / unknown source | $date"
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, getString(R.string.route_asset_status, version), android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
                 file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile) {
@@ -407,8 +410,9 @@ class AssetsActivity : ThemedActivity() {
                 adapter.notifyItemChanged(position)
                 lifecycleScope.launch {
                     try {
-                        withContext(Dispatchers.IO) { downloadRuleSet(file) }
-                        snackbar(R.string.route_asset_updated).show()
+                        val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }
+                        if (changed) snackbar(R.string.route_asset_updated).show()
+                        else snackbar("SRS unchanged").show()
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
                         if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
@@ -429,12 +433,12 @@ class AssetsActivity : ThemedActivity() {
         return source.readText().trim().takeIf { it.isNotBlank() }?.let(SrsSourcePolicy::exact)
     }
 
-    private suspend fun downloadRuleSet(file: File) {
+    private suspend fun downloadRuleSet(file: File): Boolean {
         val url = recordedSource(file) ?: error("No recorded download source for ${file.name}")
-        downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
+        return downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
     }
 
-    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String) {
+    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String): Boolean {
         val url = SrsSourcePolicy.exact(source)
         val operation = currentCoroutineContext()
         operation.ensureActive()
@@ -453,7 +457,7 @@ class AssetsActivity : ThemedActivity() {
                 } finally { download.cancel() }
             }
             runInterruptible { SrsCoreValidation.requireValid(temp) }
-            io.nekohasekai.sagernet.database.BackupAssets.withLock {
+            return io.nekohasekai.sagernet.database.BackupAssets.withLock {
                 operation.ensureActive()
                 io.nekohasekai.sagernet.database.BackupAssets.install(temp, file.name, url, label)
             }
