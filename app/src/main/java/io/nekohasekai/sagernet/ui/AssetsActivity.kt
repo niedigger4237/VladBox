@@ -440,10 +440,7 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun installRuleSet(temp: File, file: File, label: String) {
-        val valid = temp.inputStream().buffered().use {
-            it.read() == 0x53 && it.read() == 0x52 && it.read() == 0x53 && it.read() > 0 && it.read() >= 0
-        }
-        require(valid) { "Invalid SRS file: ${file.name}" }
+        io.nekohasekai.sagernet.fmt.SrsCoreValidation.requireValid(temp)
         check(temp.renameTo(file)) { "Cannot install ${file.name}" }
         File(file.parentFile, "${file.nameWithoutExtension}.version.txt").writeText(label)
         check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).commit())
