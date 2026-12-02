@@ -274,11 +274,11 @@ object RootDaemon {
         }
         val before = control("status", 5000, telemetry = true) ?: return failure
         if (RootHealth.parse(before, OWNER, startedSupervisorPid.takeIf { it > 0 }, mode.wire) != RootHealth.RUNNING) return failure
-        val snapshot = before.getAsJsonObject("snapshot") ?: return failure
+        val snapshot = RootHealth.snapshot(before) ?: return failure
         val pid = snapshot.get("supervisorPid")?.asInt?.takeIf { it > 0 } ?: return failure
         val cycle = if (hotTetherServiceControl) {
             val core = snapshot.get("corePid")?.takeUnless { it.isJsonNull }?.asInt?.takeIf { it > 0 } ?: return failure
-            val rules = snapshot.getAsJsonObject("rules") ?: return failure
+            val rules = snapshot.get("rules")?.takeIf { it.isJsonObject }?.asJsonObject ?: return failure
             val generation = rules.get("generation")?.asString?.takeIf { it.matches(Regex("[1-9][0-9]{0,19}")) } ?: return failure
             if (rules.get("active")?.asBoolean != true) return failure
             listOf(core.toString(), generation)
@@ -336,7 +336,7 @@ object RootDaemon {
         if (pid <= 0) return@runCatching null
         val result = control("status", 3000, telemetry = true) ?: return@runCatching null
         if (RootHealth.parse(result, OWNER, pid, mode) != RootHealth.RUNNING) return@runCatching null
-        result.getAsJsonObject("snapshot")?.get("corePid")?.takeUnless { it.isJsonNull }
+        RootHealth.snapshot(result)?.get("corePid")?.takeUnless { it.isJsonNull }
             ?.asInt?.takeIf { it > 0 }
     }.getOrNull()
 
@@ -377,7 +377,7 @@ object RootDaemon {
         val health = RootHealth.parse(result, OWNER, expectedMode = mode.wire)
         if (health != RootHealth.RUNNING && health != RootHealth.INACTIVE &&
             health != RootHealth.CYCLE_FAILED) return null
-        val snapshot = result.getAsJsonObject("snapshot")
+        val snapshot = RootHealth.snapshot(result) ?: return null
         val pid = snapshot.get("supervisorPid").asInt
         val paths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
         val owned = RootShell.read(
@@ -1048,7 +1048,7 @@ object RootDaemon {
             val nativeHealth = RootHealth.parse(statusResult, OWNER, expectedMode = mode.wire)
             val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
                 serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
-                statusResult?.getAsJsonObject("snapshot")?.get("phase")?.asString,
+                RootHealth.snapshotPhase(statusResult),
                 fullCycle = fullServiceCycle || mode == Mode.TUN)
             if (nativeHealth == RootHealth.RUNNING || waiting) {
                 mark("wait for readiness")
@@ -1122,7 +1122,7 @@ object RootDaemon {
                     (!hotTetherServiceControl || (!bootEnabled && gatewayDnsPort == null))
                 appliedDownstreams = dynamicDownstreams
                 startedWaiting = waiting
-                startedSupervisorPid = statusResult?.getAsJsonObject("snapshot")?.get("supervisorPid")?.asInt ?: 0
+                startedSupervisorPid = RootHealth.snapshot(statusResult)?.get("supervisorPid")?.asInt ?: 0
                 startLogForward(mode)
                 if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
                 return null
@@ -1164,7 +1164,7 @@ object RootDaemon {
     fun phase(): String? = runCatching {
         val result = control("status", 5000, telemetry = true) ?: return null
         if (result.get("code")?.asString != "ok") return null
-        val snapshot = result.getAsJsonObject("snapshot") ?: return null
+        val snapshot = RootHealth.snapshot(result) ?: return null
         if (snapshot.get("owner")?.asString != OWNER ||
             (snapshot.get("supervisorPid")?.asInt ?: 0) <= 0) return null
         snapshot.get("phase")?.asString
@@ -1303,7 +1303,7 @@ object RootDaemon {
     internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = runCatching {
         val status = control("status", 5000) ?: return null
         if (status.get("code")?.asString != "ok") return null
-        val snapshot = status.getAsJsonObject("snapshot") ?: return null
+        val snapshot = RootHealth.snapshot(status) ?: return null
         val pid = snapshot.get("supervisorPid")?.asInt ?: return null
         if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
             Mode.values().none { it.wire == snapshot.get("mode")?.asString }) return null
@@ -1371,7 +1371,7 @@ object RootDaemon {
             return PendingBootStop(shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true), null)
         }
         if (before.get("code")?.asString != "ok") return failed
-        val snapshot = before.getAsJsonObject("snapshot") ?: return failed
+        val snapshot = RootHealth.snapshot(before) ?: return failed
         val pid = snapshot.get("supervisorPid")?.asInt ?: return failed
         val mode = snapshot.get("mode")?.asString ?: return failed
         if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
