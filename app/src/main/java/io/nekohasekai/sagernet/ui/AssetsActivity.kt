@@ -6,6 +6,7 @@ import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.database.BackupAssets
 import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
 import io.nekohasekai.sagernet.fmt.SrsMetadata
 import io.nekohasekai.sagernet.fmt.SrsTransfer
@@ -130,6 +131,7 @@ class AssetsActivity : ThemedActivity() {
                 runCatching {
                     withContext(Dispatchers.IO) {
                         val target = File(SagerNet.application.externalAssets, name)
+                        val admission = BackupAssets.admission(name)
                         val temp = File.createTempFile("import-", ".tmp", target.parentFile)
                         try {
                             val operation = currentCoroutineContext()
@@ -144,7 +146,7 @@ class AssetsActivity : ThemedActivity() {
                             }
                             io.nekohasekai.sagernet.database.BackupAssets.withLock {
                                 operation.ensureActive()
-                                io.nekohasekai.sagernet.database.BackupAssets.install(temp, target.name, null, "Custom")
+                                io.nekohasekai.sagernet.database.BackupAssets.install(temp, target.name, null, "Custom", admission.ticket)
                             }
                         } finally { temp.delete() }
                     }
@@ -170,11 +172,13 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun showProvider() {
+        if (loading) return
                 val ids = resources.getStringArray(R.array.srs_provider_values).map(String::toInt)
                 MaterialAlertDialogBuilder(this)
                     .setTitle(R.string.route_rules_provider)
                     .setSingleChoiceItems(R.array.rules_dat_provider, ids.indexOf(DataStore.rulesProvider).coerceAtLeast(0)) { d, i ->
                         d.dismiss()
+                        if (loading) return@setSingleChoiceItems
                         if (ids[i] == 4) editSources() else {
                             DataStore.rulesProvider = ids[i]
                             downloadSelectedRuleSets()
@@ -187,6 +191,7 @@ class AssetsActivity : ThemedActivity() {
     private val assetLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val assetQuery = kotlinx.coroutines.flow.MutableStateFlow("")
     private fun editSources() {
+        if (loading) return
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (16 * resources.displayMetrics.density).toInt()
@@ -203,6 +208,7 @@ class AssetsActivity : ThemedActivity() {
         MaterialAlertDialogBuilder(this).setTitle(R.string.route_rules_custom)
             .setMessage(R.string.srs_source_hint).setView(box)
             .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (loading) return@setPositiveButton
                 DataStore.geoipSrsSource = ip.text.toString().trim()
                 DataStore.geositeSrsSource = site.text.toString().trim()
                 DataStore.rulesProvider = 4
@@ -225,18 +231,22 @@ class AssetsActivity : ThemedActivity() {
                     withContext(Dispatchers.IO) {
                         val provider = selectedProvider
                         val dir = SagerNet.application.externalAssets
-                        val files = if (provider == 5) SrsSourcePolicy.runetNames.map { File(dir, it) }
-                            else requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
-                                .filter { it.isFile && it.extension.equals("srs", true) }
+                        val admissions = BackupAssets.withLock {
+                            val files = if (provider == 5) SrsSourcePolicy.runetNames.map { File(dir, it) }
+                                else requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
+                                    .filter { it.isFile && it.extension.equals("srs", true) }
+                            files.map { it to runCatching { BackupAssets.admission(it.name) } }
+                        }
                         val errors = mutableListOf<String>()
-                        for (file in files) {
+                        for ((file, captured) in admissions) {
                             try {
+                                val admission = captured.getOrThrow()
                                 val url = SrsSourcePolicy.providerUrl(provider, file.name)
-                                if (url == null || !SrsSourcePolicy.mayDownload(file.exists(), recordedSource(file), url)) {
+                                if (url == null || !SrsSourcePolicy.mayDownload(admission.exists, admission.source, url)) {
                                     skipped++
                                     continue
                                 }
-                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))) updated++ else unchanged++
+                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
                             } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
@@ -272,9 +282,14 @@ class AssetsActivity : ThemedActivity() {
                 var updated = 0
                 var unchanged = 0
                 withContext(Dispatchers.IO) {
-                    sources.filter { it.second.isNotBlank() }.forEach { (name, source) ->
+                    val admissions = BackupAssets.withLock {
+                        sources.filter { it.second.isNotBlank() }.map { (name, source) ->
+                            Triple(name, SrsSourcePolicy.resolve(source, name), BackupAssets.admission(name))
+                        }
+                    }
+                    admissions.forEach { (name, source, admission) ->
                         if (downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name),
-                                SrsSourcePolicy.resolve(source, name), "Custom")) updated++ else unchanged++
+                                source, "Custom", admission)) updated++ else unchanged++
                     }
                 }
                 adapter.reloadAssets()
@@ -304,14 +319,18 @@ class AssetsActivity : ThemedActivity() {
             val errors = mutableListOf<String>()
             try {
                 withContext(Dispatchers.IO) {
-                    val files = SagerNet.application.externalAssets.listFiles().orEmpty()
-                        .filter { it.isFile && it.extension.equals("srs", true) }
-                    files.forEach { file ->
+                    val admissions = BackupAssets.withLock {
+                        requireNotNull(SagerNet.application.externalAssets.listFiles()) { "Cannot list SRS files" }
+                            .filter { it.isFile && it.extension.equals("srs", true) }
+                            .map { it to runCatching { BackupAssets.admission(it.name) } }
+                    }
+                    admissions.forEach { (file, captured) ->
                         try {
-                            val url = recordedSource(file)
+                            val admission = captured.getOrThrow()
+                            val url = admission.source?.let(SrsSourcePolicy::exact)
                             if (url == null) skipped++
                             else {
-                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))) updated++ else unchanged++
+                                if (downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
@@ -429,19 +448,16 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
-    private fun recordedSource(file: File): String? {
-        val source = File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt")
-        if (!source.isFile) return null
-        require(source.length() <= 16384) { "SRS source metadata is too large" }
-        return source.readText().trim().takeIf { it.isNotBlank() }?.let(SrsSourcePolicy::exact)
-    }
-
     private suspend fun downloadRuleSet(file: File): Boolean {
-        val url = recordedSource(file) ?: error("No recorded download source for ${file.name}")
-        return downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
+        val admission = BackupAssets.admission(file.name)
+        check(admission.exists) { "SRS no longer installed: ${file.name}" }
+        val url = admission.source?.let(SrsSourcePolicy::exact)
+            ?: error("No recorded download source for ${file.name}")
+        return downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url), admission)
     }
 
-    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String): Boolean {
+    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String,
+                                               admission: BackupAssets.Admission): Boolean {
         val url = SrsSourcePolicy.exact(source)
         val operation = currentCoroutineContext()
         operation.ensureActive()
@@ -462,7 +478,7 @@ class AssetsActivity : ThemedActivity() {
             runInterruptible { SrsCoreValidation.requireValid(temp) }
             return io.nekohasekai.sagernet.database.BackupAssets.withLock {
                 operation.ensureActive()
-                io.nekohasekai.sagernet.database.BackupAssets.install(temp, file.name, url, label)
+                io.nekohasekai.sagernet.database.BackupAssets.install(temp, file.name, url, label, admission.ticket)
             }
         } finally { temp.delete() }
     }
