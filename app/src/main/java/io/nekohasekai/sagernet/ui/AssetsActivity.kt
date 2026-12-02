@@ -99,14 +99,10 @@ class AssetsActivity : ThemedActivity() {
                                     Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options")
                                 }
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                    DropdownMenuItem(text = { Text(getString(R.string.route_rules_provider)) },
+                                    DropdownMenuItem(text = { Text(getString(R.string.srs_default_provider)) },
                                         onClick = { expanded = false; showProvider() })
-                                    DropdownMenuItem(text = { Text("Online SRS repository") },
-                                        onClick = { expanded = false; showOnlineCatalog() })
-                                    DropdownMenuItem(text = { Text("Download / replace SRS rule sets") },
-                                        onClick = { expanded = false; downloadSelectedRuleSets() })
-                                    DropdownMenuItem(text = { Text("Update all installed SRS") },
-                                        onClick = { expanded = false; updateAllInstalledSrs() })
+                                    DropdownMenuItem(text = { Text(getString(R.string.srs_install_runet_pack)) },
+                                        onClick = { expanded = false; installMissingRunetSets() })
                                     DropdownMenuItem(text = { Text("Detect missing sources") },
                                         onClick = { expanded = false; detectSources() })
                                     DropdownMenuItem(text = { Text("Assign missing sources") },
@@ -221,9 +217,7 @@ class AssetsActivity : ThemedActivity() {
         when (item.itemId) {
             R.id.action_import_file -> startFilesForResult(importFile, "*/*")
             R.id.action_geo_custom -> editSources()
-            R.id.action_download_rule_sets -> downloadSelectedRuleSets()
-            R.id.action_online_srs -> showOnlineCatalog()
-            R.id.action_update_all_srs -> updateAllInstalledSrs()
+            R.id.action_download_rule_sets -> installMissingRunetSets()
             R.id.action_geo_provider -> showProvider()
             R.id.action_srs_detect_sources -> detectSources()
             R.id.action_srs_assign_sources -> chooseBulkSource()
@@ -234,19 +228,16 @@ class AssetsActivity : ThemedActivity() {
 
     private fun showProvider() {
         if (loading) return
-                val ids = resources.getStringArray(R.array.srs_provider_values).map(String::toInt)
-                MaterialAlertDialogBuilder(this)
-                    .setTitle(R.string.route_rules_provider)
-                    .setSingleChoiceItems(R.array.rules_dat_provider, ids.indexOf(DataStore.rulesProvider).coerceAtLeast(0)) { d, i ->
-                        d.dismiss()
-                        if (loading) return@setSingleChoiceItems
-                        if (ids[i] == 4) editSources() else {
-                            DataStore.rulesProvider = ids[i]
-                            downloadSelectedRuleSets()
-                        }
-                    }.show()
-
+        val ids = listOf(0, 5)
+        val selected = if (DataStore.rulesProvider == 5) 1 else 0
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.srs_default_provider)
+            .setSingleChoiceItems(arrayOf("SagerNet", "RunetFreedom"), selected) { dialog, index ->
+                dialog.dismiss()
+                if (!loading) DataStore.rulesProvider = ids[index]
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
+
     private val assetCount = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val assetBytes = kotlinx.coroutines.flow.MutableStateFlow(0L)
     private val assetLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
@@ -272,8 +263,7 @@ class AssetsActivity : ThemedActivity() {
                 if (loading) return@setPositiveButton
                 DataStore.geoipSrsSource = ip.text.toString().trim()
                 DataStore.geositeSrsSource = site.text.toString().trim()
-                DataStore.rulesProvider = 4
-                downloadSelectedRuleSets()
+                downloadCustomRuleSets()
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
@@ -304,56 +294,43 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
-    private fun downloadSelectedRuleSets() {
-        if (loading) return
-        val selectedProvider = DataStore.rulesProvider
-        if (selectedProvider != 4) {
-            loading = true
-            assetLoading.value = true
-            layout.refreshLayout.isRefreshing = true
-            lifecycleScope.launch {
-                try {
-                    var updated = 0
-                    var unchanged = 0
-                    var skipped = 0
-                    withContext(Dispatchers.IO) {
-                        val provider = selectedProvider
-                        val dir = SagerNet.application.externalAssets
-                        val admissions = BackupAssets.withLock {
-                            val files = if (provider == 5) SrsSourcePolicy.runetNames.map { File(dir, it) }
-                                else requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
-                                    .filter { it.isFile && BackupAssets.validName(it.name) }
-                            files.map { it to runCatching { BackupAssets.admission(it.name) } }
-                        }
-                        val errors = mutableListOf<String>()
-                        for ((file, captured) in admissions) {
-                            try {
-                                val admission = captured.getOrThrow()
-                                val url = SrsSourcePolicy.providerUrl(provider, file.name)
-                                if (url == null || !SrsSourcePolicy.mayDownload(admission.exists, admission.source, url)) {
-                                    skipped++
-                                    continue
-                                }
-                                if (SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
-                            } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
-                        }
-                        if (errors.isNotEmpty()) {
-                            throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n") + reconnectHint(updated))
-                        }
-                    }
-                    snackbar("Updated: $updated, unchanged: $unchanged, skipped: $skipped" + reconnectHint(updated)).show()
-                } catch (e: Exception) {
-                    if (e is CancellationException) throw e
-                    if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
-                } finally {
-                    runCatching { adapter.reloadAssets() }
-                    loading = false
-                    assetLoading.value = false
-                    layout.refreshLayout.isRefreshing = false
+    /** Install the missing curated RunetFreedom RU sets only. Updates to
+     * installed files belong to Update all or the per-file Update action. */
+    private fun installMissingRunetSets() {
+        runSourceOperation {
+            val dir = SagerNet.application.externalAssets
+            val admissions = BackupAssets.withLock {
+                SrsSourcePolicy.runetNames.map { name ->
+                    File(dir, name) to runCatching { BackupAssets.admission(name) }
                 }
             }
-            return
+            var installed = 0
+            var skipped = 0
+            val errors = mutableListOf<String>()
+            for ((file, captured) in admissions) {
+                currentCoroutineContext().ensureActive()
+                try {
+                    val admission = captured.getOrThrow()
+                    if (admission.exists) {
+                        skipped++
+                        continue
+                    }
+                    val url = requireNotNull(SrsSourcePolicy.providerUrl(5, file.name))
+                    if (SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)) installed++
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    errors.add("${file.name}: ${e.message}")
+                }
+            }
+            val result = "Installed: $installed, already installed: $skipped, failed: ${errors.size}" + reconnectHint(installed)
+            if (errors.isNotEmpty()) throw java.io.IOException(result + "\n" + errors.take(5).joinToString("\n"))
+            result
         }
+    }
+
+    private fun downloadCustomRuleSets() {
+        if (loading) return
         val sources = listOf(
             "geoip-custom.srs" to DataStore.geoipSrsSource.trim(),
             "geosite-custom.srs" to DataStore.geositeSrsSource.trim()
