@@ -1,5 +1,5 @@
 name: Legacy cleanup baseline
-# Branch-scoped APK regression for dependency/shrinker changes; ordinary Kotlin pushes do not trigger.
+# Branch-scoped APK regression for dependency/shrinker and reviewed hybrid UI changes.
 on:
   push:
     branches:
@@ -9,6 +9,8 @@ on:
       - app/build.gradle.kts
       - app/proguard-rules.pro
       - buildScript/test/legacy_r8_audit.py
+      - app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
+      - app/src/main/res/layout/layout_logcat.xml
   workflow_dispatch:
 permissions:
   contents: read

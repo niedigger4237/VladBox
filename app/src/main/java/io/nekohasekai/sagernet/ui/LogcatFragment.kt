@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.ui
 
 import android.os.Bundle
 import android.view.View
+import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -30,7 +31,7 @@ import io.nekohasekai.sagernet.ui.compose.VladTopAppBar
 import libcore.Libcore
 import moe.matsuri.nb4a.utils.SendLog
 
-class LogcatFragment : ToolbarFragment(R.layout.layout_logcat) {
+class LogcatFragment : ToolbarFragment() {
     private val logs = mutableStateOf("")
     private val busy = mutableStateOf(false)
 
@@ -57,14 +58,15 @@ class LogcatFragment : ToolbarFragment(R.layout.layout_logcat) {
         }
     }
 
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        ComposeView(requireContext()).apply {
+            layoutParams = ViewGroup.LayoutParams(-1, -1)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
+
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-        val root = view as ViewGroup
-        root.removeAllViews()
-        val host = ComposeView(requireContext())
-        host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-        root.addView(host, ViewGroup.LayoutParams(-1, -1))
-        host.setContent {
+        (view as ComposeView).setContent {
             HubTheme {
                 var query by remember { mutableStateOf("") }
                 var errorsOnly by remember { mutableStateOf(false) }
