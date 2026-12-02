@@ -57,6 +57,7 @@ clone_rule_sets() { # <repo> <prefix>
       return 1
     }
     install -m 0644 "$file" "$RULESET_DIR/$base"
+    printf '%s\n' "https://raw.githubusercontent.com/SagerNet/$repo/rule-set/$base" > "$RULESET_DIR/${base%.srs}.source-url.txt"
   done
   printf '%s' "$commit"
 }
@@ -82,6 +83,7 @@ fetch_runetfreedom_ru_sets() {
     echo "Fetching required RU Rule Set: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
       "$base/rule-set-$kind/$name" -o "$target"
+    printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
     [[ -s "$target" ]] || { echo "Empty RU Rule Set: $name" >&2; return 1; }
     [[ "$(head -c 3 "$target")" == "SRS" ]] || {
       echo "Invalid SRS header: $name" >&2
@@ -113,6 +115,7 @@ fetch_default_route_sets() {
     echo "Fetching missing Default SRS: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
       "$base/rule-set-$kind/$name" -o "$target"
+    printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
     [[ -s "$target" && "$(head -c 3 "$target")" == "SRS" ]] || {
       echo "Required Default SRS missing or invalid: $name" >&2
       return 1
@@ -144,7 +147,7 @@ compile_ru_suffixes() {
 rm -f "$ASSET_DIR/geoip.db" "$ASSET_DIR/geosite.db" \
   "$ASSET_DIR/geoip.db.xz" "$ASSET_DIR/geosite.db.xz" \
   "$ASSET_DIR/geoip.version.txt" "$ASSET_DIR/geosite.version.txt"
-rm -f "$RULESET_DIR"/*.srs "$RULESET_DIR/manifest.txt" \
+rm -f "$RULESET_DIR"/*.srs "$RULESET_DIR"/*.source-url.txt "$RULESET_DIR/manifest.txt" \
   "$RULESET_DIR/checksums.txt" "$RULESET_DIR/version.txt"
 
 GEOIP_COMMIT="$(clone_rule_sets sing-geoip geoip)"
