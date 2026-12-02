@@ -42,4 +42,21 @@ class SrsRevisionFenceTest {
         fence.changed("custom.srs")
         assertFalse(fence.isCurrent(old))
     }
+    @Test fun cacheEpochChangesEvenWhenAssetReturnsToPriorContents() {
+        val dir = folder.newFolder()
+        val fence = SrsRevisionFence(dir) {}
+        val original = fence.cacheEpoch()
+        val unrelated = fence.ticket("geosite-other.srs")
+        fence.changed("geosite-ru.srs")
+        val second = fence.cacheEpoch()
+        assertNotEquals(original, second)
+        fence.changed("geosite-ru.srs")
+        assertNotEquals(original, fence.cacheEpoch())
+        assertNotEquals(second, fence.cacheEpoch())
+        assertTrue(fence.isCurrent(unrelated))
+        assertEquals(fence.cacheEpoch(), SrsRevisionFence(dir) {}.cacheEpoch())
+        val third = fence.cacheEpoch()
+        fence.replacedAll()
+        assertNotEquals(third, fence.cacheEpoch())
+    }
 }
