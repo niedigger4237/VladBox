@@ -167,6 +167,7 @@ fun buildConfig(
     }
     val buildSelector = !forTest && group?.isSelector == true && !forExport
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
+    var expectedDnsHijackHead = com.google.gson.JsonArray()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
     val inboundPlan = ManagedInboundPolicy.plan(DataStore.serviceMode, forTest,
@@ -938,6 +939,9 @@ fun buildConfig(
                 port = listOf(53)
                 action = "hijack-dns"
             }
+            if (hijack.protocol || hijack.port) {
+                expectedDnsHijackHead = gson.toJsonTree(headRules.map { it.asMap() }).asJsonArray
+            }
             if (DataStore.resolveDestination) {
                 headRules += Rule_DefaultOptions().apply {
                     inbound = entryInbounds
@@ -997,6 +1001,9 @@ fun buildConfig(
         // Raw full-core imports return earlier and remain entirely user-owned.
         val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
         ManagedConfigReferences.check(merged)
+        if (!forTest && !forExport && !DnsHijackPolicy.retainsGeneratedHead(merged, expectedDnsHijackHead)) {
+            Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings")
+        }
         ModernDnsValidation.check(merged)
         if (tunPlan != null) {
             // A custom JSON override must not silently leave Android and the core on different subnets.
