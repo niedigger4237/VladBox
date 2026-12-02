@@ -85,7 +85,9 @@ internal object BackupAssets {
 
     private fun requireNoStemCollision(name: String) {
         val stem = name.substringBeforeLast('.')
-        check(installed().none { it.name != name && it.name.substringBeforeLast('.') == stem }) {
+        check(requireNotNull(directory.listFiles()).none {
+            it.name != name && validName(it.name) && it.name.substringBeforeLast('.') == stem
+        }) {
             "Conflicting SRS metadata filenames: $name"
         }
     }
@@ -111,6 +113,16 @@ internal object BackupAssets {
 
     private fun readMetadata(file: File): String? =
         if (file.isFile && file.length() <= MAX_METADATA) file.readText().trim().takeIf { it.isNotEmpty() } else null
+
+    data class DisplayAsset(val file: File, val description: String, val bytes: Long, val modified: Long, val canUpdate: Boolean)
+
+    fun displayAssets(): List<DisplayAsset> = withStableAssets {
+        installed().map { file ->
+            val description = runCatching { displayDescription(file.name) }.getOrDefault("SRS metadata unavailable")
+            val source = runCatching { readMetadata(sidecar(file.name, ".source-url.txt"))?.let(SrsSourcePolicy::exact) }.getOrNull()
+            DisplayAsset(file, description, file.length(), file.lastModified(), source != null && !SrsSourcePolicy.protectedLocal(file.name))
+        }
+    }
 
     /** Called on IO while listing stable assets. Older files need no download
      * to expose their actual SRS format and fingerprint. */
@@ -321,7 +333,7 @@ internal object BackupAssets {
 
     private fun sidecar(name: String, suffix: String) = safeFile(name.substringBeforeLast('.') + suffix)
     private fun installed(): List<File> = requireNotNull(directory.listFiles()) { "Cannot list SRS files" }
-        .filter { it.name.endsWith(".srs", true) }.map {
+        .filter { it.name.endsWith(".srs", true) && !it.name.startsWith(".srs-rev-") }.map {
             require(validName(it.name)) { "Unsupported SRS filename" }
             safeFile(it.name)
         }.sortedBy { it.name }
