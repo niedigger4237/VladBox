@@ -77,6 +77,9 @@ internal class SrsFileTransaction(
     fun recover() {
         // An incomplete preparation cannot have modified a live file.
         clear(stage)
+        // A previous commit rename may have succeeded before fsync failed.
+        // Make the visible done name durable before discarding rollback bytes.
+        if (done.exists()) syncDirectory(directory)
         clear(done)
         if (!active.exists()) return
         val journal = read(active)
