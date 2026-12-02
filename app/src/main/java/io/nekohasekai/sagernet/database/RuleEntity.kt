@@ -34,7 +34,9 @@ data class RuleEntity(
     fun mkSummary(): String {
         var summary = ""
         val dnsTarget = io.nekohasekai.sagernet.fmt.RouteDnsChoice
-        if (dnsTarget.read(config).isNotEmpty()) summary += "DNS: ${dnsTarget.label(config)}\n"
+        val target = runCatching { dnsTarget.validatedTarget(config) }
+        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty())
+            summary += "DNS: ${dnsTarget.label(config)}\n"
         if (runCatching { dnsTarget.clean(config) }.getOrDefault(config).isNotBlank()) summary += "[config]\n"
         if (domains.isNotBlank()) summary += "$domains\n"
         if (ip.isNotBlank()) summary += "$ip\n"

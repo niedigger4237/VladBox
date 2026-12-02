@@ -179,6 +179,9 @@ fun buildConfig(
     val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(routingInputs?.routeFinal ?: "proxy", forTest)
     val dnsRouting = DnsRoutingPolicy.resolve(routingInputs?.dnsMain ?: "direct", forTest, defaultOutboundDirect)
     val dnsServers = DnsRoutingPolicy.servers(dnsRouting, DnsPresets.direct(), DnsPresets::remote)
+    val bootstrap = BootstrapDnsPolicy.select(
+        DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName
+    )
     val enableDnsRouting = DataStore.enableDnsRouting
     // Managed FakeIP rules match tun-in, which exists in ordinary VPN and ROOT TUN.
     // ROOT TUN auto_redirect does not capture the FakeIP range; helper/mixed modes
@@ -748,25 +751,27 @@ fun buildConfig(
                 } catch (e: Exception) {
                     throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid DNS target", e)
                 }
-                val dnsEligible = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
-                    rule.sourcePort, rule.network, rule.source, rule.protocol) &&
-                    RouteDnsChoice.applicationScopeAvailable(rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
+                val eligibleConditions = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
+                    rule.sourcePort, rule.network, rule.source, rule.protocol)
+                val applicationScope = RouteDnsChoice.applicationScopeAvailable(
+                    rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
                 if (dnsChoice.isNotEmpty()) {
-                    if (dnsEligible) {
-                        val target = RouteDnsChoice.resolve(dnsChoice, dnsRouting.useRemote, DataStore.dnsBootstrapPreset != "system")
-                        if (target != null) {
-                            pendingDnsRules += makeDnsRuleObj().apply {
-                                if (target == "block") {
-                                    action = "predefined"
-                                    rcode = "NXDOMAIN"
-                                } else {
-                                    action = "route"
-                                    server = target
-                                }
+                    val decision = RouteDnsChoice.explicit(dnsChoice, eligibleConditions, applicationScope,
+                        dnsRouting.useRemote, bootstrap != null)
+                    if (decision.pause != null) {
+                        Logs.w("Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(decision.pause)}")
+                    } else {
+                        pendingDnsRules += makeDnsRuleObj().apply {
+                            if (decision.rcode != null) {
+                                action = "predefined"
+                                rcode = decision.rcode
+                            } else {
+                                action = "route"
+                                server = requireNotNull(decision.server)
                             }
-                        } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")
-                    } else Logs.w("Skipping DNS override for routing rule ${rule.id}: incompatible or unavailable match conditions")
-                } else if (enableDnsRouting && dnsEligible) {
+                        }
+                    }
+                } else if (enableDnsRouting && eligibleConditions && applicationScope) {
                     val target = dnsRouting.automaticTarget(rule.outbound, resolvedOutboundTag)
                     if (target == "block") {
                         pendingDnsRules += makeDnsRuleObj().apply {
@@ -859,9 +864,6 @@ fun buildConfig(
             tag = "dns-local"
         })
 
-        val bootstrap = BootstrapDnsPolicy.select(
-            DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName
-        )
         if (bootstrap != null) {
             dns.servers.add(DNSServerOptions().apply {
                 tag = "dns-bootstrap"
