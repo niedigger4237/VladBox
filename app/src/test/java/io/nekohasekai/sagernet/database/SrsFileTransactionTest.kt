@@ -123,4 +123,31 @@ class SrsFileTransactionTest {
         assertFalse(done.exists())
         assertEquals("new", target.readText())
     }
+
+    @Test fun metadataOnlyCommitAndRollbackPreservePayloadAndTimestamp() {
+        val dir = folder.newFolder()
+        val payload = File(dir, name)
+        payload.writeText("original")
+        val modified = payload.lastModified()
+        val transaction = SrsFileTransaction(dir, {}, { error("Unexpected deletion read") },
+            { error("Unexpected deletion restore") })
+        val url = File(dir, source)
+        val versionFile = File(dir, version)
+        transaction.run(listOf(source, version), emptyList()) {
+            url.writeText("source-one")
+            versionFile.writeText("version-one")
+        }
+        assertTrue(runCatching {
+            transaction.run(listOf(source, version), emptyList()) {
+                url.writeText("source-two")
+                versionFile.delete()
+                throw IOException("metadata write failure")
+            }
+        }.isFailure)
+        assertEquals("source-one", url.readText())
+        assertEquals("version-one", versionFile.readText())
+        assertEquals("original", payload.readText())
+        assertEquals(modified, payload.lastModified())
+        assertFalse(File(dir, ".srs-txn-active").exists())
+    }
 }
