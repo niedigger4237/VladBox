@@ -1,0 +1,46 @@
+# Import/export audit: protocol inventory
+
+Baseline: material-interface at 7b8a06d2b38c734a319a1b1fa3924475a0a0a287.
+
+This is a source-code capability inventory, not proof of third-party interoperability or successful device tests. “Conditional” means the existing serializer and policy can reject advanced or incompatible fields. An Xray capability flag is not a guarantee that build() accepts every option.
+
+| Profile | Standard URI | SN | Xray JSON export |
+| --- | --- | --- | --- |
+| VLESS / VMess | Conditional | Yes | Conditional: TCP, WS, HTTPUpgrade, gRPC, XHTTP |
+| Trojan | Conditional | Yes | Same transport restrictions |
+| HTTP / HTTPS | Conditional | Yes | TCP only, conditional TLS |
+| SOCKS4 / 4a / 5 | Conditional | Yes | SOCKS5 only |
+| Shadowsocks | Conditional | Yes | Conditional cipher/options |
+| Hysteria 1 | Conditional | Yes | No |
+| Hysteria 2 | Conditional | Yes | Modern only, conditional |
+| TUIC | v5 conditional | Yes | No |
+| Naive | Conditional | Yes | No |
+| Mieru | Conditional | Yes | No |
+| Trojan-Go | Conditional | Yes | No |
+| AnyTLS | Conditional | Yes | No |
+| SSH | No | Yes | No |
+| WireGuard | No | Yes | Conditional |
+| AmneziaWG | No | Yes | No |
+| ShadowTLS | No | Yes | No |
+| Custom config | No | Yes | Not translated |
+| Proxy Chain | No standalone URI | Portable chain bundle | Xray import handles supported detour graphs; not a standalone chain exporter |
+| Neko plugin profile | UI excludes standalone link | Decoder recognizes legacy type | No |
+
+## Existing coverage
+
+- ShareLinkRoundTripTest: public clipboard and sharing paths, advanced options fallback, mixed groups and portable chains.
+- ExternalShareCompatibilityTest and StandardLinkSecurityTest: external URI conventions and security aliases.
+- XrayRoundTripTest, XrayAdditionalImportTest, XrayAdditionalExportTest, XrayChainImportTest, XrayCoreExportIntegrationTest: supported transports, JSON templates, extra protocols and chains.
+- ShareQrCodecTest: QR encode/decode.
+
+## Gaps to review in subsequent stages
+
+- Compare active source fields directly, independent of byte serialization and re-export equality.
+- Xray export/import: capability check vs actual conversion, defaults and unsupported active options.
+- Standard URI: transport-specific options, duplicate or malformed parameters, TLS/security semantics.
+- SN: versioned layouts, nested fields, dormant versus active values, complete AWG field coverage.
+- QR and bulk import: capacity, malformed data, partial import reporting and chain dependency preservation.
+
+The first additional regression fixture exercises every public persisted WireGuardBean field and inherited AbstractBean field, including AWG 3.1, auto MTU, NAT and dialer options. It is deliberately synthetic and tests serialization only, not the validity of a runtime tunnel configuration.
+
+Do not add unsupported Xray or standard URI protocol claims merely to fill the matrix.
