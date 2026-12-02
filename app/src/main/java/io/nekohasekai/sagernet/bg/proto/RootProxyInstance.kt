@@ -97,12 +97,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 config.selectorGroupId >= 0 || config.externalIndex.any { it.chain.isNotEmpty() } ||
                 !hash.matches(Regex("[0-9a-fA-F]{64}"))) return null
             return runCatching {
-                io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.rootScope(
-                    config.config, profile.id, io.nekohasekai.sagernet.database.RouteProfiles.selectedId(),
-                    "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}",
-                    io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
-                    autonomousRestart = autonomousRestart
-                ).also { scope ->
+                val routeId = io.nekohasekai.sagernet.database.RouteProfiles.selectedId()
+                io.nekohasekai.sagernet.database.BackupAssets.withCacheEpoch { epoch ->
+                    io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.rootScope(
+                        config.config, profile.id, routeId,
+                        "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}:srs:$epoch",
+                        io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
+                        autonomousRestart = autonomousRestart
+                    )
+                }.also { scope ->
                     if (scope == null)
                         Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
                 }
