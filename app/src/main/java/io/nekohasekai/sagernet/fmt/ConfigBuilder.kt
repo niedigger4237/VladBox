@@ -1005,6 +1005,11 @@ fun buildConfig(
             Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings")
         }
         ModernDnsValidation.check(merged)
+        if (!forTest && !forExport) {
+            io.nekohasekai.sagernet.database.BackupAssets.withStableAssets {
+                ManagedSrsReferences.check(merged, SagerNet.application.externalAssets)
+            }
+        }
         if (tunPlan != null) {
             // A custom JSON override must not silently leave Android and the core on different subnets.
             val expected = if (ipv6Mode == IPv6Mode.DISABLE) listOf(tunPlan.cidr4)
