@@ -94,6 +94,7 @@ class AssetsActivity : ThemedActivity() {
                                 withContext(Dispatchers.IO) {
                                     io.nekohasekai.sagernet.database.BackupAssets.delete(file.name)
                                 }
+                                snackbar("SRS deleted. Reconnect an active VPN/ROOT session to apply changes.").show()
                             } catch (e: Exception) {
                                 alert(e.readableMessage).tryToShow()
                             } finally {
@@ -151,6 +152,7 @@ class AssetsActivity : ThemedActivity() {
                         } finally { temp.delete() }
                     }
                     adapter.reloadAssets()
+                    snackbar("SRS import completed. Reconnect an active VPN/ROOT session if changed.").show()
                 }.onFailure {
                     if (it is CancellationException) throw it
                     if (!isFinishing && !isDestroyed) alert(it.readableMessage).tryToShow()
@@ -250,10 +252,10 @@ class AssetsActivity : ThemedActivity() {
                             } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
-                            throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n"))
+                            throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n") + reconnectHint(updated))
                         }
                     }
-                    snackbar("Updated: $updated, unchanged: $unchanged, skipped (unsupported or different/unknown source): $skipped").show()
+                    snackbar("Updated: $updated, unchanged: $unchanged, skipped: $skipped" + reconnectHint(updated)).show()
                 } catch (e: Exception) {
                     if (e is CancellationException) throw e
                     if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
@@ -293,7 +295,7 @@ class AssetsActivity : ThemedActivity() {
                     }
                 }
                 adapter.reloadAssets()
-                snackbar("Updated: $updated, unchanged: $unchanged").show()
+                snackbar("Updated: $updated, unchanged: $unchanged" + reconnectHint(updated)).show()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 adapter.reloadAssets()
@@ -338,7 +340,7 @@ class AssetsActivity : ThemedActivity() {
                         }
                     }
                 }
-                val result = "Updated: $updated, unchanged: $unchanged, skipped (unknown source): $skipped, failed: ${errors.size}"
+                val result = "Updated: $updated, unchanged: $unchanged, skipped (unknown source): $skipped, failed: ${errors.size}" + reconnectHint(updated)
                 MaterialAlertDialogBuilder(this@AssetsActivity)
                     .setTitle("Update all installed SRS")
                     .setMessage(result + if (errors.isEmpty()) "" else "\n\n" + errors.take(8).joinToString("\n"))
@@ -351,6 +353,9 @@ class AssetsActivity : ThemedActivity() {
             }
         }
     }
+    private fun reconnectHint(updated: Int): String =
+        if (updated > 0) "\nReconnect an active VPN/ROOT session to apply all SRS changes." else ""
+
     private var loading = false
 
     private fun loadInstalledSets() {
@@ -435,7 +440,7 @@ class AssetsActivity : ThemedActivity() {
                 lifecycleScope.launch {
                     try {
                         val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }
-                        if (changed) snackbar(R.string.route_asset_updated).show()
+                        if (changed) snackbar("SRS updated." + reconnectHint(1)).show()
                         else snackbar("SRS unchanged").show()
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
