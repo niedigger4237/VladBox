@@ -46,6 +46,11 @@ internal object BackupAssets {
 
     private fun revisions() = SrsRevisionFence(directory, ::syncDirectory)
 
+    /** Scope capture must share the publication lock with asset mutations. */
+    fun <T> withCacheEpoch(block: (String) -> T): T = withLock {
+        block(revisions().cacheEpoch())
+    }
+
     data class Admission(val ticket: SrsRevisionFence.Ticket, val exists: Boolean, val source: String?)
 
     fun admission(name: String): Admission = withLock {
