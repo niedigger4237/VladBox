@@ -80,12 +80,16 @@ class SagerNet : Application(),
                     }
                     check(temporary.renameTo(destination)) { "Cannot install $name" }
                 } finally { temporary.delete() }
-            }
-            val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
-            val sourceFile = File(externalAssets, sourceName)
-            if (!sourceFile.exists() && sourceName in files) {
-                assets.open("$prefix/$sourceName").use { input ->
-                    sourceFile.outputStream().use { output -> input.copyTo(output) }
+                // Only newly installed bundled bytes may inherit bundled provenance.
+                // Never relabel an existing imported or user-updated file.
+                val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
+                val sourceFile = File(externalAssets, sourceName)
+                if (sourceName in files) {
+                    assets.open("$prefix/$sourceName").use { input ->
+                        sourceFile.outputStream().use { output -> input.copyTo(output) }
+                    }
+                } else {
+                    check(sourceFile.delete() || !sourceFile.exists()) { "Cannot remove stale SRS source: $name" }
                 }
             }
         }
