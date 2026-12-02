@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.database
 
 import io.nekohasekai.sagernet.SagerNet
+import io.nekohasekai.sagernet.fmt.SrsMetadata
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -52,19 +53,32 @@ internal object BackupAssets {
     }
 
     /** Caller has already validated the staged bytes. */
-    fun install(staged: File, name: String, source: String?, version: String?) = withLock {
+    fun install(staged: File, name: String, source: String?, version: String?): Boolean = withLock {
         require(validName(name))
         check(staged.parentFile == directory && staged.canonicalFile == staged.absoluteFile &&
             staged.isFile && staged.name != name) { "Invalid staged SRS file" }
         require((source?.length ?: 0) <= MAX_METADATA && (version?.length ?: 0) <= MAX_METADATA)
+        val target = safeFile(name)
+        val identity = SrsMetadata.identity(staged)
+        val sourceFile = sidecar(name, ".source-url.txt")
+        val oldSource = if (sourceFile.isFile && sourceFile.length() <= MAX_METADATA)
+            sourceFile.readText().trim().takeIf { it.isNotEmpty() } else null
+        // Never trust a version sidecar as proof of current contents.
+        if (!prefs.getBoolean(name, false) && oldSource == source &&
+            (!sourceFile.exists() || sourceFile.length() <= MAX_METADATA) &&
+            runCatching { SrsMetadata.sameContent(target, staged) }.getOrDefault(false)) {
+            return@withLock false
+        }
+        val description = SrsMetadata.describe(version ?: "Local", identity)
         // Sync the new payload before publishing it. The old one is journaled.
         java.io.RandomAccessFile(staged, "rw").use { it.fd.sync() }
         transaction().run(namesFor(name), listOf(name)) {
             check(staged.renameTo(safeFile(name))) { "Cannot install $name" }
             write(sidecar(name, ".source-url.txt"), source?.toByteArray(Charsets.UTF_8))
-            write(sidecar(name, ".version.txt"), version?.toByteArray(Charsets.UTF_8))
+            write(sidecar(name, ".version.txt"), description.toByteArray(Charsets.UTF_8))
             check(prefs.edit().remove(name).commit()) { "Cannot save SRS deletion state" }
         }
+        true
     }
 
     fun delete(name: String) = withLock {
