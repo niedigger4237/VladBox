@@ -654,7 +654,7 @@ class AssetsActivity : ThemedActivity() {
         private var allAssets = emptyList<File>()
         private var snapshot = emptyMap<String, BackupAssets.DisplayAsset>()
         private var reloadId = 0L
-        fun info(file: File): BackupAssets.DisplayAsset? = snapshot[file.name]
+        internal fun info(file: File): BackupAssets.DisplayAsset? = snapshot[file.name]
         fun applyFilter() {
             assets.clear()
             assets.addAll(allAssets.filter { it.name.contains(assetQuery.value, ignoreCase = true) })
