@@ -20,6 +20,7 @@ internal object BackupRestore {
     }
 
     fun apply(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
+        BackupAssets.withLock {
         validateDependencies(plan)
         RootBootInputs.change {
             val replaceProfiles = plan.profiles != null && plan.groups != null
@@ -44,9 +45,10 @@ internal object BackupRestore {
             }
 
             val changePreferences = replaceProfiles || plan.settings != null || plan.routingBackup != null ||
-                plan.legacyDnsRules != null
+                plan.legacyDnsRules != null || plan.assets != null
             val oldSettings = if (changePreferences) PublicDatabase.kvPairDao.all() else emptyList()
             val oldRoute = if (plan.routingBackup != null) RouteProfiles.storedBackupSnapshot() else null
+            val oldAssets = if (plan.assets != null) BackupAssets.capture() else null
             val newSettings = if (changePreferences) {
                 val rows = (plan.settings ?: oldSettings).associateBy { it.key }.toMutableMap()
                 BackupRoutePolicy.preserveUnselectedRouteSettings(
@@ -89,6 +91,11 @@ internal object BackupRestore {
                         rows[Key.PROFILE_GROUP] = KeyValuePair(Key.PROFILE_GROUP)
                             .put(effectiveGroups.firstOrNull()?.id ?: -1L)
                 }
+                plan.assets?.let {
+                    put(Key.RULES_PROVIDER, it.provider.toString())
+                    put("geoipSrsSource", it.geoipSource)
+                    put("geositeSrsSource", it.geositeSource)
+                }
                 rows.values.toList()
             } else emptyList()
 
@@ -127,7 +134,12 @@ internal object BackupRestore {
                 apply = { RouteProfiles.publishStoredBackup(plan.routingBackup) },
                 rollback = { RouteProfiles.publishStoredBackup(oldRoute) }
             ))
+            if (plan.assets != null && oldAssets != null) steps.add(RestoreStep(
+                apply = { BackupAssets.replace(plan.assets) },
+                rollback = { BackupAssets.replace(oldAssets) }
+            ))
             RestoreTransaction.run(steps)
+        }
         }
     }
 }

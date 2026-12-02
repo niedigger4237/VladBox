@@ -89,6 +89,7 @@ class BackupFragment : NamedFragment() {
                     var profiles by rememberSaveable { mutableStateOf(true) }
                     var rules by rememberSaveable { mutableStateOf(true) }
                     var settings by rememberSaveable { mutableStateOf(true) }
+                    var assets by rememberSaveable { mutableStateOf(false) }
                     var busy by remember { mutableStateOf(false) }
                     var reset by rememberSaveable { mutableStateOf(false) }
                     Column(Modifier.fillMaxSize()) {
@@ -103,18 +104,19 @@ class BackupFragment : NamedFragment() {
                                     BackupChoice(stringResource(R.string.backup_groups_and_configurations), profiles, !busy) { profiles = it }
                                     BackupChoice(stringResource(R.string.backup_rules), rules, !busy) { rules = it }
                                     BackupChoice(stringResource(R.string.backup_settings), settings, !busy) { settings = it }
+                                    BackupChoice(stringResource(R.string.backup_assets), assets, !busy) { assets = it }
                                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Button(onClick = {
                                             busy = true
-                                            prepareBackup(profiles, rules, settings, false) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings), modifier = Modifier.weight(1f)) {
+                                            prepareBackup(profiles, rules, settings, assets, false) { busy = false }
+                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                             Text(stringResource(R.string.action_export))
                                         }
                                         FilledTonalButton(onClick = {
                                             busy = true
-                                            prepareBackup(profiles, rules, settings, true) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings), modifier = Modifier.weight(1f)) {
+                                            prepareBackup(profiles, rules, settings, assets, true) { busy = false }
+                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                             Text(stringResource(R.string.share))
                                         }
                                     }
@@ -167,10 +169,10 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, share: Boolean, done: () -> Unit) {
+    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean, done: () -> Unit) {
         runOnDefaultDispatcher {
             try {
-                content = doBackup(profiles, rules, settings)
+                content = doBackup(profiles, rules, settings, assets)
                 val name = "niefigger_hub_backup_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.json"
                 if (share) {
                     val cacheFile = File(app.cacheDir, name)
@@ -202,7 +204,7 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String =
+    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean, assets: Boolean = false): String =
         RouteProfiles.withDependencyFence {
         val out = JSONObject().apply {
             put("version", 1)
@@ -237,8 +239,11 @@ class BackupFragment : NamedFragment() {
                     }
                 })
             }
+            if (assets) put("assetsV1", BackupAssets.encode(BackupAssets.capture()))
         }
-        out.toStringPretty()
+        out.toStringPretty().also {
+            require(it.length <= BackupImportPlan.MAX_FILE_CHARS) { "Backup exceeds supported size" }
+        }
     }
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
@@ -294,12 +299,14 @@ class BackupFragment : NamedFragment() {
             if (!content.has("settings")) {
                 import.backupSettings.isVisible = false
             }
+            import.backupAssets.isVisible = content.has("assetsV1")
             MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
                 .setView(import.root)
                 .setPositiveButton(R.string.backup_import) { _, _ ->
                     val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked
                     val selectedRules = import.backupRules.isVisible && import.backupRules.isChecked
                     val selectedSettings = import.backupSettings.isVisible && import.backupSettings.isChecked
+                    val selectedAssets = import.backupAssets.isVisible && import.backupAssets.isChecked
                     val binding = LayoutProgressBinding.inflate(layoutInflater)
                     binding.content.text = getString(R.string.backup_importing)
                     val dialog = AlertDialog.Builder(requireContext())
@@ -308,7 +315,7 @@ class BackupFragment : NamedFragment() {
                         .show()
                     runOnDefaultDispatcher {
                         runCatching {
-                            val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings)
+                            val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
                             // Do not interrupt the active VPN for an invalid file.
                             BackupRestore.validateDependencies(plan)
                             stopBeforeRestore()

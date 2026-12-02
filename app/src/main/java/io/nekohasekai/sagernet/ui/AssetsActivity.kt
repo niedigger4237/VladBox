@@ -83,6 +83,7 @@ class AssetsActivity : ThemedActivity() {
                         lifecycleScope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
+                                    io.nekohasekai.sagernet.database.BackupAssets.withLock {
                                     if (!file.delete() && file.exists()) {
                                         throw java.io.IOException("Could not delete ${file.name}")
                                     }
@@ -91,6 +92,7 @@ class AssetsActivity : ThemedActivity() {
                                     getSharedPreferences("deleted_srs", MODE_PRIVATE)
                                         .edit().putBoolean(file.name, true).commit()
                                         .also { check(it) { "Could not save deletion state for ${file.name}" } }
+                                    }
                                 }
                             } catch (e: Exception) {
                                 alert(e.readableMessage).tryToShow()
@@ -133,9 +135,10 @@ class AssetsActivity : ThemedActivity() {
                         try {
                             val input = contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
                             input.use { temp.outputStream().use { output -> it.copyTo(output) } }
-                            installRuleSet(temp, target, "Custom")
-                            getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(name).apply()
-                            File(target.parentFile, "${target.nameWithoutExtension}.source-url.txt").delete()
+                            io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                                installRuleSet(temp, target, "Custom")
+                                File(target.parentFile, "${target.nameWithoutExtension}.source-url.txt").delete()
+                            }
                         } finally { temp.delete() }
                     }
                     adapter.reloadAssets()
@@ -373,7 +376,16 @@ class AssetsActivity : ThemedActivity() {
             actions.forEach { (index, file) -> assets.add(index, file); notifyItemInserted(index) }
         }
         override fun commit(actions: List<Pair<Int, File>>) {
-            runOnDefaultDispatcher { actions.forEach { it.second.delete() } }
+            runOnDefaultDispatcher {
+                io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                    actions.forEach { (_, file) ->
+                        check(file.delete() || !file.exists())
+                        File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").delete()
+                        File(file.parentFile, "${file.nameWithoutExtension}.version.txt").delete()
+                        check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().putBoolean(file.name, true).commit())
+                    }
+                }
+            }
         }
     }
 
@@ -443,9 +455,10 @@ class AssetsActivity : ThemedActivity() {
             val temp = File.createTempFile("srs-", ".download", file.parentFile)
             try {
                 client.newRequest().apply { setURL(url) }.execute().writeTo(temp.canonicalPath)
-                installRuleSet(temp, file, label)
-                getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).apply()
-                File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").writeText(url)
+                io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                    installRuleSet(temp, file, label)
+                    File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").writeText(url)
+                }
             } finally { temp.delete() }
         } finally { client.close() }
     }
@@ -457,7 +470,7 @@ class AssetsActivity : ThemedActivity() {
         require(valid) { "Invalid SRS file: ${file.name}" }
         check(temp.renameTo(file)) { "Cannot install ${file.name}" }
         File(file.parentFile, "${file.nameWithoutExtension}.version.txt").writeText(label)
-        getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).apply()
+        check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).commit())
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }

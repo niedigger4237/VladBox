@@ -20,6 +20,7 @@ internal data class BackupImportPlan(
     val routingBackup: RouteProfiles.Backup?,
     val legacyDnsRules: String?,
     val settings: List<KeyValuePair>?,
+    val assets: BackupAssets.Snapshot? = null,
 ) {
     companion object {
         internal const val MAX_FILE_CHARS = 64 * 1024 * 1024
@@ -40,7 +41,7 @@ internal data class BackupImportPlan(
         fun validateEnvelope(content: JSONObject) {
             val version = content.opt("version")
             require(version is Number && version.toDouble() == 1.0) { "Unsupported backup version" }
-            require(content.has("profiles") || content.has("rules") || content.has("settings")) {
+            require(content.has("profiles") || content.has("rules") || content.has("settings") || content.has("assetsV1")) {
                 "Backup contains no supported sections"
             }
             require(content.has("profiles") == content.has("groups")) { "Profiles and groups must be paired" }
@@ -71,9 +72,10 @@ internal data class BackupImportPlan(
             }
         }
 
-        fun decode(content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean): BackupImportPlan {
+        fun decode(content: JSONObject, profile: Boolean, rule: Boolean, setting: Boolean,
+                   assets: Boolean = false): BackupImportPlan {
             validateEnvelope(content)
-            require(profile || rule || setting) { "Select at least one backup section" }
+            require(profile || rule || setting || assets) { "Select at least one backup section" }
             val profiles = if (profile) records(content, "profiles") {
                 KryoConverters.deserializeBackup(ProxyEntity(), it.createByteArray()).also { p -> p.requireBean() }
             } else null
@@ -104,7 +106,8 @@ internal data class BackupImportPlan(
             }.also { rows ->
                 require(rows.map { it.key }.distinct().size == rows.size) { "Duplicate backup settings" }
             } else null
-            return BackupImportPlan(profiles, groups, legacy, routing, dns, settings)
+            return BackupImportPlan(profiles, groups, legacy, routing, dns, settings,
+                if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null)
         }
 
         internal fun validateIds(ids: List<Long>, allowZero: Boolean, section: String) {

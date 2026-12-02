@@ -740,4 +740,5 @@
     <string name="sc_monitor_only_sum">Arm ROOT without connecting on manual start. Requires at least one valid start rule. The power button disarms the monitor. Tethering IPv6 protection stays active if configured.</string>
     <string name="root_recovery_title">Active ROOT session detected</string>
     <string name="root_recovery_message">The native supervisor is still running, but the app cannot safely attach to this session. Stop it without starting a new connection?</string>
+    <string name="backup_assets">SRS &amp; Assets (optional)</string>
 </resources>
