@@ -52,7 +52,6 @@ import io.nekohasekai.sagernet.databinding.LayoutAssetsBinding
 import io.nekohasekai.sagernet.ktx.*
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import java.io.File
-import android.util.Log
 import java.util.Date
 
 
@@ -365,7 +364,7 @@ class AssetsActivity : ThemedActivity() {
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
                 loading = false
-        assetLoading.value = false
+                assetLoading.value = false
                 layout.refreshLayout.isRefreshing = false
             }
         }
@@ -593,11 +592,21 @@ class AssetsActivity : ThemedActivity() {
                     .setTitle("Update all installed SRS")
                     .setMessage(result + if (errors.isEmpty()) "" else "\n\n" + errors.take(8).joinToString("\n"))
                     .setPositiveButton(android.R.string.ok, null).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
-                runCatching { adapter.reloadAssets() }
-                loading = false
-        assetLoading.value = false
-                layout.refreshLayout.isRefreshing = false
+                try { adapter.reloadAssets() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) {
+                    Logs.w(e)
+                    if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+                } finally {
+                    loading = false
+                    assetLoading.value = false
+                    layout.refreshLayout.isRefreshing = false
+                }
             }
         }
     }
@@ -613,14 +622,16 @@ class AssetsActivity : ThemedActivity() {
         layout.refreshLayout.isRefreshing = true
         lifecycleScope.launch {
             try {
-                // Refresh the installed list only: ensureRuleSets may recreate deleted files.
-                // Explicit downloads remain available from the toolbar and per-file actions.
+                // Refresh only; never restore deleted rule sets implicitly.
+                adapter.reloadAssets()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
+                Logs.w(e)
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
-                runCatching { adapter.reloadAssets() }.onFailure { Log.e("VladBoxSRS", "SRS refresh listing failed", it); if (!isFinishing && !isDestroyed) alert(it.readableMessage).tryToShow() }
                 loading = false
-        assetLoading.value = false
+                assetLoading.value = false
                 layout.refreshLayout.isRefreshing = false
             }
         }
