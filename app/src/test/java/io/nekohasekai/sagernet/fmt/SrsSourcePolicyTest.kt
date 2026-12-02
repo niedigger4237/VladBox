@@ -46,7 +46,10 @@ class SrsSourcePolicyTest {
         assertTrue(SrsSourcePolicy.candidates("geoip-custom.srs").isEmpty())
         assertTrue(SrsSourcePolicy.candidates("geosite-custom.srs").isEmpty())
         assertEquals(2, SrsSourcePolicy.candidates("geosite-category-ru.srs").size)
-        assertEquals(1, SrsSourcePolicy.candidates("geoip-ru.srs").size)
+        assertEquals(2, SrsSourcePolicy.candidates("geoip-ru.srs").size)
+        assertNull(SrsSourcePolicy.providerUrl(5, "geoip-ru.srs"))
+        assertNotNull(SrsSourcePolicy.assignmentUrl(5, "geoip-ru.srs"))
+        assertEquals(1, SrsSourcePolicy.candidates("geosite-google.srs").size)
         assertTrue(SrsSourcePolicy.candidates("custom.srs").isEmpty())
     }
 }
