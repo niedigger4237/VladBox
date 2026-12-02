@@ -147,11 +147,12 @@ fun buildConfig(
         ).toMutableList()
     }
 
-     val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
+    // Keep one service-mode decision for route eligibility, inbounds and DNS.
+    val serviceMode = DataStore.serviceMode
+    val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
     val extraRules = routingInputs?.rules.orEmpty().filter { it.enabled }.filter { rule ->
-        val mode = DataStore.serviceMode
-        RouteAdvancedConditions.supported(rule.config, rule.network, mode == Key.MODE_VPN,
-            mode == Key.MODE_ROOT_TUN, rule.outbound).also { supported ->
+        RouteAdvancedConditions.supported(rule.config, rule.network, serviceMode == Key.MODE_VPN,
+            serviceMode == Key.MODE_ROOT_TUN, rule.outbound).also { supported ->
             if (!supported) Logs.w("Skipping routing rule ${rule.id}: conditions or ICMP action unsupported in selected mode")
         }
     }
@@ -170,9 +171,9 @@ fun buildConfig(
     var expectedDnsHijackHead = com.google.gson.JsonArray()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
-    val inboundPlan = ManagedInboundPolicy.plan(DataStore.serviceMode, forTest,
+    val inboundPlan = ManagedInboundPolicy.plan(serviceMode, forTest,
         DataStore.mixedPort, DataStore.socksPort, DataStore.rootTproxyPort)
-    val isVPN = DataStore.serviceMode == Key.MODE_VPN
+    val isVPN = inboundPlan.vpn
     val isRootTun = inboundPlan.rootTun
     val isRootTproxy = inboundPlan.tproxy
     val isRootSocksHelper = inboundPlan.socksHelper
@@ -214,7 +215,7 @@ fun buildConfig(
 
     return MyOptions().apply {
         // root-режимы: ядро во внешнем процессе, статистика и проверка связи идут через Clash API
-        val rootMode = DataStore.serviceMode in listOf(
+        val rootMode = serviceMode in listOf(
             Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS
         )
         if (!forTest && (!forExport || DataStore.enableClashAPI || rootMode)) experimental = ExperimentalOptions().apply {
