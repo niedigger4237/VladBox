@@ -23,6 +23,11 @@ SB_VERSION="${SB_VERSION#v}"
 # Experimental NaiveProxy/Cronet build. Keep the existing API-21 build
 # available until the Android linker and APK packaging are verified.
 TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
+# Run portable DNS tests against the synchronized production module before
+# gomobile bind. File-list mode avoids Android-only bridge dependencies;
+# use host tags (Cronet is only needed for the Android artifact).
+GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
+  go test -count=1 -tags "$TAGS" -v dns_box.go dns_box_test.go selector_dns.go selector_dns_test.go || exit 1
 ANDROID_API=21
 if [ "${NATIVE_NAIVE:-0}" = 1 ]; then
   TAGS="$TAGS,with_naive_outbound"
