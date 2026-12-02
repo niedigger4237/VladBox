@@ -64,6 +64,24 @@ object XrayJsonImport {
     private fun required(value: JSONObject, key: String): String =
         value.optString(key).takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("Missing Xray $key")
 
+    // Account values are not interchangeable: JSONObject.optString/optInt
+    // would otherwise coerce malformed credentials or replace an invalid alterId.
+    private fun accountString(value: JSONObject, key: String, fallback: String = ""): String {
+        if (!value.has(key) || value.isNull(key)) return fallback
+        return value.opt(key) as? String ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun requiredAccountString(value: JSONObject, key: String): String =
+        accountString(value, key).takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Missing Xray $key")
+
+    private fun accountAlterId(value: JSONObject): Int {
+        if (!value.has("alterId") || value.isNull("alterId")) return 0
+        val raw = value.opt("alterId")
+        return raw?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw IllegalArgumentException("Invalid Xray alterId")
+    }
+
     private fun stringList(value: JSONObject, key: String): String = when (val v = value.opt(key)) {
         null, JSONObject.NULL -> ""
         is String -> v
@@ -183,25 +201,29 @@ object XrayJsonImport {
                 require(users.size == 1) { "Multiple users require explicit Xray balancing conversion" }
                 users.single()
             }
-            checkKeys(user, setOf("address", "port", "id", "password", "level", "email", "flow", "encryption", "security", "alterId"), "account")
-            val address = required(server, "address")
-            val port = server.opt("port")?.toString()?.toIntOrNull()
-            require(port != null && port in 1..65535) { "Invalid Xray server port" }
+            val accountKeys = when (protocol) {
+                "vless" -> setOf("id", "flow", "encryption", "alterId")
+                "vmess" -> setOf("id", "security", "alterId")
+                else -> setOf("password")
+            } + setOf("level", "email") + if (user === server) setOf("address", "port") else emptySet()
+            checkKeys(user, accountKeys, "$protocol account")
+            val address = requiredAccountString(server, "address")
+            val port = checkedPort(server)
             val bean: StandardV2RayBean = if (protocol == "trojan") {
-                require(user.optString("flow").isEmpty()) { "Trojan flow is unsupported" }
-                TrojanBean().apply { password = required(user, "password") }
+                TrojanBean().apply { password = requiredAccountString(user, "password") }
             } else {
                 VMessBean().apply {
-                    uuid = required(user, "id")
-                    alterId = if (protocol == "vless") -1 else user.optInt("alterId", 0)
-                    require(protocol == "vless" || alterId >= 0) { "Invalid VMess alterId" }
+                    uuid = requiredAccountString(user, "id")
+                    val importedAlterId = accountAlterId(user)
+                    alterId = if (protocol == "vless") -1 else importedAlterId
                     if (protocol == "vless") {
-                        require(user.optInt("alterId", 0) == 0) { "Unexpected VLESS alterId" }
-                        val flow = user.optString("flow")
-                        require(flow in setOf("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")) { "Unsupported VLESS flow" }
-                        encryption = flow.removeSuffix("-udp443")
-                        vlessEncryption = user.optString("encryption", "none")
-                    } else encryption = user.optString("security", "auto")
+                        require(importedAlterId == 0) { "Unexpected VLESS alterId" }
+                        val flow = accountString(user, "flow")
+                        // The managed sing-box flow cannot preserve the Xray UDP/443 override.
+                        require(flow in setOf("", "xtls-rprx-vision")) { "Unsupported VLESS flow" }
+                        encryption = flow
+                        vlessEncryption = accountString(user, "encryption", "none")
+                    } else encryption = accountString(user, "security", "auto")
                 }
             }
             bean.serverAddress = address

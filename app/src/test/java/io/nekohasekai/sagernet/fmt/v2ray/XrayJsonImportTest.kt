@@ -31,6 +31,68 @@ class XrayJsonImportTest {
         assertEquals("test", t.password)
     }
 
+    private fun accountConfig(protocol: String, account: JSONObject, legacy: Boolean): JSONObject {
+        val server = JSONObject().put("address", "example.org").put("port", 443)
+        val settings = if (legacy && protocol != "trojan") {
+            server.put("users", org.json.JSONArray().put(account))
+            JSONObject().put("vnext", org.json.JSONArray().put(server))
+        } else {
+            for (key in account.keys()) server.put(key, account.get(key))
+            if (legacy) JSONObject().put("servers", org.json.JSONArray().put(server)) else server
+        }
+        return JSONObject().put("protocol", protocol).put("settings", settings)
+    }
+
+    @Test fun accountFieldsArePreservedInBothLayouts() {
+        for (legacy in listOf(false, true)) {
+            val vless = XrayJsonImport.parse(accountConfig("vless",
+                JSONObject().put("id", id).put("flow", "xtls-rprx-vision").put("encryption", "none").put("alterId", 0), legacy)).single() as VMessBean
+            assertEquals(id, vless.uuid)
+            assertEquals(-1, vless.alterId.toInt())
+            assertEquals("xtls-rprx-vision", vless.encryption)
+            assertEquals("none", vless.vlessEncryption)
+            val vmess = XrayJsonImport.parse(accountConfig("vmess",
+                JSONObject().put("id", id).put("security", "aes-128-gcm").put("alterId", "0"), legacy)).single() as VMessBean
+            assertEquals(id, vmess.uuid)
+            assertEquals(0, vmess.alterId.toInt())
+            assertEquals("aes-128-gcm", vmess.encryption)
+            val trojan = XrayJsonImport.parse(accountConfig("trojan",
+                JSONObject().put("password", "fixture"), legacy)).single() as TrojanBean
+            assertEquals("fixture", trojan.password)
+        }
+    }
+
+    @Test fun rejectsCrossProtocolAccountFields() {
+        val invalid = listOf(
+            "vless" to JSONObject().put("id", id).put("password", "unexpected"),
+            "vless" to JSONObject().put("id", id).put("security", "auto"),
+            "vmess" to JSONObject().put("id", id).put("flow", "xtls-rprx-vision"),
+            "vmess" to JSONObject().put("id", id).put("encryption", "none"),
+            "trojan" to JSONObject().put("password", "fixture").put("id", id),
+            "trojan" to JSONObject().put("password", "fixture").put("alterId", 1)
+        )
+        for (legacy in listOf(false, true)) for ((protocol, account) in invalid) {
+            assertTrue("$protocol legacy=$legacy", runCatching { XrayJsonImport.parse(accountConfig(protocol, account, legacy)) }.isFailure)
+        }
+    }
+
+    @Test fun rejectsMalformedAccountValuesAndLossyFlow() {
+        val invalid = listOf(
+            "vless" to JSONObject().put("id", 123),
+            "vless" to JSONObject().put("id", id).put("flow", "xtls-rprx-vision-udp443"),
+            "vless" to JSONObject().put("id", id).put("encryption", true),
+            "vless" to JSONObject().put("id", id).put("alterId", 1),
+            "vmess" to JSONObject().put("id", id).put("alterId", "invalid"),
+            "vmess" to JSONObject().put("id", id).put("alterId", 0.5),
+            "vmess" to JSONObject().put("id", id).put("alterId", -1),
+            "vmess" to JSONObject().put("id", id).put("security", JSONObject()),
+            "trojan" to JSONObject().put("password", true)
+        )
+        for (legacy in listOf(false, true)) for ((protocol, account) in invalid) {
+            assertTrue("$protocol legacy=$legacy", runCatching { XrayJsonImport.parse(accountConfig(protocol, account, legacy)) }.isFailure)
+        }
+    }
+
     @Test fun refusesChainAndNonEquivalentMux() {
         val b = JSONObject("""{"protocol":"vless","settings":{"address":"example.org","port":443,"id":"$id","encryption":"none"},"proxySettings":{"tag":"hop"}}""")
         assertTrue(runCatching { XrayJsonImport.parse(b) }.isFailure)
