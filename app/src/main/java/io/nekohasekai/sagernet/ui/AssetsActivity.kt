@@ -453,9 +453,9 @@ class AssetsActivity : ThemedActivity() {
                     val descriptions = result.associate { file ->
                         val date = DateFormat.getDateFormat(app).format(Date(file.lastModified()))
                         val description = runCatching {
-                            SrsMetadata.display(BackupAssets.displayDescription(file.name))
+                            SrsMetadata.tile(BackupAssets.displayDescription(file.name))
                         }.getOrElse { "SRS metadata unavailable" }
-                        file.name to "$description | $date"
+                        file.name to "$description | " + getString(R.string.route_asset_modified, date)
                     }
                     Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")
                     result to descriptions
@@ -492,7 +492,7 @@ class AssetsActivity : ThemedActivity() {
         fun bind(file: File) {
             val version = adapter.description(file)
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
-                file.name, getString(R.string.route_asset_status, version), android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
+                file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
                 file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile) {
                 val position = bindingAdapterPosition
                 if (position < 0 || !updating.add(file)) return@installAssetTile
