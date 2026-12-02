@@ -55,10 +55,14 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
         val cache = io.nekohasekai.sagernet.fmt.PersistentDnsPolicy
         val scope = if (data.dnsCacheStorage == "persistent" &&
             config.selectorGroupId < 0 && config.externalIndex.all { it.chain.isEmpty() }) {
-            cache.vpnScope(config.config, profile.id,
-                io.nekohasekai.sagernet.database.RouteProfiles.selectedId(), data.dnsCacheGeneration,
-                io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
-                networkResetEnabled = data.networkChangeResetConnections)
+            val routeId = io.nekohasekai.sagernet.database.RouteProfiles.selectedId()
+            runCatching {
+                io.nekohasekai.sagernet.database.BackupAssets.withCacheEpoch { epoch ->
+                    cache.vpnScope(config.config, profile.id, routeId, "${data.dnsCacheGeneration}:srs:$epoch",
+                        io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
+                        networkResetEnabled = data.networkChangeResetConnections)
+                }
+            }.getOrNull()
         } else null
         val directory = cache.directory()
         if (scope == null && !directory.exists()) {
