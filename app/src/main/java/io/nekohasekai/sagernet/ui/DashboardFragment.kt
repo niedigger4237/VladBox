@@ -100,9 +100,14 @@ class DashboardFragment : ToolbarFragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 HubTheme {
-                    val ui by model.state.collectAsState()
-                    val connected = ui.serviceState.connected
                     val dashboardActive = dashboardVisible && screenInteractive
+                    // No UI collector while hidden/paused. The ViewModel still
+                    // receives service updates and supplies the current snapshot on resume.
+                    val ui = if (dashboardActive) {
+                        val current by model.state.collectAsState()
+                        current
+                    } else model.state.value
+                    val connected = ui.serviceState.connected
                     val tabs = model.dashboardTabs
                     val tab = tabs.tab
                     var menuOpen by remember { mutableStateOf(false) }
@@ -128,17 +133,6 @@ class DashboardFragment : ToolbarFragment() {
                             latest.trafficSessionId == sessionId && latest.chainVisibilityRevision == revision &&
                             dashboardVisible && screenInteractive && tabs.tab == 0) {
                             activeChainId = id
-                        }
-                    }
-                    // History is fed by the existing service speed callbacks.
-                    // The clock only ages the visible chart; it never polls the core.
-                    var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-                    LaunchedEffect(connected, dashboardActive, tab) {
-                        if (tab == 0 && connected && dashboardActive) {
-                            while (true) {
-                                chartNow = android.os.SystemClock.elapsedRealtime()
-                                delay(1000)
-                            }
                         }
                     }
                     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -213,70 +207,7 @@ class DashboardFragment : ToolbarFragment() {
                                     DashboardMetric("Download", ui.rx, Modifier.weight(1f))
                                     DashboardMetric("Upload", ui.tx, Modifier.weight(1f))
                                 }
-                                OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)), border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))) {
-                                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            DashboardOverviewIcon(2, MaterialTheme.colorScheme.primary)
-                                            Text("Traffic (last 60 s)", style = MaterialTheme.typography.titleMedium)
-                                        }
-                                        val primary = MaterialTheme.colorScheme.primary
-                                        val grid = MaterialTheme.colorScheme.outlineVariant
-                                        val now = maxOf(chartNow, ui.trafficHistory.lastOrNull()?.elapsedMs ?: 0L)
-                                        val samples = DashboardTrafficHistory.visible(ui.trafficHistory, now)
-                                        val segments = DashboardTrafficHistory.segments(samples)
-                                        val rawPeak = maxOf(125L, samples.maxOfOrNull { maxOf(it.rx, it.tx) } ?: 0L)
-                                        val magnitude = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(rawPeak.toDouble())))
-                                        val peak = (kotlin.math.ceil(rawPeak / magnitude) * magnitude).toLong().coerceAtLeast(rawPeak)
-                                        val divisor = if (peak >= 125000) 1000000.0 else 1000.0
-                                        Text(if (divisor == 1000.0) "Kbps" else "Mbps", style = MaterialTheme.typography.labelSmall)
-                                        Row(Modifier.fillMaxWidth()) {
-                                            Column(Modifier.width(54.dp).height(120.dp), verticalArrangement = Arrangement.SpaceBetween) {
-                                                for (i in 4 downTo 0) Text(String.format(java.util.Locale.getDefault(), "%.1f", peak * 8.0 / divisor * i / 4), style = MaterialTheme.typography.labelSmall)
-                                            }
-                                            Canvas(Modifier.weight(1f).height(120.dp)) {
-                                            for (i in 0..4) {
-                                                val y = size.height * i / 4
-                                                drawLine(grid.copy(alpha = .5f), Offset(0f,y), Offset(size.width,y))
-                                            }
-                                            for (series in 0..1) {
-                                                val tint = if (series == 0) green else primary
-                                                // A missing callback is a gap, not zero traffic.
-                                                fun x(sample: DashboardTrafficSample): Float =
-                                                    size.width * DashboardTrafficHistory.position(sample.elapsedMs, now)
-                                                fun y(sample: DashboardTrafficSample): Float =
-                                                    size.height * (1f - (if (series == 0) sample.rx else sample.tx).toFloat() / peak)
-                                                for (segment in segments) {
-                                                    val path = Path()
-                                                    segment.forEachIndexed { index, sample ->
-                                                        if (index == 0) path.moveTo(x(sample), y(sample)) else {
-                                                            val prev = segment[index - 1]
-                                                            val mid = (x(prev) + x(sample)) / 2
-                                                            path.cubicTo(mid, y(prev), mid, y(sample), x(sample), y(sample))
-                                                        }
-                                                    }
-                                                    if (segment.size == 1) {
-                                                        drawCircle(tint, radius = 2.dp.toPx(), center = Offset(x(segment.first()), y(segment.first())))
-                                                    } else {
-                                                        val area = Path().apply {
-                                                            addPath(path)
-                                                            lineTo(x(segment.last()), size.height)
-                                                            lineTo(x(segment.first()), size.height)
-                                                            close()
-                                                        }
-                                                        drawPath(area, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = .32f), tint.copy(alpha = .03f))))
-                                                        drawPath(path, tint, style = Stroke(width = 2.dp.toPx()))
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        }
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                            Text("● Download", color = green)
-                                            Spacer(Modifier.width(20.dp))
-                                            Text("● Upload", color = primary)
-                                        }
-                                    }
-                                }
+                                DashboardTrafficChart(ui.trafficHistory, connected)
                                 if (checkChain && activeChainId > 0L) {
                                     key(sessionId, activeChainId) {
                                         DashboardChainStatistics(sessionId) { activity.connection.service }
@@ -299,6 +230,85 @@ class DashboardFragment : ToolbarFragment() {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** Own the one-second aging clock in the chart, not the entire Dashboard. */
+@Composable
+private fun DashboardTrafficChart(history: List<DashboardTrafficSample>, connected: Boolean) {
+    val green = Color(0xFF81D99A)
+    var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(connected) {
+        if (connected) {
+            while (true) {
+                chartNow = android.os.SystemClock.elapsedRealtime()
+                delay(1000)
+            }
+        }
+    }
+    OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)), border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DashboardOverviewIcon(2, MaterialTheme.colorScheme.primary)
+                Text("Traffic (last 60 s)", style = MaterialTheme.typography.titleMedium)
+            }
+            val primary = MaterialTheme.colorScheme.primary
+            val grid = MaterialTheme.colorScheme.outlineVariant
+            val now = maxOf(chartNow, history.lastOrNull()?.elapsedMs ?: 0L)
+            val samples = DashboardTrafficHistory.visible(history, now)
+            val segments = DashboardTrafficHistory.segments(samples)
+            val rawPeak = maxOf(125L, samples.maxOfOrNull { maxOf(it.rx, it.tx) } ?: 0L)
+            val magnitude = Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(rawPeak.toDouble())))
+            val peak = (kotlin.math.ceil(rawPeak / magnitude) * magnitude).toLong().coerceAtLeast(rawPeak)
+            val divisor = if (peak >= 125000) 1000000.0 else 1000.0
+            Text(if (divisor == 1000.0) "Kbps" else "Mbps", style = MaterialTheme.typography.labelSmall)
+            Row(Modifier.fillMaxWidth()) {
+                Column(Modifier.width(54.dp).height(120.dp), verticalArrangement = Arrangement.SpaceBetween) {
+                    for (i in 4 downTo 0) Text(String.format(java.util.Locale.getDefault(), "%.1f", peak * 8.0 / divisor * i / 4), style = MaterialTheme.typography.labelSmall)
+                }
+                Canvas(Modifier.weight(1f).height(120.dp)) {
+                for (i in 0..4) {
+                    val y = size.height * i / 4
+                    drawLine(grid.copy(alpha = .5f), Offset(0f,y), Offset(size.width,y))
+                }
+                for (series in 0..1) {
+                    val tint = if (series == 0) green else primary
+                    // A missing callback is a gap, not zero traffic.
+                    fun x(sample: DashboardTrafficSample): Float =
+                        size.width * DashboardTrafficHistory.position(sample.elapsedMs, now)
+                    fun y(sample: DashboardTrafficSample): Float =
+                        size.height * (1f - (if (series == 0) sample.rx else sample.tx).toFloat() / peak)
+                    for (segment in segments) {
+                        val path = Path()
+                        segment.forEachIndexed { index, sample ->
+                            if (index == 0) path.moveTo(x(sample), y(sample)) else {
+                                val prev = segment[index - 1]
+                                val mid = (x(prev) + x(sample)) / 2
+                                path.cubicTo(mid, y(prev), mid, y(sample), x(sample), y(sample))
+                            }
+                        }
+                        if (segment.size == 1) {
+                            drawCircle(tint, radius = 2.dp.toPx(), center = Offset(x(segment.first()), y(segment.first())))
+                        } else {
+                            val area = Path().apply {
+                                addPath(path)
+                                lineTo(x(segment.last()), size.height)
+                                lineTo(x(segment.first()), size.height)
+                                close()
+                            }
+                            drawPath(area, brush = androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tint.copy(alpha = .32f), tint.copy(alpha = .03f))))
+                            drawPath(path, tint, style = Stroke(width = 2.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                Text("● Download", color = green)
+                Spacer(Modifier.width(20.dp))
+                Text("● Upload", color = primary)
             }
         }
     }
