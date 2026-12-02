@@ -310,8 +310,8 @@ class BackupFragment : NamedFragment() {
                         runCatching {
                             val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings)
                             // Do not interrupt the active VPN for an invalid file.
-                            SagerNet.stopService()
-                            finishImport(plan)
+                            stopBeforeRestore()
+                            BackupRestore.apply(plan)
                             triggerFullRestart(requireContext())
                         }.onFailure {
                             Logs.w(it)
@@ -330,33 +330,16 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    private fun finishImport(plan: BackupImportPlan) =
-        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-            val previousDnsRules = DataStore.activeDnsRulesJson
-            if (plan.profiles != null && plan.groups != null) {
-                SagerDatabase.proxyDao.reset()
-                SagerDatabase.proxyDao.insert(plan.profiles)
-                SagerDatabase.groupDao.reset()
-                SagerDatabase.groupDao.insert(plan.groups)
-            }
-            plan.legacyRules?.let { rules ->
-                SagerDatabase.instance.runInTransaction {
-                    SagerDatabase.rulesDao.reset()
-                    SagerDatabase.rulesDao.insert(rules)
-                }
-            }
-            plan.settings?.let { settings ->
-                // DNS rules belong to Rules, not Settings.
-                PublicDatabase.instance.runInTransaction {
-                    PublicDatabase.kvPairDao.reset()
-                    PublicDatabase.kvPairDao.insert(settings.filterNot { it.key == "activeDnsRulesV1" })
-                    PublicDatabase.kvPairDao.put(KeyValuePair("activeDnsRulesV1").put(previousDnsRules))
-                }
-            }
-            if (plan.routingBackup != null) {
-                RouteProfiles.restoreBackup(plan.routingBackup)
-            } else if (plan.legacyDnsRules != null) {
-                DataStore.activeDnsRulesJson = plan.legacyDnsRules
+    private suspend fun stopBeforeRestore() {
+        val activity = requireActivity() as MainActivity
+        val binder = activity.connection.service ?: error("Cannot verify VPN service state")
+        SagerNet.stopService()
+        // Finite, operation-scoped wait only. No persistent observer or timer.
+        // A binder failure or timeout aborts before any database changes.
+        kotlinx.coroutines.withTimeout(30_000L) {
+            while (binder.state != io.nekohasekai.sagernet.bg.BaseService.State.Stopped.ordinal) {
+                kotlinx.coroutines.delay(100L)
             }
         }
+    }
 }

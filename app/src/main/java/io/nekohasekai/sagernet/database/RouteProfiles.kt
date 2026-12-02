@@ -163,6 +163,14 @@ object RouteProfiles {
     @Synchronized
     fun selectedId(): String = withDependencyFence { readSnapshot().selected }
 
+    // Backup restore holds the same dependency fence for the whole operation.
+    // These methods only read/write the stored snapshot, not the active Room table.
+    internal fun storedBackupSnapshot(): Backup = withDependencyFence { readSnapshot() }
+
+    internal fun publishStoredBackup(backup: Backup) = withDependencyFence {
+        persist(backup.profiles, backup.selected)
+    }
+
     private fun persist(items: List<Snapshot>, selected: String) {
         val json = encodeBackup(Backup(selected, items))
         decodeBackup(json)

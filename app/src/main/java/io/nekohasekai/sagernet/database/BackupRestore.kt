@@ -1,0 +1,127 @@
+package io.nekohasekai.sagernet.database
+
+import io.nekohasekai.sagernet.Key
+import io.nekohasekai.sagernet.bg.root.RootBootInputs
+import io.nekohasekai.sagernet.database.preference.KeyValuePair
+import io.nekohasekai.sagernet.database.preference.PublicDatabase
+
+/** Compensating transaction for independent Room databases and the route
+ * snapshot. No persistent task, no service start, and no network I/O.
+ * In-process failure recovery is not a crash-durable distributed transaction.
+ */
+internal object BackupRestore {
+    fun apply(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
+        RootBootInputs.change {
+            val replaceProfiles = plan.profiles != null && plan.groups != null
+            val newRules = plan.routingBackup?.let { backup ->
+                backup.profiles.first { it.id == backup.selected }.rules
+            } ?: plan.legacyRules
+            val replaceRules = newRules != null
+
+            // Read one consistent snapshot of the selected Room tables before
+            // the first destructive operation. Unselected tables are untouched.
+            var oldProfiles: List<ProxyEntity>? = null
+            var oldGroups: List<ProxyGroup>? = null
+            var oldRules: List<RuleEntity>? = null
+            if (replaceProfiles || replaceRules) {
+                SagerDatabase.instance.runInTransaction {
+                    if (replaceProfiles) {
+                        oldProfiles = SagerDatabase.proxyDao.getAll()
+                        oldGroups = SagerDatabase.groupDao.allGroups()
+                    }
+                    if (replaceRules) oldRules = SagerDatabase.rulesDao.allRules()
+                }
+            }
+
+            val changePreferences = plan.settings != null || plan.routingBackup != null ||
+                plan.legacyDnsRules != null
+            val oldSettings = if (changePreferences) PublicDatabase.kvPairDao.all() else emptyList()
+            val oldRoute = if (plan.routingBackup != null) RouteProfiles.storedBackupSnapshot() else null
+            val newSettings = if (changePreferences) {
+                val rows = (plan.settings ?: oldSettings).associateBy { it.key }.toMutableMap()
+                // An explicit Settings restore does not own active DNS rules.
+                if (plan.settings != null) {
+                    rows.remove("activeDnsRulesV1")
+                    oldSettings.firstOrNull { it.key == "activeDnsRulesV1" }?.let { rows[it.key] = it }
+                }
+                fun put(key: String, value: String) {
+                    rows[key] = KeyValuePair(key).put(value)
+                }
+                if (plan.routingBackup != null) {
+                    val active = plan.routingBackup.profiles.first { it.id == plan.routingBackup.selected }
+                    put(Key.ROUTE_FINAL, active.routeFinal)
+                    put(Key.DNS_MAIN, active.dnsMain)
+                    put("activeDnsRulesV1", active.dnsRulesJson ?: "[]")
+                } else if (plan.legacyDnsRules != null) {
+                    put("activeDnsRulesV1", plan.legacyDnsRules)
+                }
+                rows.values.toList()
+            } else emptyList()
+
+            fun replaceDatabase(profiles: List<ProxyEntity>?, groups: List<ProxyGroup>?, rules: List<RuleEntity>?) {
+                SagerDatabase.instance.runInTransaction {
+                    if (profiles != null && groups != null) {
+                        SagerDatabase.proxyDao.reset()
+                        SagerDatabase.groupDao.reset()
+                        SagerDatabase.groupDao.insert(groups)
+                        SagerDatabase.proxyDao.insert(profiles)
+                    }
+                    if (rules != null) {
+                        SagerDatabase.rulesDao.reset()
+                        SagerDatabase.rulesDao.insert(rules.map { it.copy() })
+                    }
+                }
+            }
+
+            fun replacePreferences(rows: List<KeyValuePair>) {
+                PublicDatabase.instance.runInTransaction {
+                    PublicDatabase.kvPairDao.reset()
+                    PublicDatabase.kvPairDao.insert(rows)
+                }
+            }
+
+            val steps = mutableListOf<RestoreStep>()
+            if (replaceProfiles || replaceRules) steps.add(RestoreStep(
+                apply = { replaceDatabase(plan.profiles, plan.groups, newRules) },
+                rollback = { replaceDatabase(oldProfiles, oldGroups, oldRules) }
+            ))
+            if (changePreferences) steps.add(RestoreStep(
+                apply = { replacePreferences(newSettings) },
+                rollback = { replacePreferences(oldSettings) }
+            ))
+            if (plan.routingBackup != null && oldRoute != null) steps.add(RestoreStep(
+                apply = { RouteProfiles.publishStoredBackup(plan.routingBackup) },
+                rollback = { RouteProfiles.publishStoredBackup(oldRoute) }
+            ))
+            RestoreTransaction.run(steps)
+        }
+    }
+}
+
+internal class RestoreStep(val apply: () -> Unit, val rollback: () -> Unit)
+
+internal object RestoreTransaction {
+    fun run(steps: List<RestoreStep>) {
+        val attempted = mutableListOf<RestoreStep>()
+        try {
+            for (step in steps) {
+                attempted.add(step)
+                step.apply()
+            }
+        } catch (failure: Exception) {
+            var rollbackFailed = false
+            // Include the failing step: a file write can fail after publishing.
+            for (step in attempted.asReversed()) {
+                try {
+                    step.rollback()
+                } catch (rollback: Exception) {
+                    rollbackFailed = true
+                    if (rollback !== failure) failure.addSuppressed(rollback)
+                }
+            }
+            if (rollbackFailed) throw IllegalStateException(
+                "Backup restore failed and rollback was incomplete; do not reconnect until data is checked", failure)
+            throw IllegalStateException("Backup restore failed; previous data restored", failure)
+        }
+    }
+}
