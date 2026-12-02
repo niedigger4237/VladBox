@@ -8,6 +8,10 @@ on:
       - app/src/main/**
       - app/src/test/**
       - app/build.gradle.kts
+      - libcore/**
+      - buildScript/lib/core/**
+      - .github/workflows/native-build.yml
+      - .github/workflows/preview.yml
   workflow_dispatch:
 permissions:
   contents: read
