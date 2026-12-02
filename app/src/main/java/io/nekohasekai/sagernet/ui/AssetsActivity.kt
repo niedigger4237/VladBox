@@ -205,10 +205,12 @@ class AssetsActivity : ThemedActivity() {
         val selectedProvider = DataStore.rulesProvider
         if (selectedProvider != 4) {
             loading = true
-        assetLoading.value = true
+            assetLoading.value = true
             layout.refreshLayout.isRefreshing = true
             lifecycleScope.launch {
                 try {
+                    var updated = 0
+                    var skipped = 0
                     withContext(Dispatchers.IO) {
                         val provider = selectedProvider
                         val dir = SagerNet.application.externalAssets
@@ -218,22 +220,26 @@ class AssetsActivity : ThemedActivity() {
                         val errors = mutableListOf<String>()
                         for (file in files) {
                             try {
-                                val url = SrsSourcePolicy.providerUrl(provider, file.name) ?: continue
-                                if (!SrsSourcePolicy.mayDownload(file.exists(), recordedSource(file), url)) continue
+                                val url = SrsSourcePolicy.providerUrl(provider, file.name)
+                                if (url == null || !SrsSourcePolicy.mayDownload(file.exists(), recordedSource(file), url)) {
+                                    skipped++
+                                    continue
+                                }
                                 downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
+                                updated++
                             } catch (e: Exception) { errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
                             throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n"))
                         }
                     }
-                    snackbar(R.string.route_asset_updated).show()
+                    snackbar("Updated: $updated, skipped (unsupported or different/unknown source): $skipped").show()
                 } catch (e: Exception) {
                     if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
                 } finally {
                     runCatching { adapter.reloadAssets() }
                     loading = false
-        assetLoading.value = false
+                    assetLoading.value = false
                     layout.refreshLayout.isRefreshing = false
                 }
             }
