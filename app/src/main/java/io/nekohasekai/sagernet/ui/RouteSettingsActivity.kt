@@ -557,6 +557,20 @@ class RouteSettingsActivity(
             return
         }
 
+        val conditions = runCatching {
+            io.nekohasekai.sagernet.fmt.RouteConditionValidation.parse(
+                DataStore.routeDomain, DataStore.routeIP, DataStore.routeSource,
+                DataStore.routePort, DataStore.routeSourcePort)
+        }
+        if (conditions.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(conditions.exceptionOrNull()?.message ?: "Invalid routing condition")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+
         val outbound = when (DataStore.routeOutbound) {
             0 -> 0L
             1 -> -1L

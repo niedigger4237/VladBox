@@ -676,6 +676,11 @@ fun buildConfig(
 
         // apply user rules
         for (rule in extraRules) {
+            val conditions = try {
+                RouteConditionValidation.parse(rule.domains, rule.ip, rule.source, rule.port, rule.sourcePort)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
+            }
             if (rule.packages.isNotEmpty()) {
                 PackageCache.awaitLoadSync()
             }
@@ -712,42 +717,28 @@ fun buildConfig(
                 }
                 var domainList: List<String>? = null
                 if (rule.domains.isNotBlank()) {
-                    domainList = rule.domains.listByLineOrComma()
+                    domainList = conditions.domains
                     makeSingBoxRule(domainList, false)
                 }
                 if (rule.ip.isNotBlank()) {
-                    makeSingBoxRule(rule.ip.listByLineOrComma(), true)
+                    makeSingBoxRule(conditions.destinationIps, true)
                 }
 
                 if (rule_set != null) generateRuleSet(rule_set, ruleSets)
 
                 if (rule.port.isNotBlank()) {
-                    port = mutableListOf<Int>()
-                    port_range = mutableListOf<String>()
-                    rule.port.listByLineOrComma().map {
-                        if (it.contains(":")) {
-                            port_range.add(it)
-                        } else {
-                            it.toIntOrNull()?.apply { port.add(this) }
-                        }
-                    }
+                    port = conditions.destinationPorts.values.toMutableList()
+                    port_range = conditions.destinationPorts.ranges.toMutableList()
                 }
                 if (rule.sourcePort.isNotBlank()) {
-                    source_port = mutableListOf<Int>()
-                    source_port_range = mutableListOf<String>()
-                    rule.sourcePort.listByLineOrComma().map {
-                        if (it.contains(":")) {
-                            source_port_range.add(it)
-                        } else {
-                            it.toIntOrNull()?.apply { source_port.add(this) }
-                        }
-                    }
+                    source_port = conditions.sourcePorts.values.toMutableList()
+                    source_port_range = conditions.sourcePorts.ranges.toMutableList()
                 }
                 if (rule.network.isNotBlank()) {
                     network = listOf(rule.network)
                 }
                 if (rule.source.isNotBlank()) {
-                    source_ip_cidr = rule.source.listByLineOrComma()
+                    source_ip_cidr = conditions.sourceIps
                 }
                 if (rule.protocol.isNotBlank()) {
                     protocol = rule.protocol.listByLineOrComma()

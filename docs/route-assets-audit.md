@@ -44,3 +44,8 @@ Baseline: material-interface at 5a137383790e82b9b31bc80dc48fbfcc6c282123. Import
 7. Regression: compile and all JVM tests, Preview APK, targeted device smoke test, then merge.
 
 No production changes in stage 1. Findings are source-review hypotheses or observed behavior, not yet verified runtime regressions. Record tests and fixes next to each finding.
+
+
+## Stage 2.1 — visual condition validation
+
+Shared RouteConditionValidation is called by the route editor before saving and ConfigBuilder before compiling enabled, mode-compatible rules. Invalid destination/source ports no longer silently disappear; ranges accept open bounds and 0..65535, reject reversed or malformed bounds. Numeric IPv4/IPv6 and CIDR prefix lengths are checked without hostname lookup; GeoIP selectors are accepted only in the destination field. Domain condition prefixes retain existing semantics (plain suffix, domain, full, keyword, regexp, geosite); empty conditions, unsupported prefixes and URL/wildcard syntax are rejected. Go RE2 regex compilation remains the responsibility of the core rather than Java regex. Invalid existing enabled rules fail configuration generation with the rule name instead of becoming broader. No changes to rule ordering, custom JSON, DNS policy, or native core. Tests added; CI/device verification pending.
