@@ -194,10 +194,47 @@ class ShareQrCodecTest {
         }
     }
 
+    @Test fun actualReturnedRasterKeepsQuietZoneAndDecodesAtSmallSizes() {
+        val payload = "vless://example.org?pqv=" + "a".repeat(2603)
+        for (size in listOf(120, 240, 320, 480, 800)) {
+            val matrix = ShareQrCodec.encode(payload, size)
+            assertTrue(matrix.width >= size)
+            assertTrue(matrix.width >= 12)
+            for (i in 0 until matrix.width) {
+                for (margin in 0 until 12) {
+                    assertFalse(matrix.get(i, margin))
+                    assertFalse(matrix.get(i, matrix.height - 1 - margin))
+                    assertFalse(matrix.get(margin, i))
+                    assertFalse(matrix.get(matrix.width - 1 - margin, i))
+                }
+            }
+            assertEquals(payload, roundTrip(payload, size))
+        }
+    }
+
+    @Test fun realisticMldsa65PayloadAndOversizedLinksAreNotTruncated() {
+        val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(
+            ByteArray(1952).also { java.util.Random(65).nextBytes(it) })
+        val payload = "vless://00000000-0000-4000-8000-000000000001@example.org:443?type=xhttp&security=reality&pbk=fixture&pqv=$key"
+        assertEquals(2603, key.length)
+        assertEquals(payload, roundTrip(payload))
+        val large = ConfigBean().apply {
+            initializeDefaultValues()
+            config = java.util.Base64.getEncoder().encodeToString(
+                ByteArray(8192).also { java.util.Random(77).nextBytes(it) })
+        }
+        val uri = large.toUniversalLink()
+        assertEquals(large.config, (parseUniversal(uri) as ConfigBean).config)
+        assertTrue(runCatching { ShareQrCodec.encode(uri, 800) }.isFailure)
+        assertTrue(runCatching { ShareQrCodec.encode("界".repeat(2000), 800) }.isFailure)
+        assertTrue(runCatching { ShareQrCodec.encode("1".repeat(7090), 800) }.isFailure)
+    }
+
     @Test fun denseCodeUsesFullMatrixAndOversizedCodeFails() {
         val dense = "vless://example.org?pqv=" + "a".repeat(2603)
         val matrix = ShareQrCodec.encode(dense, 120)
         assertTrue(matrix.width > 120)
+        assertEquals(dense, roundTrip(dense, 120))
         assertEquals(dense, roundTrip(dense))
         assertTrue(runCatching { ShareQrCodec.encode("a".repeat(5000), 800) }.isFailure)
     }

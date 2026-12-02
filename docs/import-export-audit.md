@@ -98,3 +98,8 @@ Preserve the current zlib/Base64URL and historical uncompressed encodings, all e
 ## Stage 6.1 — QR payload selection
 
 The existing ZXing codec, quiet zone, UTF-8, detector verification and mask selection are unchanged. ProfileQrPayload now centralizes explicit format selection for the production share menu and tests. Standard uses the existing loss-prevention policy; SN handles standalone profiles and portable chains; Xray Modern and Legacy use compact JSON from their respective exporters. No silent format substitution. The asynchronous chain export captures its display name before starting. Menu availability is a capability check, not proof that every option or payload fits a QR symbol; the exporter and codec still validate at generation time. Tests exercise production payload selection and both Xray formats. Device scanning and new JVM tests remain pending.
+
+
+## Stage 6.2 — QR capacity and exact raster
+
+Retain ZXing's exact capacity decision and error correction L. Reject input above the absolute version-40 numeric character ceiling before encoding; byte-mode and multibyte payload limits are smaller. Generate a module matrix with the complete quiet zone, scale by integer pixels (at least three per module) and verify the actual returned raster with the normal detector. Bound raster dimensions to 1600 pixels. A small window that cannot display the full verified bitmap reports an error instead of scaling it down. No truncation or automatic format substitution. Tests include dense ML-DSA-65-size payloads, small requested rasters, quiet zones, Unicode overflow and oversized SN content that remains intact outside QR. No multi-symbol format introduced; physical camera behavior remains to be tested.
