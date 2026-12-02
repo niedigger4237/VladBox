@@ -99,4 +99,28 @@ class SrsFileTransactionTest {
         assertEquals("old", File(dir, name).readText())
         assertFalse(File(dir, ".srs-txn-active").exists())
     }
+
+    @Test fun commitSyncFailureRetainsBackupUntilDurableRecovery() {
+        val dir = folder.newFolder()
+        val target = File(dir, name)
+        val done = File(dir, ".srs-txn-done")
+        target.writeText("old")
+        var failSync = true
+        fun transaction() = SrsFileTransaction(dir, { synced ->
+            if (synced == dir && done.exists() && failSync) throw IOException("directory sync failed")
+        }, { false }, {})
+        val result = runCatching {
+            transaction().run(names, listOf(name)) { target.writeText("new") }
+        }
+        assertTrue(result.isFailure)
+        assertTrue(done.isDirectory)
+        assertTrue(File(done, "old-0").isFile)
+        assertEquals("new", target.readText())
+        assertTrue(runCatching { transaction().recover() }.isFailure)
+        assertTrue(File(done, "old-0").isFile)
+        failSync = false
+        transaction().recover()
+        assertFalse(done.exists())
+        assertEquals("new", target.readText())
+    }
 }
