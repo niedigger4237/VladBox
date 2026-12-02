@@ -386,8 +386,10 @@ class AssetsActivity : ThemedActivity() {
             val dir = SagerNet.application.externalAssets
             val files = withContext(Dispatchers.IO) {
                 Log.i("VladBoxSRS", "selected=${dir.absolutePath} exists=${dir.exists()} readable=${dir.canRead()} writable=${dir.canWrite()}")
-                val listed = dir.listFiles() ?: throw java.io.IOException("Cannot list SRS directory: ${dir.absolutePath} (exists=${dir.exists()}, readable=${dir.canRead()})")
-                val result = listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
+                val result = BackupAssets.withLock {
+                    val listed = dir.listFiles() ?: throw java.io.IOException("Cannot list SRS directory: ${dir.absolutePath} (exists=${dir.exists()}, readable=${dir.canRead()})")
+                    listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
+                }
                 Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")
                 result
             }
@@ -461,6 +463,7 @@ class AssetsActivity : ThemedActivity() {
         val url = SrsSourcePolicy.exact(source)
         val operation = currentCoroutineContext()
         operation.ensureActive()
+        BackupAssets.requireCurrent(admission.ticket)
         val temp = File.createTempFile("srs-", ".download", file.parentFile)
         try {
             // The cancellation handler can interrupt Go's network context even
