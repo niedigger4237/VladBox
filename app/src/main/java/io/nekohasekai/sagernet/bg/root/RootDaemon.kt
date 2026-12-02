@@ -1101,6 +1101,11 @@ object RootDaemon {
                         getAsJsonObject("network").add("hotspotInterfaces", strings(listOf("__NF_BOOT_IFACES__")))
                     } else null
                     val bootError = runCatching {
+                        if (managed) {
+                            io.nekohasekai.sagernet.fmt.ManagedInboundPolicy.validateRootDelivery(
+                                com.google.gson.JsonParser.parseString(bootCore).asJsonObject,
+                                bootDaemon, mode.wire)
+                        }
                         RootBoot.publish(withLogFile(bootCore), gson.toJson(bootDaemon), bootPolicy,
                             templateCore, templateDaemon?.let { gson.toJson(it) }, bootInputRevision)
                     }
