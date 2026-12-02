@@ -42,6 +42,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
@@ -351,6 +352,15 @@ class RouteSettingsActivity(
         }
     }
 
+    private var editorProfileId: String? = null
+    private var originalRule: RuleEntity? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("route_editor_profile", editorProfileId)
+        outState.putParcelable("route_editor_original", originalRule)
+        super.onSaveInstanceState(outState)
+    }
+
     val editorRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val nativeEditor get() = !SagerNet.isTv
     fun refreshEditor() { editorRevision.value++ }
@@ -466,12 +476,27 @@ class RouteSettingsActivity(
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_route_prompt)
             setPositiveButton(R.string.yes) { _, _ ->
-                runOnDefaultDispatcher {
-                    ProfileManager.deleteRule(arg.ruleId)
-                }
-                requireActivity().finish()
+                (requireActivity() as RouteSettingsActivity).deleteEditedRule(arg.ruleId)
             }
             setNegativeButton(R.string.no, null)
+        }
+    }
+
+    private fun deleteEditedRule(id: Long) {
+        runOnDefaultDispatcher {
+            try {
+                val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
+                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                check(id == original.id) { "Rule editor changed" }
+                ProfileManager.deleteRule(id, profile, original)
+                onMainDispatcher { finish() }
+            } catch (e: Exception) {
+                onMainDispatcher {
+                    if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                        .setMessage(e.message ?: "Unable to delete rule")
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
         }
     }
 
@@ -492,20 +517,26 @@ class RouteSettingsActivity(
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
+        editorProfileId = savedInstanceState?.getString("route_editor_profile")
+        @Suppress("DEPRECATION")
+        originalRule = savedInstanceState?.getParcelable<RuleEntity>("route_editor_original")
         if (savedInstanceState == null) {
             val editingId = intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
+                val active = RouteProfiles.activeInputs()
+                editorProfileId = active.id
                 if (editingId == 0L) {
                     init(intent.getStringExtra(EXTRA_PACKAGE_NAME))
                 } else {
-                    val ruleEntity = SagerDatabase.rulesDao.getById(editingId)
+                    val ruleEntity = active.rules.firstOrNull { it.id == editingId }
                     if (ruleEntity == null) {
                         onMainDispatcher {
                             finish()
                         }
                         return@runOnDefaultDispatcher
                     }
+                    originalRule = ruleEntity.copy(packages = ruleEntity.packages.toSet())
                     ruleEntity.init()
                 }
 
@@ -669,22 +700,26 @@ class RouteSettingsActivity(
             }
         }
 
-        val editingId = DataStore.editingId
-        if (editingId == 0L) {
-            if (intent.hasExtra(EXTRA_PACKAGE_NAME)) {
-                setResult(RESULT_OK, Intent())
+        try {
+            val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
+            val editingId = DataStore.editingId
+            if (editingId == 0L) {
+                check(originalRule == null) { "Rule editor changed" }
+                ProfileManager.createRule(RuleEntity().apply { serialize() }, expectedProfile = profile)
+                if (intent.hasExtra(EXTRA_PACKAGE_NAME)) setResult(RESULT_OK, Intent())
+            } else {
+                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                check(original.id == editingId) { "Rule editor changed. Reopen rules." }
+                ProfileManager.updateRule(original.copy().apply { serialize() }, profile, original)
             }
-
-            ProfileManager.createRule(RuleEntity().apply { serialize() })
-        } else {
-            val entity = SagerDatabase.rulesDao.getById(DataStore.editingId)
-            if (entity == null) {
-                finish()
-                return
+            onMainDispatcher { finish() }
+        } catch (e: Exception) {
+            onMainDispatcher {
+                if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(e.message ?: "Unable to save rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
-            ProfileManager.updateRule(entity.apply { serialize() })
         }
-        finish()
 
     }
 

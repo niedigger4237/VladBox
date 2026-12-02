@@ -280,6 +280,9 @@ class SagerNet : Application(),
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))
 
+        fun notifyRoutingChanged() =
+            application.sendBroadcast(Intent(Action.ROUTING_CHANGED).setPackage(application.packageName))
+
         // Unlike a generic reload, a queued selection may never start a stopped service.
         fun requestProfileSelection() =
             application.sendBroadcast(Intent(Action.SELECT_PROFILE).setPackage(application.packageName))

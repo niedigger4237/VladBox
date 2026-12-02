@@ -66,6 +66,9 @@ class BaseService {
                     service.stopRunner()
                 }
                 Action.RELOAD -> service.reload()
+                Action.ROUTING_CHANGED -> {
+                    if (!destroyed && state.canStop) service.reload(routingChanged = true)
+                }
                 Action.SELECT_PROFILE -> applyProfileSelection()
                 Action.SELECTOR_CHANGED -> selectorConfigurationChanged(
                     intent.getLongArrayExtra("groups") ?: longArrayOf(),
@@ -501,15 +504,16 @@ class BaseService {
         fun onBind(intent: Intent): IBinder? =
             if (intent.action == Action.SERVICE) data.binder else null
 
-        fun reload() {
+        fun reload(routingChanged: Boolean = false) {
             if (this is RootService && Looper.myLooper() != Looper.getMainLooper()) {
                 val owner = data.proxy
                 runOnMainDispatcher {
-                    if (!data.destroyed && data.proxy === owner) reload()
+                    if (!data.destroyed && data.proxy === owner) reload(routingChanged)
                 }
                 return
             }
-            if (data.destroyed || data.state == State.Stopping) return
+            if (data.destroyed || data.state == State.Stopping ||
+                (routingChanged && !data.state.canStop)) return
             // Validate and apply the same requested profile, even if the UI changes
             // its persisted selection while this reload is being processed.
             val requestedId = DataStore.selectedProxy
@@ -525,7 +529,7 @@ class BaseService {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
-            if (canReloadSelector(requested)) {
+            if (!routingChanged && canReloadSelector(requested)) {
                 val owner = data.proxy
                 val ent = requested
                 val tag = owner?.config?.selectorProfileTags?.get(ent.id)
@@ -977,6 +981,7 @@ class BaseService {
             if (!data.closeReceiverRegistered) {
                 val filter = IntentFilter().apply {
                     addAction(Action.RELOAD)
+                    addAction(Action.ROUTING_CHANGED)
                     addAction(Action.SELECTOR_CHANGED)
                     addAction(Action.SELECT_PROFILE)
                     addAction(Intent.ACTION_SHUTDOWN)

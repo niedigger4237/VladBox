@@ -92,6 +92,11 @@ object RouteProfiles {
 
     /** Capture only the active inputs while holding the same fence as profile switching.
      * ConfigBuilder uses this detached view after releasing the lock. */
+    internal fun <T> editActive(expectedId: String, block: () -> T): T = withDependencyFence {
+        check(expectedId == readSnapshot().selected) { "Routing profile changed. Reopen rules." }
+        block()
+    }
+
     internal fun activeInputs(): Snapshot = withDependencyFence {
         val stored = readSnapshot()
         stored.profiles.first { it.id == stored.selected }.copy(
@@ -217,7 +222,7 @@ object RouteProfiles {
             true
         }
         // Reload only after publishing the new selection and releasing the fence.
-        if (changed) SagerNet.reloadService()
+        if (changed) SagerNet.notifyRoutingChanged()
     }
 
     internal fun copiedProfile(source: Snapshot, id: String, name: String): Snapshot {
@@ -284,7 +289,7 @@ object RouteProfiles {
             io.nekohasekai.sagernet.fmt.ManagedDnsRules.decode(updated)
             DataStore.activeDnsRulesJson = updated
         }
-        SagerNet.reloadService()
+        SagerNet.notifyRoutingChanged()
     }
 
     fun ruleCount(profile: Snapshot): Int =

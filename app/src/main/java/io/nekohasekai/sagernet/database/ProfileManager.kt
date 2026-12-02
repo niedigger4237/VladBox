@@ -227,8 +227,9 @@ object ProfileManager {
         iterator { onUpdated(data) }
     }
 
-    suspend fun createRule(rule: RuleEntity, post: Boolean = true): RuleEntity {
+    suspend fun createRule(rule: RuleEntity, post: Boolean = true, expectedProfile: String? = null): RuleEntity {
         RouteProfiles.withDependencyFence {
+            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
             io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
                 SagerDatabase.instance.runInTransaction {
                     io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
@@ -239,6 +240,7 @@ object ProfileManager {
                 }
             }
         }
+        SagerNet.notifyRoutingChanged()
         if (post) {
             ruleIterator { onAdd(rule) }
         }
@@ -260,23 +262,32 @@ object ProfileManager {
         }
     }
 
-    suspend fun updateRule(rule: RuleEntity) {
+    suspend fun updateRule(rule: RuleEntity, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
         RouteProfiles.withDependencyFence {
+            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
+            check(expectedRule == null || SagerDatabase.rulesDao.getById(rule.id) == expectedRule) { "Routing rule changed. Reopen the editor." }
             io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
                 SagerDatabase.proxyDao.getById(it) != null
             }
             SagerDatabase.rulesDao.updateRule(rule)
         }
+        SagerNet.notifyRoutingChanged()
         ruleIterator { onUpdated(rule) }
     }
 
-    suspend fun deleteRule(ruleId: Long) {
-        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteById(ruleId) }
+    suspend fun deleteRule(ruleId: Long, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
+        RouteProfiles.withDependencyFence {
+            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
+            check(expectedRule == null || SagerDatabase.rulesDao.getById(ruleId) == expectedRule) { "Routing rule changed. Reopen the editor." }
+            SagerDatabase.rulesDao.deleteById(ruleId)
+        }
+        SagerNet.notifyRoutingChanged()
         ruleIterator { onRemoved(ruleId) }
     }
 
     suspend fun deleteRules(rules: List<RuleEntity>) {
         RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteRules(rules) }
+        SagerNet.notifyRoutingChanged()
         ruleIterator {
             rules.forEach {
                 onRemoved(it.id)
