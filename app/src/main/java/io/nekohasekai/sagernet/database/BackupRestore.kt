@@ -33,7 +33,7 @@ internal object BackupRestore {
                 }
             }
 
-            val changePreferences = plan.settings != null || plan.routingBackup != null ||
+            val changePreferences = replaceProfiles || plan.settings != null || plan.routingBackup != null ||
                 plan.legacyDnsRules != null
             val oldSettings = if (changePreferences) PublicDatabase.kvPairDao.all() else emptyList()
             val oldRoute = if (plan.routingBackup != null) RouteProfiles.storedBackupSnapshot() else null
@@ -54,6 +54,23 @@ internal object BackupRestore {
                     put("activeDnsRulesV1", active.dnsRulesJson ?: "[]")
                 } else if (plan.legacyDnsRules != null) {
                     put("activeDnsRulesV1", plan.legacyDnsRules)
+                }
+                if (replaceProfiles || plan.settings != null) {
+                    // Runtime confirmation must never be restored from a file.
+                    rows[Key.PROFILE_CURRENT] = KeyValuePair(Key.PROFILE_CURRENT).put(0L)
+                    val effectiveProfiles = plan.profiles ?: SagerDatabase.proxyDao.getAll()
+                    val effectiveGroups = plan.groups ?: SagerDatabase.groupDao.allGroups()
+                    val profileIds = effectiveProfiles.mapTo(hashSetOf()) { it.id }
+                    val groupIds = effectiveGroups.mapTo(hashSetOf()) { it.id }
+                    val selected = rows[Key.PROFILE_ID]?.long ?: 0L
+                    // A profiles-only import may come from another device
+                    // with reused numeric IDs; never retain a stale selection.
+                    if ((replaceProfiles && plan.settings == null) || selected !in profileIds)
+                        rows[Key.PROFILE_ID] = KeyValuePair(Key.PROFILE_ID).put(0L)
+                    val selectedGroup = rows[Key.PROFILE_GROUP]?.long
+                    if ((replaceProfiles && plan.settings == null) || selectedGroup !in groupIds)
+                        rows[Key.PROFILE_GROUP] = KeyValuePair(Key.PROFILE_GROUP)
+                            .put(effectiveGroups.firstOrNull()?.id ?: -1L)
                 }
                 rows.values.toList()
             } else emptyList()

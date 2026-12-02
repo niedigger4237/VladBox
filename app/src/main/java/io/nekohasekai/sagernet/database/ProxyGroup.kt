@@ -41,7 +41,9 @@ data class ProxyGroup(
             subscription.serializeForShare(output)
 
         } else {
-            output.writeInt(0)
+            // Version 1 adds group routing options to the full backup.
+            // The subscription-share representation above is unchanged.
+            output.writeInt(1)
             output.writeLong(id)
             output.writeLong(userOrder)
             output.writeBoolean(ungrouped)
@@ -52,6 +54,9 @@ data class ProxyGroup(
                 subscription?.serializeToBuffer(output)
             }
             output.writeInt(order)
+            output.writeBoolean(isSelector)
+            output.writeLong(frontProxy)
+            output.writeLong(landingProxy)
         }
     }
 
@@ -67,6 +72,7 @@ data class ProxyGroup(
             subscription.deserializeFromShare(input)
         } else {
             val version = input.readInt()
+            require(version in 0..1) { "Unsupported group backup version" }
 
             id = input.readLong()
             userOrder = input.readLong()
@@ -81,6 +87,9 @@ data class ProxyGroup(
                 subscription.deserializeFromBuffer(input)
             }
             order = input.readInt()
+            isSelector = if (version >= 1) input.readBoolean() else false
+            frontProxy = if (version >= 1) input.readLong() else -1L
+            landingProxy = if (version >= 1) input.readLong() else -1L
         }
     }
 

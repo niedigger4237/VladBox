@@ -202,21 +202,21 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String {
+    fun doBackup(profile: Boolean, rule: Boolean, setting: Boolean): String =
+        RouteProfiles.withDependencyFence {
         val out = JSONObject().apply {
             put("version", 1)
             if (profile) {
-                put("profiles", JSONArray().apply {
-                    SagerDatabase.proxyDao.getAll().forEach {
-                        put(it.toBase64Str())
-                    }
-                })
-
-                put("groups", JSONArray().apply {
-                    SagerDatabase.groupDao.allGroups().forEach {
-                        put(it.toBase64Str())
-                    }
-                })
+                // Capture the group IDs and their member IDs in the same
+                // database transaction, including concurrent refreshes.
+                SagerDatabase.instance.runInTransaction {
+                    put("profiles", JSONArray().apply {
+                        SagerDatabase.proxyDao.getAll().forEach { put(it.toBase64Str()) }
+                    })
+                    put("groups", JSONArray().apply {
+                        SagerDatabase.groupDao.allGroups().forEach { put(it.toBase64Str()) }
+                    })
+                }
             }
             if (rule) {
                 val snapshot = RouteProfiles.backupSnapshot()
@@ -238,7 +238,7 @@ class BackupFragment : NamedFragment() {
                 })
             }
         }
-        return out.toStringPretty()
+        out.toStringPretty()
     }
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->

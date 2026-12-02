@@ -85,6 +85,7 @@ internal data class BackupImportPlan(
                 validateIds(groups.map { it.id }, false, "groups")
                 require(groups.all { it.type == GroupType.BASIC ||
                     (it.type == GroupType.SUBSCRIPTION && it.subscription != null) }) { "Invalid backup group type" }
+                BackupProfileGraph.validate(profiles, groups)
             }
             val routing = if (rule && content.has("routingProfilesV1"))
                 RouteProfiles.decodeBackup(content.getJSONObject("routingProfilesV1").toString()) else null
