@@ -742,4 +742,6 @@
     <string name="root_recovery_title">Active ROOT session detected</string>
     <string name="root_recovery_message">The native supervisor is still running, but the app cannot safely attach to this session. Stop it without starting a new connection?</string>
     <string name="backup_assets">SRS &amp; Assets (optional)</string>
+    <string name="srs_default_provider">Default online provider</string>
+    <string name="srs_install_runet_pack">Install missing RunetFreedom RU sets</string>
 </resources>
