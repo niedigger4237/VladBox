@@ -20,4 +20,30 @@ class TrafficLedgerTest {
         assertEquals(Bytes(30, 3), ledger.profileDeltas(samples)[3L])
         assertEquals(Bytes(35, 4), ledger.sessionTotal(samples))
     }
+
+    @Test fun directCounterProjectionMatchesSnapshotAggregation() {
+        data class Counter(var rx: Long, var tx: Long, var rxRate: Long, var txRate: Long)
+        val ledger = TrafficLedger(mapOf("A" to listOf(1L, 3L), "B" to listOf(3L)), emptyMap())
+        val counters = linkedMapOf(
+            "A" to Counter(120, 25, 12, 2),
+            "B" to Counter(80, 15, 8, 1),
+            "proxy" to Counter(5, 1, 5, 1),
+            "bypass" to Counter(9000, 8000, 900, 800)
+        )
+        fun assertProjection() {
+            assertEquals(ledger.sessionTotal(counters.mapValues { Bytes(it.value.rx, it.value.tx) }),
+                ledger.sessionTotal(counters, { it.rx }, { it.tx }))
+            assertEquals(ledger.sessionTotal(counters.mapValues { Bytes(it.value.rxRate, it.value.txRate) }),
+                ledger.sessionTotal(counters, { it.rxRate }, { it.txRate }))
+        }
+        assertProjection()
+        assertEquals(Bytes(205, 41), ledger.sessionTotal(counters, { it.rx }, { it.tx }))
+        assertEquals(Bytes(25, 4), ledger.sessionTotal(counters, { it.rxRate }, { it.txRate }))
+        counters.getValue("A").rx += 100
+        counters.getValue("A").rxRate = 0
+        assertProjection()
+        assertEquals(Bytes(305, 41), ledger.sessionTotal(counters, { it.rx }, { it.tx }))
+        assertEquals(Bytes(13, 4), ledger.sessionTotal(counters, { it.rxRate }, { it.txRate }))
+        assertEquals(Bytes(), ledger.sessionTotal(emptyMap<String, Counter>(), { it.rx }, { it.tx }))
+    }
 }
