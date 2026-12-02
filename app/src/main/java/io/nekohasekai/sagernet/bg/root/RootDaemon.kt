@@ -1020,9 +1020,9 @@ object RootDaemon {
         }
         // Publication happened only after the previous control socket disappeared.
         val command = if (monitorOnly) "monitor" else "start"
-        val environment = serviceHandoff?.let { "env NF_SERVICE_HANDOFF=${RootShell.q(it)} " }.orEmpty()
+        val environment = RootShutdownHandoff.launchEnvironment(serviceHandoff)
         val r = RootShell.run(
-            "nohup $environment${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
+            "${environment}nohup ${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
             timeoutMs = 10_000,
         )
         if (!r.ok) {
