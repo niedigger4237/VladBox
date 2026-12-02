@@ -148,6 +148,8 @@ fun buildConfig(
         ).toMutableList()
     }
 
+    // Use one engine decision for generation and final merged validation.
+    val modernDns = DnsRuleStrategy.requireModern(DataStore.dnsEngineMode)
     val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
     val extraRules = routingInputs?.rules.orEmpty().filter { it.enabled }.filter { rule ->
         val mode = DataStore.serviceMode
@@ -257,8 +259,7 @@ fun buildConfig(
         val directDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-direct"))
         val remoteDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"))
         val dnsMainDirect = dnsRouting.finalServer == "dns-direct"
-        val modernDns = DnsRuleStrategy.isModern(DataStore.dnsEngineMode)
-        val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(
+         val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(
             modernDns,
             if (dnsMainDirect) directDnsStrategy else remoteDnsStrategy,
             autoDnsDomainStrategy(DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty())
@@ -1046,7 +1047,7 @@ fun buildConfig(
         // Raw full-core imports return earlier and remain entirely user-owned.
         val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
         ManagedConfigReferences.check(merged)
-        if (DnsRuleStrategy.isModern(DataStore.dnsEngineMode)) {
+        if (modernDns) {
             ModernDnsValidation.check(merged)
         }
         if (tunPlan != null) {

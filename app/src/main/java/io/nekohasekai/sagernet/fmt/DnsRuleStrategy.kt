@@ -10,6 +10,11 @@ internal object DnsRuleStrategy {
 
     fun isModern(mode: String): Boolean = mode == "modern"
 
+    fun requireModern(mode: String): Boolean {
+        require(mode == "modern" || mode == "legacy") { "Invalid DNS engine mode. Select Modern or Legacy DNS." }
+        return isModern(mode)
+    }
+
     fun globalStrategy(modern: Boolean, legacyDefault: String?, modernPreference: String?): String? =
         if (modern) modernPreference else legacyDefault
 

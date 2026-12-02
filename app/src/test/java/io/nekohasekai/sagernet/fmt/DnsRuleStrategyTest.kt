@@ -17,6 +17,9 @@ class DnsRuleStrategyTest {
         assertFalse(DnsRuleStrategy.isModern("legacy"))
         assertFalse(DnsRuleStrategy.isModern("unknown"))
         assertTrue(DnsRuleStrategy.isModern("modern"))
+        assertTrue(DnsRuleStrategy.requireModern("modern"))
+        assertFalse(DnsRuleStrategy.requireModern("legacy"))
+        assertTrue(runCatching { DnsRuleStrategy.requireModern("unknown") }.isFailure)
     }
 
     @Test fun modernFakeDnsOnlyHandlesAddressQueriesAndRespectsIpv6Only() {
