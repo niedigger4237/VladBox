@@ -47,6 +47,18 @@ internal object SrsSourcePolicy {
         }
     }
 
+    const val LOCAL_LABEL = "Local (no updates)"
+
+    fun protectedLocal(name: String): Boolean = name.equals("geosite-ru-suffixes.srs", true)
+
+    // Only catalog-shaped names are probed. Named custom slots are never
+    // silently redirected to a public provider.
+    fun candidates(name: String): List<String> {
+        if (protectedLocal(name) || name.equals("geoip-custom.srs", true) ||
+            name.equals("geosite-custom.srs", true)) return emptyList()
+        return listOfNotNull(providerUrl(0, name), providerUrl(5, name)).distinct()
+    }
+
     fun label(url: String): String = when {
         url.startsWith(official + "sing-geoip/rule-set/") ||
             url.startsWith(official + "sing-geosite/rule-set/") -> "SagerNet"
