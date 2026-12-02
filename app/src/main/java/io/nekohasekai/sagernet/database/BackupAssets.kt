@@ -117,7 +117,12 @@ internal object BackupAssets {
     data class DisplayAsset(val file: File, val description: String, val bytes: Long, val modified: Long, val canUpdate: Boolean)
 
     fun displayAssets(): List<DisplayAsset> = withStableAssets {
-        installed().map { file ->
+        requireNotNull(directory.listFiles()) { "Cannot list SRS files" }
+            .filter { it.isFile && it.name.endsWith(".srs", true) && !it.name.startsWith(".srs-rev-") }
+            .sortedBy { it.name }.map { file ->
+            if (!validName(file.name) || file.canonicalFile != file.absoluteFile) {
+                return@map DisplayAsset(file, "Unsupported SRS filename or path", 0L, 0L, false)
+            }
             val description = runCatching { displayDescription(file.name) }.getOrDefault("SRS metadata unavailable")
             val source = runCatching { readMetadata(sidecar(file.name, ".source-url.txt"))?.let(SrsSourcePolicy::exact) }.getOrNull()
             DisplayAsset(file, description, file.length(), file.lastModified(), source != null && !SrsSourcePolicy.protectedLocal(file.name))
