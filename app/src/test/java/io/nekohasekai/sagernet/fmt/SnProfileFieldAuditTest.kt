@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.fmt
 
-import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.mieru.MieruBean
 import io.nekohasekai.sagernet.fmt.ssh.SSHBean
@@ -41,17 +40,20 @@ class SnProfileFieldAuditTest {
         return true
     }
 
-    private fun fixtures(type: String, schema: SnProfileSchema.Entry): List<AbstractBean> {
+    private fun fixtures(schema: SnProfileSchema.Entry): List<AbstractBean> {
         fun bean() = schema.newBean().apply { initializeDefaultValues() }
         val original = bean()
         return when (original) {
             is StandardV2RayBean -> {
-                val transports = if (original is HttpBean) listOf("tcp") else listOf("tcp", "ws", "http", "httpupgrade", "xhttp", "grpc", "kcp")
+                // HTTP shares the V2Ray binary layout even though only TCP is
+                // supported for its native runtime. Exercise the serializer, not
+                // the runtime capability policy, in these synthetic fixtures.
+                val transports = listOf("tcp", "ws", "http", "httpupgrade", "xhttp", "grpc", "kcp")
                 transports.flatMap { transport ->
                     listOf("none", "tls").flatMap { security ->
                         val ids = if (original is VMessBean) listOf(-1, 0) else listOf(0)
                         ids.map { id -> (bean() as StandardV2RayBean).apply {
-                            type = transport
+                            this.type = transport
                             this.security = security
                             if (this is VMessBean) alterId = id
                             initializeDefaultValues()
@@ -89,7 +91,7 @@ class SnProfileFieldAuditTest {
         for ((type, schema) in SnProfileSchema.entries) {
             if (type == "wg") continue // independently covered by ShareFieldInventoryTest
             val covered = mutableSetOf<String>()
-            for (bean in fixtures(type, schema)) {
+            for (bean in fixtures(schema)) {
                 val selectors = when (bean) {
                     is StandardV2RayBean -> setOf("type", "security", "alterId")
                     is SSHBean -> setOf("authType")

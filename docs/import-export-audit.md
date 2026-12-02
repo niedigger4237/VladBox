@@ -118,3 +118,8 @@ QrRoundTripFixture connects ProfileQrPayload, ShareQrCodec, ordinary ZXing image
 ## Stage 6.5 — QR errors and scan session lifecycle
 
 Camera and gallery import ownership is now represented by an atomic QrScanSession with explicit ready, picker, importing, retry and closed states. Pending picker ownership is restored on activity recreation; canceled or duplicate results cannot claim another active import. On a wholly failed import, the user explicitly acknowledges a generic error to rearm scanning rather than repeatedly processing the same camera frame or closing immediately. Successful gallery batches finish even if some images fail; duplicate gallery URIs are ignored and subscription forwarding ends the batch. Error messages do not include scanned credentials. QR dialog arguments are checked without non-null assertions. Pure JVM tests cover session transitions, not Android lifecycle delivery. No native core changes. Full regression and device verification still pending.
+
+
+## Stage 7 — regression gate
+
+The branch-only audit workflow now runs on Android source or test changes as well as workflow edits. It invokes Preview compile-only, unit tests enabled, ARM64 fast mode and no forced core rebuild. The SN field inventory exercises the inherited HTTP binary layout on synthetic transport variants; this is not a claim that those variants are supported at runtime. Before merging, require successful compilation and unit tests on the latest commit, followed by a Preview APK and device checks.

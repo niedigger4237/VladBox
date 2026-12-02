@@ -5,6 +5,9 @@ on:
       - audit/import-export
     paths:
       - .github/workflows/import-export-audit-regression.yml
+      - app/src/main/**
+      - app/src/test/**
+      - app/build.gradle.kts
   workflow_dispatch:
 permissions:
   contents: read
