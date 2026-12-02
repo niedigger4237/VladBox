@@ -13,29 +13,57 @@ internal object LogicalRulePolicy {
     private fun json(config: String): JsonObject =
         if (config.isBlank()) JsonObject() else JsonParser.parseString(config).asJsonObject
 
-    fun mode(config: String): String = runCatching {
-        json(config).get(KEY)?.asString.orEmpty()
-    }.getOrDefault("")
+    // The editor can display a damaged rule so the user can repair it.
+    fun mode(config: String): String = runCatching { validatedMode(config) }.getOrDefault("")
+
+    /** Runtime and save paths must not coerce a damaged marker to Default. */
+    fun validatedMode(config: String): String {
+        val obj = json(config)
+        val marker = obj.get(KEY) ?: return ""
+        require(marker.isJsonPrimitive && marker.asJsonPrimitive.isString) { "Invalid logical match mode" }
+        val mode = marker.asString
+        require(mode in modes) { "Invalid logical match mode" }
+        if (mode.isNotEmpty()) validateVisual(obj)
+        return mode
+    }
+
+    private fun validateVisual(obj: JsonObject) {
+        require(obj.keySet().all { it == KEY || it == RouteDnsChoice.KEY || it in advancedKeys }) {
+            "Logical mode supports the visual match fields only. Use Custom configuration for other options."
+        }
+        obj.get("ip_version")?.let {
+            require(it.isJsonPrimitive && it.asJsonPrimitive.isNumber && it.toString() in setOf("4", "6")) {
+                "Logical rule: IP version must be 4 or 6"
+            }
+        }
+        for (key in listOf("ip_is_private", "source_ip_is_private")) obj.get(key)?.let {
+            require(it.isJsonPrimitive && it.asJsonPrimitive.isBoolean) { "Logical rule: $key must be boolean" }
+        }
+        obj.get("package_name_regex")?.let {
+            fun validPattern(value: com.google.gson.JsonElement): Boolean =
+                value.isJsonPrimitive && value.asJsonPrimitive.isString && value.asString.isNotBlank()
+            require(if (it.isJsonArray) it.asJsonArray.all(::validPattern) else validPattern(it)) {
+                "Logical rule: invalid package name regex"
+            }
+        }
+    }
 
     fun update(config: String, mode: String): String {
         require(mode in modes) { "Invalid match mode" }
         val obj = json(config)
         if (mode.isEmpty()) obj.remove(KEY)
         else {
-            require(obj.keySet().all { it == KEY || it == RouteDnsChoice.KEY || it in advancedKeys }) {
-                "Logical mode supports the visual match fields only. Use Custom configuration for other options."
-            }
+            validateVisual(obj)
             obj.addProperty(KEY, mode)
         }
         return if (obj.entrySet().isEmpty()) "" else obj.toString()
     }
 
     fun clean(config: String): String {
-        val mode = mode(config)
-        if (mode.isEmpty()) return config
-        // Validate again when loading imported/backed-up rules.
-        update(config, mode)
-        return update(config, "")
+        validatedMode(config)
+        // Remove even an explicitly empty marker; it is app metadata.
+        val obj = json(config)
+        return if (obj.has(KEY)) update(config, "") else config
     }
 
     private val routeGroups = listOf(

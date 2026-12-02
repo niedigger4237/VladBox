@@ -694,7 +694,11 @@ fun buildConfig(
                 }
                 PackageCache[it]?.takeIf { uid -> uid >= 1000 }
             }.toHashSet().filterNotNull()
-            val logicalMode = LogicalRulePolicy.mode(rule.config)
+            val logicalMode = try {
+                LogicalRulePolicy.validatedMode(rule.config)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid logical/custom configuration", e)
+            }
             if (rule.packages.isNotEmpty() && uidList.isEmpty()) {
                 if (logicalMode.isNotEmpty()) error("Logical rule ${rule.displayName()}: selected applications are unavailable")
                 Logs.w("Skipping routing rule ${rule.id}: no selected application UID is available")

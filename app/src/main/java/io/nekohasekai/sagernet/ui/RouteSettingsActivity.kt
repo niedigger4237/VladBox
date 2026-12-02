@@ -603,9 +603,9 @@ class RouteSettingsActivity(
         }
 
         val logical = io.nekohasekai.sagernet.fmt.LogicalRulePolicy
-        if (logical.mode(DataStore.serverConfig).isNotEmpty()) {
-            val validation = runCatching {
-                logical.clean(DataStore.serverConfig)
+        val validation = runCatching {
+            val mode = logical.validatedMode(DataStore.serverConfig)
+            if (mode.isNotEmpty()) {
                 require(listOf(DataStore.routeDomain, DataStore.routeIP, DataStore.routePort,
                     DataStore.routeSourcePort, DataStore.routeNetwork, DataStore.routeSource,
                     DataStore.routeProtocol, DataStore.routePackages).any { it.isNotBlank() } ||
@@ -613,14 +613,14 @@ class RouteSettingsActivity(
                     "Logical rule requires at least one condition"
                 }
             }
-            if (validation.isFailure) {
-                onMainDispatcher {
-                    MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                        .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
-                        .setPositiveButton(android.R.string.ok, null).show()
-                }
-                return
+        }
+        if (validation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
+            return
         }
 
         if (!skipSrsWarning) {
