@@ -37,6 +37,7 @@ internal class SrsRevisionFence(private val directory: File, private val syncDir
     // Separate cache epoch: an unrelated asset must not invalidate pending
     // downloads, but an old DNS disk namespace must never be reused (A-B-A).
     fun cacheEpoch(): String = read(".srs-cache-epoch") ?: "initial"
+    fun sourceChanged(name: String) = bump(key(name))
     fun changed(name: String) {
         bump(".srs-cache-epoch")
         bump(key(name))
