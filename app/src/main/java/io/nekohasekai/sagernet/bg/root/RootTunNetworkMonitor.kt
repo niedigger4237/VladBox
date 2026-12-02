@@ -23,7 +23,16 @@ internal class RootTunNetworkMonitor(
     private val main = Handler(Looper.getMainLooper())
     private val monitor = TetherNetworkMonitor { reason -> request(reason) }
     private var pending: ScheduledFuture<*>? = null
-    private var watchdog: ScheduledFuture<*>? = null
+    private val watchdog = RootTetherWatchdog { epoch ->
+        val future = worker.scheduleWithFixedDelay(
+            { watchdogTick(epoch) },
+            RootTetherWatchdog.INTERVAL_SECONDS,
+            RootTetherWatchdog.INTERVAL_SECONDS,
+            TimeUnit.SECONDS,
+        )
+        val cancel: () -> Unit = { future.cancel(false) }
+        cancel
+    }
     @Volatile private var closed = false
     @Volatile private var restartPending = false
     private val healthGate = RootTetherHealthGate(initialHealth)
@@ -47,10 +56,19 @@ internal class RootTunNetworkMonitor(
         private var lastRestart = -MIN_RESTART_INTERVAL_MS // main thread only
     }
 
+    @Synchronized
     fun start() {
+        if (closed) return
         monitor.start()
-        watchdog = worker.scheduleWithFixedDelay({ request("watchdog") }, 15, 15, TimeUnit.SECONDS)
+        watchdog.update(healthGate.runningEpoch())
         request("initial")
+    }
+
+    @Synchronized
+    private fun watchdogTick(epoch: Long) {
+        if (!closed && watchdog.accepts(epoch) && healthGate.permits(epoch)) {
+            request("watchdog")
+        }
     }
 
     /** Native state changes are delivered on Main by the session observer.
@@ -63,6 +81,9 @@ internal class RootTunNetworkMonitor(
         pending?.cancel(false)
         pending = null
         restartPending = false
+        // Keep network callbacks registered. Only the periodic fallback
+        // is disarmed while no verified RUNNING epoch exists.
+        watchdog.update(healthGate.runningEpoch())
         if (health == RootHealth.RUNNING) request("service control resumed", 0)
     }
 
@@ -185,9 +206,8 @@ internal class RootTunNetworkMonitor(
         monitor.close()
         requestId++
         pending?.cancel(false)
-        watchdog?.cancel(false)
+        watchdog.close()
         pending = null
-        watchdog = null
         // An in-flight task may finish, but closed/epoch checks reject its
         // results. The next session reuses this single worker.
     }
