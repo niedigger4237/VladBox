@@ -113,4 +113,17 @@ class PersistentDnsPolicyTest {
         assertNull(root(wifi, autonomous = true))
     }
 
+
+    @Test fun invalidatedNetworkGenerationCannotReuseScopeAfterReturningToWifi() {
+        val wifi = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        val mobile = wifi.copy(handle = 456L, interfaceName = "rmnet0")
+        val before = PersistentDnsPolicy.vpnScope(config, 1, "default", "a", wifi)
+        assertNotNull(before)
+        assertNotEquals(before, PersistentDnsPolicy.vpnScope(config, 1, "default", "b", mobile))
+        assertNotEquals(before, PersistentDnsPolicy.vpnScope(config, 1, "default", "c", wifi))
+        val rootBefore = PersistentDnsPolicy.rootScope(config, 1, "default", "root:a", wifi, false)
+        assertNotNull(rootBefore)
+        assertNotEquals(rootBefore, PersistentDnsPolicy.rootScope(config, 1, "default", "root:b", wifi, false))
+    }
 }
