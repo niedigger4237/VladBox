@@ -70,10 +70,10 @@ data class RuleEntity(
         @Query("SELECT * from rules WHERE (packages != '') AND enabled = 1")
         fun checkVpnNeeded(): List<RuleEntity>
 
-        @Query("SELECT * FROM rules ORDER BY userOrder")
+        @Query("SELECT * FROM rules ORDER BY userOrder, id")
         fun allRules(): List<RuleEntity>
 
-        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder")
+        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder, id")
         fun enabledRules(enabled: Boolean = true): List<RuleEntity>
 
         @Query("SELECT MAX(userOrder) + 1 FROM rules")
@@ -99,6 +99,12 @@ data class RuleEntity(
 
         @Update
         fun updateRules(rules: List<RuleEntity>)
+
+        @Query("UPDATE rules SET userOrder = :order WHERE id = :id")
+        fun updateOrder(id: Long, order: Long): Int
+
+        @Query("UPDATE rules SET enabled = :enabled WHERE id = :id")
+        fun updateEnabled(id: Long, enabled: Boolean): Int
 
         @Query("DELETE FROM rules")
         fun reset()

@@ -212,12 +212,33 @@ object ProfileManager {
     }
 
     suspend fun createRule(rule: RuleEntity, post: Boolean = true): RuleEntity {
-        rule.userOrder = SagerDatabase.rulesDao.nextOrder() ?: 1
-        rule.id = SagerDatabase.rulesDao.createRule(rule)
+        RouteProfiles.withDependencyFence {
+            io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                SagerDatabase.instance.runInTransaction {
+                    rule.userOrder = SagerDatabase.rulesDao.nextOrder() ?: 1
+                    rule.id = SagerDatabase.rulesDao.createRule(rule)
+                }
+            }
+        }
         if (post) {
             ruleIterator { onAdd(rule) }
         }
         return rule
+    }
+
+    internal fun reorderRules(profileId: String, expected: List<RuleOrderPolicy.Entry>, desired: List<Long>) {
+        RouteProfiles.withDependencyFence {
+            check(RouteProfiles.selectedId() == profileId) { "Routing profile changed. Reopen rules." }
+            io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                SagerDatabase.instance.runInTransaction {
+                    val current = SagerDatabase.rulesDao.allRules().map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
+                    val updates = RuleOrderPolicy.plan(expected, current, desired)
+                    for (entry in updates) {
+                        check(SagerDatabase.rulesDao.updateOrder(entry.id, entry.order) == 1) { "Routing rule changed" }
+                    }
+                }
+            }
+        }
     }
 
     suspend fun updateRule(rule: RuleEntity) {

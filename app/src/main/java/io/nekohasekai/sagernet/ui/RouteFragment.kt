@@ -29,6 +29,7 @@ import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.database.RuleOrderPolicy
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutEmptyRouteBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteItemBinding
@@ -150,12 +151,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
             ): Boolean {
-                return if (target is RuleAdapter.DocumentHolder) {
-                    false
-                } else {
-                    ruleAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
-                    true
-                }
+                return if (target is RuleAdapter.DocumentHolder) false
+                else ruleAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
             }
 
             override fun clearView(
@@ -292,9 +289,16 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
+        private var loadedProfileId: String? = null
+        private var dragStart: List<RuleOrderPolicy.Entry>? = null
+        private var committing = false
         suspend fun reload() {
-            val rules = ProfileManager.getRules()
+            val (profileId, rules) = RouteProfiles.withDependencyFence {
+                RouteProfiles.selectedId() to SagerDatabase.rulesDao.allRules()
+            }
             ruleListView.post {
+                if (dragStart != null || committing) return@post
+                loadedProfileId = profileId
                 ruleList.clear()
                 ruleList.addAll(rules)
                 ruleAdapter.notifyDataSetChanged()
@@ -341,30 +345,34 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             return ruleList[position - 1].id
         }
 
-        private val updated = HashSet<RuleEntity>()
-        fun move(from: Int, to: Int) {
-            val first = ruleList[from - 1]
-            var previousOrder = first.userOrder
-            val (step, range) = if (from < to) Pair(1, from - 1 until to - 1) else Pair(-1, to downTo from - 1)
-            for (i in range) {
-                val next = ruleList[i + step]
-                val order = next.userOrder
-                next.userOrder = previousOrder
-                previousOrder = order
-                ruleList[i] = next
-                updated.add(next)
-            }
-            first.userOrder = previousOrder
-            ruleList[to - 1] = first
-            updated.add(first)
+        fun move(from: Int, to: Int): Boolean {
+            if (committing || loadedProfileId == null ||
+                from !in 1..ruleList.size || to !in 1..ruleList.size || from == to) return false
+            if (dragStart == null) dragStart = ruleList.map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
+            ruleList.add(to - 1, ruleList.removeAt(from - 1))
             notifyItemMoved(from, to)
+            return true
         }
 
-        fun commitMove() = runOnDefaultDispatcher {
-            if (updated.isNotEmpty()) {
-                SagerDatabase.rulesDao.updateRules(updated.toList())
-                updated.clear()
-                needReload()
+        fun commitMove() {
+            val expected = dragStart ?: return
+            val profileId = loadedProfileId ?: return
+            val desired = ruleList.map { it.id }
+            dragStart = null
+            if (expected.map { it.id } == desired) return
+            committing = true
+            runOnDefaultDispatcher {
+                val result = runCatching { ProfileManager.reorderRules(profileId, expected, desired) }
+                onMainDispatcher {
+                    committing = false
+                    if (isAdded && view != null) {
+                        if (result.isSuccess) needReload()
+                        else MaterialAlertDialogBuilder(requireContext())
+                            .setMessage(result.exceptionOrNull()?.message ?: "Unable to reorder rules")
+                            .setPositiveButton(android.R.string.ok, null).show()
+                    }
+                }
+                reload()
             }
         }
 
@@ -489,7 +497,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             toggle = { checked ->
                                 ruleEntity.enabled = checked
                                 runOnDefaultDispatcher {
-                                    SagerDatabase.rulesDao.updateRule(ruleEntity)
+                                    SagerDatabase.rulesDao.updateEnabled(ruleEntity.id, checked)
                                     onMainDispatcher { needReload(); val index = ruleList.indexOfFirst { it.id == ruleEntity.id }; if (index >= 0) notifyItemChanged(index + 1) }
                                 }
                             },
