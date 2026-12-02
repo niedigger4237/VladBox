@@ -752,6 +752,9 @@ object RootDaemon {
                 var failedPolls = 0
                 fun active() = !self.isInterrupted && tailer === self
                 while (active()) {
+                    // All watched files are reconciled by this read. An event
+                    // from the preceding active/backoff sleep is already covered.
+                    wakeup.beforeRead()
                     val chunks = RootLogReader.read(files, offsets, identities)
                     if (!active()) break
                     var received = false
@@ -770,7 +773,8 @@ object RootDaemon {
                         offsets[f] = start + chunk.size
                         if (chunk.isEmpty()) continue
                         received = true
-                        var data = (pending.remove(f) ?: ByteArray(0)) + chunk
+                        val prefix = pending.remove(f)
+                        var data = if (prefix == null || prefix.isEmpty()) chunk else prefix + chunk
                         if (f in discard) {
                             val firstEnd = data.indexOf(10.toByte())
                             if (firstEnd < 0) continue
@@ -787,11 +791,14 @@ object RootDaemon {
                                     Libcore.nekoLogPrintln(safe)
                             }
                         }
-                        val remainder = data.copyOfRange(end, data.size)
-                        if (remainder.size <= 65536) pending[f] = remainder
-                        else {
+                        val remaining = data.size - end
+                        if (remaining > 65536) {
                             discard += f
                             if (active()) Libcore.nekoLogPrintln("[oversized native diagnostic omitted]")
+                        } else if (remaining > 0) {
+                            // No empty entry or copy when a chunk ends on a newline;
+                            // retain only the unfinished suffix.
+                            pending[f] = if (end == 0) data else data.copyOfRange(end, data.size)
                         }
                     }
                     // Diagnostic polling must not worsen process/thread exhaustion.
