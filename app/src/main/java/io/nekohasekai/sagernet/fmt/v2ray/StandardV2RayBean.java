@@ -503,7 +503,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
             grpcPermitWithoutStream = input.readBoolean();
         }
         if (version >= 13) realityHybridMode = input.readString();
-        else realityHybridMode = Boolean.TRUE.equals(realityHybrid) ? "enabled" : "disabled";
+        else realityHybridMode = realityHybrid == null ? "auto" : (realityHybrid ? "enabled" : "disabled");
         realityMldsa65Verify = version >= 14 ? input.readString() : "";
     }
 

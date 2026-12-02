@@ -1,0 +1,156 @@
+package io.nekohasekai.sagernet.fmt
+
+import io.nekohasekai.sagernet.fmt.http.HttpBean
+import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
+import io.nekohasekai.sagernet.fmt.mieru.MieruBean
+import io.nekohasekai.sagernet.fmt.ssh.SSHBean
+import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
+import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
+import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import java.lang.reflect.Modifier
+import java.io.ByteArrayOutputStream
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+/** Synthetic serialization fixtures, not runnable proxy configurations. */
+class SnProfileFieldAuditTest {
+    private fun fields(bean: AbstractBean) = bean.javaClass.fields.filter {
+        !Modifier.isStatic(it.modifiers) && !Modifier.isTransient(it.modifiers)
+    }
+
+    private fun active(bean: AbstractBean, field: String): Boolean {
+        if (bean is StandardV2RayBean) {
+            if (field in setOf("host", "path", "wsMaxEarlyData", "earlyDataHeaderName", "xhttpMode", "xhttpExtra")) {
+                return when (field) {
+                    "host" -> bean.type in setOf("ws", "http", "httpupgrade", "xhttp")
+                    "path" -> bean.type in setOf("ws", "http", "httpupgrade", "xhttp", "grpc")
+                    "wsMaxEarlyData", "earlyDataHeaderName" -> bean.type == "ws"
+                    else -> bean.type == "xhttp"
+                }
+            }
+            if (field in setOf("sni", "alpn", "certificates", "allowInsecure", "utlsFingerprint", "realityPubKey", "realityShortId"))
+                return bean.security == "tls"
+        }
+        if (bean is SSHBean) {
+            if (field == "password") return bean.authType == SSHBean.AUTH_TYPE_PASSWORD
+            if (field in setOf("privateKey", "privateKeyPassphrase")) return bean.authType == SSHBean.AUTH_TYPE_PRIVATE_KEY
+        }
+        if (bean is MieruBean && field == "mtu") return bean.protocol == "UDP"
+        if (bean is TrojanGoBean && field in setOf("host", "path")) return bean.type == "ws"
+        return true
+    }
+
+    private fun fixtures(type: String, schema: SnProfileSchema.Entry): List<AbstractBean> {
+        fun bean() = schema.newBean().apply { initializeDefaultValues() }
+        val original = bean()
+        return when (original) {
+            is StandardV2RayBean -> {
+                val transports = if (original is HttpBean) listOf("tcp") else listOf("tcp", "ws", "http", "httpupgrade", "xhttp", "grpc", "kcp")
+                transports.flatMap { transport ->
+                    listOf("none", "tls").flatMap { security ->
+                        val ids = if (original is VMessBean) listOf(-1, 0) else listOf(0)
+                        ids.map { id -> (bean() as StandardV2RayBean).apply {
+                            type = transport
+                            this.security = security
+                            if (this is VMessBean) alterId = id
+                            initializeDefaultValues()
+                        } }
+                    }
+                }
+            }
+            is SSHBean -> (0..2).map { auth -> (bean() as SSHBean).apply { authType = auth } }
+            is MieruBean -> listOf("TCP", "UDP").map { proto -> (bean() as MieruBean).apply { protocol = proto } }
+            is TrojanGoBean -> listOf("original", "ws").map { transport -> (bean() as TrojanGoBean).apply { this.type = transport } }
+            is HysteriaBean -> (1..2).map { version -> (bean() as HysteriaBean).apply { protocolVersion = version } }
+            else -> listOf(original)
+        }
+    }
+
+    private fun value(field: java.lang.reflect.Field, bean: AbstractBean): Any {
+        val old = field.get(bean)
+        return when (field.name) {
+            "serverAddress" -> "fixture.example.org"
+            "serverPort" -> 51820
+            "serverPorts" -> "443,5000-5002"
+            "realityHybridMode" -> "disabled"
+            "realityHybrid" -> false
+            else -> when (field.type) {
+                String::class.java -> "fixture-${field.name}"
+                Int::class.javaObjectType, Int::class.javaPrimitiveType -> (old as? Int ?: 0) + 7
+                Boolean::class.javaObjectType, Boolean::class.javaPrimitiveType -> !(old as? Boolean ?: false)
+                JSONObject::class.java -> JSONObject().put("fixture", "value")
+                else -> error("Unclassified SN field ${field.name}: ${field.type}")
+            }
+        }
+    }
+
+    @Test fun independentFieldsAcrossAllNonWireGuardProfiles() {
+        for ((type, schema) in SnProfileSchema.entries) {
+            if (type == "wg") continue // independently covered by ShareFieldInventoryTest
+            val covered = mutableSetOf<String>()
+            for (bean in fixtures(type, schema)) {
+                val selectors = when (bean) {
+                    is StandardV2RayBean -> setOf("type", "security", "alterId")
+                    is SSHBean -> setOf("authType")
+                    is MieruBean -> setOf("protocol")
+                    is TrojanGoBean -> setOf("type")
+                    is HysteriaBean -> setOf("protocolVersion")
+                    else -> emptySet()
+                }
+                for (field in fields(bean)) {
+                    if (!active(bean, field.name) || field.name in selectors) continue
+                    // Hybrid has one authoritative mode and a derived legacy boolean.
+                    if (bean is StandardV2RayBean && field.name == "realityHybrid") continue
+                    val original = field.get(bean)
+                    val replacement = value(field, bean)
+                    assertNotEquals("$type.${field.name}", original, replacement)
+                    try {
+                        field.set(bean, replacement)
+                        val restored = parseUniversal(bean.toUniversalLink())
+                        val actual = field.get(restored)
+                        if (replacement is JSONObject) assertEquals("$type.${field.name}", replacement.toString(), actual.toString())
+                        else assertEquals("$type.${field.name}", replacement, actual)
+                        covered.add(field.name)
+                        if (bean is StandardV2RayBean && field.name == "realityHybridMode") {
+                            assertFalse((restored as StandardV2RayBean).realityHybrid)
+                            covered.add("realityHybrid")
+                        }
+                    } finally {
+                        field.set(bean, original)
+                    }
+                }
+                val restored = parseUniversal(bean.toUniversalLink())
+                for (field in fields(bean).filter { it.name in selectors }) {
+                    assertEquals("$type.${field.name}", field.get(bean), field.get(restored))
+                    covered.add(field.name)
+                }
+            }
+            assertEquals("$type uncovered fields", fields(schema.newBean()).map { it.name }.toSet(), covered)
+        }
+    }
+
+    @Test fun oldVmessWithoutHybridFieldUsesAuto() {
+        val bytes = ByteArrayOutputStream().let { out ->
+            com.esotericsoftware.kryo.io.ByteBufferOutput(out).use { b ->
+                b.writeInt(4)
+                b.writeString("example.org"); b.writeInt(443)
+                b.writeString("00000000-0000-4000-8000-000000000001")
+                b.writeString(""); b.writeInt(-1)
+                b.writeString("tcp"); b.writeString("tls")
+                b.writeString("example.org"); b.writeString(""); b.writeString("")
+                b.writeBoolean(false); b.writeString("firefox")
+                b.writeString("fixture"); b.writeString("abcd")
+                b.writeBoolean(false); b.writeString("")
+                b.writeInt(0)
+                b.writeBoolean(false); b.writeBoolean(false); b.writeInt(0); b.writeInt(1)
+                b.writeInt(1); b.writeString("Legacy Reality"); b.writeString(""); b.writeString("")
+            }
+            out.toByteArray()
+        }
+        val restored = parseUniversal("sn://vmess?" + SnPayload.encode(bytes)) as VMessBean
+        assertEquals("auto", restored.effectiveRealityHybridMode())
+        assertTrue(restored.realityHybrid)
+        assertEquals("fixture", restored.realityPubKey)
+    }
+}

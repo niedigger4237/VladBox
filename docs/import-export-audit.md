@@ -73,3 +73,8 @@ Do not add unsupported Xray or standard URI protocol claims merely to fill the m
 ## Stage 5.1 — SN schema inventory
 
 The compressed URI uses sn://type?payload (zlib and Base64URL), and the legacy URI uses sn://type:payload (uncompressed Base64). Both share the same binary schema. The outer versions are now declared in SnProfileSchema; the current serializers are checked against the registry without changing their wire format. Nested StandardV2RayBean, AbstractBean metadata and subscription versions remain independently checked. The SOCKS v0 test constructs the historical layout directly rather than merely wrapping current bytes in the legacy URI.
+
+
+## Stage 5.2 — independent SN fields
+
+Audit all current registered non-WireGuard bean fields, including inherited metadata. The new field-level test mutates one field at a time and verifies the restored value; selectors are exercised across transport, TLS, SSH auth and Hysteria versions. Inactive fields in conditional legacy layouts are deliberately excluded in that variant and checked in an active variant instead. The legacy hybrid boolean is derived from the authoritative mode. Old V2Ray schemas without a hybrid flag now use auto instead of implicitly disabling it; existing explicit true/false remain unchanged. No binary version bump.
