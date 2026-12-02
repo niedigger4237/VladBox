@@ -1,12 +1,12 @@
 package io.nekohasekai.sagernet.ui
 
-import android.net.Uri
 import android.os.Bundle
 import android.widget.EditText
 import android.widget.LinearLayout
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -202,30 +202,29 @@ class AssetsActivity : ThemedActivity() {
 
     private fun downloadSelectedRuleSets() {
         if (loading) return
-        if (DataStore.rulesProvider != 4) {
+        val selectedProvider = DataStore.rulesProvider
+        if (selectedProvider != 4) {
             loading = true
         assetLoading.value = true
             layout.refreshLayout.isRefreshing = true
             lifecycleScope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        if (DataStore.rulesProvider == 5) {
-                            // RunetFreedom publishes its own blocked-category sets,
-                            // not a drop-in replacement for every SagerNet category.
-                            listOf("geoip-ru-blocked.srs", "geoip-ru-blocked-community.srs", "geosite-ru-blocked.srs", "geosite-ru-blocked-all.srs", "geosite-ru-available-only-inside.srs").forEach { name ->
-                                downloadRuleSet(File(SagerNet.application.externalAssets, name))
-                            }
-                        } else {
-                            val files = SagerNet.application.externalAssets.listFiles().orEmpty()
-                                .filter { it.isFile && it.name.endsWith(".srs", true) }
-                            val errors = mutableListOf<String>()
-                            files.forEach { file ->
-                                try { downloadRuleSet(file) }
-                                catch (e: Exception) { errors.add("${file.name}: ${e.message}") }
-                            }
-                            if (errors.isNotEmpty()) {
-                                throw java.io.IOException("Failed to update ${errors.size} rule sets:\\n" + errors.take(5).joinToString("\\n"))
-                            }
+                        val provider = selectedProvider
+                        val dir = SagerNet.application.externalAssets
+                        val files = if (provider == 5) SrsSourcePolicy.runetNames.map { File(dir, it) }
+                            else requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
+                                .filter { it.isFile && it.extension.equals("srs", true) }
+                        val errors = mutableListOf<String>()
+                        for (file in files) {
+                            try {
+                                val url = SrsSourcePolicy.providerUrl(provider, file.name) ?: continue
+                                if (!SrsSourcePolicy.mayDownload(file.exists(), recordedSource(file), url)) continue
+                                downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
+                            } catch (e: Exception) { errors.add("${file.name}: ${e.message}") }
+                        }
+                        if (errors.isNotEmpty()) {
+                            throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n"))
                         }
                     }
                     snackbar(R.string.route_asset_updated).show()
@@ -255,7 +254,7 @@ class AssetsActivity : ThemedActivity() {
             try {
                 withContext(Dispatchers.IO) {
                     sources.filter { it.second.isNotBlank() }.forEach { (name, source) ->
-                        downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name), source, "Custom")
+                        downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name), SrsSourcePolicy.resolve(source, name), "Custom")
                     }
                 }
                 adapter.reloadAssets()
@@ -286,26 +285,15 @@ class AssetsActivity : ThemedActivity() {
                     val files = SagerNet.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.extension.equals("srs", true) }
                     files.forEach { file ->
-                        val sourceFile = File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt")
-                        val url = sourceFile.takeIf { it.isFile }?.readText()?.trim().orEmpty().ifBlank {
-                            val folder = when (file.name) {
-                                "geoip-ru-blocked.srs", "geoip-ru-blocked-community.srs" -> "rule-set-geoip"
-                                "geosite-ru-blocked.srs", "geosite-ru-blocked-all.srs", "geosite-ru-available-only-inside.srs" -> "rule-set-geosite"
-                                else -> null
-                            }
-                            if (folder != null && DataStore.rulesProvider == 5) {
-                                "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/$folder/${file.name}"
-                            } else ""
-                        }
-                        if (url.isBlank()) {
-                            skipped++
-                        } else {
-                            try {
-                                downloadRuleSetFromUrl(file, url, "Updated")
+                        try {
+                            val url = recordedSource(file)
+                            if (url == null) skipped++
+                            else {
+                                downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
                                 updated++
-                            } catch (e: Exception) {
-                                errors.add("${file.name}: ${e.message}")
                             }
+                        } catch (e: Exception) {
+                            errors.add("${file.name}: ${e.message}")
                         }
                     }
                 }
@@ -398,7 +386,7 @@ class AssetsActivity : ThemedActivity() {
                 else "Local-${DateFormat.getDateFormat(app).format(Date(file.lastModified()))}"
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, getString(R.string.route_asset_status, version), android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
-                file in updating, file.name.startsWith("geoip-") || file.name.startsWith("geosite-")) {
+                file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile) {
                 val position = bindingAdapterPosition
                 if (position < 0 || !updating.add(file)) return@installAssetTile
                 adapter.notifyItemChanged(position)
@@ -418,38 +406,20 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
+    private fun recordedSource(file: File): String? {
+        val source = File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt")
+        if (!source.isFile) return null
+        require(source.length() <= 16384) { "SRS source metadata is too large" }
+        return source.readText().trim().takeIf { it.isNotBlank() }?.let(SrsSourcePolicy::exact)
+    }
+
     private fun downloadRuleSet(file: File) {
-        val repo = when {
-            file.name.startsWith("geoip-") -> "sing-geoip"
-            file.name.startsWith("geosite-") -> "sing-geosite"
-            else -> error("Only official geoip-*.srs and geosite-*.srs updates are supported")
-        }
-        val provider = DataStore.rulesProvider
-        val base = when (provider) {
-            5 -> {
-                require(file.name in setOf("geoip-ru-blocked.srs", "geoip-ru-blocked-community.srs", "geosite-ru-blocked.srs", "geosite-ru-blocked-all.srs", "geosite-ru-available-only-inside.srs")) {
-                    "RunetFreedom supports these RU blocked categories; use another provider for other categories."
-                }
-                val folder = if (repo == "sing-geoip") "rule-set-geoip" else "rule-set-geosite"
-                "https://raw.githubusercontent.com/runetfreedom/russia-v2ray-rules-dat/release/sing-box/$folder"
-            }
-            4 -> (if (repo == "sing-geoip") DataStore.geoipSrsSource else DataStore.geositeSrsSource)
-                .also { require(it.isNotBlank()) { getString(R.string.route_custom_url_empty, repo) } }
-            else -> "https://raw.githubusercontent.com/SagerNet/$repo/rule-set"
-        }
-        val label = when (provider) { 5 -> "RunetFreedom"; 4 -> "Custom"; else -> "SagerNet" }
-        downloadRuleSetFromUrl(file, base, label)
+        val url = recordedSource(file) ?: error("No recorded download source for ${file.name}")
+        downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
     }
 
     private fun downloadRuleSetFromUrl(file: File, source: String, label: String) {
-        val name = Uri.encode(file.name)
-        val url = when {
-            "{name}" in source -> source.replace("{name}", name)
-            Uri.parse(source).path?.endsWith(".srs", ignoreCase = true) == true -> source
-            else -> source.trimEnd('/') + "/" + name
-        }
-        val parsed = Uri.parse(url)
-        require(parsed.scheme == "https" && !parsed.host.isNullOrBlank()) { "Invalid HTTPS SRS source" }
+        val url = SrsSourcePolicy.exact(source)
         val client = Libcore.newHttpClient().apply { modernTLS(); keepAlive(); trySocks5(DataStore.mixedPort) }
         try {
             val temp = File.createTempFile("srs-", ".download", file.parentFile)
