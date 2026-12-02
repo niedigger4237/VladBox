@@ -53,7 +53,7 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
         }
         val data = io.nekohasekai.sagernet.database.DataStore
         val cache = io.nekohasekai.sagernet.fmt.PersistentDnsPolicy
-        val scope = if (data.dnsEngineMode == "modern" && data.dnsCacheStorage == "persistent" &&
+        val scope = if (data.dnsCacheStorage == "persistent" &&
             config.selectorGroupId < 0 && config.externalIndex.all { it.chain.isEmpty() }) {
             cache.scope(config.config, profile.id,
                 io.nekohasekai.sagernet.database.RouteProfiles.selectedId(), data.dnsCacheGeneration)

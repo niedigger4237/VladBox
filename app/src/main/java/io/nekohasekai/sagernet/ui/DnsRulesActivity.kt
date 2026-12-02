@@ -42,7 +42,6 @@ class DnsRulesActivity : ThemedActivity() {
         var source by remember { mutableStateOf("") }
         var profileId by remember { mutableStateOf("") }
         var profileName by remember { mutableStateOf("") }
-        var modern by remember { mutableStateOf(false) }
         var remote by remember { mutableStateOf(false) }
         var bootstrapAvailable by remember { mutableStateOf(false) }
         var installedSrs by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -63,7 +62,6 @@ class DnsRulesActivity : ThemedActivity() {
                     val json = routing.dnsRulesJson ?: "[]"
                     val name = routing.name
                     val parsed = ManagedDnsRules.decode(json)
-                    val modernMode = DataStore.dnsEngineMode == "modern"
                     val useRemote = routing.dnsMain != "direct_only"
                     val useBootstrap = DataStore.dnsBootstrapPreset != "system"
                     val sets = SagerNet.application.externalAssets.listFiles().orEmpty()
@@ -77,11 +75,10 @@ class DnsRulesActivity : ThemedActivity() {
                     withContext(Dispatchers.Main) {
                         bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources
                         source = json; profileId = id; profileName = name
-                        rules = parsed; modern = modernMode; remote = useRemote; ready = true
+                        rules = parsed; remote = useRemote; ready = true
                         installedGeoIp = geoIp
                         if (intent.hasExtra(EXTRA_IP_RULE_VALUES)) {
                             if (intent.getStringExtra(EXTRA_IP_PROFILE) != id) error = "Routing profile changed. Reopen the IP rule."
-                            else if (!modernMode) error = "IP response matching requires Modern DNS."
                         }
                     }
                 }
@@ -111,7 +108,7 @@ class DnsRulesActivity : ThemedActivity() {
         val ipContext = intent.hasExtra(EXTRA_IP_RULE_VALUES)
         val ipName = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
         val ipInput = intent.getStringExtra(EXTRA_IP_RULE_VALUES).orEmpty()
-        val ipContextValid = ready && modern && ipContext &&
+        val ipContextValid = ready && ipContext &&
             intent.getStringExtra(EXTRA_IP_PROFILE) == profileId && ipInput.isNotBlank()
         val ipLookup = remember(rules, ipContextValid, ipName, ipInput) {
             if (ipContextValid) runCatching {
@@ -129,8 +126,7 @@ class DnsRulesActivity : ThemedActivity() {
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text(if (modern) "Explicit rules run before automatic DNS routing rules. Evaluate continues; matching final actions stop processing."
-                            else "Legacy mode: these DNS Rules (including Evaluate and IP-response matching) are saved but not applied. DNS Target in ordinary domain/application routing rules remains available.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Explicit rules run before automatic DNS routing rules. Evaluate continues; matching final actions stop processing.", style = MaterialTheme.typography.bodyMedium)
                         if (!remote) Text("Remote DNS rules are paused in Direct Only mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         if (!ready && error == null) CircularProgressIndicator()
@@ -192,7 +188,7 @@ class DnsRulesActivity : ThemedActivity() {
                                         ManagedDnsRules.tuningSummary(rule).takeIf { it.isNotEmpty() }?.let {
                                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        if (rule.enabled && (!modern || rule.id !in activeIds)) Text("Paused", color = MaterialTheme.colorScheme.error)
+                                        if (rule.enabled && rule.id !in activeIds) Text("Paused", color = MaterialTheme.colorScheme.error)
                                     }
                                     Switch(checked = rule.enabled, onCheckedChange = { enabled ->
                                         save(rules.map { if (it.id == rule.id) it.copy(enabled = enabled) else it })

@@ -92,7 +92,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val manageDnsCache = managed && profile.type != ProxyEntity.TYPE_CONFIG &&
             (DataStore.dnsRootCacheStorage == "persistent" || DataStore.dnsRootCacheGeneration.isNotEmpty())
         fun cacheScope(active: RootCore.Active, hash: String): String? {
-            if (!manageDnsCache || !active.bundled || DataStore.dnsEngineMode != "modern" ||
+            if (!manageDnsCache || !active.bundled  ||
                 DataStore.dnsRootCacheStorage != "persistent" ||
                 config.selectorGroupId >= 0 || config.externalIndex.any { it.chain.isNotEmpty() } ||
                 !hash.matches(Regex("[0-9a-fA-F]{64}"))) return null

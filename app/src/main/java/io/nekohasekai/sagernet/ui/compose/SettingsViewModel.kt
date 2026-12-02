@@ -44,13 +44,10 @@ internal fun settingVisible(key: String?, mode: String, access: Access = Access.
     if (access == Access.UNAVAILABLE && key in rootOnlySettings) return false
     return when (key) {
     "enableFakeDns" -> mode == "vpn"
-    "dnsGlobalStrategy", "dnsOptimisticWindow", "dnsQueryTimeout", "dnsCacheCapacity" -> DataStore.dnsEngineMode == "modern"
-    "dnsCacheStorage", "dnsCacheClear" -> mode == "vpn" && DataStore.dnsEngineMode == "modern"
-    "dnsRootCacheStorage", "dnsRootCacheClear" -> mode.startsWith("root_") && DataStore.dnsEngineMode == "modern"
+    "dnsCacheStorage", "dnsCacheClear" -> mode == "vpn"
+    "dnsRootCacheStorage", "dnsRootCacheClear" -> mode.startsWith("root_")
     "dnsBootstrapAddress", "dnsBootstrapTlsName" -> DataStore.dnsBootstrapPreset == "custom"
     "remoteDnsPreset", "remoteDns" -> DataStore.dnsMain != "direct_only"
-    "domain_strategy_for_remote" -> DataStore.dnsEngineMode != "modern" && DataStore.dnsMain != "direct_only"
-    "domain_strategy_for_direct" -> DataStore.dnsEngineMode != "modern"
     "tunAddressMode" -> mode == "vpn" && DataStore.ipv6Mode != IPv6Mode.ONLY
     "tunIpv4Subnet" -> mode == "vpn" && DataStore.tunAddressMode == "manual" && DataStore.ipv6Mode != IPv6Mode.ONLY
     "tunIpv6Subnet" -> mode == "vpn" && DataStore.tunAddressMode == "manual" && DataStore.ipv6Mode != IPv6Mode.DISABLE && DataStore.ipv6Mode != IPv6Mode.ONLY

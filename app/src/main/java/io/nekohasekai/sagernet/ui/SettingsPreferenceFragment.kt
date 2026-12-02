@@ -197,17 +197,17 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             .setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
         setupRootCore()
 
-        fun updatePersistentDnsVisibility(engine: String, service: String) {
-            val visible = engine == "modern" && service == Key.MODE_VPN
+        fun updatePersistentDnsVisibility(service: String) {
+            val visible = service == Key.MODE_VPN
             findPreference<Preference>(Key.DNS_CACHE_STORAGE)?.isVisible = visible
             findPreference<Preference>(Key.DNS_CACHE_CLEAR)?.isVisible = visible
-            val rootVisible = engine == "modern" && service.startsWith("root_")
+            val rootVisible = service.startsWith("root_")
             findPreference<Preference>(Key.ROOT_DNS_CACHE_STORAGE)?.isVisible = rootVisible
             findPreference<Preference>(Key.ROOT_DNS_CACHE_CLEAR)?.isVisible = rootVisible
         }
-        updatePersistentDnsVisibility(DataStore.dnsEngineMode, DataStore.serviceMode)
+        updatePersistentDnsVisibility(DataStore.serviceMode)
         serviceMode.setOnPreferenceChangeListener { _, value ->
-            updatePersistentDnsVisibility(DataStore.dnsEngineMode, value.toString())
+            updatePersistentDnsVisibility(value.toString())
             if (DataStore.serviceState.started) SagerNet.stopService()
             true
         }
@@ -230,24 +230,8 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         bypassLanInCore.onPreferenceChangeListener = reloadListener
         mtu.onPreferenceChangeListener = reloadListener
 
-        fun updateDnsModeVisibility(mode: String) {
-            updatePersistentDnsVisibility(mode, DataStore.serviceMode)
-            findPreference<Preference>(Key.DNS_GLOBAL_STRATEGY)?.isVisible = mode == "modern"
-            findPreference<Preference>(Key.DNS_OPTIMISTIC_WINDOW)?.isVisible = mode == "modern"
-            findPreference<Preference>(Key.DNS_QUERY_TIMEOUT)?.isVisible = mode == "modern"
-            findPreference<Preference>(Key.DNS_CACHE_CAPACITY)?.isVisible = mode == "modern"
-            findPreference<Preference>("domain_strategy_for_direct")?.isVisible = mode != "modern"
-            findPreference<Preference>("domain_strategy_for_remote")?.isVisible =
-                mode != "modern" && DataStore.dnsMain != "direct_only"
-        }
-        updateDnsModeVisibility(DataStore.dnsEngineMode)
-        findPreference<Preference>(Key.DNS_ENGINE_MODE)?.setOnPreferenceChangeListener { _, value ->
-            updateDnsModeVisibility(value.toString())
-            needReload()
-            true
-        }
         for (key in listOf(Key.DNS_GLOBAL_STRATEGY, Key.DNS_OPTIMISTIC_WINDOW, Key.DNS_QUERY_TIMEOUT, Key.DNS_CACHE_CAPACITY, Key.DNS_CACHE_STORAGE, Key.DNS_MAIN,
-            "domain_strategy_for_direct", "domain_strategy_for_remote", "domain_strategy_for_server")) {
+            "domain_strategy_for_server")) {
             findPreference<Preference>(key)?.onPreferenceChangeListener = reloadListener
         }
         findPreference<Preference>(Key.DNS_CACHE_CLEAR)?.setOnPreferenceClickListener {
@@ -311,9 +295,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             val enabled = mode != "direct_only"
             remotePreset.isVisible = enabled
             remoteDns.isVisible = enabled && DataStore.remoteDnsPreset == "custom"
-            findPreference<Preference>("domain_strategy_for_remote")?.isVisible =
-                enabled && DataStore.dnsEngineMode != "modern"
-        }
+         }
         updateRemoteVisibility(DataStore.dnsMain)
         findPreference<Preference>(Key.DNS_MAIN)?.setOnPreferenceChangeListener { _, v ->
             updateRemoteVisibility(v.toString())

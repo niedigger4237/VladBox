@@ -108,6 +108,11 @@ class SagerNet : Application(),
             }.onFailure {
                 io.nekohasekai.sagernet.ktx.Logs.w("Routing profile recovery failed; managed config generation will retry", it)
             }.isSuccess
+            // Retire stored Legacy engine selection, including upgrades from old builds.
+            // Removing the boot-affecting key also invalidates any old ROOT boot inputs.
+            if (DataStore.configurationStore.getString(Key.DNS_ENGINE_MODE) != null) {
+                DataStore.configurationStore.remove(Key.DNS_ENGINE_MODE)
+            }
             if (isMainProcess) installBundledDefaultRuleSets()
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
             if (!DataStore.configurationStore.getBoolean("logLevelDefaultInfo", false)) {

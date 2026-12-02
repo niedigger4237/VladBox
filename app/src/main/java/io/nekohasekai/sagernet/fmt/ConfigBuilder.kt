@@ -148,9 +148,7 @@ fun buildConfig(
         ).toMutableList()
     }
 
-    // Use one engine decision for generation and final merged validation.
-    val modernDns = DnsRuleStrategy.requireModern(DataStore.dnsEngineMode)
-    val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
+     val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
     val extraRules = routingInputs?.rules.orEmpty().filter { it.enabled }.filter { rule ->
         val mode = DataStore.serviceMode
         RouteAdvancedConditions.supported(rule.config, rule.network, mode == Key.MODE_VPN,
@@ -256,18 +254,12 @@ fun buildConfig(
             }
         }
 
-        val directDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-direct"))
-        val remoteDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"))
-        val dnsMainDirect = dnsRouting.finalServer == "dns-direct"
-         val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(
-            modernDns,
-            if (dnsMainDirect) directDnsStrategy else remoteDnsStrategy,
-            autoDnsDomainStrategy(DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty())
+        val defaultDnsStrategy = autoDnsDomainStrategy(
+            DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty()
         )
-        // FakeIP remains IPv4-only. Modern IPv6-only cannot return fake IPv4
-        // addresses: use the normal DNS servers rather than a legacy override.
-        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, modernDns, defaultDnsStrategy)
-        val fakeDnsPolicy = DnsRuleStrategy.fakeDnsPolicy(defaultDnsStrategy)
+        // Modern DNS uses a global strategy. IPv4 FakeIP is unavailable
+        // for IPv6-only strategy; never emit a legacy per-rule override.
+        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, true, defaultDnsStrategy)
         if (requestedFakeDns && !useFakeDns) {
             Logs.i("Modern DNS: IPv4 FakeDNS disabled for IPv6-only strategy")
         }
@@ -774,8 +766,6 @@ fun buildConfig(
                                 } else {
                                     action = "route"
                                     server = target
-                                    strategy = DnsRuleStrategy.targetOverride(modernDns, target,
-                                        directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
                                 }
                             }
                         } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")
@@ -791,14 +781,11 @@ fun buildConfig(
                         // Both default Proxy and a pinned proxy profile can use FakeDNS.
                         if (rule.outbound >= 0L && useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-fake"
-                            strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
-                            query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
+                            query_type = listOf("A", "AAAA")
                             inbound = listOf("tun-in")
                         }
                         pendingDnsRules += makeDnsRuleObj().apply {
                             server = target
-                            strategy = DnsRuleStrategy.targetOverride(modernDns, target,
-                                directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
                         }
                     }
                 }
@@ -929,17 +916,17 @@ fun buildConfig(
         // Keep the global DNS strategy; matching rules need no duplicate override.
         dns.strategy = defaultDnsStrategy
         dns.optimistic = DnsOptimisticPolicy.options(
-            modernDns, forTest, DataStore.dnsOptimisticWindow
+            true, forTest, DataStore.dnsOptimisticWindow
         )
         val dnsTuning = DnsClientTuningPolicy.options(
-            modernDns, forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
+            true, forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
         )
         dns.timeout = dnsTuning.timeout
         dns.cache_capacity = dnsTuning.cacheCapacity
 
         // Explicit DNS rules override automatic route-derived DNS rules.
         // The mandatory server bootstrap rules inserted below retain priority.
-        if (modernDns && !forTest) {
+        if (!forTest) {
             val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: "[]")
             val bootstrapAvailable = bootstrap != null
             val activeRules = ManagedDnsRules.effective(managedRules, dnsRouting.useRemote, bootstrapAvailable)
@@ -1012,13 +999,11 @@ fun buildConfig(
                     type = "fakeip"
                     tag = "dns-fake"
                     inet4_range = "198.18.0.0/15"
-                    inet6_range = fakeDnsPolicy.ipv6Range
-                })
+                 })
                 dns.rules.add(DNSRule_DefaultOptions().apply {
                     inbound = listOf("tun-in")
                     server = "dns-fake"
-                    strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
-                    query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
+                    query_type = listOf("A", "AAAA")
                     disable_cache = true
                 })
             }
@@ -1029,7 +1014,6 @@ fun buildConfig(
                 dns.rules.add(0, DNSRule_DefaultOptions().apply {
                     makeSingBoxRule(domainListDNSDirectForce.toHashSet().toList())
                     server = "dns-direct"
-                    strategy = DnsRuleStrategy.ruleOverride(modernDns, directDnsStrategy, defaultDnsStrategy)
                 })
             }
         }
@@ -1047,9 +1031,7 @@ fun buildConfig(
         // Raw full-core imports return earlier and remain entirely user-owned.
         val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
         ManagedConfigReferences.check(merged)
-        if (modernDns) {
-            ModernDnsValidation.check(merged)
-        }
+        ModernDnsValidation.check(merged)
         if (tunPlan != null) {
             // A custom JSON override must not silently leave Android and the core on different subnets.
             val expected = if (ipv6Mode == IPv6Mode.DISABLE) listOf(tunPlan.cidr4)
