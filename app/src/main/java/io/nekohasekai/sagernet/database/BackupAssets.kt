@@ -2,6 +2,7 @@ package io.nekohasekai.sagernet.database
 
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.fmt.SrsMetadata
+import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -123,6 +124,46 @@ internal object BackupAssets {
         } ?: "Local / unknown source"
         val identity = SrsMetadata.identity(safeFile(name))
         SrsMetadata.complete(previous, fallback, identity)
+    }
+
+    data class SourceTarget(val admission: Admission, val identity: SrsMetadata.Identity, val localOnly: Boolean)
+
+    fun sourceTarget(name: String): SourceTarget = withLock {
+        val captured = admission(name)
+        check(captured.exists && !prefs.getBoolean(name, false)) { "SRS is no longer installed: $name" }
+        val version = readMetadata(sidecar(name, ".version.txt"))
+        SourceTarget(captured, SrsMetadata.identity(safeFile(name)),
+            version?.substringBefore(" | SRS v") == SrsSourcePolicy.LOCAL_LABEL)
+    }
+
+    /** Assign an update destination, not a claim about historical provenance.
+     * No live SRS bytes, mtime, deletion markers or DNS cache epoch change. */
+    fun assignSource(target: SourceTarget, requested: String?, automatic: Boolean = false): Boolean = withLock {
+        val name = target.admission.ticket.name
+        val now = admission(name)
+        check(now == target.admission && now.exists && !prefs.getBoolean(name, false)) {
+            "SRS changed during source selection: $name; retry"
+        }
+        val identity = SrsMetadata.identity(safeFile(name))
+        check(identity == target.identity) { "SRS content changed: $name; retry" }
+        val source = requested?.let(SrsSourcePolicy::exact)
+        require(source == null || !SrsSourcePolicy.protectedLocal(name)) { "Built-in local SRS cannot have a remote source" }
+        if (automatic) {
+            check(now.source == null && !target.localOnly && source in SrsSourcePolicy.candidates(name))
+        }
+        val label = if (source == null) SrsSourcePolicy.LOCAL_LABEL
+            else (if (automatic) "Matched source: " else "Assigned source: ") + SrsSourcePolicy.label(source)
+        val description = SrsMetadata.describe(label, identity)
+        val sourceFile = sidecar(name, ".source-url.txt")
+        val versionFile = sidecar(name, ".version.txt")
+        if (now.source == source && (source != null || !sourceFile.exists()) &&
+            readMetadata(versionFile) == description) return@withLock false
+        revisions().sourceChanged(name)
+        transaction().run(listOf(sourceFile.name, versionFile.name), emptyList()) {
+            write(sourceFile, source?.toByteArray(Charsets.UTF_8))
+            write(versionFile, description.toByteArray(Charsets.UTF_8))
+        }
+        true
     }
 
     /** Caller has already validated the staged bytes. */
