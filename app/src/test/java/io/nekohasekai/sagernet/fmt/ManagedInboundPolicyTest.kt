@@ -82,4 +82,28 @@ class ManagedInboundPolicyTest {
             assertFalse(DnsRuleStrategy.fakeDnsRequested(true, true, testPlan.vpn))
         }
     }
+
+    @Test fun rootDeliveryRejectsMismatchedHelperPortOrMode() {
+        fun json(value: String) = JsonParser.parseString(value).asJsonObject
+        fun core(entry: String) = json("""{"inbounds":[$mixed,$entry]}""")
+        for (mode in listOf("tun2socks", "bpf2socks")) {
+            val daemon = json("""{"mode":"$mode","helper":{"socksPort":10809}}""")
+            ManagedInboundPolicy.validateRootDelivery(core(socks), daemon, mode)
+            assertTrue(runCatching {
+                ManagedInboundPolicy.validateRootDelivery(core(socks.replace("10809", "10810")), daemon, mode)
+            }.isFailure)
+            assertTrue(runCatching {
+                ManagedInboundPolicy.validateRootDelivery(core(socks), daemon, "tproxy")
+            }.isFailure)
+            assertTrue(runCatching {
+                ManagedInboundPolicy.validateRootDelivery(core(tun), daemon, mode)
+            }.isFailure)
+        }
+        val daemon = json("""{"mode":"tproxy","modeOptions":{"transparentPort":9898}}""")
+        ManagedInboundPolicy.validateRootDelivery(core(transparent), daemon, "tproxy")
+        assertTrue(runCatching {
+            ManagedInboundPolicy.validateRootDelivery(core(transparent.replace("9898", "9899")), daemon, "tproxy")
+        }.isFailure)
+        ManagedInboundPolicy.validateRootDelivery(core(tun), json("""{"mode":"tun"}"""), "tun")
+    }
 }
