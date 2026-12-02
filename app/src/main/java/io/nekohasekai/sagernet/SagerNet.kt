@@ -85,7 +85,20 @@ class SagerNet : Application(),
                     val source = if (sourceName in files) assets.open("$prefix/$sourceName").bufferedReader().use {
                         it.readText().trim().let(io.nekohasekai.sagernet.fmt.SrsSourcePolicy::exact)
                     } else null
-                    io.nekohasekai.sagernet.database.BackupAssets.install(temporary, name, source, null)
+                    val checksum = assets.open("$prefix/checksums.txt").bufferedReader().use { reader ->
+                        reader.lineSequence().mapNotNull { line ->
+                            val fields = line.trim().split(Regex("\\s+"), limit = 2)
+                            if (fields.size == 2 && fields[1] == name) fields[0] else null
+                        }.toList().singleOrNull()
+                    }
+                    check(checksum == io.nekohasekai.sagernet.fmt.SrsMetadata.identity(temporary).sha256) {
+                        "Bundled SRS checksum mismatch: $name"
+                    }
+                    val versionName = name.removeSuffix(".srs") + ".version.txt"
+                    val label = if (versionName in files) assets.open("$prefix/$versionName").bufferedReader().use {
+                        it.readText().trim()
+                    } else "Bundled"
+                    io.nekohasekai.sagernet.database.BackupAssets.install(temporary, name, source, label)
                 } finally { temporary.delete() }
             }
         }
