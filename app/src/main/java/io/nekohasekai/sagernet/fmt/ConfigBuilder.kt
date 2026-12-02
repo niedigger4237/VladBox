@@ -70,6 +70,7 @@ class ConfigBuildResult(
     val selectorDependencyIds: Set<Long> = emptySet(),
     val selectorDependencyGroups: Set<Long> = emptySet(),
     val chainTrafficMappings: Map<Long, ChainTrafficMapping> = emptyMap(),
+    val routingProfileId: String? = null,
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -1034,7 +1035,8 @@ fun buildConfig(
             selectorProfileTags.toMap(),
             dependencyIds.toSet(),
             dependencyGroups.toSet(),
-            ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged)
+            ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged),
+            routingInputs?.id
         )
     }
 
