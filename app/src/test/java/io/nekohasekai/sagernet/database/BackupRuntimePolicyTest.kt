@@ -34,4 +34,22 @@ class BackupRuntimePolicyTest {
             BackupRuntimePolicy.validate(listOf(KeyValuePair(Key.SERVICE_MODE).put("unknown")))
         }.isFailure)
     }
+
+    @Test fun retiredDnsSettingsCannotBeRestoredOrExported() {
+        val retired = listOf(Key.DNS_ENGINE_MODE, "domain_strategy_for_direct", "domain_strategy_for_remote")
+        val rows = retired.associateWith { KeyValuePair(it).put("legacy") }.toMutableMap()
+        rows[Key.DNS_GLOBAL_STRATEGY] = KeyValuePair(Key.DNS_GLOBAL_STRATEGY).put("prefer_ipv4")
+        rows[Key.DNS_MAIN] = KeyValuePair(Key.DNS_MAIN).put("remote")
+        rows["domain_strategy_for_server"] = KeyValuePair("domain_strategy_for_server").put("prefer_ipv6")
+        val previous = rows.values.toList()
+        BackupRuntimePolicy.sanitize(rows, previous, true)
+        for (key in retired) {
+            assertFalse(BackupRuntimePolicy.exportable(key))
+            assertFalse(rows.containsKey(key))
+        }
+        assertEquals("prefer_ipv4", rows[Key.DNS_GLOBAL_STRATEGY]?.string)
+        assertEquals("remote", rows[Key.DNS_MAIN]?.string)
+        assertEquals("prefer_ipv6", rows["domain_strategy_for_server"]?.string)
+    }
+
 }

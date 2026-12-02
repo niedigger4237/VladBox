@@ -4,16 +4,15 @@ import java.net.IDN
 import java.util.Locale
 import moe.matsuri.nb4a.SingBoxOptions.DNSServerOptions
 
-/** Both engine modes use the typed DNS transport format. Legacy refers to
- * rule semantics, not the removed sing-box address-based server format. */
+/** Managed DNS uses typed sing-box transports. */
 internal object DnsServerAddress {
     data class Parsed(val type: String, val host: String? = null, val port: Int? = null,
         val path: String? = null, val interfaceName: String? = null, val literal: Boolean = false)
 
     private fun literalIp(host: String): Boolean =
-        '/' !in host && runCatching {
-            RouteConditionValidation.ips(host, "DNS server", false)
-        }.isSuccess
+        host.isNotBlank() && '/' !in host && runCatching {
+            RouteConditionValidation.ips(host, "DNS server", false) == listOf(host)
+        }.getOrDefault(false)
 
     fun parse(address: String): Parsed {
         val raw = address.trim()

@@ -35,7 +35,7 @@ class DnsServerAddressTest {
     }
 
     @Test fun invalidAuthorityCannotSilentlyChangeEndpoint() {
-        for (bad in listOf("", "https://", "udp://1.1.1.1:abc", "tls://dns.example:",
+        for (bad in listOf("", "https://", "https:///dns-query", "1.1.1.1,2.2.2.2", "udp://1.1.1.1:abc", "tls://dns.example:",
             "dns.example:65536", "dns.example:0", "dns.example:-1", "[::1",
             "[::1]garbage", "[::1]:bad", "[1.1.1.1]", "2001:::1", "999.1.1.1",
             "udp://1.1.1.1/custom", "https://user@dns.example", "https://dns.example/#x",
