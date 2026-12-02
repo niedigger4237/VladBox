@@ -97,7 +97,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 config.selectorGroupId >= 0 || config.externalIndex.any { it.chain.isNotEmpty() } ||
                 !hash.matches(Regex("[0-9a-fA-F]{64}"))) return null
             return runCatching {
-                val routeId = io.nekohasekai.sagernet.database.RouteProfiles.selectedId()
+                val routeId = requireNotNull(config.routingProfileId)
                 io.nekohasekai.sagernet.database.BackupAssets.withCacheEpoch { epoch ->
                     io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.rootScope(
                         config.config, profile.id, routeId,
