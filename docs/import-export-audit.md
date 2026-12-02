@@ -93,3 +93,8 @@ Keep bundle version 1 and package-local indexes; dependencies are emitted before
 ## Stage 5.5 — SN integrity and final validation
 
 Preserve the current zlib/Base64URL and historical uncompressed encodings, all existing per-profile size and version checks, and strict trailing-data rejection. A portable bundle additionally charges each independently decoded or encoded leaf against a 16 MiB aggregate raw member budget, preventing a small outer JSON from multiplying the 4 MiB per-profile limit by hundreds of members. The single-profile import path now propagates SN parser failures directly; mixed subscription lists retain their existing tolerant behavior. Regression fixtures cover the aggregate boundary and the managed single-link import path. No binary format change or native core change. Full JVM/device regression remains pending.
+
+
+## Stage 6.1 — QR payload selection
+
+The existing ZXing codec, quiet zone, UTF-8, detector verification and mask selection are unchanged. ProfileQrPayload now centralizes explicit format selection for the production share menu and tests. Standard uses the existing loss-prevention policy; SN handles standalone profiles and portable chains; Xray Modern and Legacy use compact JSON from their respective exporters. No silent format substitution. The asynchronous chain export captures its display name before starting. Menu availability is a capability check, not proof that every option or payload fits a QR symbol; the exporter and codec still validate at generation time. Tests exercise production payload selection and both Xray formats. Device scanning and new JVM tests remain pending.

@@ -60,6 +60,49 @@ class ShareQrCodecTest {
         }
     }
 
+    @Test fun productionMenuPayloadUsesExplicitFormatWithoutFallback() {
+        val bean = VMessBean().apply {
+            alterId = -1
+            uuid = "00000000-0000-4000-8000-000000000001"
+            serverAddress = "example.org"; serverPort = 443
+            name = "Профиль"; security = "tls"; sni = "example.org"
+            initializeDefaultValues()
+        }
+        val entity = ProxyEntity().putBean(bean)
+        for (format in ProfileQrPayload.Format.values()) {
+            assertTrue(format.name, ProfileQrPayload.supports(entity, format))
+            val expected = when (format) {
+                ProfileQrPayload.Format.STANDARD -> entity.toStdLink()
+                ProfileQrPayload.Format.SN -> bean.toUniversalLink()
+                ProfileQrPayload.Format.XRAY_MODERN -> XrayJsonExport.build(bean, XrayJsonExport.Format.MODERN).toString()
+                ProfileQrPayload.Format.XRAY_LEGACY -> XrayJsonExport.build(bean, XrayJsonExport.Format.LEGACY).toString()
+            }
+            assertEquals(format.name, expected, verifyQr(ProfileQrPayload.build(entity, format), format.name))
+        }
+        bean.enableMux = true
+        assertFalse(ProfileQrPayload.supports(entity, ProfileQrPayload.Format.STANDARD))
+        assertTrue(runCatching { ProfileQrPayload.build(entity, ProfileQrPayload.Format.STANDARD) }.isFailure)
+        assertEquals(bean.toUniversalLink(), ProfileQrPayload.build(entity, ProfileQrPayload.Format.SN))
+    }
+
+    @Test fun productionQrFormatAvailabilityForAwgAndHysteria() {
+        val awg = ProxyEntity().putBean(WireGuardBean().apply {
+            initializeDefaultValues(); awgJc = 3
+        })
+        assertEquals(setOf(ProfileQrPayload.Format.SN), ProfileQrPayload.Format.values()
+            .filter { ProfileQrPayload.supports(awg, it) }.toSet())
+        val hysteria = ProxyEntity().putBean(HysteriaBean().apply {
+            initializeDefaultValues(); protocolVersion = 2
+        })
+        assertTrue(ProfileQrPayload.supports(hysteria, ProfileQrPayload.Format.XRAY_MODERN))
+        assertFalse(ProfileQrPayload.supports(hysteria, ProfileQrPayload.Format.XRAY_LEGACY))
+        val chain = ProxyEntity(id = 3).putBean(io.nekohasekai.sagernet.fmt.internal.ChainBean().apply {
+            initializeDefaultValues(); proxies = listOf(1L, 2L)
+        })
+        assertEquals(setOf(ProfileQrPayload.Format.SN), ProfileQrPayload.Format.values()
+            .filter { ProfileQrPayload.supports(chain, it) }.toSet())
+    }
+
     @Test fun representativeStandardPayloads() {
         val payloads = listOf(
             "vless://00000000-0000-4000-8000-000000000001@example.org:443?type=xhttp&security=reality#Тест",
