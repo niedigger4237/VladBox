@@ -59,6 +59,10 @@ internal object BackupAssets {
         Admission(revisions().ticket(name), safeFile(name).isFile, value)
     }
 
+    fun requireCurrent(expected: SrsRevisionFence.Ticket) = withLock {
+        check(revisions().isCurrent(expected)) { "SRS changed during operation: ${expected.name}; retry" }
+    }
+
     private fun requireNoStemCollision(name: String) {
         val stem = name.substringBeforeLast('.')
         check(installed().none { it.name != name && it.name.substringBeforeLast('.') == stem }) {
@@ -73,7 +77,7 @@ internal object BackupAssets {
         val temporary = Regex("(srs-[0-9]+\\.download|(?:import-|bundled-srs-|\\.backup-srs-|\\.srs-revision-)[0-9]+\\.tmp)")
         directory.listFiles().orEmpty().forEach { file ->
             if (temporary.matches(file.name) && file.isFile &&
-                file.canonicalFile == file.absoluteFile && file.lastModified() in 1 until cutoff) {
+                file.canonicalFile == file.absoluteFile && file.lastModified() in 1L until cutoff) {
                 file.delete()
             }
         }
