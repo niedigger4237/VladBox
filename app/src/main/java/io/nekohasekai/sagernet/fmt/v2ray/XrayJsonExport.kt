@@ -17,7 +17,9 @@ internal object XrayJsonExport {
     enum class Format { MODERN, LEGACY }
 
     fun supports(bean: AbstractBean, format: Format): Boolean =
-        supports(bean) && (format == Format.MODERN || bean !is HysteriaBean)
+        supports(bean) && (format == Format.MODERN || (bean !is HysteriaBean &&
+            !(bean is StandardV2RayBean && bean.security == "tls" &&
+                bean.realityPubKey.isNotBlank() && bean.realityMldsa65Verify.isNotBlank())))
 
     private val transports = setOf("tcp", "xhttp", "ws", "grpc", "httpupgrade")
     fun supports(bean: AbstractBean): Boolean = when (bean) {
@@ -63,6 +65,20 @@ internal object XrayJsonExport {
             stream.optJSONObject("realitySettings")?.let {
                 requireKeys(it, setOf("serverName", "fingerprint", "password", "publicKey", "shortId",
                     "mldsa65Verify", "spiderX", "show"), "download REALITY")
+                // toShareExtra also accepts legacy links. Normalize their key
+                // alias to the same modern schema as the primary outbound.
+                // The legacy template converts both streams back to publicKey.
+                if (stream.optString("security") == "reality") {
+                    val password = it.optString("password")
+                    val publicKey = it.optString("publicKey")
+                    require(password.isEmpty() || publicKey.isEmpty() || password == publicKey) {
+                        "Conflicting XHTTP download REALITY keys"
+                    }
+                    val key = password.ifBlank { publicKey }
+                    require(key.isNotBlank()) { "Missing XHTTP download REALITY key" }
+                    it.remove("publicKey")
+                    it.put("password", key)
+                }
             }
             stream.optJSONObject("tlsSettings")?.let {
                 requireKeys(it, setOf("serverName", "fingerprint", "alpn", "minVersion", "maxVersion",
@@ -252,6 +268,7 @@ internal object XrayJsonExport {
                     !bean.wgDisablePauses && bean.wgExtraPeers.isBlank() && bean.wgDialer.isBlank()) {
                     "Unsupported WireGuard endpoint or AmneziaWG options"
                 }
+                require(bean.mtu != 0) { "Automatic WireGuard MTU has no portable Xray mapping; set an explicit MTU or use SN Link" }
                 require(bean.privateKey.isNotBlank() && bean.peerPublicKey.isNotBlank() &&
                     bean.mtu > 0 && bean.persistentKeepalive >= 0) { "Invalid WireGuard profile" }
                 val addresses = values(bean.localAddress).map(::prefix)
