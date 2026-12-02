@@ -435,6 +435,8 @@ class AssetsActivity : ThemedActivity() {
     inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(), UndoSnackbarManager.Interface<File> {
         val assets = ArrayList<File>()
         private var allAssets = emptyList<File>()
+        private var descriptions = emptyMap<String, String>()
+        fun description(file: File): String = descriptions[file.name] ?: "SRS metadata unavailable"
         fun applyFilter() {
             assets.clear()
             assets.addAll(allAssets.filter { it.name.contains(assetQuery.value, ignoreCase = true) })
@@ -443,15 +445,23 @@ class AssetsActivity : ThemedActivity() {
 
         suspend fun reloadAssets() {
             val dir = SagerNet.application.externalAssets
-            val files = withContext(Dispatchers.IO) {
+            val (files, metadata) = withContext(Dispatchers.IO) {
                 Log.i("VladBoxSRS", "selected=${dir.absolutePath} exists=${dir.exists()} readable=${dir.canRead()} writable=${dir.canWrite()}")
-                val result = BackupAssets.withLock {
+                BackupAssets.withStableAssets {
                     val listed = dir.listFiles() ?: throw java.io.IOException("Cannot list SRS directory: ${dir.absolutePath} (exists=${dir.exists()}, readable=${dir.canRead()})")
-                    listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
+                    val result = listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
+                    val descriptions = result.associate { file ->
+                        val date = DateFormat.getDateFormat(app).format(Date(file.lastModified()))
+                        val description = runCatching {
+                            SrsMetadata.display(BackupAssets.displayDescription(file.name))
+                        }.getOrElse { "SRS metadata unavailable" }
+                        file.name to "$description | $date"
+                    }
+                    Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")
+                    result to descriptions
                 }
-                Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")
-                result
             }
+            descriptions = metadata
             allAssets = files
             assetCount.value = files.size
             assetBytes.value = files.sumOf { it.length() }
@@ -480,11 +490,7 @@ class AssetsActivity : ThemedActivity() {
 
     inner class AssetHolder(private val binding: LayoutAssetItemBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(file: File) {
-            val versionFile = File(file.parentFile, "${file.nameWithoutExtension}.version.txt")
-            val date = DateFormat.getDateFormat(app).format(Date(file.lastModified()))
-            val version = if (versionFile.isFile && versionFile.length() <= 16384) runCatching {
-                SrsMetadata.display(versionFile.readText().trim()) + " | " + date
-            }.getOrDefault("Unknown | $date") else "Local / unknown source | $date"
+            val version = adapter.description(file)
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, getString(R.string.route_asset_status, version), android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
                 file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile) {
@@ -494,6 +500,7 @@ class AssetsActivity : ThemedActivity() {
                 lifecycleScope.launch {
                     try {
                         val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }
+                        adapter.reloadAssets()
                         if (changed) snackbar("SRS updated." + reconnectHint(1)).show()
                         else snackbar("SRS unchanged").show()
                     } catch (e: Exception) {
