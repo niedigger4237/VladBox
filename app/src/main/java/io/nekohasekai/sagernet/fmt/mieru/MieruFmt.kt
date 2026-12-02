@@ -18,6 +18,7 @@
 
 package io.nekohasekai.sagernet.fmt.mieru
 
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -45,6 +46,8 @@ fun parseMieruSimple(link: String): MieruBean {
     require(link.startsWith("mierus://")) { "Unsupported Mieru link format" }
     val url = ("https://" + link.substringAfter("://")).toHttpUrlOrNull()
         ?: error("Invalid Mieru link")
+    url.requireSingleShareParameters("profile", "mtu")
+    require(url.encodedPath == "/") { "Unsupported Mieru URI path" }
     val ports = url.queryParameterValues("port")
     val transports = url.queryParameterValues("protocol")
     require(ports.size == 1 && transports.size == 1) {
@@ -52,6 +55,10 @@ fun parseMieruSimple(link: String): MieruBean {
     }
     val port = ports.single()?.toIntOrNull()
     require(port != null && port in 1..65535) { "Unsupported Mieru port or range" }
+    val authority = link.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
+    val explicitPort = if (authority.startsWith("[")) authority.substringAfter(']', "").startsWith(":")
+        else ':' in authority
+    require(!explicitPort || url.port == port) { "Conflicting Mieru port bindings" }
     val transport = transports.single()
     require(transport in listOf("TCP", "UDP")) { "Invalid Mieru transport" }
     require(url.username.isNotEmpty() && url.password.isNotEmpty()) { "Mieru requires username and password" }

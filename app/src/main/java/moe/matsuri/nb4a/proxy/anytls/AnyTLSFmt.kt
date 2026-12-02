@@ -1,6 +1,8 @@
 package moe.matsuri.nb4a.proxy.anytls
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
+import io.nekohasekai.sagernet.fmt.v2ray.readShareInsecure
 import io.nekohasekai.sagernet.ktx.blankAsNull
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
@@ -120,11 +122,27 @@ fun AnyTLSBean.toUri(): String {
     return builder.toLink("anytls")
 }
 
+internal fun validateAnyTlsShareExtras(extra: org.json.JSONObject, sni: String) {
+    val realityKey = extra.optString("reality_public_key")
+    val shortId = extra.optString("reality_short_id")
+    require(shortId.isBlank() || realityKey.isNotBlank()) { "AnyTLS short ID requires a REALITY key" }
+    require(realityKey.isBlank() || sni.isNotBlank()) { "AnyTLS REALITY requires SNI" }
+    extra.optString("certificate_public_key_sha256").takeIf { it.isNotBlank() }?.let { value ->
+        val pins = value.split(',', '\n', '\r').map { it.trim() }.filter { it.isNotEmpty() }
+        require(pins.isNotEmpty() && pins.all { pin ->
+            runCatching { java.util.Base64.getDecoder().decode(pin).size == 32 }.getOrDefault(false)
+        }) { "Invalid AnyTLS public-key SHA-256 pin" }
+    }
+}
+
 fun parseAnytls(url: String): AnyTLSBean {
     // https://github.com/anytls/anytls-go/blob/main/docs/uri_scheme.md
     val link = url.replace("anytls://", "https://").toHttpUrlOrNull() ?: error(
-        "invalid anytls link $url"
+        "Invalid AnyTLS link"
     )
+    link.requireSingleShareParameters("sni", "alpn", "fp", "pbk", "sid", "pinSHA256")
+    require(link.username.isNotEmpty() && link.password.isEmpty()) { "Invalid AnyTLS credentials" }
+    require(link.encodedPath == "/") { "Unsupported AnyTLS URI path" }
     return AnyTLSBean().apply {
         serverAddress = link.host
         serverPort = link.port
@@ -136,10 +154,9 @@ fun parseAnytls(url: String): AnyTLSBean {
         for ((key, parameter) in listOf("reality_public_key" to "pbk", "reality_short_id" to "sid", "certificate_public_key_sha256" to "pinSHA256")) {
             link.queryParameter(parameter)?.takeIf { it.isNotBlank() }?.let { extra.put(key,it) }
         }
+        validateAnyTlsShareExtras(extra, sni)
         tlsExtras = extra.toString()
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it.equals("true", ignoreCase = true)
-        }
+        readShareInsecure(link)?.let { allowInsecure = it }
         link.queryParameter("fp")?.let {
             utlsFingerprint = it
         }

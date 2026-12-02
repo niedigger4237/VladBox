@@ -82,6 +82,72 @@ class XrayAdditionalImportTest {
         assertEquals("salamander", hy.hy2ObfsType)
     }
 
+    @Test fun rejectsMalformedAdditionalProxyCredentials() {
+        val configs = listOf(
+            """{"protocol":"socks","settings":{"address":"example.org","port":1080,"user":123,"pass":"p"}}""",
+            """{"protocol":"http","settings":{"servers":[{"address":"example.org","port":443,"users":[{"user":"u","pass":true}]}]}}""",
+            """{"protocol":"shadowsocks","settings":{"address":"example.org","port":443,"method":"aes-256-gcm","password":123}}""",
+            """{"protocol":"socks","settings":{"address":"example.org","port":1080},"streamSettings":{"network":"raw","method":"ws"}}"""
+        )
+        for (config in configs) assertTrue(config, runCatching { XrayJsonImport.parse(JSONObject(config)) }.isFailure)
+    }
+
+    private fun wireguardFixture(): JSONObject {
+        val key = Base64.getEncoder().encodeToString(ByteArray(32) { (it + 1).toByte() })
+        val peer = JSONObject().put("endpoint", "[2001:db8::1]:51820").put("publicKey", key)
+            .put("keepAlive", 25).put("allowedIPs", org.json.JSONArray(listOf("0.0.0.0/0", "::/0")))
+        return JSONObject().put("protocol", "wireguard").put("settings", JSONObject()
+            .put("secretKey", key).put("address", org.json.JSONArray(listOf("10.0.0.2/32", "fd00::2/128")))
+            .put("peers", org.json.JSONArray().put(peer)).put("mtu", 1380)
+            .put("reserved", org.json.JSONArray(listOf(1, 2, 255))))
+    }
+
+    @Test fun validatesWireguardBoundsAndAddresses() {
+        val original = wireguardFixture()
+        val good = XrayJsonImport.parse(original).single() as WireGuardBean
+        assertEquals("2001:db8::1", good.serverAddress)
+        assertEquals(51820, good.serverPort.toInt())
+        assertEquals(1380, good.mtu.toInt())
+        assertEquals(25, good.persistentKeepalive.toInt())
+        assertEquals("1,2,255", good.reserved)
+        val invalidSettings = listOf(
+            "mtu" to 65536, "mtu" to "bad", "workers" to -1, "noKernelTun" to "true",
+            "address" to org.json.JSONArray(listOf("not-an-ip/32")),
+            "address" to org.json.JSONArray(listOf("10.0.0.2/33")),
+            "reserved" to org.json.JSONArray(listOf(1, 2.5, 3))
+        )
+        for ((field, value) in invalidSettings) {
+            val config = wireguardFixture()
+            config.getJSONObject("settings").put(field, value)
+            assertTrue(field, runCatching { XrayJsonImport.parse(config) }.isFailure)
+        }
+        for ((field, value) in listOf("keepAlive" to 65536, "keepAlive" to "bad",
+            "endpoint" to "2001:db8::1:51820", "allowedIPs" to org.json.JSONArray(listOf("fd00::/129")))) {
+            val config = wireguardFixture()
+            config.getJSONObject("settings").getJSONArray("peers").getJSONObject(0).put(field, value)
+            assertTrue(field, runCatching { XrayJsonImport.parse(config) }.isFailure)
+        }
+    }
+
+    @Test fun validatesHysteria2AuthVersionAndTls() {
+        fun config(auth: Any, version: Any, tls: JSONObject): JSONObject =
+            JSONObject().put("protocol", "hysteria").put("settings", JSONObject()
+                .put("address", "example.org").put("port", 443).put("version", version))
+                .put("streamSettings", JSONObject().put("network", "hysteria").put("security", "tls")
+                    .put("hysteriaSettings", JSONObject().put("auth", auth).put("version", 2))
+                    .put("tlsSettings", tls))
+        val good = XrayJsonImport.parse(config("user:pass", 2,
+            JSONObject().put("alpn", org.json.JSONArray().put("h3")).put("allowInsecure", false))).single() as HysteriaBean
+        assertEquals("user:pass", good.authPayload)
+        assertEquals("h3", good.alpn)
+        assertFalse(good.allowInsecure)
+        for (bad in listOf(
+            config(123, 2, JSONObject()), config("pass", 2.5, JSONObject()),
+            config("pass", 2, JSONObject().put("allowInsecure", "true")),
+            config("pass", 2, JSONObject().put("alpn", org.json.JSONArray().put("h2")))
+        )) assertTrue(runCatching { XrayJsonImport.parse(bad) }.isFailure)
+    }
+
     @Test fun refusesAmbiguousAndUnsupportedSettings() {
         val examples = listOf(
             """{"protocol":"socks","settings":{"servers":[{"address":"a.example","port":1080},{"address":"b.example","port":1080}]}}""",

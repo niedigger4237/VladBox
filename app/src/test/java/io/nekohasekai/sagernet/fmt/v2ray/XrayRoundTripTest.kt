@@ -1,6 +1,10 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.widget.ProfileQrPayload
+import io.nekohasekai.sagernet.widget.QrRoundTripFixture
+import kotlinx.coroutines.runBlocking
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.hysteria.HysteriaBean
 import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
@@ -200,6 +204,62 @@ class XrayRoundTripTest {
         })
         assertStream(pq, roundTrip(pq, format) as VMessBean)
         assertTrue(runCatching { XrayJsonExport.build(pq, XrayJsonExport.Format.LEGACY) }.isFailure)
+    }
+
+    @Test fun xrayQrRoundTripForSupportedProtocolFamilies() = runBlocking {
+        val profiles = listOf(
+            ready(VMessBean().apply {
+                uuid = id; alterId = -1; vlessEncryption = "none"; type = "xhttp"
+                security = "tls"; sni = "tls.example.org"; realityPubKey = realityKey
+                realityShortId = "abcd"; utlsFingerprint = "firefox"; path = "/x"; xhttpMode = "stream-one"
+                xhttpExtra = """{"x_padding_bytes":"120-240"}"""
+            }),
+            ready(VMessBean().apply {
+                uuid = id; alterId = 0; encryption = "aes-128-gcm"; type = "ws"
+                security = "tls"; sni = "tls.example.org"; host = "cdn.example.org"; path = "/ws"
+            }),
+            ready(TrojanBean().apply { password = "p@ss"; type = "grpc"; path = "fixture"; security = "tls"; sni = "tls.example.org" }),
+            ready(HttpBean().apply { username = "fixture"; password = "p@ss"; security = "tls"; sni = "tls.example.org" }),
+            ready(SOCKSBean().apply { username = "fixture"; password = "p@ss" }),
+            ready(ShadowsocksBean().apply { method = "aes-256-gcm"; password = "p@ss" }),
+            ready(WireGuardBean().apply {
+                privateKey = key; peerPublicKey = key; localAddress = "10.0.0.2/32"
+                mtu = 1380; persistentKeepalive = 17; reserved = "1,2,3"
+            }),
+            ready(HysteriaBean().apply { protocolVersion = 2; serverPorts = "443"; authPayload = "fixture"; sni = "tls.example.org" })
+        )
+        for (source in profiles) for (format in XrayJsonExport.Format.values()) {
+            if (source is HysteriaBean && format == XrayJsonExport.Format.LEGACY) continue
+            val qrFormat = if (format == XrayJsonExport.Format.MODERN)
+                ProfileQrPayload.Format.XRAY_MODERN else ProfileQrPayload.Format.XRAY_LEGACY
+            val parsed = QrRoundTripFixture.roundTrip(ProxyEntity().putBean(source), qrFormat)
+            assertTrue(parsed.managed)
+            assertEquals(1, parsed.count)
+            val back = parsed.beans.single()
+            assertEquals(source.javaClass, back.javaClass)
+            assertEquals(source.name, back.name)
+            assertEquals(source.serverAddress, back.serverAddress)
+            assertEquals(source.serverPort, back.serverPort)
+            assertEquals(tree(XrayJsonExport.build(source, format)), tree(XrayJsonExport.build(back, format)))
+            when (source) {
+                is VMessBean -> {
+                    back as VMessBean
+                    assertEquals(source.uuid, back.uuid); assertEquals(source.alterId, back.alterId)
+                    assertEquals(source.encryption, back.encryption); assertStream(source, back)
+                }
+                is TrojanBean -> { back as TrojanBean; assertEquals(source.password, back.password); assertStream(source, back) }
+                is HttpBean -> { back as HttpBean; assertEquals(source.username, back.username); assertEquals(source.password, back.password) }
+                is SOCKSBean -> { back as SOCKSBean; assertEquals(source.username, back.username); assertEquals(source.password, back.password) }
+                is ShadowsocksBean -> { back as ShadowsocksBean; assertEquals(source.method, back.method); assertEquals(source.password, back.password) }
+                is WireGuardBean -> {
+                    back as WireGuardBean
+                    assertEquals(source.privateKey, back.privateKey); assertEquals(source.peerPublicKey, back.peerPublicKey)
+                    assertEquals(source.mtu, back.mtu); assertEquals(source.persistentKeepalive, back.persistentKeepalive)
+                    assertEquals(source.reserved, back.reserved)
+                }
+                is HysteriaBean -> { back as HysteriaBean; assertEquals(source.authPayload, back.authPayload); assertEquals(source.serverPorts, back.serverPorts) }
+            }
+        }
     }
 
     @Test fun rejectsUnrepresentableSettings() {

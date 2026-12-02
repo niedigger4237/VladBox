@@ -101,6 +101,7 @@ import io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity
 import io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity
 import io.nekohasekai.sagernet.widget.QRCodeDialog
+import io.nekohasekai.sagernet.widget.ProfileQrPayload
 import io.nekohasekai.sagernet.widget.UndoSnackbarManager
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
@@ -380,7 +381,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
     suspend fun import(proxies: List<AbstractBean>, xrayProfiles: Boolean = false, xrayChains: List<XrayJsonImport.ImportedChain> = emptyList()) {
         val targetId = DataStore.selectedGroupForImport()
-        if (xrayChains.isNotEmpty()) {
+        if (xrayProfiles || xrayChains.isNotEmpty()) {
             ProfileManager.createImportedChains(targetId, proxies, xrayChains)
         } else {
             for (proxy in proxies) ProfileManager.createProfile(targetId, proxy)
@@ -1693,32 +1694,28 @@ class ConfigurationFragment @JvmOverloads constructor(
                         val popup = PopupMenu(requireContext(), anchor, android.view.Gravity.END)
                         popup.menuInflater.inflate(R.menu.profile_share_menu, popup.menu)
 
-                        when {
-                            !proxyEntity.haveStandardLink() -> {
-                                popup.menu.findItem(R.id.action_group_qr).subMenu?.removeItem(R.id.action_standard_qr)
-                                popup.menu.findItem(R.id.action_group_clipboard).subMenu?.removeItem(
-                                    R.id.action_standard_clipboard
-                                )
-                            }
-
-                            !proxyEntity.haveLink() && proxyEntity.type != ProxyEntity.TYPE_CHAIN -> {
-                                popup.menu.removeItem(R.id.action_group_qr)
-                                popup.menu.removeItem(R.id.action_group_clipboard)
-                            }
+                        if (!ProfileQrPayload.supports(proxyEntity, ProfileQrPayload.Format.STANDARD)) {
+                            popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_standard_qr)
+                            popup.menu.findItem(R.id.action_group_clipboard)?.subMenu?.removeItem(R.id.action_standard_clipboard)
+                        }
+                        if (!ProfileQrPayload.supports(proxyEntity, ProfileQrPayload.Format.SN)) {
+                            popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_universal_qr)
+                            popup.menu.findItem(R.id.action_group_clipboard)?.subMenu?.removeItem(R.id.action_universal_clipboard)
                         }
 
                         if (proxyEntity.nekoBean != null) {
                             popup.menu.removeItem(R.id.action_group_configuration)
+                            popup.menu.removeItem(R.id.action_group_qr)
+                            popup.menu.removeItem(R.id.action_group_clipboard)
                         } else {
-                            val bean = proxyEntity.requireBean()
-                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.MODERN)) {
+                            if (!ProfileQrPayload.supports(proxyEntity, ProfileQrPayload.Format.XRAY_MODERN)) {
                                 popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_qr)
                                 popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
                                     removeItem(R.id.action_xray_export_clipboard)
                                     removeItem(R.id.action_xray_export_file)
                                 }
                             }
-                            if (!XrayJsonExport.supports(bean, XrayJsonExport.Format.LEGACY)) {
+                            if (!ProfileQrPayload.supports(proxyEntity, ProfileQrPayload.Format.XRAY_LEGACY)) {
                                 popup.menu.findItem(R.id.action_group_qr)?.subMenu?.removeItem(R.id.action_xray_legacy_qr)
                                 popup.menu.findItem(R.id.action_group_configuration)?.subMenu?.apply {
                                     removeItem(R.id.action_xray_legacy_clipboard)
@@ -1739,9 +1736,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
             }
 
-            var currentName = ""
-            fun showCode(link: String) {
-                QRCodeDialog(link, currentName).showAllowingStateLoss(parentFragmentManager)
+            fun showCode(link: String, displayName: String) {
+                QRCodeDialog(link, displayName).showAllowingStateLoss(parentFragmentManager)
             }
 
             fun export(link: String) {
@@ -1752,13 +1748,13 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override fun onMenuItemClick(item: MenuItem): Boolean {
                 try {
-                    currentName = entity.displayName()!!
+                    val displayName = entity.displayName()!!
                     when (item.itemId) {
-                        R.id.action_standard_qr -> showCode(entity.toStdLink())
+                        R.id.action_standard_qr -> showCode(ProfileQrPayload.build(entity, ProfileQrPayload.Format.STANDARD), displayName)
                         R.id.action_xray_qr, R.id.action_xray_legacy_qr -> showCode(
-                            XrayJsonExport.build(entity.requireBean(),
-                                if (item.itemId == R.id.action_xray_legacy_qr) XrayJsonExport.Format.LEGACY
-                                else XrayJsonExport.Format.MODERN).toString()
+                            ProfileQrPayload.build(entity,
+                                if (item.itemId == R.id.action_xray_legacy_qr) ProfileQrPayload.Format.XRAY_LEGACY
+                                else ProfileQrPayload.Format.XRAY_MODERN), displayName
                         )
                         R.id.action_standard_clipboard -> export(entity.toStdLink())
                         R.id.action_universal_qr, R.id.action_universal_clipboard -> {
@@ -1771,15 +1767,17 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
                                             "Group front/landing proxies cannot be represented by portable chain export"
                                         }
-                                        val link = io.nekohasekai.sagernet.fmt.PortableChainBundle.export(listOf(selected)) {
+                                        val link = ProfileQrPayload.build(selected, ProfileQrPayload.Format.SN) {
                                             ProfileManager.getProfile(it)
                                         }
-                                        onMainDispatcher { if (qr) showCode(link) else export(link) }
+                                        onMainDispatcher { if (qr) showCode(link, displayName) else export(link) }
                                     } catch (e: Exception) {
                                         onMainDispatcher { (activity as? MainActivity)?.snackbar(e.readableMessage)?.show() }
                                     }
                                 }
-                            } else if (item.itemId == R.id.action_universal_qr) showCode(entity.requireBean().toUniversalLink())
+                            } else if (item.itemId == R.id.action_universal_qr) showCode(
+                                ProfileQrPayload.build(entity, ProfileQrPayload.Format.SN), displayName
+                            )
                             else export(entity.requireBean().toUniversalLink())
                         }
 

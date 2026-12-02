@@ -240,6 +240,12 @@ object RawUpdater : GroupUpdater() {
         require(!normalized.lineSequence().any { it.trim().startsWith(io.nekohasekai.sagernet.fmt.PortableChainBundle.PREFIX) }) {
             "Import SN chain bundles separately"
         }
+        // Preserve errors for a single SN profile instead of falling back
+        // to generic link parsing, which intentionally tolerates bad list entries.
+        if (normalized.startsWith("sn://") && !normalized.startsWith("sn://subscription?") &&
+            normalized.none { it.isWhitespace() }) {
+            return listOf(io.nekohasekai.sagernet.fmt.parseUniversal(normalized))
+        }
         // A single VLESS URI is unambiguous. Keep its parse error instead of
         // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
         if (normalized.startsWith("vless://", ignoreCase = true) &&
@@ -252,10 +258,10 @@ object RawUpdater : GroupUpdater() {
 
         // Detect Xray before generic JSON/YAML and preserve its validation errors.
         // JSONTokener also accepts bare words; only structured JSON is a config.
-        val jsonCandidate = if (normalized.startsWith("{") || normalized.startsWith("[")) {
-            runCatching { JSONTokener(normalized).nextValue() }.getOrNull()
-        } else null
+        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized) else null
+        val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
+            require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
         }
 

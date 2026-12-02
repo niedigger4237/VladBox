@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.ProxyChainTransportPolicy
+import io.nekohasekai.sagernet.fmt.describeChainTransport
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
@@ -64,6 +66,24 @@ object XrayJsonImport {
     private fun required(value: JSONObject, key: String): String =
         value.optString(key).takeIf { it.isNotBlank() } ?: throw IllegalArgumentException("Missing Xray $key")
 
+    // Account values are not interchangeable: JSONObject.optString/optInt
+    // would otherwise coerce malformed credentials or replace an invalid alterId.
+    private fun accountString(value: JSONObject, key: String, fallback: String = ""): String {
+        if (!value.has(key) || value.isNull(key)) return fallback
+        return value.opt(key) as? String ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun requiredAccountString(value: JSONObject, key: String): String =
+        accountString(value, key).takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("Missing Xray $key")
+
+    private fun accountAlterId(value: JSONObject): Int {
+        if (!value.has("alterId") || value.isNull("alterId")) return 0
+        val raw = value.opt("alterId")
+        return raw?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw IllegalArgumentException("Invalid Xray alterId")
+    }
+
     private fun stringList(value: JSONObject, key: String): String = when (val v = value.opt(key)) {
         null, JSONObject.NULL -> ""
         is String -> v
@@ -78,10 +98,11 @@ object XrayJsonImport {
     private fun dependency(outbound: JSONObject): String {
         val legacy = obj(outbound, "proxySettings")
         val sock = obj(obj(outbound, "streamSettings"), "sockopt")
-        val tag = legacy.optString("tag")
-        val dialer = sock.optString("dialerProxy")
+        val tag = accountString(legacy, "tag")
+        val dialer = accountString(sock, "dialerProxy")
         checkKeys(legacy, setOf("tag", "transportLayer"), "proxySettings")
-        require(!active(legacy) || (tag.isNotBlank() && legacy.optBoolean("transportLayer"))) {
+        val transportLayer = transportBoolean(legacy, "transportLayer")
+        require(!active(legacy) || (tag.isNotBlank() && transportLayer)) {
             "Legacy Xray proxySettings requires transportLayer=true for equivalent conversion"
         }
         require(tag.isBlank() || dialer.isBlank()) { "Conflicting Xray proxySettings and dialerProxy" }
@@ -110,7 +131,7 @@ object XrayJsonImport {
         require(proxies.isNotEmpty()) { "No supported Xray client outbounds" }
         val tagged = linkedMapOf<String, JSONObject>()
         for (outbound in outbounds) {
-            val tag = outbound.optString("tag")
+            val tag = accountString(outbound, "tag")
             if (tag.isNotBlank()) require(tagged.put(tag, outbound) == null) { "Duplicate Xray outbound tag: $tag" }
             if (outbound.optString("protocol") in helpers) {
                 require(dependency(outbound).isBlank()) { "Chained Xray helper outbound is unsupported" }
@@ -142,7 +163,7 @@ object XrayJsonImport {
             if (dependencies[index].isNotBlank() && active(sock.opt("tcpFastOpen"))) {
                 throw IllegalArgumentException("Xray chained tcpFastOpen has no equivalent on an inner dialer")
             }
-            require(!obj(outbound, "mux").optBoolean("enabled")) { "Xray Mux.Cool is not equivalent to sing-box multiplex" }
+            require(!transportBoolean(obj(outbound, "mux"), "enabled")) { "Xray Mux.Cool is not equivalent to sing-box multiplex" }
             checkKeys(outbound, setOf("protocol", "tag", "settings", "streamSettings", "mux", "proxySettings", "remarks", "name"), "outbound")
             val settings = outbound.getJSONObject("settings")
             val tagName = meaningfulTag(outbound)
@@ -156,12 +177,12 @@ object XrayJsonImport {
                     } else tagName.ifBlank { endpointName }
                 }
             }
+            val localStream = JSONObject(stream.toString())
+            localStream.optJSONObject("sockopt")?.remove("dialerProxy")
             if (protocol !in originalProtocols) {
-                // These protocols have not yet been verified in mixed Xray chains.
-                require(orders.none { it.size > 1 && index in it }) {
-                    "Xray chains containing $protocol require explicit conversion"
-                }
-                val bean = readAdditional(protocol, settings, stream)
+                // The dependency is represented by ChainBean for native
+                // additional outbounds/endpoints as well.
+                val bean = readAdditional(protocol, settings, localStream)
                 assignName(bean)
                 bean.initializeDefaultValues()
                 return@mapIndexed bean
@@ -183,41 +204,50 @@ object XrayJsonImport {
                 require(users.size == 1) { "Multiple users require explicit Xray balancing conversion" }
                 users.single()
             }
-            checkKeys(user, setOf("address", "port", "id", "password", "level", "email", "flow", "encryption", "security", "alterId"), "account")
-            val address = required(server, "address")
-            val port = server.opt("port")?.toString()?.toIntOrNull()
-            require(port != null && port in 1..65535) { "Invalid Xray server port" }
+            val accountKeys = when (protocol) {
+                "vless" -> setOf("id", "flow", "encryption", "alterId")
+                "vmess" -> setOf("id", "security", "alterId")
+                else -> setOf("password")
+            } + setOf("level", "email") + if (user === server) setOf("address", "port") else emptySet()
+            checkKeys(user, accountKeys, "$protocol account")
+            val address = requiredAccountString(server, "address")
+            val port = checkedPort(server)
             val bean: StandardV2RayBean = if (protocol == "trojan") {
-                require(user.optString("flow").isEmpty()) { "Trojan flow is unsupported" }
-                TrojanBean().apply { password = required(user, "password") }
+                TrojanBean().apply { password = requiredAccountString(user, "password") }
             } else {
                 VMessBean().apply {
-                    uuid = required(user, "id")
-                    alterId = if (protocol == "vless") -1 else user.optInt("alterId", 0)
-                    require(protocol == "vless" || alterId >= 0) { "Invalid VMess alterId" }
+                    uuid = requiredAccountString(user, "id")
+                    val importedAlterId = accountAlterId(user)
+                    alterId = if (protocol == "vless") -1 else importedAlterId
                     if (protocol == "vless") {
-                        require(user.optInt("alterId", 0) == 0) { "Unexpected VLESS alterId" }
-                        val flow = user.optString("flow")
-                        require(flow in setOf("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")) { "Unsupported VLESS flow" }
-                        encryption = flow.removeSuffix("-udp443")
-                        vlessEncryption = user.optString("encryption", "none")
-                    } else encryption = user.optString("security", "auto")
+                        require(importedAlterId == 0) { "Unexpected VLESS alterId" }
+                        val flow = accountString(user, "flow")
+                        // The managed sing-box flow cannot preserve the Xray UDP/443 override.
+                        require(flow in setOf("", "xtls-rprx-vision")) { "Unsupported VLESS flow" }
+                        encryption = flow
+                        vlessEncryption = accountString(user, "encryption", "none")
+                    } else encryption = accountString(user, "security", "auto")
                 }
             }
             bean.serverAddress = address
             bean.serverPort = port
             assignName(bean)
             bean.initializeDefaultValues()
-            val localStream = JSONObject(stream.toString())
-            localStream.optJSONObject("sockopt")?.remove("dialerProxy")
             readStream(bean, localStream)
             bean.initializeDefaultValues()
-            if (bean.type == "xhttp" && dependencies[index].isNotBlank()) {
+            if (bean.type == "xhttp") {
                 val extra = XhttpExtra.toSingBox(bean.xhttpExtra, bean.xhttpMode, bean.realityPubKey.isNotBlank())
                 val download = extra["download"] as? Map<*, *>
                 require(download?.get("detour") == null) { "Independent XHTTP download detour requires explicit conversion" }
             }
             bean
+        }
+        // Same physical ingress -> exit policy as ConfigBuilder. Imported
+        // Hysteria profiles are restricted to native Hysteria2 options.
+        for (order in orders) if (order.size > 1) {
+            ProxyChainTransportPolicy.validate(order.map { i ->
+                describeChainTransport(beans[i], beans[i].name)
+            })
         }
         val chainNames = mutableSetOf<String>()
         val chains = orders.mapIndexedNotNull { index, order ->
@@ -263,16 +293,18 @@ object XrayJsonImport {
             }
             users.getJSONObject(0).also { checkKeys(it, setOf("user", "pass", "level", "email"), "proxy account") }
         } else server
-        val user = account.optString("user")
-        val pass = account.optString("pass")
+        val user = accountString(account, "user")
+        val pass = accountString(account, "pass")
         require(user.isNotBlank() || pass.isEmpty()) { "Xray password requires a username" }
         return user to pass
     }
 
     private fun plainStream(stream: JSONObject) {
         checkKeys(stream, setOf("network", "method", "security", "sockopt"), "plain proxy stream")
-        require(stream.optString("network").ifBlank { stream.optString("method", "tcp") } in setOf("tcp", "raw", "") &&
-            stream.optString("security", "none") in setOf("none", "")) { "Unsupported Xray proxy transport or TLS" }
+        val network = accountString(stream, "network")
+        val method = accountString(stream, "method")
+        require(network in setOf("tcp", "raw", "") && method in setOf("tcp", "raw", "") &&
+            accountString(stream, "security", "none") in setOf("none", "")) { "Unsupported Xray proxy transport or TLS" }
         checkKeys(obj(stream, "sockopt"), setOf("domainStrategy", "happyEyeballs"), "plain proxy socket")
     }
 
@@ -284,28 +316,68 @@ object XrayJsonImport {
         return Base64.getEncoder().encodeToString(bytes)
     }
 
+    private fun boundedInt(value: JSONObject, key: String, fallback: Int, min: Int, max: Int): Int {
+        if (!value.has(key) || value.isNull(key)) return fallback
+        val number = value.opt(key)?.toString()?.toIntOrNull()
+        require(number != null && number in min..max) { "Invalid Xray $key" }
+        return number
+    }
+
+    private fun wireguardAddresses(value: JSONObject, key: String): String {
+        val addresses = XrayTlsImport.list(value, key)
+        require(addresses.isNotEmpty()) { "Missing or empty Xray WireGuard $key" }
+        for (address in addresses) {
+            val parts = address.split('/')
+            require(parts.size in 1..2) { "Invalid Xray WireGuard $key" }
+            val ip = parts[0]
+            // Check numeric literals only; never resolve a hostname during import.
+            val ipv6 = ':' in ip
+            val valid = if (ipv6) {
+                ip.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' || it == ':' || it == '.' } &&
+                    runCatching { java.net.InetAddress.getByName(ip) }.isSuccess
+            } else {
+                val octets = ip.split('.')
+                octets.size == 4 && octets.all { part ->
+                    part.isNotEmpty() && part.all { it in '0'..'9' } &&
+                        (part.toIntOrNull()?.let { it in 0..255 } == true)
+                }
+            }
+            require(valid) { "Invalid Xray WireGuard $key address" }
+            if (parts.size == 2) {
+                val prefix = parts[1].toIntOrNull()
+                require(prefix != null && prefix in 0..(if (ipv6) 128 else 32)) { "Invalid Xray WireGuard $key prefix" }
+            }
+        }
+        return addresses.joinToString(",")
+    }
+
     private fun readAdditional(protocol: String, settings: JSONObject, stream: JSONObject): AbstractBean {
         if (protocol == "wireguard") {
             plainStream(stream)
             checkKeys(settings, setOf("secretKey", "address", "peers", "mtu", "reserved", "noKernelTun", "workers", "domainStrategy"), "WireGuard")
             // Kernel mode and worker tuning are local implementation settings.
-            require(settings.optInt("workers") >= 0) { "Invalid Xray WireGuard workers" }
+            boundedInt(settings, "workers", 0, 0, Int.MAX_VALUE)
+            transportBoolean(settings, "noKernelTun")
             val peers = objects(settings.getJSONArray("peers"))
             require(peers.size == 1) { "Multiple WireGuard peers require explicit conversion" }
             val peer = peers.single()
             checkKeys(peer, setOf("publicKey", "preSharedKey", "endpoint", "keepAlive", "allowedIPs"), "WireGuard peer")
-            val endpoint = required(peer, "endpoint")
-            val host = endpoint.substringBeforeLast(':', "").removePrefix("[").removeSuffix("]")
+            val endpoint = requiredAccountString(peer, "endpoint")
+            val rawHost = endpoint.substringBeforeLast(':', "")
+            val host = rawHost.removePrefix("[").removeSuffix("]")
             val port = endpoint.substringAfterLast(':', "").toIntOrNull()
-            require(host.isNotBlank() && port != null && port in 1..65535) { "Invalid Xray WireGuard endpoint" }
-            val local = stringList(settings, "address")
-            require(local.isNotBlank()) { "Missing Xray WireGuard local addresses" }
+            require(host.isNotBlank() && host.none { it.isWhitespace() || it in "[]/" } &&
+                (if (':' in host) rawHost == "[$host]" else rawHost == host) &&
+                port != null && port in 1..65535) { "Invalid Xray WireGuard endpoint" }
+            val local = wireguardAddresses(settings, "address")
             val allowed = if (peer.has("allowedIPs") && !peer.isNull("allowedIPs"))
-                stringList(peer, "allowedIPs") else "0.0.0.0/0,::/0"
-            require(allowed.isNotBlank()) { "Empty Xray WireGuard allowed IPs" }
+                wireguardAddresses(peer, "allowedIPs") else "0.0.0.0/0,::/0"
             val reservedBytes = when (val raw = settings.opt("reserved")) {
                 null, JSONObject.NULL -> emptyList()
-                is JSONArray -> (0 until raw.length()).map { raw.getInt(it) }
+                is JSONArray -> (0 until raw.length()).map {
+                    raw.opt(it)?.toString()?.toIntOrNull()
+                        ?: throw IllegalArgumentException("Invalid Xray WireGuard reserved byte")
+                }
                 is String -> Base64.getDecoder().decode(raw).map { it.toInt() and 255 }
                 else -> throw IllegalArgumentException("Invalid Xray WireGuard reserved")
             }
@@ -316,29 +388,29 @@ object XrayJsonImport {
                 serverAddress = host
                 serverPort = port
                 localAddress = local
-                privateKey = wireguardKey(required(settings, "secretKey"))
-                peerPublicKey = wireguardKey(required(peer, "publicKey"))
-                peerPreSharedKey = peer.optString("preSharedKey").let { if (it.isBlank()) "" else wireguardKey(it) }
+                privateKey = wireguardKey(requiredAccountString(settings, "secretKey"))
+                peerPublicKey = wireguardKey(requiredAccountString(peer, "publicKey"))
+                peerPreSharedKey = accountString(peer, "preSharedKey").let { if (it.isBlank()) "" else wireguardKey(it) }
                 wgAllowedIps = allowed
-                mtu = settings.optInt("mtu", 1420).let { if (it == 0) 1420 else it }
-                persistentKeepalive = peer.optInt("keepAlive", 0)
-                require(mtu > 0 && persistentKeepalive >= 0) { "Invalid Xray WireGuard MTU or keepalive" }
+                mtu = boundedInt(settings, "mtu", 1420, 0, 65535).let { if (it == 0) 1420 else it }
+                persistentKeepalive = boundedInt(peer, "keepAlive", 0, 0, 65535)
                 reserved = reservedBytes.joinToString(",")
                 system = false
             }
         }
         if (protocol == "hysteria") {
             checkKeys(settings, setOf("version", "address", "port"), "Hysteria")
-            require(settings.optInt("version") == 2 && stream.optString("network") == "hysteria" &&
-                stream.optString("security") == "tls") { "Only Xray Hysteria2 with TLS is supported" }
+            require(boundedInt(settings, "version", 0, 0, Int.MAX_VALUE) == 2 &&
+                accountString(stream, "network") == "hysteria" && accountString(stream, "security") == "tls") { "Only Xray Hysteria2 with TLS is supported" }
             checkKeys(stream, setOf("network", "security", "hysteriaSettings", "tlsSettings", "finalmask", "sockopt"), "Hysteria2 stream")
             checkKeys(obj(stream, "sockopt"), setOf("domainStrategy", "happyEyeballs"), "Hysteria2 socket")
             val hy = obj(stream, "hysteriaSettings")
             checkKeys(hy, setOf("version", "auth"), "Hysteria2")
-            require(hy.optInt("version", 2) == 2) { "Unsupported Xray Hysteria version" }
-            val tls = obj(stream, "tlsSettings")
+            require(boundedInt(hy, "version", 2, 0, Int.MAX_VALUE) == 2) { "Unsupported Xray Hysteria version" }
+            val tls = XrayTlsImport.options(stream, "tls")
             checkKeys(tls, setOf("serverName", "alpn", "allowInsecure"), "Hysteria2 TLS")
-            require(stringList(tls, "alpn") in setOf("", "h3")) { "Unsupported Hysteria2 ALPN" }
+            val alpnValues = XrayTlsImport.list(tls, "alpn")
+            require(alpnValues.isEmpty() || alpnValues == listOf("h3")) { "Unsupported Hysteria2 ALPN" }
             val mask = obj(stream, "finalmask")
             checkKeys(mask, setOf("udp"), "Hysteria2 finalmask")
             val masks = mask.optJSONArray("udp")?.let(::objects).orEmpty()
@@ -347,21 +419,21 @@ object XrayJsonImport {
             }
             val obfs = masks.singleOrNull()?.let {
                 checkKeys(it, setOf("type", "settings"), "Hysteria2 mask")
-                require(it.optString("type") == "salamander") { "Unsupported Hysteria2 mask" }
+                require(accountString(it, "type") == "salamander") { "Unsupported Hysteria2 mask" }
                 val opts = obj(it, "settings")
                 checkKeys(opts, setOf("password"), "Salamander")
-                required(opts, "password")
+                requiredAccountString(opts, "password")
             }.orEmpty()
             return HysteriaBean().apply {
                 protocolVersion = 2
-                serverAddress = required(settings, "address")
+                serverAddress = requiredAccountString(settings, "address")
                 serverPort = checkedPort(settings)
                 serverPorts = serverPort.toString()
-                authPayload = required(hy, "auth")
+                authPayload = requiredAccountString(hy, "auth")
                 authPayloadType = HysteriaBean.TYPE_STRING
-                sni = tls.optString("serverName")
-                alpn = stringList(tls, "alpn")
-                allowInsecure = tls.optBoolean("allowInsecure")
+                sni = XrayTlsImport.string(tls, "serverName")
+                alpn = alpnValues.joinToString(",")
+                allowInsecure = XrayTlsImport.bool(tls, "allowInsecure")
                 obfuscation = obfs
                 hy2ObfsType = "salamander"
             }
@@ -387,18 +459,18 @@ object XrayJsonImport {
                 plainStream(stream)
                 checkKeys(server, setOf("address", "port", "method", "password", "level", "email"), "Shadowsocks")
                 ShadowsocksBean().apply {
-                    method = required(server, "method")
+                    method = requiredAccountString(server, "method")
                     require(method in setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305",
                         "chacha20-poly1305", "xchacha20-ietf-poly1305", "xchacha20-poly1305",
                         "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm", "2022-blake3-chacha20-poly1305")) {
                         "Unsupported Xray Shadowsocks cipher"
                     }
-                    password = required(server, "password")
+                    password = requiredAccountString(server, "password")
                 }
             }
             else -> error("Unsupported Xray protocol")
         }
-        bean.serverAddress = required(server, "address")
+        bean.serverAddress = requiredAccountString(server, "address")
         bean.serverPort = checkedPort(server)
         bean.initializeDefaultValues()
         if (bean is HttpBean) {
@@ -408,38 +480,60 @@ object XrayJsonImport {
         return bean
     }
 
+    private fun transportBoolean(value: JSONObject, key: String): Boolean {
+        if (!value.has(key) || value.isNull(key)) return false
+        return value.opt(key) as? Boolean ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun transportSeconds(value: JSONObject, key: String): Int {
+        if (!value.has(key) || value.isNull(key)) return 0
+        return value.opt(key)?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun kcpNumber(value: JSONObject, key: String): String {
+        if (!value.has(key) || value.isNull(key)) return ""
+        val number = value.opt(key)?.toString()?.toLongOrNull()
+        require(number != null && number in 1L..4294967295L) { "Invalid Xray mKCP $key" }
+        return number.toString()
+    }
+
     private fun readStream(bean: StandardV2RayBean, stream: JSONObject) {
-        val network = stream.optString("network").ifBlank { stream.optString("method", "tcp") }
-        val security = stream.optString("security", "none")
-        val tls = when (security) {
-            "none", "" -> { bean.security = "none"; JSONObject() }
-            "tls", "reality" -> {
-                bean.security = "tls"
-                obj(stream, if (security == "tls") "tlsSettings" else "realitySettings")
-            }
-            else -> throw IllegalArgumentException("Unsupported Xray stream security: $security")
+        fun normalizedNetwork(value: String) = when (value) {
+            "raw" -> "tcp"
+            "splithttp" -> "xhttp"
+            "mkcp" -> "kcp"
+            else -> value
         }
+        val namedNetwork = accountString(stream, "network")
+        val method = accountString(stream, "method")
+        require(namedNetwork.isBlank() || method.isBlank() || normalizedNetwork(namedNetwork) == normalizedNetwork(method)) {
+            "Conflicting Xray network and method"
+        }
+        val network = namedNetwork.ifBlank { method.ifBlank { "tcp" } }
+        val security = XrayTlsImport.string(stream, "security", "none")
+        val tls = XrayTlsImport.options(stream, security)
+        bean.security = if (security in setOf("tls", "reality")) "tls" else "none"
         if (security == "tls") {
-            checkKeys(tls, setOf("serverName", "fingerprint", "allowInsecure", "alpn", "minVersion", "maxVersion", "cipherSuites", "curvePreferences"), "TLS")
-            bean.sni = tls.optString("serverName")
-            bean.utlsFingerprint = tls.optString("fingerprint").takeUnless { it == "none" } ?: ""
-            bean.allowInsecure = tls.optBoolean("allowInsecure")
-            bean.alpn = stringList(tls, "alpn")
-            bean.tlsMinVersion = tls.optString("minVersion")
-            bean.tlsMaxVersion = tls.optString("maxVersion")
-            bean.tlsCipherSuites = tls.optString("cipherSuites").replace(':', ',')
-            bean.tlsCurves = stringList(tls, "curvePreferences")
+            checkKeys(tls, XrayTlsImport.tlsKeys, "TLS")
+            bean.sni = XrayTlsImport.string(tls, "serverName")
+            bean.utlsFingerprint = XrayTlsImport.fingerprint(tls, false)
+            bean.allowInsecure = XrayTlsImport.bool(tls, "allowInsecure")
+            bean.tlsDisableSni = XrayTlsImport.bool(tls, "disableSNI")
+            bean.alpn = XrayTlsImport.list(tls, "alpn").joinToString(",")
+            val (min, max) = XrayTlsImport.versions(tls)
+            bean.tlsMinVersion = min
+            bean.tlsMaxVersion = max
+            bean.tlsCipherSuites = XrayTlsImport.string(tls, "cipherSuites").replace(':', ',')
+            bean.tlsCurves = XrayTlsImport.list(tls, "curvePreferences").joinToString(",")
         } else if (security == "reality") {
-            checkKeys(tls, setOf("serverName", "fingerprint", "publicKey", "password", "shortId", "mldsa65Verify", "pqv", "show", "spiderX", "supportX25519MLKEM768", "support_x25519mlkem768", "support-x25519mlkem768"), "REALITY")
-            bean.sni = tls.optString("serverName")
-            bean.utlsFingerprint = tls.optString("fingerprint", "chrome").ifBlank { "chrome" }
-            require(bean.utlsFingerprint != "none") { "REALITY requires a uTLS fingerprint" }
-            bean.realityPubKey = tls.optString("password").ifBlank { required(tls, "publicKey") }
-            bean.realityShortId = tls.optString("shortId")
-            bean.realityMldsa65Verify = validateRealityMldsa65(tls.optString("mldsa65Verify", tls.optString("pqv")))
-            val hybrid = listOf("supportX25519MLKEM768", "support_x25519mlkem768", "support-x25519mlkem768")
-                .firstNotNullOfOrNull { if (tls.has(it)) tls.opt(it)?.toString() else null }
-            bean.realityHybridMode = parseRealityHybridMode(hybrid)
+            checkKeys(tls, XrayTlsImport.realityKeys, "REALITY")
+            bean.sni = XrayTlsImport.string(tls, "serverName")
+            bean.utlsFingerprint = XrayTlsImport.fingerprint(tls, true)
+            bean.realityPubKey = XrayTlsImport.publicKey(tls)
+            bean.realityShortId = XrayTlsImport.string(tls, "shortId")
+            bean.realityMldsa65Verify = XrayTlsImport.mldsa(tls)
+            bean.realityHybridMode = XrayTlsImport.hybrid(tls)
         }
         val sock = obj(stream, "sockopt")
         // Ignore Xray-specific address selection and connection racing.
@@ -454,12 +548,16 @@ object XrayJsonImport {
         // Xray uses seconds here; negative values have special meanings.
         for ((from, to) in listOf("tcpKeepAliveInterval" to "tcp_keep_alive_interval", "tcpKeepAliveIdle" to "tcp_keep_alive")) {
             if (sock.has(from)) {
-                val seconds = sock.getLong(from)
-                require(seconds >= 0) { "Unsupported Xray $from value" }
+                val seconds = sock.opt(from)?.toString()?.toLongOrNull()
+                require(seconds != null && seconds >= 0) { "Unsupported Xray $from value" }
                 if (seconds > 0) dialer.put(to, "${seconds}s")
             }
         }
         if (dialer.length() > 0) bean.outboundDialer = dialer.toString()
+        require(!(stream.has("rawSettings") && !stream.isNull("rawSettings") &&
+            stream.has("tcpSettings") && !stream.isNull("tcpSettings"))) { "Conflicting Xray RAW/TCP settings" }
+        require(!(stream.has("xhttpSettings") && !stream.isNull("xhttpSettings") &&
+            stream.has("splithttpSettings") && !stream.isNull("splithttpSettings"))) { "Conflicting Xray XHTTP/SplitHTTP settings" }
         val transportKey = when (network) {
             "raw", "tcp" -> if (stream.has("rawSettings")) "rawSettings" else "tcpSettings"
             "ws" -> "wsSettings"
@@ -476,53 +574,62 @@ object XrayJsonImport {
             "tcp" -> {
                 checkKeys(t, setOf("header"), "RAW")
                 val header = obj(t, "header")
-                require(header.optString("type", "none") == "none") { "Xray RAW HTTP header requires separate conversion" }
+                checkKeys(header, setOf("type"), "RAW header")
+                require(accountString(header, "type", "none") == "none") { "Xray RAW HTTP header requires separate conversion" }
             }
             "ws", "httpupgrade" -> {
                 checkKeys(t, setOf("host", "path", "headers"), "HTTP transport")
-                bean.host = t.optString("host")
-                bean.path = t.optString("path", "/")
+                bean.host = accountString(t, "host")
+                bean.path = accountString(t, "path", "/")
+                require(bean.path.substringAfter('?', "").split('&').none { it.substringBefore('=') == "ed" }) {
+                    "Xray transport early data requires explicit conversion"
+                }
                 val headers = obj(t, "headers")
                 val lines = mutableListOf<String>()
+                val seenHeaders = mutableSetOf<String>()
                 for (key in headers.keys()) {
-                    val value = headers.getString(key)
-                    require(!key.contains(':') && !key.contains('\n') && !value.contains('\n') && !value.contains('\r')) { "Invalid HTTP header" }
+                    val value = accountString(headers, key)
+                    require(!headers.isNull(key) && key.isNotBlank() &&
+                        key.none { it <= ' ' || it == ':' || it == '\u007f' } &&
+                        !value.contains('\n') && !value.contains('\r')) { "Invalid HTTP header" }
+                    require(seenHeaders.add(key.lowercase(java.util.Locale.ROOT))) { "Duplicate HTTP header: $key" }
                     if (key.equals("host", true)) {
                         require(bean.type == "ws") { "HTTPUpgrade Host must be specified separately" }
+                        require(bean.host.isBlank() || bean.host == value) { "Conflicting WebSocket Host fields" }
                         if (bean.host.isBlank()) bean.host = value
                     } else lines.add("$key: $value")
                 }
                 bean.transportHeaders = lines.joinToString("\n")
-                require(bean.type != "httpupgrade" || !bean.path.contains("ed=")) { "HTTPUpgrade early data is unsupported" }
             }
             "grpc" -> {
                 checkKeys(t, setOf("serviceName", "multiMode", "idle_timeout", "health_check_timeout", "permit_without_stream"), "gRPC")
-                require(!t.optBoolean("multiMode")) { "Xray gRPC multiMode is unsupported" }
-                bean.path = t.optString("serviceName")
-                bean.grpcIdleTimeout = t.optInt("idle_timeout")
-                bean.grpcPingTimeout = t.optInt("health_check_timeout")
-                bean.grpcPermitWithoutStream = t.optBoolean("permit_without_stream")
+                require(!transportBoolean(t, "multiMode")) { "Xray gRPC multiMode is unsupported" }
+                bean.path = accountString(t, "serviceName")
+                bean.grpcIdleTimeout = transportSeconds(t, "idle_timeout")
+                bean.grpcPingTimeout = transportSeconds(t, "health_check_timeout")
+                bean.grpcPermitWithoutStream = transportBoolean(t, "permit_without_stream")
             }
             "xhttp" -> {
-                bean.host = t.optString("host")
-                bean.path = t.optString("path", "/")
-                bean.xhttpMode = t.optString("mode", "auto").ifBlank { "auto" }
-                val extra = JSONObject((if (t.has("extra") && !t.isNull("extra")) t.getJSONObject("extra") else t).toString())
-                for (key in listOf("host", "path", "mode", "extra")) extra.remove(key)
+                bean.host = accountString(t, "host")
+                bean.path = accountString(t, "path", "/")
+                bean.xhttpMode = accountString(t, "mode", "auto").ifBlank { "auto" }
+                val extra = XhttpExtra.extractTransportExtra(t)
                 bean.xhttpExtra = if (extra.length() == 0) "" else extra.toString()
                 XhttpExtra.toSingBox(bean.xhttpExtra, bean.xhttpMode, security == "reality")
             }
             "kcp" -> {
                 checkKeys(t, setOf("mtu", "tti", "uplinkCapacity", "downlinkCapacity", "congestion", "readBufferSize", "writeBufferSize", "header", "seed"), "mKCP")
-                bean.kcpMtu = t.optString("mtu")
-                bean.kcpTti = t.optString("tti")
-                bean.kcpUp = t.optString("uplinkCapacity")
-                bean.kcpDown = t.optString("downlinkCapacity")
-                bean.kcpRead = t.optString("readBufferSize")
-                bean.kcpWrite = t.optString("writeBufferSize")
-                bean.kcpCongestion = t.optBoolean("congestion")
-                bean.kcpHeader = obj(t, "header").optString("type")
-                bean.kcpSeed = t.optString("seed")
+                bean.kcpMtu = kcpNumber(t, "mtu")
+                bean.kcpTti = kcpNumber(t, "tti")
+                bean.kcpUp = kcpNumber(t, "uplinkCapacity")
+                bean.kcpDown = kcpNumber(t, "downlinkCapacity")
+                bean.kcpRead = kcpNumber(t, "readBufferSize")
+                bean.kcpWrite = kcpNumber(t, "writeBufferSize")
+                bean.kcpCongestion = transportBoolean(t, "congestion")
+                val header = obj(t, "header")
+                checkKeys(header, setOf("type"), "mKCP header")
+                bean.kcpHeader = accountString(header, "type")
+                bean.kcpSeed = accountString(t, "seed")
             }
         }
     }

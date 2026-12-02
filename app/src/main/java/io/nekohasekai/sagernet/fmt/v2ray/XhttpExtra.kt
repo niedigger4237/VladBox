@@ -115,23 +115,40 @@ object XhttpExtra {
         else -> v
     }
 
+    /** Xray's nested extra replaces the transport options. Do not accept
+     * a mixed envelope whose outer options would silently disappear. */
+    internal fun extractTransportExtra(settings: JSONObject): JSONObject {
+        val envelope = setOf("host", "path", "mode", "extra")
+        val nested = if (settings.has("extra") && !settings.isNull("extra")) settings.getJSONObject("extra") else null
+        if (nested != null) {
+            require(settings.keys().asSequence().all { it in envelope }) {
+                "Mixed outer and nested XHTTP options require explicit conversion"
+            }
+            require(nested.keys().asSequence().none { it in envelope || it == "type" }) {
+                "XHTTP extra contains transport envelope fields"
+            }
+        }
+        val result = JSONObject((nested ?: settings).toString())
+        for (key in envelope) result.remove(key)
+        require(!result.has("type")) { "Unexpected XHTTP extra type" }
+        return result
+    }
+
     private fun convertDownload(source: JSONObject): Map<String, Any> {
         val network = source.optString("network", source.optString("method", "xhttp"))
         require(network in setOf("xhttp", "splithttp")) { "XHTTP download requires XHTTP transport" }
         val allowed = setOf("address", "port", "network", "method", "security", "xhttpSettings", "splithttpSettings", "tlsSettings", "realitySettings")
         require(source.keys().asSequence().all { it in allowed }) { "Unsupported Xray download stream option; manual conversion required" }
-        val settings = source.optJSONObject("xhttpSettings") ?: source.optJSONObject("splithttpSettings") ?: JSONObject()
+        val modern = if (source.has("xhttpSettings") && !source.isNull("xhttpSettings")) source.getJSONObject("xhttpSettings") else null
+        val legacy = if (source.has("splithttpSettings") && !source.isNull("splithttpSettings")) source.getJSONObject("splithttpSettings") else null
+        require(modern == null || legacy == null) { "Conflicting XHTTP download transport settings" }
+        val settings = modern ?: legacy ?: JSONObject()
         val result = LinkedHashMap<String, Any>()
-        val extra = settings.optJSONObject("extra")
-        // Xray extra overrides transport options, but outer host/path remain authoritative.
-        val direct = JSONObject((extra ?: settings).toString())
-        if (extra != null) {
-            direct.remove("host")
-            direct.remove("path")
-            for (key in listOf("host", "path")) if (settings.has(key)) direct.put(key, settings.get(key))
+        val direct = extractTransportExtra(settings)
+        for (key in listOf("host", "path")) if (settings.has(key)) {
+            require(settings.opt(key) is String) { "Invalid XHTTP download $key" }
+            direct.put(key, settings.get(key))
         }
-        direct.remove("extra")
-        direct.remove("mode")
         require(!direct.has("downloadSettings") && !direct.has("download")) { "Nested XHTTP download is unsupported" }
         @Suppress("UNCHECKED_CAST")
         val converted = convert(direct, false) as Map<String, Any?>
@@ -143,37 +160,35 @@ object XhttpExtra {
             require(port in 1..65535) { "Invalid XHTTP download port" }
             result["server_port"] = port
         }
-        val security = source.optString("security", "none")
-        require(security in setOf("none", "tls", "reality")) { "Unsupported XHTTP download security" }
-        if (security != "none") {
+        val security = XrayTlsImport.string(source, "security", "none")
+        val opts = XrayTlsImport.options(source, security)
+        if (security in setOf("tls", "reality")) {
             val tls = linkedMapOf<String, Any>("enabled" to true)
-            val opts = source.optJSONObject(if (security == "reality") "realitySettings" else "tlsSettings") ?: JSONObject()
-            val supported = if (security == "reality") setOf("serverName", "fingerprint", "publicKey", "password", "shortId", "mldsa65Verify", "pqv",
-                "supportX25519MLKEM768", "support-x25519mlkem768", "support_x25519mlkem768", "spiderX", "show")
-                else setOf("serverName", "fingerprint", "allowInsecure", "alpn", "minVersion", "maxVersion", "disableSNI")
+            // Keep the download allowlist conservative: cipher/curve mapping has
+            // not been verified against the embedded core's download schema.
+            val supported = if (security == "reality") XrayTlsImport.realityKeys
+                else XrayTlsImport.tlsKeys - setOf("cipherSuites", "curvePreferences")
             require(opts.keys().asSequence().all { it in supported }) { "Unsupported XHTTP download TLS parameter; manual conversion required" }
-            opts.optString("serverName").takeIf { it.isNotBlank() }?.let { tls["server_name"] = it }
-            opts.optString("fingerprint").takeIf { it.isNotBlank() && it != "none" }?.let { tls["utls"] = mapOf("enabled" to true, "fingerprint" to it) }
+            XrayTlsImport.string(opts, "serverName").takeIf { it.isNotBlank() }?.let { tls["server_name"] = it }
+            XrayTlsImport.fingerprint(opts, security == "reality").takeIf { it.isNotBlank() }?.let {
+                tls["utls"] = mapOf("enabled" to true, "fingerprint" to it)
+            }
             if (security == "tls") {
-                if (opts.has("allowInsecure")) tls["insecure"] = opts.getBoolean("allowInsecure")
-                if (opts.has("disableSNI")) tls["disable_sni"] = opts.getBoolean("disableSNI")
-                for ((from, to) in listOf("minVersion" to "min_version", "maxVersion" to "max_version"))
-                    opts.optString(from).takeIf { it.isNotBlank() }?.let { tls[to] = it }
-                opts.optJSONArray("alpn")?.let { arr -> tls["alpn"] = (0 until arr.length()).map { arr.getString(it) } }
+                if (opts.has("allowInsecure")) tls["insecure"] = XrayTlsImport.bool(opts, "allowInsecure")
+                if (opts.has("disableSNI")) tls["disable_sni"] = XrayTlsImport.bool(opts, "disableSNI")
+                val (min, max) = XrayTlsImport.versions(opts)
+                if (min.isNotEmpty()) tls["min_version"] = min
+                if (max.isNotEmpty()) tls["max_version"] = max
+                XrayTlsImport.list(opts, "alpn").takeIf { it.isNotEmpty() }?.let { tls["alpn"] = it }
             } else {
-                val key = opts.optString("publicKey", opts.optString("password"))
-                require(key.isNotBlank()) { "Missing XHTTP download Reality public key" }
-                val mode = parseRealityHybridMode(
-                    listOf("supportX25519MLKEM768", "support-x25519mlkem768", "support_x25519mlkem768")
-                        .firstNotNullOfOrNull { name -> if (opts.has(name)) opts.opt(name)?.toString() else null }
-                )
-                if (!tls.containsKey("utls")) tls["utls"] = mapOf("enabled" to true, "fingerprint" to "chrome")
+                val mode = XrayTlsImport.hybrid(opts)
                 tls["reality"] = linkedMapOf<String, Any>(
-                    "enabled" to true, "public_key" to key, "short_id" to opts.optString("shortId"),
+                    "enabled" to true, "public_key" to XrayTlsImport.publicKey(opts),
+                    "short_id" to XrayTlsImport.string(opts, "shortId"),
                     "support_x25519mlkem768" to (mode != "disabled")
                 ).apply {
                     if (mode == "enabled") put("require_x25519mlkem768", true)
-                    validateRealityMldsa65(opts.optString("mldsa65Verify", opts.optString("pqv"))).takeIf { it.isNotEmpty() }?.let { put("mldsa65_verify", it) }
+                    XrayTlsImport.mldsa(opts).takeIf { it.isNotEmpty() }?.let { put("mldsa65_verify", it) }
                 }
             }
             result["tls"] = tls

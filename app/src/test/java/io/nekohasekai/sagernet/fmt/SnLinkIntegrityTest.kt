@@ -24,6 +24,55 @@ class SnLinkIntegrityTest {
     }
     private fun rejects(link: String) = assertTrue(runCatching { parseUniversal(link) }.isFailure)
 
+    @Test fun everyRegisteredTypeMatchesItsCurrentSerializerVersion() {
+        assertEquals(TypeMap.keys.toSet(), SnProfileSchema.entries.keys.toSet())
+        for ((type, schema) in SnProfileSchema.entries) {
+            val bean = schema.newBean().apply {
+                initializeDefaultValues()
+                serverAddress = "example.org"
+                serverPort = 443
+                name = "Schema fixture"
+            }
+            val bytes = KryoConverters.serialize(bean)
+            val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
+            try {
+                assertEquals(type, schema.maxVersion, input.readInt())
+            } finally {
+                input.close()
+            }
+            assertEquals(type, TypeMap.reversed[io.nekohasekai.sagernet.database.ProxyEntity().putBean(bean).type])
+        }
+    }
+
+    @Test fun legacySocksVersionZeroKeepsCredentialsAndDefaults() {
+        val bytes = ByteArrayOutputStream().let { out ->
+            val buffer = com.esotericsoftware.kryo.io.ByteBufferOutput(out)
+            buffer.writeInt(0)
+            buffer.writeString("example.org")
+            buffer.writeInt(1080)
+            buffer.writeString("legacy-user")
+            buffer.writeString("legacy-pass")
+            buffer.writeInt(1)
+            buffer.writeString("Legacy SOCKS")
+            buffer.writeString("")
+            buffer.writeString("")
+            buffer.close()
+            out.toByteArray()
+        }
+        for (link in listOf("sn://socks:" + base64(bytes), "sn://socks?" + SnPayload.encode(bytes))) {
+            val bean = parseUniversal(link) as io.nekohasekai.sagernet.fmt.socks.SOCKSBean
+            assertEquals("legacy-user", bean.username)
+            assertEquals("legacy-pass", bean.password)
+            assertEquals("Legacy SOCKS", bean.name)
+            assertEquals(1080, bean.serverPort.toInt())
+            assertEquals(io.nekohasekai.sagernet.fmt.socks.SOCKSBean.PROTOCOL_SOCKS5, bean.protocol.toInt())
+            assertFalse(bean.sUoT)
+            assertEquals("", bean.outboundDialer)
+            val restored = parseUniversal(bean.toUniversalLink())
+            assertArrayEquals(KryoConverters.serialize(bean), KryoConverters.serialize(restored))
+        }
+    }
+
     @Test fun modernAndLegacyLinksPreserveProfile() {
         val original = profile()
         val bytes = KryoConverters.serialize(original)
@@ -56,6 +105,33 @@ class SnLinkIntegrityTest {
         assertTrue(runCatching { SnPayload.encode(huge) }.isFailure)
         val allowed = ByteArray(SnPayload.MAX_PROFILE_BYTES)
         assertArrayEquals(allowed, SnPayload.decode(SnPayload.encode(allowed), true))
+    }
+
+    @Test fun bundleBudgetCountsDecompressedMembersNotJustCompressedJson() {
+        // Four near-limit members fit; a fifth exceeds the aggregate budget.
+        val profile = profile().apply {
+            customConfigJson = "x".repeat(SnPayload.MAX_PROFILE_BYTES - 8192)
+        }
+        val uri = profile.toUniversalLink()
+        fun bundle(count: Int): String {
+            val nodes = org.json.JSONArray()
+            repeat(count) { nodes.put(org.json.JSONObject().put("link", uri)) }
+            nodes.put(org.json.JSONObject().put("name", "Chain").put("hops", org.json.JSONArray(listOf(0, 1))))
+            val json = org.json.JSONObject().put("version", 1).put("nodes", nodes)
+            return PortableChainBundle.PREFIX + SnPayload.encode(json.toString().toByteArray(Charsets.UTF_8))
+        }
+        assertEquals(4, PortableChainBundle.parse(bundle(4)).beans.size)
+        val failure = runCatching { PortableChainBundle.parse(bundle(5)) }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure?.message?.contains("total size limit") == true)
+    }
+
+    @Test fun invalidSingleSnLinkDoesNotDisappearIntoFallbackParser() = kotlinx.coroutines.runBlocking {
+        val valid = profile().toUniversalLink()
+        val restored = io.nekohasekai.sagernet.group.RawUpdater.parseRaw("\uFEFF" + valid + "\r\n")!!.single()
+        assertEquals("Fixture", restored.name)
+        val result = runCatching { io.nekohasekai.sagernet.group.RawUpdater.parseRaw("sn://vmess?!!!!") }
+        assertTrue(result.isFailure)
     }
 
     @Test fun subscriptionRoundTripAndCorruption() {

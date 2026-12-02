@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.graphics.ImageDecoder
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
@@ -29,9 +31,10 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.databinding.LayoutScannerBinding
-import io.nekohasekai.sagernet.group.RawUpdater
+import io.nekohasekai.sagernet.widget.QrImportPayload
+import io.nekohasekai.sagernet.widget.QrScanSession
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.ktx.*
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 
@@ -40,11 +43,15 @@ class ScannerActivity : ThemedActivity(),
 
     lateinit var binding: LayoutScannerBinding
     lateinit var cameraScan: CameraScan
+    private var session = QrScanSession()
+    private var forwardedSubscription = false
+    private val importedN = AtomicInteger(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()!!.reportShortcutUsed("scan")
+        session = QrScanSession(savedInstanceState?.getBoolean("qr_picker_pending") == true)
+        if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()?.reportShortcutUsed("scan")
         binding = LayoutScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(findViewById(R.id.toolbar))
@@ -59,49 +66,91 @@ class ScannerActivity : ThemedActivity(),
         binding.ivFlashlight.setOnClickListener { toggleTorchState() }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("qr_picker_pending", session.current == QrScanSession.State.PICKER)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.scanner_menu, menu)
         return true
     }
 
     val importCodeFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isEmpty() || finished.getAndSet(true)) return@registerForActivityResult
+        if (uris.isEmpty()) {
+            if (session.cancelPicker()) resumeAnalysis()
+            return@registerForActivityResult
+        }
+        if (!session.acceptGallery()) return@registerForActivityResult
         lifecycleScope.launch {
-            for (uri in uris) {
+            for (uri in uris.distinct()) {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, _, _ ->
-                                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                            }
-                        } else {
-                            @Suppress("DEPRECATION")
-                            MediaStore.Images.Media.getBitmap(contentResolver, uri)
-                        }
+                        val bitmap = decodeGalleryImage(uri)
                         try { CodeUtils.parseCodeResult(bitmap) } finally { bitmap.recycle() }
                     }
                     importResult(result)
+                    if (forwardedSubscription) break
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    showImportError(e)
+                    showImportError()
                 }
             }
-            finishImport()
+            completeImport()
         }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return if (item.itemId == R.id.action_import_file) {
-            startFilesForResult(importCodeFile, "image/*")
+            // Reserve the import session while the picker is open so the
+            // camera cannot claim a result at the same time.
+            if (session.openPicker()) {
+                try {
+                    cameraScan.setAnalyzeImage(false)
+                    startFilesForResult(importCodeFile, "image/*")
+                } catch (e: Exception) {
+                    if (session.cancelPicker()) resumeAnalysis()
+                    showImportError()
+                }
+            }
             true
         } else {
             super.onOptionsItemSelected(item)
         }
     }
 
-    var finished = AtomicBoolean(false)
-    var importedN = AtomicInteger(0)
+    private fun decodeGalleryImage(uri: Uri): Bitmap {
+        val maxDimension = 4096
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val width = info.size.width
+                val height = info.size.height
+                require(width > 0 && height > 0) { "Invalid QR image" }
+                val largest = maxOf(width, height)
+                if (largest > maxDimension) {
+                    decoder.setTargetSize(
+                        (width.toLong() * maxDimension / largest).toInt().coerceAtLeast(1),
+                        (height.toLong() * maxDimension / largest).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        }
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        requireNotNull(contentResolver.openInputStream(uri)).use {
+            BitmapFactory.decodeStream(it, null, options)
+        }
+        require(options.outWidth > 0 && options.outHeight > 0) { "Invalid QR image" }
+        var sample = 1
+        while (maxOf(options.outWidth, options.outHeight).toLong() > maxDimension.toLong() * sample)
+            sample *= 2
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        return requireNotNull(requireNotNull(contentResolver.openInputStream(uri)).use {
+            BitmapFactory.decodeStream(it, null, options)
+        }) { "Invalid QR image" }
+    }
 
     /**
      * 接收扫码结果回调
@@ -109,16 +158,18 @@ class ScannerActivity : ThemedActivity(),
      * @return 返回true表示拦截，将不自动执行后续逻辑，为false表示不拦截，默认不拦截
      */
     override fun onScanResultCallback(result: Result?): Boolean {
-        if (result == null || finished.getAndSet(true)) return true
+        if (result == null || !session.acceptCamera()) return true
         lifecycleScope.launch {
+            cameraScan.setAnalyzeImage(false)
             try {
                 importResult(result)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                showImportError(e)
+                // Retry requires explicit user action; do not keep importing
+                // the same invalid QR in every camera frame.
             }
-            finishImport()
+            completeImport()
         }
         return true
     }
@@ -127,29 +178,53 @@ class ScannerActivity : ThemedActivity(),
         val text = result?.text ?: throw IllegalArgumentException("QR code not found")
         try {
             withContext(Dispatchers.IO) {
-                val results = RawUpdater.parseRaw(text)
-                require(!results.isNullOrEmpty()) { getString(R.string.action_import_err) }
+                val parsed = QrImportPayload.parse(text)
                 val currentGroupId = DataStore.selectedGroupForImport()
+                // Use the same atomic chain reconstruction as clipboard/file
+                // import. Ordinary QR batches also commit as one transaction.
+                ProfileManager.createImportedChains(currentGroupId, parsed.beans, parsed.chains)
                 if (DataStore.selectedGroup != currentGroupId) DataStore.selectedGroup = currentGroupId
-                for (profile in results) {
-                    ProfileManager.createProfile(currentGroupId, profile)
-                    importedN.incrementAndGet()
-                }
+                importedN.addAndGet(parsed.count)
             }
         } catch (e: SubscriptionFoundException) {
             startActivity(Intent(this, MainActivity::class.java).apply {
                 action = Intent.ACTION_VIEW
                 data = e.link.toUri()
             })
+            forwardedSubscription = true
         }
     }
 
-    private fun showImportError(error: Exception) {
+    private fun showImportError() {
         // Some parser exceptions contain credentials. Do not show or log the QR payload.
         Toast.makeText(this, getString(R.string.action_import_err), Toast.LENGTH_SHORT).show()
     }
 
+    private fun resumeAnalysis() {
+        if (!isFinishing && !isDestroyed && ::cameraScan.isInitialized &&
+            PermissionUtils.checkPermission(this, Manifest.permission.CAMERA)) {
+            cameraScan.setAnalyzeImage(true)
+        }
+    }
+
+    private fun completeImport() {
+        if (importedN.get() > 0 || forwardedSubscription) {
+            finishImport()
+            return
+        }
+        if (!session.fail() || isFinishing || isDestroyed) return
+        MaterialAlertDialogBuilder(this)
+            .setMessage(R.string.action_import_err)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                if (session.retry()) resumeAnalysis()
+            }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> finishImport() }
+            .setCancelable(false)
+            .show()
+    }
+
     private fun finishImport() {
+        session.close()
         if (importedN.get() > 0) {
             Toast.makeText(this, getString(R.string.action_import_msg) + "\n" +
                 importedN.get() + " profile(s)", Toast.LENGTH_LONG).show()
@@ -172,6 +247,7 @@ class ScannerActivity : ThemedActivity(),
      */
     fun startCamera() {
         if (PermissionUtils.checkPermission(this, Manifest.permission.CAMERA)) {
+            cameraScan.setAnalyzeImage(session.current == QrScanSession.State.READY)
             cameraScan.startCamera()
         } else {
             LogUtils.d("checkPermissionResult != PERMISSION_GRANTED")
@@ -220,12 +296,14 @@ class ScannerActivity : ThemedActivity(),
         ) {
             startCamera()
         } else {
-            finish()
+            // Camera permission is not needed to import a QR from gallery.
+            binding.ivFlashlight.isEnabled = false
         }
     }
 
     override fun onDestroy() {
-        releaseCamera()
+        session.close()
+        if (::cameraScan.isInitialized) releaseCamera()
         super.onDestroy()
     }
 }

@@ -12,8 +12,11 @@ import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.XhttpExtra
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
-import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
+import moe.matsuri.nb4a.proxy.anytls.validateAnyTlsShareExtras
+import io.nekohasekai.sagernet.fmt.trojan_go.validTrojanGoEncryption
+import io.nekohasekai.sagernet.fmt.socks.decodeLegacySocksBase64
 import org.json.JSONObject
 import java.util.Base64
 
@@ -53,21 +56,25 @@ internal object StandardLinkPolicy {
                 (bean.protocol == SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isBlank()) &&
                 !ambiguousSocksUsername(bean)
             is ShadowsocksBean -> !bean.sUoT && !bean.enableMux && blank(bean.outboundNetwork, bean.outboundDialer)
-            is NaiveBean -> !bean.sUoT && bean.memoryProfile == "automatic" &&
+            is NaiveBean -> !bean.sUoT && bean.proto in setOf("https", "quic") && bean.memoryProfile == "automatic" &&
                 (bean.username.isNotBlank() || bean.password.isBlank()) && bean.insecureConcurrency >= 0
             is HysteriaBean -> bean.protocolVersion in 1..2 && bean.canShareStandardLink() &&
                 (bean.protocolVersion == 1 || tlsOptionsRepresentable(bean.quicTlsOptions, true))
             is TuicBean -> bean.protocolVersion == 5 && bean.mtu == 1400 && !bean.fastConnect &&
+                bean.udpRelayMode in setOf("native", "quic") && !(bean.tuicUdpOverStream && bean.udpRelayMode == "quic") &&
                 !bean.tuicDisablePathMtu && blank(bean.caText, bean.customJSON, bean.outboundDialer,
                     bean.tuicNetwork, bean.tuicIdleTimeout, bean.tuicKeepAlive, bean.tuicStreamWindow,
                     bean.tuicConnectionWindow, bean.tuicMaxStreams, bean.tuicInitialPacket) &&
                 tlsOptionsRepresentable(bean.quicTlsOptions, false)
             is AnyTLSBean -> blank(bean.certificates, bean.echConfig, bean.idleSessionCheckInterval,
                 bean.idleSessionTimeout, bean.minIdleSession, bean.clientMetadata, bean.outboundDialer) &&
-                anyTlsExtras(bean.tlsExtras)
+                anyTlsExtras(bean.tlsExtras, bean.sni)
             is MieruBean -> bean.protocol in setOf("TCP", "UDP") && bean.mtu > 0 &&
+                bean.username.isNotEmpty() && bean.password.isNotEmpty() &&
                 (bean.protocol == "UDP" || bean.mtu == 1400)
-            is TrojanGoBean -> bean.type in setOf("original", "ws")
+            is TrojanGoBean -> bean.type in setOf("original", "ws") &&
+                bean.password.isNotEmpty() && validTrojanGoEncryption(bean.encryption) &&
+                (bean.type != "ws" || bean.path.startsWith("/"))
             // WireGuard/AWG, SSH, ShadowTLS, raw config and internal profiles
             // have no standard URI serializer in this application.
             else -> false
@@ -78,13 +85,14 @@ internal object StandardLinkPolicy {
     private fun ambiguousSocksUsername(bean: SOCKSBean): Boolean {
         if (bean.protocol != SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isNotBlank() || bean.username.isBlank()) return false
         return runCatching {
-            val decoded = bean.username.decodeBase64UrlSafe()
+            val decoded = decodeLegacySocksBase64(bean.username)
             decoded.contains(":") && decoded.none { it.isISOControl() }
         }.getOrDefault(false)
     }
 
-    private fun anyTlsExtras(raw: String?): Boolean = runCatching {
+    private fun anyTlsExtras(raw: String?, sni: String): Boolean = runCatching {
         val obj = JSONObject(raw.orEmpty().ifBlank { "{}" })
+        validateAnyTlsShareExtras(obj, sni)
         obj.keys().asSequence().all { key ->
             key in setOf("reality_public_key", "reality_short_id", "certificate_public_key_sha256") &&
                 obj.opt(key) is String
@@ -109,8 +117,20 @@ internal object StandardLinkPolicy {
         // The URI importer uses Host as a legacy SNI fallback.
         if (bean !is HttpBean && security == "tls" && sni.isBlank() &&
             host.isNotBlank() && !host.equals(serverAddress, ignoreCase = true)) return false
+        if (packetEncoding !in 0..2 || wsMaxEarlyData < 0) return false
         if (type == "ws" && wsMaxEarlyData == 0 && earlyDataHeaderName.isNotBlank() &&
             (bean !is VMessBean || bean.isVLESS)) return false
+        if (type == "xhttp") {
+            // The standard serializer can normalize nested settings. Only
+            // advertise it when the resulting transport keeps the same options.
+            val reality = security == "tls" && realityPubKey.isNotBlank()
+            val equivalent = runCatching {
+                val before = XhttpExtra.toSingBox(xhttpExtra, xhttpMode, reality)
+                val shared = XhttpExtra.toShareExtra(xhttpExtra, xhttpMode, reality)
+                before == XhttpExtra.toSingBox(shared, xhttpMode, reality)
+            }.getOrDefault(false)
+            if (!equivalent) return false
+        }
         true
     }
 }

@@ -96,14 +96,14 @@ object ProfileManager {
     suspend fun createImportedChains(
         groupId: Long, beans: List<AbstractBean>, chains: List<XrayJsonImport.ImportedChain>
     ) {
-        val group = SagerDatabase.groupDao.getById(groupId) ?: error("Import group not found")
-        require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
-            "Import chains into a group without front or landing proxies"
-        }
         val ids = java.util.IdentityHashMap<AbstractBean, Long>()
         val created = ArrayList<ProxyEntity>()
         io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
             SagerDatabase.instance.runInTransaction {
+                val group = SagerDatabase.groupDao.getById(groupId) ?: error("Import group not found")
+                require(chains.isEmpty() || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
+                    "Import chains into a group without front or landing proxies"
+                }
                 fun insert(bean: AbstractBean): ProxyEntity {
                     bean.applyDefaultValues()
                     val entity = ProxyEntity(groupId = groupId).apply {

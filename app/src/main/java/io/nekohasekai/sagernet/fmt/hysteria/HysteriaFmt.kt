@@ -2,6 +2,9 @@ package io.nekohasekai.sagernet.fmt.hysteria
 
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.LOCALHOST
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
+import io.nekohasekai.sagernet.fmt.shareNonNegativeInt
+import io.nekohasekai.sagernet.fmt.v2ray.readShareInsecure
 import io.nekohasekai.sagernet.ktx.*
 import moe.matsuri.nb4a.SingBoxOptions
 import moe.matsuri.nb4a.utils.listByLineOrComma
@@ -13,6 +16,7 @@ import java.io.File
 // hysteria://host:port?auth=123456&peer=sni.domain&insecure=1|0&upmbps=100&downmbps=100&alpn=hysteria&obfs=xplus&obfsParam=123456#remarks
 fun parseHysteria1(url: String): HysteriaBean {
     val link = url.replace("hysteria://", "https://").toHttpUrlOrNull() ?: error("Invalid Hysteria link")
+    link.requireSingleShareParameters("mport", "peer", "auth", "upmbps", "downmbps", "alpn", "obfs", "obfsParam", "protocol")
     return HysteriaBean().apply {
         protocolVersion = 1
         serverAddress = link.host
@@ -20,6 +24,7 @@ fun parseHysteria1(url: String): HysteriaBean {
         name = link.fragment
 
         link.queryParameter("mport")?.also {
+            hopPortsToSingboxList(it)
             serverPorts = it
         }
         link.queryParameter("peer")?.also {
@@ -29,22 +34,20 @@ fun parseHysteria1(url: String): HysteriaBean {
             authPayloadType = HysteriaBean.TYPE_STRING
             authPayload = it
         }
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
-        }
-        link.queryParameter("upmbps")?.also {
-            uploadMbps = it.toIntOrNull() ?: uploadMbps
-        }
-        link.queryParameter("downmbps")?.also {
-            downloadMbps = it.toIntOrNull() ?: downloadMbps
-        }
+        readShareInsecure(link)?.let { allowInsecure = it }
+        link.shareNonNegativeInt("upmbps")?.let { uploadMbps = it }
+        link.shareNonNegativeInt("downmbps")?.let { downloadMbps = it }
         link.queryParameter("alpn")?.also {
             alpn = it
         }
-        link.queryParameter("obfsParam")?.also {
-            obfuscation = it
-        }
+        val obfs = link.queryParameter("obfs").orEmpty()
+        val secret = link.queryParameter("obfsParam").orEmpty()
+        require(obfs in setOf("", "none", "xplus") &&
+            (obfs != "xplus" || secret.isNotEmpty()) &&
+            (obfs != "none" || secret.isEmpty())) { "Invalid Hysteria obfuscation" }
+        obfuscation = secret
         link.queryParameter("protocol")?.also {
+            require(it in setOf("udp", "faketcp", "wechat-video")) { "Unsupported Hysteria transport" }
             when (it) {
                 "faketcp" -> {
                     protocol = HysteriaBean.PROTOCOL_FAKETCP
@@ -86,6 +89,7 @@ internal fun normalizeHysteria2Authority(url: String): Pair<String, String?> {
 fun parseHysteria2(url: String): HysteriaBean {
     val (normalized, authorityPorts) = normalizeHysteria2Authority(url)
     val link = normalized.toHttpUrlOrNull() ?: error("invalid Hysteria2 link")
+    link.requireSingleShareParameters("mport", "sni", "obfs", "obfs-password", "minPacketSize", "maxPacketSize", "upmbps", "downmbps")
     return HysteriaBean().apply {
         protocolVersion = 2
         serverAddress = link.host
@@ -109,15 +113,11 @@ fun parseHysteria2(url: String): HysteriaBean {
         link.queryParameter("sni")?.also {
             sni = it
         }
-        link.queryParameter("insecure")?.also {
-            allowInsecure = it == "1" || it == "true"
-        }
-//        link.queryParameter("upmbps")?.also {
-//            uploadMbps = it.toIntOrNull() ?: uploadMbps
-//        }
-//        link.queryParameter("downmbps")?.also {
-//            downloadMbps = it.toIntOrNull() ?: downloadMbps
-//        }
+        readShareInsecure(link)?.let { allowInsecure = it }
+        // Recognize the speed extension without silently dropping it.
+        // Nonzero values continue to require SN Link for export.
+        link.shareNonNegativeInt("upmbps")?.let { uploadMbps = it }
+        link.shareNonNegativeInt("downmbps")?.let { downloadMbps = it }
         // Hysteria2 pinSHA256 hashes the entire certificate, not its public key.
         // The currently pinned sing-box core supports only SPKI pinning.
         require(link.queryParameterValues("pinSHA256").none { !it.isNullOrBlank() }) {
@@ -126,14 +126,17 @@ fun parseHysteria2(url: String): HysteriaBean {
         val publicKeyPins = link.queryParameterValues("certificate_public_key_sha256").filterNotNull()
         if (publicKeyPins.isNotEmpty()) {
             require(publicKeyPins.all { pin ->
-                runCatching { android.util.Base64.decode(pin, android.util.Base64.DEFAULT).size == 32 }.getOrDefault(false)
+                runCatching { java.util.Base64.getDecoder().decode(pin).size == 32 }.getOrDefault(false)
             }) { "Invalid Hysteria2 public-key SHA-256 pin" }
             quicTlsOptions = org.json.JSONObject().put("certificate_public_key_sha256", org.json.JSONArray(publicKeyPins)).toString()
         }
-        link.queryParameter("obfs")?.takeUnless { it.equals("none", true) }?.also { hy2ObfsType = it }
-        link.queryParameter("obfs-password")?.also {
-            obfuscation = it
-        }
+        val kind = link.queryParameter("obfs").orEmpty().lowercase(java.util.Locale.ROOT)
+        val secret = link.queryParameter("obfs-password").orEmpty()
+        require(kind in setOf("", "none", "salamander", "gecko") &&
+            (kind !in setOf("salamander", "gecko") || secret.isNotEmpty()) &&
+            (kind != "none" || secret.isEmpty())) { "Invalid Hysteria2 obfuscation" }
+        if (kind in setOf("salamander", "gecko")) hy2ObfsType = kind
+        obfuscation = secret
         fun packetSize(key: String): String = link.queryParameter(key)?.let {
             val size = it.toIntOrNull() ?: error("Invalid Gecko packet size")
             require(size > 0) { "Invalid Gecko packet size" }
@@ -225,8 +228,11 @@ internal fun HysteriaBean.canShareStandardLink(): Boolean {
     if (caText.isNotBlank() || outboundDialer.isNotBlank() ||
         customOutboundJson.isNotBlank() || customConfigJson.isNotBlank() || hopInterval != 10) return false
     val tls = runCatching { JSONObject(quicTlsOptions.ifBlank { "{}" }) }.getOrNull() ?: return false
+    if (runCatching { hopPortsToSingboxList(serverPorts) }.isFailure) return false
     if (protocolVersion == 1) {
-        return authPayloadType != HysteriaBean.TYPE_BASE64 && streamReceiveWindow == 0 &&
+        return uploadMbps >= 0 && downloadMbps >= 0 &&
+            protocol in setOf(HysteriaBean.PROTOCOL_UDP, HysteriaBean.PROTOCOL_FAKETCP, HysteriaBean.PROTOCOL_WECHAT_VIDEO) &&
+            authPayloadType != HysteriaBean.TYPE_BASE64 && streamReceiveWindow == 0 &&
             connectionReceiveWindow == 0 && !disableMtuDiscovery && tls.length() == 0
     }
     if (tls.keys().asSequence().any { it != "certificate_public_key_sha256" }) return false
@@ -238,7 +244,8 @@ internal fun HysteriaBean.canShareStandardLink(): Boolean {
             (hy2GeckoMax.isBlank() || max != null && max > 0) &&
             (min == null || max == null || min <= max)
     }
-    return geckoRepresentable && uploadMbps == 0 && downloadMbps == 0 &&
+    return geckoRepresentable && (obfuscation.isBlank() || hy2ObfsType in setOf("salamander", "gecko")) &&
+        uploadMbps == 0 && downloadMbps == 0 &&
         listOf(hy2BbrProfile, hy2HopIntervalMax, hy2Network,
             hy2IdleTimeout, hy2KeepAlive, hy2StreamWindow, hy2ConnectionWindow, hy2MaxStreams,
             hy2InitialPacket, hy2Realm).all { it.isBlank() } &&

@@ -49,6 +49,37 @@ class StandardLinkSecurityTest {
         assertEquals("tcp", parseV2Ray(raw).type)
     }
 
+    @Test fun rejectsAmbiguousDuckSoftParameters() {
+        for (query in listOf(
+            "security=tls&security=none",
+            "security=reality&pbk=one&pbk=two",
+            "security=reality&pbk=fixture&support-x25519mlkem768=true&support_x25519mlkem768=false",
+            "type=ws&ed=bad",
+            "type=ws&ed=-1",
+            "packetEncoding=unknown"
+        )) assertTrue(query, runCatching { parseV2Ray("$vless?$query") }.isFailure)
+        val bean = parseV2Ray("$vless?security=reality&pbk=fixture&pbk=fixture&supportX25519MLKEM768=true")
+            .apply { initializeDefaultValues() }
+        assertEquals("fixture", bean.realityPubKey)
+        assertEquals("enabled", bean.effectiveRealityHybridMode())
+        assertTrue(runCatching {
+            parseTrojan("trojan://fixture@example.org:443?security=tls&security=none")
+        }.isFailure)
+    }
+
+    @Test fun rejectsInvalidVmessNumericAndSecurityFields() {
+        val base = org.json.JSONObject().put("add", "example.org").put("port", "443")
+            .put("id", id).put("net", "tcp").put("tls", "tls")
+        for ((field, value) in listOf("port" to "bad", "port" to "65536", "aid" to "-1",
+            "aid" to "bad", "ed" to -1, "packetEncoding" to "unknown", "insecure" to "unknown")) {
+            val invalid = org.json.JSONObject(base.toString()).put(field, value)
+            assertTrue(field, runCatching { parseV2Ray(vmess(invalid.toString())) }.isFailure)
+        }
+        val normal = parseV2Ray(vmess(base.toString())).apply { initializeDefaultValues() } as VMessBean
+        assertEquals(443, normal.serverPort.toInt())
+        assertEquals(0, normal.alterId.toInt())
+    }
+
     @Test fun vmessJsonRoundTripUsesPortableBase64() {
         val source = VMessBean().apply {
             serverAddress = "example.org"; serverPort = 443; uuid = id; alterId = 0

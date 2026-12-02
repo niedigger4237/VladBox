@@ -80,41 +80,63 @@ internal object SnPayload {
     }
 }
 
-fun parseUniversal(link: String): AbstractBean {
-    require(link.startsWith("sn://")) { "Invalid SN link scheme" }
-    val body = link.substringAfter("sn://")
-    val compressed = '?' in body
-    val delimiter = if (compressed) '?' else ':'
-    require(delimiter in body) { "Missing SN payload" }
-    val type = body.substringBefore(delimiter)
-    // Explicit schema versions, including the outer versions of HTTP/Trojan.
-    // Nested StandardV2RayBean and AbstractBean versions are checked separately.
-    val (bean, version) = when (type) {
-        "socks" -> SOCKSBean() to 3
-        "http" -> HttpBean() to 1
-        "ss" -> ShadowsocksBean() to 4
-        "vmess" -> VMessBean() to 14
-        "trojan" -> TrojanBean() to 2
-        "trojan-go" -> TrojanGoBean() to 1
-        "mieru" -> MieruBean() to 0
-        "naive" -> NaiveBean() to 4
-        "hysteria" -> HysteriaBean() to 10
-        "ssh" -> SSHBean() to 2
-        "wg" -> WireGuardBean() to 7
-        "tuic" -> TuicBean() to 4
-        "anytls" -> AnyTLSBean() to 3
-        "shadowtls" -> ShadowTLSBean() to 0
-        "neko" -> NekoBean() to 0
-        "config" -> ConfigBean() to 0
-        else -> throw IllegalArgumentException("Unsupported SN profile type")
-    }
-    return KryoConverters.deserializeShare(bean, SnPayload.decode(body.substringAfter(delimiter), compressed), version)
+/** Single registry for the portable type and its current outer schema version.
+ * Version numbers refer to the binary bean, not the URI compression format. */
+internal object SnProfileSchema {
+    data class Entry(val maxVersion: Int, val newBean: () -> AbstractBean)
+    val entries: Map<String, Entry> = linkedMapOf(
+        "socks" to Entry(3, ::SOCKSBean),
+        "http" to Entry(1, ::HttpBean),
+        "ss" to Entry(4, ::ShadowsocksBean),
+        "vmess" to Entry(14, ::VMessBean),
+        "trojan" to Entry(2, ::TrojanBean),
+        "trojan-go" to Entry(1, ::TrojanGoBean),
+        "mieru" to Entry(0, ::MieruBean),
+        "naive" to Entry(4, ::NaiveBean),
+        "hysteria" to Entry(10, ::HysteriaBean),
+        "ssh" to Entry(2, ::SSHBean),
+        "wg" to Entry(7, ::WireGuardBean),
+        "tuic" to Entry(4, ::TuicBean),
+        "anytls" to Entry(3, ::AnyTLSBean),
+        "shadowtls" to Entry(0, ::ShadowTLSBean),
+        "neko" to Entry(0, ::NekoBean),
+        "config" to Entry(0, ::ConfigBean)
+    )
 }
 
-fun AbstractBean.toUniversalLink(): String {
+fun parseUniversal(link: String): AbstractBean = parseUniversalBounded(link) {}
+
+internal fun parseUniversalBounded(link: String, charge: (Int) -> Unit): AbstractBean {
+    require(link.startsWith("sn://")) { "Invalid SN link scheme" }
+    val body = link.substringAfter("sn://")
+    val delimiter = if ('?' in body) '?' else ':'
+    require(delimiter in body) { "Missing SN payload" }
+    val schema = SnProfileSchema.entries[body.substringBefore(delimiter)]
+        ?: throw IllegalArgumentException("Unsupported SN profile type")
+    val bytes = SnPayload.decode(body.substringAfter(delimiter), delimiter == '?')
+    charge(bytes.size)
+    return KryoConverters.deserializeShare(schema.newBean(), bytes, schema.maxVersion)
+}
+
+fun AbstractBean.toUniversalLink(): String = toUniversalLinkBounded {}
+
+internal fun AbstractBean.toUniversalLinkBounded(charge: (Int) -> Unit): String {
     val type = TypeMap.reversed[ProxyEntity().putBean(this).type]
         ?: throw IllegalArgumentException("Profile has no portable SN link")
-    return "sn://$type?" + SnPayload.encode(KryoConverters.serialize(this))
+    val schema = SnProfileSchema.entries[type]
+        ?: throw IllegalArgumentException("Profile has no portable SN schema")
+    val bytes = KryoConverters.serialize(this)
+    charge(bytes.size)
+    // Guard against serializer/registry drift: never emit an unreadable
+    // future version from the current build.
+    require(bytes.size >= 4) { "Invalid serialized SN profile" }
+    val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
+    try {
+        require(input.readInt() == schema.maxVersion) { "SN serialization schema mismatch" }
+    } finally {
+        input.close()
+    }
+    return "sn://$type?" + SnPayload.encode(bytes)
 }
 
 internal fun parseUniversalSubscription(data: String): ProxyGroup {

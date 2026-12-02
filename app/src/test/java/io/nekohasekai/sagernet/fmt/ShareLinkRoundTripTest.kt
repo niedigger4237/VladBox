@@ -13,6 +13,8 @@ import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
 import io.nekohasekai.sagernet.group.RawUpdater
+import io.nekohasekai.sagernet.widget.ProfileQrPayload
+import io.nekohasekai.sagernet.widget.QrRoundTripFixture
 import kotlinx.coroutines.runBlocking
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.config.ConfigBean
@@ -75,21 +77,61 @@ class ShareLinkRoundTripTest {
         }
     }
 
-    @Test fun snRoundTripForEveryShareableProtocol() = runBlocking {
-        val sources = fixtures().map { importOne(it) } + listOf(
+    private suspend fun snSources(): List<AbstractBean> = fixtures().map { importOne(it) } + listOf(
             ready(SSHBean().apply { username = "fixture"; authType = SSHBean.AUTH_TYPE_PRIVATE_KEY; privateKey = "fixture-key"; privateKeyPassphrase = "fixture-pass"; hostKeyAlgorithms = "ssh-ed25519" }),
             ready(WireGuardBean().apply { privateKey = key; peerPublicKey = key; localAddress = "10.0.0.2/32"; reserved = "1,2,3" }),
             ready(WireGuardBean().apply { privateKey = key; peerPublicKey = key; localAddress = "10.0.0.2/32"; awgJc = 4; awgJmin = 40; awgJmax = 70 }),
             ready(ShadowTLSBean().apply { password = "fixture"; version = 3; sni = "tls.example.org" }),
             ready(ConfigBean().apply { type = 1; config = """{"type":"direct"}""" })
         )
-        for (source in sources) {
+
+    @Test fun snRoundTripForEveryShareableProtocol() = runBlocking {
+        for (source in snSources()) {
             val link = source.toUniversalLink()
             sameSerialized(source, importOne(link))
             val legacy = "sn://" + link.substringAfter("sn://").substringBefore('?') + ":" +
                 Base64.getEncoder().encodeToString(KryoConverters.serialize(source))
             sameSerialized(source, importOne(legacy))
             assertEquals(source.name, link, importOne(link).toUniversalLink())
+        }
+    }
+
+    @Test fun standardAndSnQrUseProductionExportAndScannerImport() = runBlocking {
+        for (fixture in fixtures()) {
+            val source = importOne(fixture)
+            val entity = ProxyEntity().putBean(source)
+            assertTrue(source.name, ProfileQrPayload.supports(entity, ProfileQrPayload.Format.STANDARD))
+            val parsed = QrRoundTripFixture.roundTrip(entity, ProfileQrPayload.Format.STANDARD)
+            assertEquals(1, parsed.count)
+            assertTrue(parsed.chains.isEmpty())
+            sameSerialized(source, parsed.beans.single())
+        }
+        val advanced = ready(VMessBean().apply {
+            alterId = -1; uuid = this@ShareLinkRoundTripTest.uuid
+            security = "tls"; type = "xhttp"; sni = "tls.example.org"; path = "/x"
+            enableMux = true; muxConcurrency = 8
+            enableECH = true; echConfig = "fixture-ech"
+            tlsClientCertificate = "fixture-cert"; tlsClientKey = "fixture-key"
+            xhttpExtra = """{"x_padding_bytes":"100-200"}"""
+        })
+        val awg31 = ready(WireGuardBean().apply {
+            privateKey = key; peerPublicKey = key; localAddress = "10.0.0.2/32"
+            mtu = 0; persistentKeepalive = 0
+            awgJc = 4; awgJmin = 40; awgJmax = 70
+            awgS1 = 12; awgS2 = 13; awgS3 = 14; awgS4 = 32
+            awgH1 = "100-110"; awgH2 = "200-210"; awgH3 = "300-310"; awgH4 = "400-410"
+            awgI1 = "<b 0x01>"; awgHpk = key; awgRekeyTimeout = "5"
+        })
+        for (source in snSources() + listOf(advanced, awg31)) {
+            val parsed = QrRoundTripFixture.roundTrip(ProxyEntity().putBean(source), ProfileQrPayload.Format.SN)
+            assertEquals(1, parsed.count)
+            sameSerialized(source, parsed.beans.single())
+            if (source is WireGuardBean) {
+                val back = parsed.beans.single() as WireGuardBean
+                for (field in WireGuardBean::class.java.fields.filter {
+                    !java.lang.reflect.Modifier.isStatic(it.modifiers) && !java.lang.reflect.Modifier.isTransient(it.modifiers)
+                }) assertEquals(field.name, field.get(source), field.get(back))
+            }
         }
     }
 

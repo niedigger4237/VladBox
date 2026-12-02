@@ -15,9 +15,11 @@ import io.nekohasekai.sagernet.fmt.ProxyChainTransportPolicy.Network
 import moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSBean
 import moe.matsuri.nb4a.proxy.config.ConfigBean
 
-internal fun describeChainTransport(profile: ProxyEntity): ProxyChainTransportPolicy.Hop {
-    val bean = profile.requireBean()
-    val name = "${profile.displayType()} (${profile.id})"
+internal fun describeChainTransport(profile: ProxyEntity): ProxyChainTransportPolicy.Hop =
+    describeChainTransport(profile.requireBean(), "${profile.displayType()} (${profile.id})", profile.needExternal())
+
+/** Also used before imported profiles have been assigned database IDs. */
+internal fun describeChainTransport(bean: AbstractBean, name: String, external: Boolean = false): ProxyChainTransportPolicy.Hop {
     // Custom overrides can change transport and network; don't assume their semantics.
     if (bean is ConfigBean || bean.customOutboundJson.isNotBlank() || bean.customConfigJson.isNotBlank())
         return ProxyChainTransportPolicy.Hop(name, null, null)
@@ -31,7 +33,7 @@ internal fun describeChainTransport(profile: ProxyEntity): ProxyChainTransportPo
     }
     val required = when (bean) {
         is NaiveBean -> if (bean.proto == "quic") udp else if (bean.proto == "https") tcp else null
-        is HysteriaBean -> if (!profile.needExternal()) udp else null
+        is HysteriaBean -> if (!external) udp else null
         is WireGuardBean, is TuicBean -> udp
         is MieruBean -> when (bean.protocol) { "TCP" -> tcp; "UDP" -> udp; else -> null }
         is HttpBean, is ShadowTLSBean, is SSHBean, is SOCKSBean, is TrojanGoBean -> tcp
