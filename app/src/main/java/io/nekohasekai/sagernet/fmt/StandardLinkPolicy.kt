@@ -12,6 +12,7 @@ import io.nekohasekai.sagernet.fmt.trojan_go.TrojanGoBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
+import io.nekohasekai.sagernet.fmt.v2ray.XhttpExtra
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
 import moe.matsuri.nb4a.proxy.anytls.validateAnyTlsShareExtras
 import io.nekohasekai.sagernet.fmt.trojan_go.validTrojanGoEncryption
@@ -116,8 +117,20 @@ internal object StandardLinkPolicy {
         // The URI importer uses Host as a legacy SNI fallback.
         if (bean !is HttpBean && security == "tls" && sni.isBlank() &&
             host.isNotBlank() && !host.equals(serverAddress, ignoreCase = true)) return false
+        if (packetEncoding !in 0..2 || wsMaxEarlyData < 0) return false
         if (type == "ws" && wsMaxEarlyData == 0 && earlyDataHeaderName.isNotBlank() &&
             (bean !is VMessBean || bean.isVLESS)) return false
+        if (type == "xhttp") {
+            // The standard serializer can normalize nested settings. Only
+            // advertise it when the resulting transport keeps the same options.
+            val reality = security == "tls" && realityPubKey.isNotBlank()
+            val equivalent = runCatching {
+                val before = XhttpExtra.toSingBox(xhttpExtra, xhttpMode, reality)
+                val shared = XhttpExtra.toShareExtra(xhttpExtra, xhttpMode, reality)
+                before == XhttpExtra.toSingBox(shared, xhttpMode, reality)
+            }.getOrDefault(false)
+            if (!equivalent) return false
+        }
         true
     }
 }

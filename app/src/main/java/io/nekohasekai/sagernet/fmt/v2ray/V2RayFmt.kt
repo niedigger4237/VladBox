@@ -229,7 +229,11 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
         security = if (this is TrojanBean) "tls" else "none"
     }
 
+    require(security in setOf("none", "tls", "reality")) { "Unsupported share link security" }
     if (security == "reality" && url.queryParameter("pbk").isNullOrBlank()) throw MissingRealityKey()
+    require(security != "none" || listOf("pbk", "sid", "pqv").all { url.queryParameter(it).isNullOrBlank() }) {
+        "REALITY parameters require TLS security"
+    }
 
     when (security) {
         "tls", "reality" -> {
@@ -465,6 +469,11 @@ fun parseV2RayN(link: String): VMessBean {
                 bean.type = "http"
             }
         }
+    }
+    require(vmessQRCode.tls.orEmpty() in setOf("", "none", "tls", "reality")) { "Unsupported VMess security" }
+    require(vmessQRCode.tls in setOf("tls", "reality") ||
+        listOf(vmessQRCode.pbk, vmessQRCode.sid, vmessQRCode.pqv).all { it.isNullOrBlank() }) {
+        "REALITY parameters require TLS security"
     }
     when (vmessQRCode.tls) {
         "tls", "reality" -> {

@@ -56,3 +56,15 @@ Do not add unsupported Xray or standard URI protocol claims merely to fill the m
 - File/clipboard path: reject trailing data for recognized Xray JSON, propagate validation errors and insert managed Xray profiles atomically.
 - Scope: imports managed outbound profiles, not the full Xray routing, DNS, or inbound policy. Subscription chains, Xray-specific unsupported parameters, and independent download detours remain unsupported.
 - Verification: regression workflow uses the existing Preview compile/test workflow without forcing a native rebuild. A successful device connection is not implied by these source changes.
+
+
+## Stage 4 — Standard Link
+
+- Existing protocol-specific serializers and StandardLinkPolicy remain in place.
+- VLESS/VMess/Trojan: reject conflicting singleton parameters and invalid numeric/security fields; preserve hybrid aliases.
+- Shadowsocks/SOCKS/HTTP: legacy credential decoding, URI delimiter isolation, TLS verification aliases.
+- Hysteria/TUIC/Naive: port ranges, speed extensions, obfuscation, pinning, relay flags and concurrency validation.
+- AnyTLS/Mieru/Trojan-Go: REALITY prerequisites, port binding and encryption validation.
+- Shared URI builder: only the authority is modified when adding an explicit default port; never replace matching path/query text.
+- XHTTP standard capability: validate normalized transport equivalence after share conversion; otherwise use the existing SN fallback in compact exports.
+- Tests compare selected original connection fields directly. The JVM suite and device/third-party checks are still required. Non-standard protocol extensions are not claimed to be universally portable.

@@ -117,7 +117,10 @@ fun ShadowsocksBean.toUri(): String {
         builder.encodedFragment(name.urlSafe())
     }
 
-    return builder.toLink("ss").replace("$serverPort/", "$serverPort")
+    val link = builder.toLink("ss")
+    // SIP002 permits omitting the empty path, but only remove that slash.
+    val end = link.indexOf('/', "ss://".length)
+    return if (end >= 0) link.removeRange(end, end + 1) else link
 
 }
 
