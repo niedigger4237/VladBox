@@ -184,7 +184,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
         Text("Bootstrap currently uses System DNS.", style = MaterialTheme.typography.bodySmall)
     if (DataStore.serviceMode != io.nekohasekai.sagernet.Key.MODE_VPN &&
         (policy.read(config) == "dns-local" || policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system"))
-        Text("ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed. Prefer a configured Direct DNS until ROOT system DNS is verified.",
+        Text("Bundled ROOT on Android 10+ uses the active physical network's DNS servers. Active or strict Android Private DNS pauses that resolver. External cores may behave differently; choose explicit encrypted Direct DNS if needed.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

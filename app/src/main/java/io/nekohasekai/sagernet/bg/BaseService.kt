@@ -787,7 +787,13 @@ class BaseService {
                 val isVpn = capabilities?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
                 val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 main.post {
-                    if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop || (ordinaryVpn && isVpn)) return@post
+                    if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop) return@post
+                    // Default-network callbacks on older Android may report
+                    // the VPN itself. Never publish it to the local resolver.
+                    if (ordinaryVpn && isVpn) {
+                        SagerNet.underlyingNetwork = null
+                        return@post
+                    }
                     if (network == null) {
                         previousValidated = null
                         if (ordinaryVpn) {
@@ -852,8 +858,7 @@ class BaseService {
                             }
                         }
                     }
-                    val managedModernDnsChanged = dnsChanged && DataStore.dnsEngineMode == "modern" &&
-                        !owner.profile.isRawCoreConfig()
+                    val managedModernDnsChanged = dnsChanged && !owner.profile.isRawCoreConfig()
                     if (oldNetwork == null) return@post
                     val physicalChanged = restored || oldNetwork != network || oldName != name
                     if (physicalChanged) pendingPhysicalRefresh = true
@@ -899,7 +904,7 @@ class BaseService {
                             data.networkReconnectJob = null
                             // A full restart must not reopen a database from the old upstream.
                             // Change the managed scope rather than touching a live database.
-                            if (DataStore.dnsEngineMode == "modern" && DataStore.dnsCacheStorage == "persistent" &&
+                            if (DataStore.dnsCacheStorage == "persistent" &&
                                 owner.profile.type != ProxyEntity.TYPE_CONFIG && !owner.profile.isRawCoreConfig()) {
                                 DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
                             }

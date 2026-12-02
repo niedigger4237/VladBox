@@ -149,8 +149,12 @@ class SagerNet : Application(),
             Theme.apply(this)
             Theme.applyNightTheme()
             runOnDefaultDispatcher {
-                DefaultNetworkListener.start(this) {
-                    underlyingNetwork = it
+                DefaultNetworkListener.start(this) { network ->
+                    underlyingNetwork = network?.takeIf {
+                        val caps = connectivity.getNetworkCapabilities(it)
+                        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                            !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                    }
                 }
 
                 updateNotificationChannels()

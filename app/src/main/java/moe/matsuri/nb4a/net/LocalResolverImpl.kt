@@ -1,6 +1,8 @@
 package moe.matsuri.nb4a.net
 
 import android.net.DnsResolver
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.CancellationSignal
 import android.system.ErrnoException
@@ -25,15 +27,37 @@ object LocalResolverImpl : LocalDNSTransport {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
     }
 
+    // The listener tracks a physical network. Before discovery or after a
+    // loss, only an explicitly verified non-VPN default may be used.
+    // Never pass an unspecified network to Android's resolver.
+    private fun physicalNetwork(): Network? {
+        SagerNet.underlyingNetwork?.let { return it }
+        return runCatching {
+            val connectivity = SagerNet.connectivity
+            val active = connectivity.activeNetwork ?: return@runCatching null
+            val caps = connectivity.getNetworkCapabilities(active) ?: return@runCatching null
+            active.takeIf {
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }
+        }.getOrNull()
+    }
+
     override fun networkHandle(): Long {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            return SagerNet.underlyingNetwork?.networkHandle ?: 0
+            return physicalNetwork()?.networkHandle ?: 0
         }
         return 0
     }
 
     @RequiresApi(Build.VERSION_CODES.Q)
     override fun exchange(ctx: ExchangeContext, message: ByteArray) {
+        val upstream = physicalNetwork()
+        if (upstream == null) {
+            ctx.errnoCode(android.system.OsConstants.ENETUNREACH)
+            return
+        }
         val signal = CancellationSignal()
         ctx.onCancel(signal::cancel)
 
@@ -54,7 +78,7 @@ object LocalResolverImpl : LocalDNSTransport {
         }
 
         DnsResolver.getInstance().rawQuery(
-            SagerNet.underlyingNetwork,
+            upstream,
             message,
             DnsResolver.FLAG_NO_RETRY,
             Dispatchers.IO.asExecutor(),
@@ -64,6 +88,11 @@ object LocalResolverImpl : LocalDNSTransport {
     }
 
     override fun lookup(ctx: ExchangeContext, network: String, domain: String) {
+        val upstream = physicalNetwork()
+        if (upstream == null) {
+            ctx.errnoCode(android.system.OsConstants.ENETUNREACH)
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val signal = CancellationSignal()
             ctx.onCancel(signal::cancel)
@@ -105,7 +134,7 @@ object LocalResolverImpl : LocalDNSTransport {
             }
             if (type != null) {
                 DnsResolver.getInstance().query(
-                    SagerNet.underlyingNetwork,
+                    upstream,
                     domain,
                     type,
                     DnsResolver.FLAG_NO_RETRY,
@@ -115,7 +144,7 @@ object LocalResolverImpl : LocalDNSTransport {
                 )
             } else {
                 DnsResolver.getInstance().query(
-                    SagerNet.underlyingNetwork,
+                    upstream,
                     domain,
                     DnsResolver.FLAG_NO_RETRY,
                     Dispatchers.IO.asExecutor(),
@@ -127,17 +156,14 @@ object LocalResolverImpl : LocalDNSTransport {
             runOnIoDispatcher {
                 // 老版本系统，继续用阻塞的 InetAddress
                 try {
-                    val u = SagerNet.underlyingNetwork
-                    val answer = try {
-                        u?.getAllByName(domain)
-                    } catch (e: UnknownHostException) {
-                        null
-                    } ?: InetAddress.getAllByName(domain)
-                    if (answer != null) {
-                        ctx.success(answer.mapNotNull { it.hostAddress }.joinToString("\n"))
-                    } else {
-                        ctx.errnoCode(114514)
+                    val answer = upstream.getAllByName(domain).filter {
+                        when {
+                            network.endsWith("4") -> it is java.net.Inet4Address
+                            network.endsWith("6") -> it is java.net.Inet6Address
+                            else -> true
+                        }
                     }
+                    ctx.success(answer.mapNotNull { it.hostAddress }.joinToString("\n"))
                 } catch (e: UnknownHostException) {
                     ctx.errorCode(RCODE_NXDOMAIN)
                 } catch (e: Exception) {
