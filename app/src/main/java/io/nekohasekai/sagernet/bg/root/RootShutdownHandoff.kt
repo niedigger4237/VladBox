@@ -13,6 +13,16 @@ internal object RootShutdownHandoff {
 
     fun validToken(token: String): Boolean = wire.matches(token)
 
+    /** Shell assignment before nohup preserves the original direct executable
+     * invocation. Do not insert the Android env applet between nohup and
+     * the native binary: its command dispatch can mis-handle start --config.
+     * The token contains only validated ASCII hex, never shell syntax. */
+    fun launchEnvironment(token: String?): String {
+        if (token == null) return ""
+        require(validToken(token)) { "Invalid ROOT handoff token" }
+        return "NF_SERVICE_HANDOFF=$token "
+    }
+
     fun waiting(result: JsonObject?, pid: Int, mode: String): Boolean? = runCatching {
         if (pid <= 0 || mode.isBlank() || result == null ||
             result.get("code")?.asString != "ok") return null
