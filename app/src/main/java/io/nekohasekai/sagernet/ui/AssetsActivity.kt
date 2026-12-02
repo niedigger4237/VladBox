@@ -24,6 +24,22 @@ import android.text.format.DateFormat
 import android.view.Menu
 import android.view.MenuItem
 import android.view.ViewGroup
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.painterResource
+import io.nekohasekai.sagernet.ui.compose.HubTheme
+import io.nekohasekai.sagernet.ui.compose.VladTopAppBar
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -60,6 +76,44 @@ class AssetsActivity : ThemedActivity() {
             setTitle(R.string.route_assets)
             setDisplayHomeAsUpEnabled(true)
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
+        }
+        if (!SagerNet.isTv) {
+            val oldBar = findViewById<View>(R.id.appbar)
+            val barParent = oldBar.parent as LinearLayout
+            val host = ComposeView(this)
+            host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            oldBar.visibility = View.GONE
+            barParent.addView(host, barParent.indexOfChild(oldBar), LinearLayout.LayoutParams(-1, -2))
+            host.setContent {
+                HubTheme {
+                    VladTopAppBar(
+                        title = getString(R.string.route_assets),
+                        onNavigation = { finish() },
+                        onBack = { finish() },
+                        extraActions = {
+                            IconButton(onClick = { startFilesForResult(importFile, "*/*") }) {
+                                Icon(painterResource(R.drawable.ic_action_note_add), getString(R.string.action_import_file))
+                            }
+                            var expanded by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { expanded = true }) {
+                                    Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options")
+                                }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    DropdownMenuItem(text = { Text(getString(R.string.route_rules_provider)) },
+                                        onClick = { expanded = false; showProvider() })
+                                    DropdownMenuItem(text = { Text("Download / replace SRS rule sets") },
+                                        onClick = { expanded = false; downloadSelectedRuleSets() })
+                                    DropdownMenuItem(text = { Text("Update all installed SRS") },
+                                        onClick = { expanded = false; updateAllInstalledSrs() })
+                                    DropdownMenuItem(text = { Text(getString(R.string.route_rules_custom)) },
+                                        onClick = { expanded = false; editSources() })
+                                }
+                            }
+                        }
+                    )
+                }
+            }
         }
         val panel = androidx.compose.ui.platform.ComposeView(this)
         val parent = layout.refreshLayout.parent as LinearLayout
