@@ -106,6 +106,10 @@ class AssetsActivity : ThemedActivity() {
                                         onClick = { expanded = false; downloadSelectedRuleSets() })
                                     DropdownMenuItem(text = { Text("Update all installed SRS") },
                                         onClick = { expanded = false; updateAllInstalledSrs() })
+                                    DropdownMenuItem(text = { Text("Detect missing sources") },
+                                        onClick = { expanded = false; detectSources() })
+                                    DropdownMenuItem(text = { Text("Assign missing sources") },
+                                        onClick = { expanded = false; chooseBulkSource() })
                                     DropdownMenuItem(text = { Text(getString(R.string.route_rules_custom)) },
                                         onClick = { expanded = false; editSources() })
                                 }
@@ -222,6 +226,8 @@ class AssetsActivity : ThemedActivity() {
             R.id.action_download_rule_sets -> downloadSelectedRuleSets()
             R.id.action_update_all_srs -> updateAllInstalledSrs()
             R.id.action_geo_provider -> showProvider()
+            R.id.action_srs_detect_sources -> detectSources()
+            R.id.action_srs_assign_sources -> chooseBulkSource()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
@@ -362,6 +368,186 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
+    private fun runSourceOperation(work: suspend () -> String) {
+        if (loading) return
+        loading = true
+        assetLoading.value = true
+        layout.refreshLayout.isRefreshing = true
+        lifecycleScope.launch {
+            try {
+                val message = withContext(Dispatchers.IO) { work() }
+                snackbar(message).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+            } finally {
+                try { adapter.reloadAssets() }
+                finally {
+                    loading = false
+                    assetLoading.value = false
+                    layout.refreshLayout.isRefreshing = false
+                }
+            }
+        }
+    }
+
+    private fun chooseFileSource(file: File) {
+        if (loading || file in updating) return
+        lifecycleScope.launch {
+            try {
+                val target = withContext(Dispatchers.IO) { BackupAssets.sourceTarget(file.name) }
+                if (loading || isFinishing || isDestroyed) return@launch
+                val choices = mutableListOf<Pair<String, String?>>()
+                SrsSourcePolicy.providerUrl(0, file.name)?.let { choices.add("SagerNet" to it) }
+                SrsSourcePolicy.providerUrl(5, file.name)?.let { choices.add("RunetFreedom" to it) }
+                if (!SrsSourcePolicy.protectedLocal(file.name)) choices.add("Custom URL" to null)
+                choices.add("Local — no updates" to null)
+                MaterialAlertDialogBuilder(this@AssetsActivity)
+                    .setTitle("Assign source: ${file.name}")
+                    .setItems(choices.map { it.first }.toTypedArray()) { _, index ->
+                        val choice = choices[index]
+                        if (choice.first == "Custom URL") {
+                            val input = EditText(this@AssetsActivity).apply {
+                                setSingleLine()
+                                hint = "https://example.org/rules.srs"
+                                setText(target.admission.source.orEmpty())
+                            }
+                            MaterialAlertDialogBuilder(this@AssetsActivity)
+                                .setTitle("Custom HTTPS URL").setView(input)
+                                .setPositiveButton(android.R.string.ok) { _, _ ->
+                                    confirmSource(target, input.text.toString().trim())
+                                }.setNegativeButton(android.R.string.cancel, null).show()
+                        } else confirmSource(target, choice.second)
+                    }.setNegativeButton(android.R.string.cancel, null).show()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+            }
+        }
+    }
+
+    private fun confirmSource(target: BackupAssets.SourceTarget, source: String?) {
+        val valid = try { source?.let(SrsSourcePolicy::exact) }
+        catch (e: Exception) { alert(e.readableMessage).tryToShow(); return }
+        MaterialAlertDialogBuilder(this)
+            .setTitle("Save update source?")
+            .setMessage(target.admission.ticket.name + "\n\n" +
+                (valid ?: "Local — no updates") +
+                "\n\nThe installed SRS stays unchanged. Future updates use the selected source.")
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                runSourceOperation {
+                    BackupAssets.assignSource(target, valid)
+                    "Source saved. Use Update to download new contents."
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private suspend fun missingSourceTargets(): List<BackupAssets.SourceTarget> =
+        withContext(Dispatchers.IO) {
+            BackupAssets.withLock {
+                val dir = SagerNet.application.externalAssets
+                requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
+                    .filter { it.isFile && it.extension.equals("srs", true) && SrsSourcePolicy.candidates(it.name).isNotEmpty() }
+                    .sortedBy { it.name }
+                    .mapNotNull { file ->
+                        runCatching {
+                            val admission = BackupAssets.admission(file.name)
+                            if (admission.source != null) null
+                            else BackupAssets.sourceTarget(file.name).takeUnless { it.localOnly }
+                        }.getOrNull()
+                    }
+            }
+        }
+
+    private fun chooseBulkSource() {
+        if (loading) return
+        MaterialAlertDialogBuilder(this).setTitle("Assign missing sources")
+            .setItems(arrayOf("SagerNet", "RunetFreedom")) { _, index ->
+                val provider = if (index == 0) 0 else 5
+                lifecycleScope.launch {
+                    try {
+                        val targets = missingSourceTargets().filter {
+                            SrsSourcePolicy.providerUrl(provider, it.admission.ticket.name) != null
+                        }
+                        if (loading || isFinishing || isDestroyed) return@launch
+                        if (targets.isEmpty()) { snackbar("No eligible SRS without a source").show(); return@launch }
+                        val selected = BooleanArray(targets.size)
+                        MaterialAlertDialogBuilder(this@AssetsActivity)
+                            .setTitle("Select SRS for " + if (provider == 0) "SagerNet" else "RunetFreedom")
+                            .setMultiChoiceItems(targets.map { it.admission.ticket.name }.toTypedArray(), selected) { _, i, checked -> selected[i] = checked }
+                            .setPositiveButton("Assign") { _, _ ->
+                                val chosen = targets.filterIndexed { i, _ -> selected[i] }
+                                if (chosen.isEmpty()) return@setPositiveButton
+                                runSourceOperation {
+                                    var assigned = 0
+                                    var failed = 0
+                                    for (target in chosen) {
+                                        currentCoroutineContext().ensureActive()
+                                        try {
+                                            val url = requireNotNull(SrsSourcePolicy.providerUrl(provider, target.admission.ticket.name))
+                                            if (BackupAssets.assignSource(target, url)) assigned++
+                                        } catch (e: Exception) {
+                                            if (e is CancellationException) throw e
+                                            failed++
+                                        }
+                                    }
+                                    "Assigned: $assigned, failed: $failed. Files unchanged; use Update All."
+                                }
+                            }.setNegativeButton(android.R.string.cancel, null).show()
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+                    }
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun detectSources() {
+        if (loading) return
+        MaterialAlertDialogBuilder(this).setTitle("Detect missing sources")
+            .setMessage("Download provider candidates for comparison. Only a unique matching SHA-256 assigns a source. Installed databases will not be replaced.")
+            .setPositiveButton("Detect") { _, _ ->
+                runSourceOperation {
+                    val targets = missingSourceTargets()
+                    var assigned = 0
+                    var unresolved = 0
+                    var failed = 0
+                    for (target in targets) {
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            BackupAssets.requireCurrent(target.admission.ticket)
+                            val file = File(SagerNet.application.externalAssets, target.admission.ticket.name)
+                            val matches = mutableListOf<String>()
+                            var uncertain = false
+                            for (url in SrsSourcePolicy.candidates(file.name)) {
+                                try {
+                                    withDownloadedSrs(file, url) { temp ->
+                                        if (SrsMetadata.identity(temp) == target.identity) matches.add(url)
+                                    }
+                                } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
+                                    // A nonexistent provider file is not a candidate;
+                                    // other failures cannot prove a unique match.
+                                    if (!e.message.orEmpty().contains("SRS HTTP status 404")) uncertain = true
+                                }
+                            }
+                            currentCoroutineContext().ensureActive()
+                            if (!uncertain && matches.size == 1) {
+                                if (BackupAssets.assignSource(target, matches.single(), automatic = true)) assigned++
+                            } else if (uncertain) failed++ else unresolved++
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            failed++
+                        }
+                    }
+                    "Matched: $assigned, unresolved: $unresolved, failed: $failed. Installed files unchanged."
+                }
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
     /** Update only files whose original HTTPS download URL is recorded. */
     private fun updateAllInstalledSrs() {
         if (loading) return
@@ -493,7 +679,8 @@ class AssetsActivity : ThemedActivity() {
             val version = adapter.description(file)
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
-                file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile) {
+                file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile,
+                assignSource = { chooseFileSource(file) }) {
                 val position = bindingAdapterPosition
                 if (position < 0 || !updating.add(file)) return@installAssetTile
                 adapter.notifyItemChanged(position)
@@ -526,10 +713,20 @@ class AssetsActivity : ThemedActivity() {
 
     private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String,
                                                admission: BackupAssets.Admission): Boolean {
-        val url = SrsSourcePolicy.exact(source)
-        val operation = currentCoroutineContext()
-        operation.ensureActive()
         BackupAssets.requireCurrent(admission.ticket)
+        return withDownloadedSrs(file, source) { temp ->
+            val operation = currentCoroutineContext()
+            runInterruptible { SrsCoreValidation.requireValid(temp) }
+            BackupAssets.withLock {
+                operation.ensureActive()
+                BackupAssets.install(temp, file.name, SrsSourcePolicy.exact(source), label, admission.ticket)
+            }
+        }
+    }
+
+    private suspend fun <T> withDownloadedSrs(file: File, source: String, consume: suspend (File) -> T): T {
+        val url = SrsSourcePolicy.exact(source)
+        currentCoroutineContext().ensureActive()
         val temp = File.createTempFile("srs-", ".download", file.parentFile)
         try {
             // The cancellation handler can interrupt Go's network context even
@@ -544,11 +741,8 @@ class AssetsActivity : ThemedActivity() {
                     continuation.resumeWith(Result.failure(e))
                 } finally { download.cancel() }
             }
-            runInterruptible { SrsCoreValidation.requireValid(temp) }
-            return io.nekohasekai.sagernet.database.BackupAssets.withLock {
-                operation.ensureActive()
-                io.nekohasekai.sagernet.database.BackupAssets.install(temp, file.name, url, label, admission.ticket)
-            }
+            currentCoroutineContext().ensureActive()
+            return consume(temp)
         } finally { temp.delete() }
     }
 
