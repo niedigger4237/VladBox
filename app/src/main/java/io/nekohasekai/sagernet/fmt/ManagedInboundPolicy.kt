@@ -84,4 +84,27 @@ internal object ManagedInboundPolicy {
         val inactive = setOf("tun-in", "tproxy-in", TAG_SOCKS_HELPER) - plan.entryTags.toSet()
         require(nodes.none { text(it, "tag") in inactive }) { "Unexpected managed inbound for selected service mode" }
     }
+
+    /** Check the actual staged pair, after native helper options have been
+     * generated. Settings may change between core and daemon generation. */
+    fun validateRootDelivery(core: JsonObject, daemon: JsonObject, mode: String) {
+        require(daemon.get("mode")?.asString == mode) { "ROOT supervisor mode mismatch" }
+        val (tag, section, field) = when (mode) {
+            "tproxy" -> Triple("tproxy-in", "modeOptions", "transparentPort")
+            "tun2socks", "bpf2socks" -> Triple(TAG_SOCKS_HELPER, "helper", "socksPort")
+            "tun" -> return
+            else -> error("Unknown ROOT mode")
+        }
+        val inbound = core.getAsJsonArray("inbounds")?.filter {
+            it.isJsonObject && it.asJsonObject.get("tag")?.asString == tag
+        }?.singleOrNull()?.asJsonObject ?: error("Missing managed ROOT inbound $tag")
+        fun port(value: com.google.gson.JsonElement?): Int? =
+            value?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
+                ?.asString?.toIntOrNull()?.takeIf { it in 1..65535 }
+        val corePort = port(inbound.get("listen_port"))
+        val daemonPort = port(daemon.get(section)?.takeIf { it.isJsonObject }?.asJsonObject?.get(field))
+        require(corePort != null && corePort == daemonPort) {
+            "ROOT helper port differs from generated $tag; reconnect after settings changes"
+        }
+    }
 }
