@@ -35,7 +35,7 @@ internal object SrsMetadata {
     fun identity(file: File): Identity = file.inputStream().buffered().use(::identity)
 
     fun describe(label: String, identity: Identity): String =
-        "${label.take(200)} | SRS v${identity.format} | SHA-256 ${identity.sha256}"
+        "${label.substringBefore(" | SRS v").take(200)} | SRS v${identity.format} | SHA-256 ${identity.sha256}"
 
     fun display(value: String): String = value.replace(Regex("SHA-256 ([0-9a-f]{12})[0-9a-f]{52}"), "SHA-256 $1")
 
