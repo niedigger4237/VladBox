@@ -4,9 +4,11 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.graphics.ImageDecoder
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.MediaStore
 import android.view.Menu
 import android.view.MenuItem
 import android.widget.Toast
@@ -29,7 +31,7 @@ import io.nekohasekai.sagernet.R
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.databinding.LayoutScannerBinding
-import io.nekohasekai.sagernet.group.RawUpdater
+import io.nekohasekai.sagernet.widget.QrImportPayload
 import io.nekohasekai.sagernet.ktx.*
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,19 +67,16 @@ class ScannerActivity : ThemedActivity(),
     }
 
     val importCodeFile = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris ->
-        if (uris.isEmpty() || finished.getAndSet(true)) return@registerForActivityResult
+        if (uris.isEmpty()) {
+            finished.set(false)
+            return@registerForActivityResult
+        }
+        finished.set(true)
         lifecycleScope.launch {
             for (uri in uris) {
                 try {
                     val result = withContext(Dispatchers.IO) {
-                        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                            ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, _, _ ->
-                                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                            }
-                        } else {
-                            @Suppress("DEPRECATION")
-                            MediaStore.Images.Media.getBitmap(contentResolver, uri)
-                        }
+                        val bitmap = decodeGalleryImage(uri)
                         try { CodeUtils.parseCodeResult(bitmap) } finally { bitmap.recycle() }
                     }
                     importResult(result)
@@ -93,11 +92,52 @@ class ScannerActivity : ThemedActivity(),
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         return if (item.itemId == R.id.action_import_file) {
-            startFilesForResult(importCodeFile, "image/*")
+            // Reserve the import session while the picker is open so the
+            // camera cannot claim a result at the same time.
+            if (finished.compareAndSet(false, true)) {
+                try {
+                    startFilesForResult(importCodeFile, "image/*")
+                } catch (e: Exception) {
+                    finished.set(false)
+                    showImportError(e)
+                }
+            }
             true
         } else {
             super.onOptionsItemSelected(item)
         }
+    }
+
+    private fun decodeGalleryImage(uri: Uri): Bitmap {
+        val maxDimension = 4096
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                val width = info.size.width
+                val height = info.size.height
+                require(width > 0 && height > 0) { "Invalid QR image" }
+                val largest = maxOf(width, height)
+                if (largest > maxDimension) {
+                    decoder.setTargetSize(
+                        (width.toLong() * maxDimension / largest).toInt().coerceAtLeast(1),
+                        (height.toLong() * maxDimension / largest).toInt().coerceAtLeast(1)
+                    )
+                }
+            }
+        }
+        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        requireNotNull(contentResolver.openInputStream(uri)).use {
+            BitmapFactory.decodeStream(it, null, options)
+        }
+        require(options.outWidth > 0 && options.outHeight > 0) { "Invalid QR image" }
+        var sample = 1
+        while (maxOf(options.outWidth, options.outHeight).toLong() > maxDimension.toLong() * sample)
+            sample *= 2
+        options.inJustDecodeBounds = false
+        options.inSampleSize = sample
+        return requireNotNull(requireNotNull(contentResolver.openInputStream(uri)).use {
+            BitmapFactory.decodeStream(it, null, options)
+        }) { "Invalid QR image" }
     }
 
     var finished = AtomicBoolean(false)
@@ -127,14 +167,13 @@ class ScannerActivity : ThemedActivity(),
         val text = result?.text ?: throw IllegalArgumentException("QR code not found")
         try {
             withContext(Dispatchers.IO) {
-                val results = RawUpdater.parseRaw(text)
-                require(!results.isNullOrEmpty()) { getString(R.string.action_import_err) }
+                val parsed = QrImportPayload.parse(text)
                 val currentGroupId = DataStore.selectedGroupForImport()
+                // Use the same atomic chain reconstruction as clipboard/file
+                // import. Ordinary QR batches also commit as one transaction.
+                ProfileManager.createImportedChains(currentGroupId, parsed.beans, parsed.chains)
                 if (DataStore.selectedGroup != currentGroupId) DataStore.selectedGroup = currentGroupId
-                for (profile in results) {
-                    ProfileManager.createProfile(currentGroupId, profile)
-                    importedN.incrementAndGet()
-                }
+                importedN.addAndGet(parsed.count)
             }
         } catch (e: SubscriptionFoundException) {
             startActivity(Intent(this, MainActivity::class.java).apply {
@@ -220,12 +259,13 @@ class ScannerActivity : ThemedActivity(),
         ) {
             startCamera()
         } else {
-            finish()
+            // Camera permission is not needed to import a QR from gallery.
+            binding.ivFlashlight.isEnabled = false
         }
     }
 
     override fun onDestroy() {
-        releaseCamera()
+        if (::cameraScan.isInitialized) releaseCamera()
         super.onDestroy()
     }
 }
