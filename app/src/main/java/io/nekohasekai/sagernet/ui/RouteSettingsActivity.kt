@@ -577,6 +577,21 @@ class RouteSettingsActivity(
             2 -> -2L
             else -> DataStore.routeOutboundRule
         }
+        val outboundValidation = runCatching {
+            require(DataStore.routeOutbound in 0..3) { "Invalid routing action" }
+            require(DataStore.routeOutbound != 3 || outbound > 0L) { "Choose a proxy profile" }
+            io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(outbound) { id ->
+                SagerDatabase.proxyDao.getById(id) != null
+            }
+        }
+        if (outboundValidation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(outboundValidation.exceptionOrNull()?.message ?: "Invalid routing outbound")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
         if (DataStore.routeNetwork == "icmp" && outbound !in setOf(-1L, -2L)) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)

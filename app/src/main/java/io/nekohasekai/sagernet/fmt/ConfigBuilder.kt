@@ -707,11 +707,10 @@ fun buildConfig(
             val ruleSets = mutableListOf<RuleSet>()
             // Commit DNS entries only after the associated traffic rule is accepted.
             val pendingDnsRules = mutableListOf<DNSRule_DefaultOptions>()
-            val resolvedOutboundTag = when (val outId = rule.outbound) {
-                0L -> TAG_PROXY
-                -1L -> TAG_BYPASS
-                -2L -> TAG_BLOCK
-                else -> SelectorRoutingPolicy.explicitRouteTag(buildSelector, proxy.id, outId, tagMap)
+            val resolvedOutboundTag = try {
+                RouteOutboundPolicy.resolve(rule.outbound, buildSelector, proxy.id, tagMap)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
             }
 
             val ruleObj = Rule_DefaultOptions().apply {
@@ -805,25 +804,15 @@ fun buildConfig(
             }
 
             if (logicalMode.isNotEmpty() || !ruleObj.checkEmpty()) {
-                if (ruleObj.outbound.isNullOrBlank()) {
-                    Toast.makeText(
-                        SagerNet.application,
-                        "Warning: " + rule.displayName() + ": A non-existent outbound was specified.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    // block 改用新的写法
-                    if (ruleObj.outbound == TAG_BLOCK) {
-                        ruleObj.outbound = null
-                        ruleObj.action = "reject"
-                    }
-                    val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
-                        _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
-                    }
-                    route.rules.add(compiledRule)
-                    route.rule_set.addAll(ruleSets)
-                    userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
+                val actionPlan = RouteOutboundPolicy.action(resolvedOutboundTag)
+                ruleObj.outbound = actionPlan.outbound
+                ruleObj.action = actionPlan.action
+                val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
+                    _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
                 }
+                route.rules.add(compiledRule)
+                route.rule_set.addAll(ruleSets)
+                userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
             }
         }
 
