@@ -181,7 +181,27 @@ internal fun readShareInsecure(url: HttpUrl): Boolean? {
     return flags.singleOrNull()
 }
 
+private fun validateShareSingletons(url: HttpUrl) {
+    val keys = setOf("type", "security", "host", "path", "headerType", "sni", "alpn", "cert",
+        "pbk", "sid", "pqv", "fp", "flow", "encryption", "network", "packetEncoding",
+        "pinSHA256", "ed", "eh", "serviceName", "mode", "extra", "seed")
+    for (key in keys) {
+        require(url.queryParameterValues(key).distinct().size <= 1) {
+            "Conflicting share link parameter: $key"
+        }
+    }
+}
+
+private fun readShareHybrid(url: HttpUrl): String {
+    val modes = listOf("support-x25519mlkem768", "support_x25519mlkem768", "supportX25519MLKEM768")
+        .flatMap { url.queryParameterValues(it) }
+        .map { parseRealityHybridMode(it) }.distinct()
+    require(modes.size <= 1) { "Conflicting X25519MLKEM768 settings" }
+    return modes.singleOrNull() ?: "auto"
+}
+
 fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
+    validateShareSingletons(url)
     serverAddress = url.host
     serverPort = url.port
     name = url.fragment
@@ -235,8 +255,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
             }
             realityMldsa65Verify = validateRealityMldsa65(url.queryParameter("pqv").orEmpty())
             require(realityMldsa65Verify.isEmpty() || !realityPubKey.isNullOrBlank()) { "pqv requires REALITY public key" }
-            realityHybridMode = parseRealityHybridMode(url.queryParameter("support-x25519mlkem768")
-                ?: url.queryParameter("support_x25519mlkem768"))
+            realityHybridMode = readShareHybrid(url)
         }
     }
 
@@ -258,7 +277,8 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
                 path = it
             }
             url.queryParameter("ed")?.let { ed ->
-                wsMaxEarlyData = ed.toIntOrNull()?.takeIf { it >= 0 } ?: 0
+                wsMaxEarlyData = ed.toIntOrNull()?.takeIf { it >= 0 }
+                    ?: throw IllegalArgumentException("Invalid WebSocket early data")
 
                 url.queryParameter("eh")?.let {
                     earlyDataHeaderName = it
@@ -309,6 +329,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
             "", "none" -> packetEncoding = 0
             "packet", "packetaddr" -> packetEncoding = 1
             "xudp" -> packetEncoding = 2
+            else -> throw IllegalArgumentException("Invalid packet encoding")
         }
     }
 
@@ -395,10 +416,12 @@ fun parseV2RayN(link: String): VMessBean {
 
     bean.name = vmessQRCode.ps
     bean.serverAddress = vmessQRCode.add
-    bean.serverPort = vmessQRCode.port.toIntOrNull()
+    bean.serverPort = vmessQRCode.port.toIntOrNull()?.takeIf { it in 1..65535 }
+        ?: throw IllegalArgumentException("Invalid VMess port")
     bean.encryption = vmessQRCode.scy
     bean.uuid = vmessQRCode.id
-    bean.alterId = vmessQRCode.aid.toIntOrNull()
+    bean.alterId = vmessQRCode.aid.orEmpty().ifBlank { "0" }.toIntOrNull()?.takeIf { it >= 0 }
+        ?: throw IllegalArgumentException("Invalid VMess alterId")
     bean.type = when (vmessQRCode.net) {
         "splithttp" -> "xhttp"
         "raw" -> "tcp"
@@ -418,9 +441,15 @@ fun parseV2RayN(link: String): VMessBean {
     bean.xhttpMode = vmessQRCode.mode.orEmpty()
     bean.xhttpExtra = vmessQRCode.extra.orEmpty()
     bean.vlessNetwork = vmessQRCode.network.orEmpty()
-    bean.wsMaxEarlyData = vmessQRCode.ed.coerceAtLeast(0)
+    require(vmessQRCode.ed >= 0) { "Invalid VMess early data" }
+    bean.wsMaxEarlyData = vmessQRCode.ed
     bean.earlyDataHeaderName = vmessQRCode.eh.orEmpty()
-    bean.packetEncoding = when (vmessQRCode.packetEncoding) { "packet", "packetaddr" -> 1; "xudp" -> 2; else -> 0 }
+    bean.packetEncoding = when (vmessQRCode.packetEncoding.orEmpty()) {
+        "", "none" -> 0
+        "packet", "packetaddr" -> 1
+        "xudp" -> 2
+        else -> throw IllegalArgumentException("Invalid VMess packet encoding")
+    }
     if (bean.type == "kcp") {
         bean.kcpHeader = headerType.orEmpty()
         val seed = vmessQRCode.seed.orEmpty()
@@ -444,7 +473,11 @@ fun parseV2RayN(link: String): VMessBean {
             if (bean.sni.isNullOrBlank()) bean.sni = bean.host
             bean.alpn = vmessQRCode.alpn
             bean.utlsFingerprint = vmessQRCode.fp
-            bean.allowInsecure = vmessQRCode.insecure.orEmpty() in setOf("1", "true")
+            bean.allowInsecure = when (vmessQRCode.insecure.orEmpty().lowercase(java.util.Locale.ROOT)) {
+                "", "0", "false" -> false
+                "1", "true" -> true
+                else -> throw IllegalArgumentException("Invalid VMess TLS verification flag")
+            }
         }
     }
 
