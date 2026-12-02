@@ -34,6 +34,15 @@ internal class SrsRevisionFence(private val directory: File, private val syncDir
     }
     fun ticket(name: String) = Ticket(name, read(".srs-epoch"), read(key(name)))
     fun isCurrent(expected: Ticket): Boolean = expected == ticket(expected.name)
-    fun changed(name: String) = bump(key(name))
-    fun replacedAll() = bump(".srs-epoch")
+    // Separate cache epoch: an unrelated asset must not invalidate pending
+    // downloads, but an old DNS disk namespace must never be reused (A-B-A).
+    fun cacheEpoch(): String = read(".srs-cache-epoch") ?: "initial"
+    fun changed(name: String) {
+        bump(".srs-cache-epoch")
+        bump(key(name))
+    }
+    fun replacedAll() {
+        bump(".srs-cache-epoch")
+        bump(".srs-epoch")
+    }
 }
