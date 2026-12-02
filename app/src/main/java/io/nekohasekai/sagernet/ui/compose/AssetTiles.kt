@@ -51,7 +51,7 @@ fun installAssetsPanel(host: ComposeView, count: StateFlow<Int>, bytes: StateFlo
     }
 }
 
-fun installAssetTile(host: ComposeView, name: String, version: String, size: String, busy: Boolean, canUpdate: Boolean, update: () -> Unit) {
+fun installAssetTile(host: ComposeView, name: String, version: String, size: String, busy: Boolean, canUpdate: Boolean, assignSource: () -> Unit, update: () -> Unit) {
     host.setContent {
         HubTheme {
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(22.dp)) {
@@ -74,6 +74,13 @@ fun installAssetTile(host: ComposeView, name: String, version: String, size: Str
                         Text("✓ Installed", color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.weight(1f))
                         if (canUpdate) TextButton(onClick = update) { Text("Update") }
+                        var expanded by remember(name) { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options") }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(text = { Text("Assign source") }, onClick = { expanded = false; assignSource() })
+                            }
+                        }
                     }
                 }
             }
