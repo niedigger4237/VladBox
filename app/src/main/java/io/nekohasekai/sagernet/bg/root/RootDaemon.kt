@@ -446,12 +446,14 @@ object RootDaemon {
     // after the session has been invalidated. Identity distinguishes restarts
     // whose downstream names and addresses happen to be unchanged.
     @Synchronized
-    internal fun reconcileTetherRules(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot?) {
+    internal fun reconcileTetherRules(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot?,
+                                      expectedPid: Int = startedSupervisorPid) {
         val repairForward = mode == Mode.TUN && observed != null &&
             !applied.requiresRestart(mode, observed) && applied.names.isNotEmpty()
         if (!applied.blockIpv6 && !repairForward) return
         // One fresh health check under the shutdown lock, not a cached result.
-        if (appliedDownstreams !== applied || health() != RootHealth.RUNNING) return
+        if (expectedPid <= 0 || startedSupervisorPid != expectedPid || appliedDownstreams !== applied ||
+            sessionHealth(expectedPid, mode.wire) != RootHealth.RUNNING) return
         if (applied.blockIpv6) {
             val names = (applied.names + observed?.names.orEmpty()).distinct()
             if (!RootTetherIpv6Guard.ensure(names)) Logs.w("ROOT tether IPv6 guard: reconciliation failed")
