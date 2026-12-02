@@ -167,6 +167,65 @@ class XrayJsonImportTest {
         )) assertTrue(stream, runCatching { withTransport(stream) }.isFailure)
     }
 
+    @Test fun tlsSettingsAndVersionsArePreserved() {
+        val b = withTransport("""{"security":"tls","tlsSettings":{"serverName":"example.net","fingerprint":"firefox","allowInsecure":false,"disableSNI":true,"alpn":["h2","http/1.1"],"minVersion":"1.2","maxVersion":"1.3","curvePreferences":["X25519"],"cipherSuites":"TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384"}}""")
+        assertEquals("firefox", b.utlsFingerprint)
+        assertEquals("example.net", b.sni)
+        assertTrue(b.tlsDisableSni)
+        assertFalse(b.allowInsecure)
+        assertEquals("h2,http/1.1", b.alpn)
+        assertEquals("1.2", b.tlsMinVersion)
+        assertEquals("1.3", b.tlsMaxVersion)
+        assertEquals("X25519", b.tlsCurves)
+        assertEquals("TLS_AES_128_GCM_SHA256,TLS_AES_256_GCM_SHA384", b.tlsCipherSuites)
+    }
+
+    @Test fun realityAliasesAndHybridModesArePreserved() {
+        val key = java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(ByteArray(1952))
+        for ((option, mode) in listOf("" to "auto", ""","supportX25519MLKEM768":true""" to "enabled", ""","support_x25519mlkem768":false""" to "disabled")) {
+            val b = withTransport("""{"security":"reality","realitySettings":{"publicKey":"fixture","password":"fixture","shortId":"abcd","fingerprint":"firefox","pqv":"$key","mldsa65Verify":"$key"$option}}""")
+            assertEquals("fixture", b.realityPubKey)
+            assertEquals("abcd", b.realityShortId)
+            assertEquals("firefox", b.utlsFingerprint)
+            assertEquals(key, b.realityMldsa65Verify)
+            assertEquals(mode, b.effectiveRealityHybridMode())
+        }
+    }
+
+    @Test fun rejectsConflictingAndMalformedTlsSettings() {
+        for (stream in listOf(
+            """{"security":"none","tlsSettings":{"serverName":"example.net"}}""",
+            """{"security":"tls","realitySettings":{"password":"fixture"}}""",
+            """{"security":"reality","tlsSettings":{"allowInsecure":true},"realitySettings":{"password":"fixture"}}""",
+            """{"security":"tls","tlsSettings":{"minVersion":"1.3","maxVersion":"1.2"}}""",
+            """{"security":"tls","tlsSettings":{"allowInsecure":"true"}}""",
+            """{"security":"tls","tlsSettings":{"alpn":[42]}}""",
+            """{"security":"reality","realitySettings":{"password":"one","publicKey":"two"}}""",
+            """{"security":"reality","realitySettings":{"password":"fixture","fingerprint":"none"}}""",
+            """{"security":"reality","realitySettings":{"password":"fixture","supportX25519MLKEM768":true,"support_x25519mlkem768":false}}""",
+            """{"security":"reality","realitySettings":{"password":"fixture","mldsa65Verify":"one","pqv":"two"}}"""
+        )) assertTrue(stream, runCatching { withTransport(stream) }.isFailure)
+    }
+
+    @Test fun downloadUsesSameRealityAndTlsValidation() {
+        fun download(security: String, options: String): Map<*, *> {
+            val name = if (security == "reality") "realitySettings" else "tlsSettings"
+            val b = withTransport("""{"network":"xhttp","xhttpSettings":{"extra":{"downloadSettings":{"address":"cdn.example.net","port":443,"security":"$security","$name":$options}}}}""")
+            return (XhttpExtra.toSingBox(b.xhttpExtra)["download"] as Map<*, *>)["tls"] as Map<*, *>
+        }
+        val tls = download("tls", """{"alpn":"h2,http/1.1","disableSNI":true,"minVersion":"1.2"}""")
+        assertEquals(listOf("h2", "http/1.1"), tls["alpn"])
+        assertEquals(true, tls["disable_sni"])
+        val reality = download("reality", """{"password":"fixture","support-x25519mlkem768":true}""")
+        assertEquals("chrome", (reality["utls"] as Map<*, *>)["fingerprint"])
+        assertEquals(true, (reality["reality"] as Map<*, *>)["require_x25519mlkem768"])
+        for (options in listOf(
+            """{"password":"one","publicKey":"two"}""",
+            """{"password":"fixture","fingerprint":"none"}""",
+            """{"password":"fixture","supportX25519MLKEM768":true,"support-x25519mlkem768":false}"""
+        )) assertTrue(runCatching { download("reality", options) }.isFailure)
+    }
+
     @Test fun refusesChainAndNonEquivalentMux() {
         val b = JSONObject("""{"protocol":"vless","settings":{"address":"example.org","port":443,"id":"$id","encryption":"none"},"proxySettings":{"tag":"hop"}}""")
         assertTrue(runCatching { XrayJsonImport.parse(b) }.isFailure)

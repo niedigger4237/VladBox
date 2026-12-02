@@ -461,36 +461,29 @@ object XrayJsonImport {
             "Conflicting Xray network and method"
         }
         val network = namedNetwork.ifBlank { method.ifBlank { "tcp" } }
-        val security = stream.optString("security", "none")
-        val tls = when (security) {
-            "none", "" -> { bean.security = "none"; JSONObject() }
-            "tls", "reality" -> {
-                bean.security = "tls"
-                obj(stream, if (security == "tls") "tlsSettings" else "realitySettings")
-            }
-            else -> throw IllegalArgumentException("Unsupported Xray stream security: $security")
-        }
+        val security = XrayTlsImport.string(stream, "security", "none")
+        val tls = XrayTlsImport.options(stream, security)
+        bean.security = if (security in setOf("tls", "reality")) "tls" else "none"
         if (security == "tls") {
-            checkKeys(tls, setOf("serverName", "fingerprint", "allowInsecure", "alpn", "minVersion", "maxVersion", "cipherSuites", "curvePreferences"), "TLS")
-            bean.sni = tls.optString("serverName")
-            bean.utlsFingerprint = tls.optString("fingerprint").takeUnless { it == "none" } ?: ""
-            bean.allowInsecure = tls.optBoolean("allowInsecure")
-            bean.alpn = stringList(tls, "alpn")
-            bean.tlsMinVersion = tls.optString("minVersion")
-            bean.tlsMaxVersion = tls.optString("maxVersion")
-            bean.tlsCipherSuites = tls.optString("cipherSuites").replace(':', ',')
-            bean.tlsCurves = stringList(tls, "curvePreferences")
+            checkKeys(tls, XrayTlsImport.tlsKeys, "TLS")
+            bean.sni = XrayTlsImport.string(tls, "serverName")
+            bean.utlsFingerprint = XrayTlsImport.fingerprint(tls, false)
+            bean.allowInsecure = XrayTlsImport.bool(tls, "allowInsecure")
+            bean.tlsDisableSni = XrayTlsImport.bool(tls, "disableSNI")
+            bean.alpn = XrayTlsImport.list(tls, "alpn").joinToString(",")
+            val (min, max) = XrayTlsImport.versions(tls)
+            bean.tlsMinVersion = min
+            bean.tlsMaxVersion = max
+            bean.tlsCipherSuites = XrayTlsImport.string(tls, "cipherSuites").replace(':', ',')
+            bean.tlsCurves = XrayTlsImport.list(tls, "curvePreferences").joinToString(",")
         } else if (security == "reality") {
-            checkKeys(tls, setOf("serverName", "fingerprint", "publicKey", "password", "shortId", "mldsa65Verify", "pqv", "show", "spiderX", "supportX25519MLKEM768", "support_x25519mlkem768", "support-x25519mlkem768"), "REALITY")
-            bean.sni = tls.optString("serverName")
-            bean.utlsFingerprint = tls.optString("fingerprint", "chrome").ifBlank { "chrome" }
-            require(bean.utlsFingerprint != "none") { "REALITY requires a uTLS fingerprint" }
-            bean.realityPubKey = tls.optString("password").ifBlank { required(tls, "publicKey") }
-            bean.realityShortId = tls.optString("shortId")
-            bean.realityMldsa65Verify = validateRealityMldsa65(tls.optString("mldsa65Verify", tls.optString("pqv")))
-            val hybrid = listOf("supportX25519MLKEM768", "support_x25519mlkem768", "support-x25519mlkem768")
-                .firstNotNullOfOrNull { if (tls.has(it)) tls.opt(it)?.toString() else null }
-            bean.realityHybridMode = parseRealityHybridMode(hybrid)
+            checkKeys(tls, XrayTlsImport.realityKeys, "REALITY")
+            bean.sni = XrayTlsImport.string(tls, "serverName")
+            bean.utlsFingerprint = XrayTlsImport.fingerprint(tls, true)
+            bean.realityPubKey = XrayTlsImport.publicKey(tls)
+            bean.realityShortId = XrayTlsImport.string(tls, "shortId")
+            bean.realityMldsa65Verify = XrayTlsImport.mldsa(tls)
+            bean.realityHybridMode = XrayTlsImport.hybrid(tls)
         }
         val sock = obj(stream, "sockopt")
         // Ignore Xray-specific address selection and connection racing.
