@@ -9,9 +9,14 @@ internal object RouteDnsChoice {
     val choices = listOf("" to "Automatic") + DnsTargetCatalog.entries
     private fun json(config: String): JsonObject =
         if (config.isBlank()) JsonObject() else JsonParser.parseString(config).asJsonObject
-    fun read(config: String): String = runCatching {
-        json(config).get(KEY)?.asString.orEmpty()
-    }.getOrDefault("")
+    fun read(config: String): String = runCatching { validatedTarget(config) }.getOrDefault("")
+    fun validatedTarget(config: String): String {
+        val marker = json(config).get(KEY) ?: return ""
+        require(marker.isJsonPrimitive && marker.asJsonPrimitive.isString) { "Invalid routing DNS target" }
+        return marker.asString.also { target ->
+            require(choices.any { it.first == target }) { "Invalid routing DNS target" }
+        }
+    }
     fun label(config: String) = choices.firstOrNull { it.first == read(config) }?.second ?: "Invalid DNS target"
     fun update(config: String, target: String): String {
         require(choices.any { it.first == target }) { "Invalid DNS target" }
@@ -19,14 +24,20 @@ internal object RouteDnsChoice {
         if (target.isEmpty()) obj.remove(KEY) else obj.addProperty(KEY, target)
         return if (obj.entrySet().isEmpty()) "" else obj.toString()
     }
-    fun clean(config: String): String = if (read(config).isEmpty()) config else update(config, "")
+    fun clean(config: String): String {
+        validatedTarget(config)
+        return if (json(config).has(KEY)) update(config, "") else config
+    }
     /** Only rules whose entire condition is meaningful during DNS lookup.
      * Do not silently discard traffic-only predicates or custom match logic. */
     fun eligible(config: String, domains: String, packages: Collection<String>,
                  ip: String, port: String, sourcePort: String, network: String, source: String, protocol: String): Boolean =
         (domains.isNotBlank() || packages.isNotEmpty()) &&
             listOf(ip, port, sourcePort, network, source, protocol).all { it.isBlank() } &&
-            runCatching { json(clean(config)).entrySet().isEmpty() }.getOrDefault(false)
+            runCatching {
+                json(clean(LogicalRulePolicy.clean(config))).entrySet().isEmpty() &&
+                    LogicalRulePolicy.validatedMode(config).isEmpty()
+            }.getOrDefault(false)
 
     /** A DNS query can only preserve application matching when the VPN
      * platform actually supplies connection owner metadata. */

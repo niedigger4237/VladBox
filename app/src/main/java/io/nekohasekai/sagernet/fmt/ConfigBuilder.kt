@@ -727,9 +727,7 @@ fun buildConfig(
                     makeSingBoxRule(conditions.destinationIps, true)
                 }
 
-                if (rule_set != null) generateRuleSet(rule_set, ruleSets)
-
-                if (rule.port.isNotBlank()) {
+                 if (rule.port.isNotBlank()) {
                     port = conditions.destinationPorts.values.toMutableList()
                     port_range = conditions.destinationPorts.ranges.toMutableList()
                 }
@@ -754,7 +752,11 @@ fun buildConfig(
                     }
                 }
 
-                val dnsChoice = RouteDnsChoice.read(rule.config)
+                val dnsChoice = try {
+                    RouteDnsChoice.validatedTarget(rule.config)
+                } catch (e: Exception) {
+                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid DNS target", e)
+                }
                 val dnsEligible = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
                     rule.sourcePort, rule.network, rule.source, rule.protocol) &&
                     RouteDnsChoice.applicationScopeAvailable(rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
@@ -800,7 +802,7 @@ fun buildConfig(
 
                 outbound = resolvedOutboundTag
 
-                _hack_custom_config = RouteDnsChoice.clean(LogicalRulePolicy.clean(rule.config))
+                _hack_custom_config = RouteCustomPolicy.clean(rule.config)
             }
 
             if (logicalMode.isNotEmpty() || !ruleObj.checkEmpty()) {
@@ -809,6 +811,14 @@ fun buildConfig(
                 ruleObj.action = actionPlan.action
                 val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
                     _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
+                }
+                // Register only references in the effective rule, including
+                // nested logical rules and custom prepend/append merges.
+                try {
+                    val localTags = RouteCustomPolicy.localRuleSets(compiledRule.asMap())
+                    if (localTags.isNotEmpty()) generateRuleSet(localTags, ruleSets)
+                } catch (e: Exception) {
+                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
                 }
                 route.rules.add(compiledRule)
                 route.rule_set.addAll(ruleSets)

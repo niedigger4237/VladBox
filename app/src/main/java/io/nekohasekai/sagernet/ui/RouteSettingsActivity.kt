@@ -524,25 +524,12 @@ class RouteSettingsActivity(
         }
     }
 
-    private fun missingRouteSrs(): List<String> {
+    private fun missingRouteSrs(tags: List<String>): List<String> {
         val assets = SagerNet.application.externalAssets
-        val missing = linkedSetOf<String>()
-        listOf(DataStore.routeDomain, DataStore.routeIP).forEach { input ->
-            input.split('\n', ',').map { it.trim() }.forEach { entry ->
-                val filename = when {
-                    entry.startsWith("geosite:", ignoreCase = true) ->
-                        "geosite-${entry.substringAfter(':').trim()}.srs"
-                    entry.startsWith("geoip:", ignoreCase = true) ->
-                        "geoip-${entry.substringAfter(':').trim()}.srs"
-                    else -> null
-                }
-                if (filename != null && filename.substringAfter('-').removeSuffix(".srs").isNotBlank()) {
-                    val file = java.io.File(assets, filename)
-                    if (!file.isFile || file.length() == 0L) missing.add(filename)
-                }
-            }
+        return tags.map { it.replaceFirst(':', '-') + ".srs" }.filter { filename ->
+            val file = File(assets, filename)
+            !file.isFile || file.length() == 0L
         }
-        return missing.toList()
     }
 
     suspend fun saveAndExit(skipSrsWarning: Boolean = false) {
@@ -602,7 +589,16 @@ class RouteSettingsActivity(
         }
 
         val dnsChoice = io.nekohasekai.sagernet.fmt.RouteDnsChoice
-        val selectedDns = dnsChoice.read(DataStore.serverConfig)
+        val targetValidation = runCatching { dnsChoice.validatedTarget(DataStore.serverConfig) }
+        if (targetValidation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage("Invalid routing DNS target")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+        val selectedDns = targetValidation.getOrThrow()
         if (selectedDns.isNotEmpty() &&
             (dnsChoice.choices.none { it.first == selectedDns } ||
                 !dnsChoice.eligible(DataStore.serverConfig, DataStore.routeDomain,
@@ -638,8 +634,21 @@ class RouteSettingsActivity(
             return
         }
 
+        val localTags = runCatching {
+            io.nekohasekai.sagernet.fmt.RouteCustomPolicy.editorLocalRuleSets(
+                conditions.getOrThrow(), DataStore.serverConfig)
+        }
+        if (localTags.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(localTags.exceptionOrNull()?.message ?: "Invalid custom routing rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+
         if (!skipSrsWarning) {
-            val missing = missingRouteSrs()
+            val missing = missingRouteSrs(localTags.getOrThrow())
             if (missing.isNotEmpty()) {
                 onMainDispatcher {
                     MaterialAlertDialogBuilder(this@RouteSettingsActivity)
