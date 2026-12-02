@@ -1,6 +1,8 @@
 package io.nekohasekai.sagernet.fmt.v2ray
 
 import io.nekohasekai.sagernet.fmt.AbstractBean
+import io.nekohasekai.sagernet.fmt.ProxyChainTransportPolicy
+import io.nekohasekai.sagernet.fmt.describeChainTransport
 import io.nekohasekai.sagernet.fmt.trojan.TrojanBean
 import io.nekohasekai.sagernet.fmt.http.HttpBean
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
@@ -96,10 +98,11 @@ object XrayJsonImport {
     private fun dependency(outbound: JSONObject): String {
         val legacy = obj(outbound, "proxySettings")
         val sock = obj(obj(outbound, "streamSettings"), "sockopt")
-        val tag = legacy.optString("tag")
-        val dialer = sock.optString("dialerProxy")
+        val tag = accountString(legacy, "tag")
+        val dialer = accountString(sock, "dialerProxy")
         checkKeys(legacy, setOf("tag", "transportLayer"), "proxySettings")
-        require(!active(legacy) || (tag.isNotBlank() && legacy.optBoolean("transportLayer"))) {
+        val transportLayer = transportBoolean(legacy, "transportLayer")
+        require(!active(legacy) || (tag.isNotBlank() && transportLayer)) {
             "Legacy Xray proxySettings requires transportLayer=true for equivalent conversion"
         }
         require(tag.isBlank() || dialer.isBlank()) { "Conflicting Xray proxySettings and dialerProxy" }
@@ -128,7 +131,7 @@ object XrayJsonImport {
         require(proxies.isNotEmpty()) { "No supported Xray client outbounds" }
         val tagged = linkedMapOf<String, JSONObject>()
         for (outbound in outbounds) {
-            val tag = outbound.optString("tag")
+            val tag = accountString(outbound, "tag")
             if (tag.isNotBlank()) require(tagged.put(tag, outbound) == null) { "Duplicate Xray outbound tag: $tag" }
             if (outbound.optString("protocol") in helpers) {
                 require(dependency(outbound).isBlank()) { "Chained Xray helper outbound is unsupported" }
@@ -174,12 +177,12 @@ object XrayJsonImport {
                     } else tagName.ifBlank { endpointName }
                 }
             }
+            val localStream = JSONObject(stream.toString())
+            localStream.optJSONObject("sockopt")?.remove("dialerProxy")
             if (protocol !in originalProtocols) {
-                // These protocols have not yet been verified in mixed Xray chains.
-                require(orders.none { it.size > 1 && index in it }) {
-                    "Xray chains containing $protocol require explicit conversion"
-                }
-                val bean = readAdditional(protocol, settings, stream)
+                // The dependency is represented by ChainBean for native
+                // additional outbounds/endpoints as well.
+                val bean = readAdditional(protocol, settings, localStream)
                 assignName(bean)
                 bean.initializeDefaultValues()
                 return@mapIndexed bean
@@ -230,8 +233,6 @@ object XrayJsonImport {
             bean.serverPort = port
             assignName(bean)
             bean.initializeDefaultValues()
-            val localStream = JSONObject(stream.toString())
-            localStream.optJSONObject("sockopt")?.remove("dialerProxy")
             readStream(bean, localStream)
             bean.initializeDefaultValues()
             if (bean.type == "xhttp" && dependencies[index].isNotBlank()) {
@@ -240,6 +241,13 @@ object XrayJsonImport {
                 require(download?.get("detour") == null) { "Independent XHTTP download detour requires explicit conversion" }
             }
             bean
+        }
+        // Same physical ingress -> exit policy as ConfigBuilder. Imported
+        // Hysteria profiles are restricted to native Hysteria2 options.
+        for (order in orders) if (order.size > 1) {
+            ProxyChainTransportPolicy.validate(order.map { i ->
+                describeChainTransport(beans[i], beans[i].name)
+            })
         }
         val chainNames = mutableSetOf<String>()
         val chains = orders.mapIndexedNotNull { index, order ->
