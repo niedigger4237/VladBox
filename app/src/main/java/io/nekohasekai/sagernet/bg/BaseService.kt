@@ -576,9 +576,6 @@ class BaseService {
                 data.state != State.Connected || !owner.isInitialized()) return false
             val groupId = owner.config.selectorGroupId
             if (owner.config.managedServiceMode != DataStore.serviceMode) return false
-            val routeInputs = runCatching { io.nekohasekai.sagernet.database.RouteProfiles.activeInputs() }
-                .getOrNull() ?: return false
-            if (owner.config.routingProfileId != routeInputs.id) return false
             if (groupId < 0) return false
             if (ent == null) return false
             if (ent.id == DataStore.currentProfile || ent.groupId != groupId ||
@@ -594,6 +591,9 @@ class BaseService {
                     owner.profile.requireBean().customConfigJson, ent.requireBean().customConfigJson)) return false
             // Explicit rules referencing the original or requested profile may depend
             // on the generated main-profile mapping. Preserve their restart semantics.
+            val routeInputs = runCatching { io.nekohasekai.sagernet.database.RouteProfiles.activeInputs() }
+                .getOrNull() ?: return false
+            if (owner.config.routingProfileId != routeInputs.id) return false
             if (routeInputs.rules.any {
                     it.enabled && (it.outbound == owner.config.mainEntId || it.outbound == ent.id)
                 }) return false
