@@ -51,12 +51,26 @@ internal object SrsSourcePolicy {
 
     fun protectedLocal(name: String): Boolean = name.equals("geosite-ru-suffixes.srs", true)
 
+    // The APK packager can also use these RunetFreedom fallback files.
+    // Expose them for explicit assignment without expanding the existing
+    // provider-wide download operation.
+    private val runetFallbackNames = setOf(
+        "geosite-category-ads-all.srs", "geoip-ru.srs", "geoip-private.srs",
+        "geosite-category-gov-ru.srs", "geosite-category-ru.srs",
+        "geosite-yandex.srs", "geosite-mailru.srs", "geosite-vk.srs", "geosite-private.srs"
+    )
+
+    fun assignmentUrl(provider: Int, name: String): String? =
+        if (provider == 5 && name in runetFallbackNames)
+            runet + "rule-set-" + name.substringBefore('-') + "/" + name
+        else providerUrl(provider, name)
+
     // Only catalog-shaped names are probed. Named custom slots are never
     // silently redirected to a public provider.
     fun candidates(name: String): List<String> {
         if (protectedLocal(name) || name.equals("geoip-custom.srs", true) ||
             name.equals("geosite-custom.srs", true)) return emptyList()
-        return listOfNotNull(providerUrl(0, name), providerUrl(5, name)).distinct()
+        return listOfNotNull(assignmentUrl(0, name), assignmentUrl(5, name)).distinct()
     }
 
     fun label(url: String): String = when {
