@@ -1,0 +1,59 @@
+name: Legacy dependency audit
+on:
+  push:
+    branches:
+      - audit/legacy-cleanup
+    paths:
+      - .github/workflows/legacy-dependency-audit.yml
+      - buildScript/test/legacy_dependency_audit.init.gradle
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
+      - build.gradle.kts
+      - settings.gradle.kts
+      - repositories.gradle.kts
+      - gradle.properties
+      - gradle/**
+      - buildSrc/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  dependency-graph:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        native-naive: ['true', 'false']
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+      - name: Resolve Android dependency graphs
+        env:
+          BUILD_PLUGIN: none
+          NATIVE_NAIVE: ${{ matrix.native-naive }}
+        shell: bash
+        run: |
+          chmod +x gradlew
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew --console=plain -I buildScript/test/legacy_dependency_audit.init.gradle -PnativeNaive="$NATIVE_NAIVE" :app:legacyDependencyAudit
+      - name: Summarize resolved dependency graphs
+        if: always()
+        shell: bash
+        run: |
+          if test -f audit-output/dependencies/summary.txt; then
+            cat audit-output/dependencies/summary.txt >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload dependency graphs
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: legacy-dependency-graph-native-naive-${{ matrix.native-naive }}
+          path: audit-output/dependencies/
+          if-no-files-found: warn
