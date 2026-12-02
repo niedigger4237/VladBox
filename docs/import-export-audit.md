@@ -83,3 +83,8 @@ Audit all current registered non-WireGuard bean fields, including inherited meta
 ## Stage 5.3 — WireGuard and AWG SN migration
 
 All fields of the current WireGuard v7 serializer are already independently covered by ShareFieldInventoryTest. No schema or runtime changes are required by this source audit. WireGuardSnMigrationTest constructs independent binary fixtures for reader layouts v0–v7, checks both URI encodings, explicit zero MTU/keepalive and defaults for absent fields, and compares generated native endpoint JSON for plain WG/WARP, multiple peers and representative AWG parameter sets (1.0, 2.0, 3.1). These are synthetic fixtures, not live server tests. Legacy stored Reserved is preserved by SN but intentionally not passed to AWG. Multiple peers and dialer are checked on plain WG only, matching current runtime policy.
+
+
+## Stage 5.4 — portable chain bundles
+
+Keep bundle version 1 and package-local indexes; dependencies are emitted before dependent chains and remapped by identity in the existing database transaction. Repeated hops and distinct profiles with identical settings are not deduplicated by value. Apply the existing runtime transport policy to each expanded chain at export and import, including nested chains, fixed WireGuard listen ports, full config hops and external engine restrictions. Reject coerced bundle version/name values, trailing JSON, duplicate supplied IDs and mismatched lookup IDs. Unknown transport capabilities remain unknown, not proof of connectivity. Subscription groups and group front/landing routing are not encoded by this bundle.
