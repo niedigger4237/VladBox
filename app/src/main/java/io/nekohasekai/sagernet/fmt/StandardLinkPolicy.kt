@@ -13,6 +13,8 @@ import io.nekohasekai.sagernet.fmt.tuic.TuicBean
 import io.nekohasekai.sagernet.fmt.v2ray.StandardV2RayBean
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import moe.matsuri.nb4a.proxy.anytls.AnyTLSBean
+import moe.matsuri.nb4a.proxy.anytls.validateAnyTlsShareExtras
+import io.nekohasekai.sagernet.fmt.trojan_go.validTrojanGoEncryption
 import io.nekohasekai.sagernet.ktx.decodeBase64UrlSafe
 import org.json.JSONObject
 import java.util.Base64
@@ -65,10 +67,13 @@ internal object StandardLinkPolicy {
                 tlsOptionsRepresentable(bean.quicTlsOptions, false)
             is AnyTLSBean -> blank(bean.certificates, bean.echConfig, bean.idleSessionCheckInterval,
                 bean.idleSessionTimeout, bean.minIdleSession, bean.clientMetadata, bean.outboundDialer) &&
-                anyTlsExtras(bean.tlsExtras)
+                anyTlsExtras(bean.tlsExtras, bean.sni)
             is MieruBean -> bean.protocol in setOf("TCP", "UDP") && bean.mtu > 0 &&
+                bean.username.isNotEmpty() && bean.password.isNotEmpty() &&
                 (bean.protocol == "UDP" || bean.mtu == 1400)
-            is TrojanGoBean -> bean.type in setOf("original", "ws")
+            is TrojanGoBean -> bean.type in setOf("original", "ws") &&
+                bean.password.isNotEmpty() && validTrojanGoEncryption(bean.encryption) &&
+                (bean.type != "ws" || bean.path.startsWith("/"))
             // WireGuard/AWG, SSH, ShadowTLS, raw config and internal profiles
             // have no standard URI serializer in this application.
             else -> false
@@ -84,8 +89,9 @@ internal object StandardLinkPolicy {
         }.getOrDefault(false)
     }
 
-    private fun anyTlsExtras(raw: String?): Boolean = runCatching {
+    private fun anyTlsExtras(raw: String?, sni: String): Boolean = runCatching {
         val obj = JSONObject(raw.orEmpty().ifBlank { "{}" })
+        validateAnyTlsShareExtras(obj, sni)
         obj.keys().asSequence().all { key ->
             key in setOf("reality_public_key", "reality_short_id", "certificate_public_key_sha256") &&
                 obj.opt(key) is String

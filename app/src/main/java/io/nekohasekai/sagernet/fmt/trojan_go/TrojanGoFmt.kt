@@ -3,14 +3,28 @@ package io.nekohasekai.sagernet.fmt.trojan_go
 import io.nekohasekai.sagernet.IPv6Mode
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.LOCALHOST
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
+import io.nekohasekai.sagernet.fmt.v2ray.readShareInsecure
 import io.nekohasekai.sagernet.ktx.*
 import moe.matsuri.nb4a.Protocols
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun validTrojanGoEncryption(value: String): Boolean {
+    if (value == "none" || value.isEmpty()) return true
+    if (!value.startsWith("ss;")) return false
+    val payload = value.substringAfter(';')
+    return ':' in payload && payload.substringBefore(':') in
+        setOf("aes-128-gcm", "aes-256-gcm", "chacha20-ietf-poly1305") &&
+        payload.substringAfter(':').isNotEmpty()
+}
+
 fun parseTrojanGo(server: String): TrojanGoBean {
     val link = server.replace("trojan-go://", "https://").toHttpUrlOrNull() ?: error("Invalid Trojan-Go link")
+    link.requireSingleShareParameters("sni", "type", "host", "path", "encryption", "plugin")
+    require(link.username.isNotEmpty() && link.password.isEmpty()) { "Invalid Trojan-Go credentials" }
+    require(link.encodedPath == "/") { "Unsupported Trojan-Go URI path" }
     return TrojanGoBean().apply {
         serverAddress = link.host
         serverPort = link.port
@@ -19,6 +33,7 @@ fun parseTrojanGo(server: String): TrojanGoBean {
             sni = it
         }
         link.queryParameter("type")?.let { lType ->
+            require(lType in setOf("original", "ws")) { "Unsupported Trojan-Go transport" }
             type = lType
 
             when (type) {
@@ -35,16 +50,18 @@ fun parseTrojanGo(server: String): TrojanGoBean {
             }
         }
         link.queryParameter("encryption")?.let {
+            require(validTrojanGoEncryption(it)) { "Unsupported Trojan-Go encryption" }
             encryption = it
         }
         link.queryParameter("plugin")?.let {
             plugin = it
         }
-        link.queryParameter("allowInsecure")?.let { allowInsecure = it == "1" || it.equals("true", true) }
+        readShareInsecure(link)?.let { allowInsecure = it }
         link.fragment.takeIf { !it.isNullOrBlank() }?.let {
             name = it
         }
         initializeDefaultValues()
+        require(type != "ws" || path.startsWith("/")) { "Invalid Trojan-Go WebSocket path" }
     }
 }
 
