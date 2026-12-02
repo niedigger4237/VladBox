@@ -78,3 +78,8 @@ The compressed URI uses sn://type?payload (zlib and Base64URL), and the legacy U
 ## Stage 5.2 — independent SN fields
 
 Audit all current registered non-WireGuard bean fields, including inherited metadata. The new field-level test mutates one field at a time and verifies the restored value; selectors are exercised across transport, TLS, SSH auth and Hysteria versions. Inactive fields in conditional legacy layouts are deliberately excluded in that variant and checked in an active variant instead. The legacy hybrid boolean is derived from the authoritative mode. Old V2Ray schemas without a hybrid flag now use auto instead of implicitly disabling it; existing explicit true/false remain unchanged. No binary version bump.
+
+
+## Stage 5.3 — WireGuard and AWG SN migration
+
+All fields of the current WireGuard v7 serializer are already independently covered by ShareFieldInventoryTest. No schema or runtime changes are required by this source audit. WireGuardSnMigrationTest constructs independent binary fixtures for reader layouts v0–v7, checks both URI encodings, explicit zero MTU/keepalive and defaults for absent fields, and compares generated native endpoint JSON for plain WG/WARP, multiple peers and representative AWG parameter sets (1.0, 2.0, 3.1). These are synthetic fixtures, not live server tests. Legacy stored Reserved is preserved by SN but intentionally not passed to AWG. Multiple peers and dialer are checked on plain WG only, matching current runtime policy.
