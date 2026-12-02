@@ -25,9 +25,8 @@ internal object BackupAssets {
 
     internal fun validName(name: String): Boolean = name.length <= 200 &&
         name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._!-]*\\.[sS][rR][sS]"))
-    internal fun validSrs(bytes: ByteArray): Boolean = bytes.size >= 5 &&
-        bytes[0] == 0x53.toByte() && bytes[1] == 0x52.toByte() &&
-        bytes[2] == 0x53.toByte() && bytes[3] != 0.toByte()
+    internal fun validSrs(bytes: ByteArray): Boolean =
+        bytes.inputStream().use { io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(it) }
 
     private fun digest(bytes: ByteArray) = MessageDigest.getInstance("SHA-256").digest(bytes)
         .joinToString("") { "%02x".format(it.toInt() and 255) }
