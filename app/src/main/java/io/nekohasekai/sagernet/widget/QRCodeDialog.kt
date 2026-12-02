@@ -55,8 +55,8 @@ class QRCodeDialog() : DialogFragment() {
         val size = if (pixelMin > 0) pixelMin else resources.getDimensionPixelSize(R.dimen.qrcode_size)
 
         // draw QR Code
-        val url = arguments?.getString(KEY_URL)!!
-        val displayName = arguments?.getString(KEY_NAME)!!
+        val url = requireNotNull(arguments?.getString(KEY_URL)) { "Missing QR content" }
+        val displayName = arguments?.getString(KEY_NAME).orEmpty()
 
         val qrBits = ShareQrCodec.encode(url, size)
         // Do not show a verified bitmap at a smaller, fractional scale.
@@ -74,9 +74,6 @@ class QRCodeDialog() : DialogFragment() {
 
             // QR Code Image View
             addView(ImageView(context).apply {
-                layoutParams = ViewGroup.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT
-                )
                 // Explicit physical-pixel dimensions avoid density scaling.
                 scaleType = ImageView.ScaleType.CENTER
                 layoutParams = LinearLayout.LayoutParams(qrBits.width, qrBits.height)

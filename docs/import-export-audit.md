@@ -113,3 +113,8 @@ ScannerActivity previously called RawUpdater without the managed chain callbacks
 ## Stage 6.4 — production QR round trips
 
 QrRoundTripFixture connects ProfileQrPayload, ShareQrCodec, ordinary ZXing image detection and QrImportPayload in a single test path. Existing valid Standard Link fixtures are reused, along with SN profiles including advanced TLS/ECH/mTLS and AWG 3.1 synthetic settings. The Xray suite adds compact Modern/Legacy QR round trips for supported protocol families, comparing reconstructed connection fields and re-exported JSON. The nested SN Bundle test checks order, shared dependency identity and serialized leaf data. These tests exercise the actual production raster and parser but not the Android camera, gallery UI or Room transaction; those require device/integration verification. No production code or core changes in this stage.
+
+
+## Stage 6.5 — QR errors and scan session lifecycle
+
+Camera and gallery import ownership is now represented by an atomic QrScanSession with explicit ready, picker, importing, retry and closed states. Pending picker ownership is restored on activity recreation; canceled or duplicate results cannot claim another active import. On a wholly failed import, the user explicitly acknowledges a generic error to rearm scanning rather than repeatedly processing the same camera frame or closing immediately. Successful gallery batches finish even if some images fail; duplicate gallery URIs are ignored and subscription forwarding ends the batch. Error messages do not include scanned credentials. QR dialog arguments are checked without non-null assertions. Pure JVM tests cover session transitions, not Android lifecycle delivery. No native core changes. Full regression and device verification still pending.
