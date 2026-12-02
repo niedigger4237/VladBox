@@ -2,12 +2,10 @@ package moe.matsuri.nb4a.net
 
 import android.net.DnsResolver
 import android.net.Network
-import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.CancellationSignal
 import android.system.ErrnoException
 import androidx.annotation.RequiresApi
-import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
 import io.nekohasekai.sagernet.ktx.runOnIoDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -30,19 +28,8 @@ object LocalResolverImpl : LocalDNSTransport {
     // The listener tracks a physical network. Before discovery or after a
     // loss, only an explicitly verified non-VPN default may be used.
     // Never pass an unspecified network to Android's resolver.
-    private fun physicalNetwork(): Network? {
-        SagerNet.underlyingNetwork?.let { return it }
-        return runCatching {
-            val connectivity = SagerNet.connectivity
-            val active = connectivity.activeNetwork ?: return@runCatching null
-            val caps = connectivity.getNetworkCapabilities(active) ?: return@runCatching null
-            active.takeIf {
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                    caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                    !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-            }
-        }.getOrNull()
-    }
+    private fun physicalNetwork(): Network? =
+        io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.physicalNetwork()
 
     override fun networkHandle(): Long {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
