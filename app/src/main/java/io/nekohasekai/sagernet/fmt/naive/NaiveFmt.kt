@@ -1,12 +1,17 @@
 package io.nekohasekai.sagernet.fmt.naive
 
 import io.nekohasekai.sagernet.ktx.*
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
+import io.nekohasekai.sagernet.fmt.shareNonNegativeInt
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun parseNaive(link: String): NaiveBean {
-    val proto = link.substringAfter("+").substringBefore(":")
+    val proto = link.substringAfter("+").substringBefore(":").lowercase(java.util.Locale.ROOT)
+    require(proto in setOf("https", "quic")) { "Invalid NaiveProxy transport" }
     val url = ("https://" + link.substringAfter("://")).toHttpUrlOrNull()
         ?: error("Invalid NaiveProxy link")
+    url.requireSingleShareParameters("sni", "cert", "extra-headers", "insecure-concurrency")
+    require(url.username.isNotEmpty() || url.password.isEmpty()) { "NaiveProxy password requires username" }
     return NaiveBean().also {
         it.proto = proto
     }.apply {
@@ -19,7 +24,7 @@ fun parseNaive(link: String): NaiveBean {
         // HttpUrl.queryParameter already decodes percent escapes. A second
         // decode corrupts literal '+' and '%' in header values.
         extraHeaders = url.queryParameter("extra-headers")?.replace("\r\n", "\n")
-        insecureConcurrency = url.queryParameter("insecure-concurrency")?.toIntOrNull()
+        insecureConcurrency = url.shareNonNegativeInt("insecure-concurrency")
         name = url.fragment
         initializeDefaultValues()
     }

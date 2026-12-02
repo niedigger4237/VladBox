@@ -1,6 +1,9 @@
 package io.nekohasekai.sagernet.fmt.tuic
 
 import io.nekohasekai.sagernet.database.DataStore
+import io.nekohasekai.sagernet.fmt.requireSingleShareParameters
+import io.nekohasekai.sagernet.fmt.shareBoolean
+import io.nekohasekai.sagernet.fmt.v2ray.readShareInsecure
 import io.nekohasekai.sagernet.ktx.linkBuilder
 import io.nekohasekai.sagernet.ktx.toLink
 import io.nekohasekai.sagernet.ktx.urlSafe
@@ -11,8 +14,10 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 fun parseTuic(url: String): TuicBean {
     // https://github.com/daeuniverse/dae/discussions/182
     val link = url.replace("tuic://", "https://").toHttpUrlOrNull() ?: error(
-        "invalid tuic link $url"
+        "Invalid TUIC link"
     )
+    link.requireSingleShareParameters("sni", "congestion_control", "udp_relay_mode", "alpn", "pinSHA256",
+        "zero_rtt_handshake", "udp_over_stream", "heartbeat", "disable_sni")
     return TuicBean().apply {
         protocolVersion = 5
 
@@ -24,6 +29,7 @@ fun parseTuic(url: String): TuicBean {
         val rawPass = link.password
 
         if (rawUser.contains(":")) {
+            require(rawPass.isEmpty()) { "Conflicting TUIC credentials" }
             val parts = rawUser.split(":", limit = 2)
             uuid = parts[0]
             token = parts.getOrElse(1) { "" }
@@ -44,18 +50,19 @@ fun parseTuic(url: String): TuicBean {
         link.queryParameter("alpn")?.let {
             alpn = it
         }
-        link.queryParameter("allow_insecure")?.let {
-            if (it == "1" || it.equals("true", ignoreCase = true)) allowInsecure = true
-        }
+        readShareInsecure(link)?.let { allowInsecure = it }
         link.queryParameter("pinSHA256")?.takeIf { it.isNotBlank() }?.let {
+            require(runCatching { java.util.Base64.getDecoder().decode(it).size == 32 }.getOrDefault(false)) {
+                "Invalid TUIC public-key SHA-256 pin"
+            }
             quicTlsOptions = org.json.JSONObject().put("certificate_public_key_sha256", org.json.JSONArray(listOf(it))).toString()
         }
-        link.queryParameter("zero_rtt_handshake")?.let { reduceRTT = it == "1" || it.equals("true", true) }
-        link.queryParameter("udp_over_stream")?.let { tuicUdpOverStream = it == "1" || it.equals("true", true) }
+        link.shareBoolean("zero_rtt_handshake")?.let { reduceRTT = it }
+        link.shareBoolean("udp_over_stream")?.let { tuicUdpOverStream = it }
         link.queryParameter("heartbeat")?.let { tuicHeartbeat = it }
-        link.queryParameter("disable_sni")?.let {
-            if (it == "1" || it.equals("true", ignoreCase = true)) disableSNI = true
-        }
+        link.shareBoolean("disable_sni")?.let { disableSNI = it }
+        require(udpRelayMode == null || udpRelayMode in setOf("native", "quic")) { "Invalid TUIC relay mode" }
+        require(!(tuicUdpOverStream == true && udpRelayMode == "quic")) { "UDP over stream requires native relay mode" }
     }
 }
 

@@ -53,11 +53,12 @@ internal object StandardLinkPolicy {
                 (bean.protocol == SOCKSBean.PROTOCOL_SOCKS5 || bean.password.isBlank()) &&
                 !ambiguousSocksUsername(bean)
             is ShadowsocksBean -> !bean.sUoT && !bean.enableMux && blank(bean.outboundNetwork, bean.outboundDialer)
-            is NaiveBean -> !bean.sUoT && bean.memoryProfile == "automatic" &&
+            is NaiveBean -> !bean.sUoT && bean.proto in setOf("https", "quic") && bean.memoryProfile == "automatic" &&
                 (bean.username.isNotBlank() || bean.password.isBlank()) && bean.insecureConcurrency >= 0
             is HysteriaBean -> bean.protocolVersion in 1..2 && bean.canShareStandardLink() &&
                 (bean.protocolVersion == 1 || tlsOptionsRepresentable(bean.quicTlsOptions, true))
             is TuicBean -> bean.protocolVersion == 5 && bean.mtu == 1400 && !bean.fastConnect &&
+                bean.udpRelayMode in setOf("native", "quic") && !(bean.tuicUdpOverStream && bean.udpRelayMode == "quic") &&
                 !bean.tuicDisablePathMtu && blank(bean.caText, bean.customJSON, bean.outboundDialer,
                     bean.tuicNetwork, bean.tuicIdleTimeout, bean.tuicKeepAlive, bean.tuicStreamWindow,
                     bean.tuicConnectionWindow, bean.tuicMaxStreams, bean.tuicInitialPacket) &&
