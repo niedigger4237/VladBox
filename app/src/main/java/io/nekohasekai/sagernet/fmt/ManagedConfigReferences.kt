@@ -64,6 +64,17 @@ internal object ManagedConfigReferences {
             val path = "dns.servers[$i]"
             val target = resolver(server, "domain_resolver", path)
             val tag = server.string("tag")
+            // The managed Remote DNS tag promises transport through the active
+            // proxy. Custom JSON can add its own tags, but must not silently
+            // turn this reserved server into a local or direct resolver.
+            if (tag == "dns-remote") {
+                require(server.string("type") in setOf("udp", "tcp", "tls", "https", "quic", "h3")) {
+                    "$path: Remote DNS requires a network DNS transport"
+                }
+                require(server.string("detour") == "proxy") {
+                    "$path: Remote DNS must use the managed proxy detour"
+                }
+            }
             if (tag == "dns-bootstrap") {
                 require(server.string("type") in setOf("udp", "tcp", "tls", "https") &&
                     server.string("server")?.let(DnsServerAddress::literalIp) == true) {
