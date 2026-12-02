@@ -7,7 +7,14 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.fmt.SrsSourcePolicy
+import io.nekohasekai.sagernet.fmt.SrsTransfer
+import io.nekohasekai.sagernet.fmt.SrsCoreValidation
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import android.provider.OpenableColumns
@@ -123,7 +130,7 @@ class AssetsActivity : ThemedActivity() {
                 if (cursor.moveToFirst()) cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     .takeIf { it >= 0 }?.let(cursor::getString) else null
             }?.takeIf { it.isNotBlank() } ?: uri.lastPathSegment.orEmpty().substringAfterLast('/')
-            if (File(name).name != name || !name.endsWith(".srs", ignoreCase = true)) {
+            if (!io.nekohasekai.sagernet.database.BackupAssets.validName(name)) {
                 alert(getString(R.string.route_not_asset, name)).show()
                 return@registerForActivityResult
             }
@@ -133,16 +140,28 @@ class AssetsActivity : ThemedActivity() {
                         val target = File(SagerNet.application.externalAssets, name)
                         val temp = File.createTempFile("import-", ".tmp", target.parentFile)
                         try {
-                            val input = contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
-                            input.use { temp.outputStream().use { output -> it.copyTo(output) } }
+                            val operation = currentCoroutineContext()
+                            runInterruptible {
+                                val input = contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+                                input.use { stream ->
+                                    temp.outputStream().use { output ->
+                                        SrsTransfer.copy(stream, output, checkActive = { operation.ensureActive() })
+                                    }
+                                }
+                                SrsCoreValidation.requireValid(temp)
+                            }
                             io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                                operation.ensureActive()
                                 installRuleSet(temp, target, "Custom")
                                 File(target.parentFile, "${target.nameWithoutExtension}.source-url.txt").delete()
                             }
                         } finally { temp.delete() }
                     }
                     adapter.reloadAssets()
-                }.onFailure { alert(it.readableMessage).tryToShow() }
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    if (!isFinishing && !isDestroyed) alert(it.readableMessage).tryToShow()
+                }
             }
         }
     }
@@ -227,7 +246,7 @@ class AssetsActivity : ThemedActivity() {
                                 }
                                 downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
                                 updated++
-                            } catch (e: Exception) { errors.add("${file.name}: ${e.message}") }
+                            } catch (e: Exception) { if (e is CancellationException) throw e; errors.add("${file.name}: ${e.message}") }
                         }
                         if (errors.isNotEmpty()) {
                             throw java.io.IOException("Failed to update ${errors.size} rule sets:\n" + errors.take(5).joinToString("\n"))
@@ -235,6 +254,7 @@ class AssetsActivity : ThemedActivity() {
                     }
                     snackbar("Updated: $updated, skipped (unsupported or different/unknown source): $skipped").show()
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
                 } finally {
                     runCatching { adapter.reloadAssets() }
@@ -266,6 +286,7 @@ class AssetsActivity : ThemedActivity() {
                 adapter.reloadAssets()
                 snackbar(R.string.route_asset_updated).show()
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 adapter.reloadAssets()
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
@@ -299,6 +320,7 @@ class AssetsActivity : ThemedActivity() {
                                 updated++
                             }
                         } catch (e: Exception) {
+                            if (e is CancellationException) throw e
                             errors.add("${file.name}: ${e.message}")
                         }
                     }
@@ -401,6 +423,7 @@ class AssetsActivity : ThemedActivity() {
                         withContext(Dispatchers.IO) { downloadRuleSet(file) }
                         snackbar(R.string.route_asset_updated).show()
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
                     } finally {
                         updating.remove(file)
@@ -419,28 +442,39 @@ class AssetsActivity : ThemedActivity() {
         return source.readText().trim().takeIf { it.isNotBlank() }?.let(SrsSourcePolicy::exact)
     }
 
-    private fun downloadRuleSet(file: File) {
+    private suspend fun downloadRuleSet(file: File) {
         val url = recordedSource(file) ?: error("No recorded download source for ${file.name}")
         downloadRuleSetFromUrl(file, url, SrsSourcePolicy.label(url))
     }
 
-    private fun downloadRuleSetFromUrl(file: File, source: String, label: String) {
+    private suspend fun downloadRuleSetFromUrl(file: File, source: String, label: String) {
         val url = SrsSourcePolicy.exact(source)
-        val client = Libcore.newHttpClient().apply { modernTLS(); keepAlive(); trySocks5(DataStore.mixedPort) }
+        val operation = currentCoroutineContext()
+        operation.ensureActive()
+        val temp = File.createTempFile("srs-", ".download", file.parentFile)
         try {
-            val temp = File.createTempFile("srs-", ".download", file.parentFile)
-            try {
-                client.newRequest().apply { setURL(url) }.execute().writeTo(temp.canonicalPath)
-                io.nekohasekai.sagernet.database.BackupAssets.withLock {
-                    installRuleSet(temp, file, label)
-                    File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").writeText(url)
-                }
-            } finally { temp.delete() }
-        } finally { client.close() }
+            // The cancellation handler can interrupt Go's network context even
+            // while the synchronous gomobile call is running on Dispatchers.IO.
+            suspendCancellableCoroutine<Unit> { continuation ->
+                val download = Libcore.newSrsDownload()
+                continuation.invokeOnCancellation { download.cancel() }
+                try {
+                    download.download(url, temp.absolutePath, DataStore.mixedPort)
+                    continuation.resumeWith(Result.success(Unit))
+                } catch (e: Exception) {
+                    continuation.resumeWith(Result.failure(e))
+                } finally { download.cancel() }
+            }
+            runInterruptible { SrsCoreValidation.requireValid(temp) }
+            io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                operation.ensureActive()
+                installRuleSet(temp, file, label)
+                File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").writeText(url)
+            }
+        } finally { temp.delete() }
     }
 
     private fun installRuleSet(temp: File, file: File, label: String) {
-        io.nekohasekai.sagernet.fmt.SrsCoreValidation.requireValid(temp)
         check(temp.renameTo(file)) { "Cannot install ${file.name}" }
         File(file.parentFile, "${file.nameWithoutExtension}.version.txt").writeText(label)
         check(getSharedPreferences("deleted_srs", MODE_PRIVATE).edit().remove(file.name).commit())
