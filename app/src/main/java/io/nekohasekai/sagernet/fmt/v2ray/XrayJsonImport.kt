@@ -430,8 +430,37 @@ object XrayJsonImport {
         return bean
     }
 
+    private fun transportBoolean(value: JSONObject, key: String): Boolean {
+        if (!value.has(key) || value.isNull(key)) return false
+        return value.opt(key) as? Boolean ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun transportSeconds(value: JSONObject, key: String): Int {
+        if (!value.has(key) || value.isNull(key)) return 0
+        return value.opt(key)?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw IllegalArgumentException("Invalid Xray $key")
+    }
+
+    private fun kcpNumber(value: JSONObject, key: String): String {
+        if (!value.has(key) || value.isNull(key)) return ""
+        val number = value.opt(key)?.toString()?.toLongOrNull()
+        require(number != null && number in 1L..4294967295L) { "Invalid Xray mKCP $key" }
+        return number.toString()
+    }
+
     private fun readStream(bean: StandardV2RayBean, stream: JSONObject) {
-        val network = stream.optString("network").ifBlank { stream.optString("method", "tcp") }
+        fun normalizedNetwork(value: String) = when (value) {
+            "raw" -> "tcp"
+            "splithttp" -> "xhttp"
+            "mkcp" -> "kcp"
+            else -> value
+        }
+        val namedNetwork = accountString(stream, "network")
+        val method = accountString(stream, "method")
+        require(namedNetwork.isBlank() || method.isBlank() || normalizedNetwork(namedNetwork) == normalizedNetwork(method)) {
+            "Conflicting Xray network and method"
+        }
+        val network = namedNetwork.ifBlank { method.ifBlank { "tcp" } }
         val security = stream.optString("security", "none")
         val tls = when (security) {
             "none", "" -> { bean.security = "none"; JSONObject() }
@@ -482,6 +511,10 @@ object XrayJsonImport {
             }
         }
         if (dialer.length() > 0) bean.outboundDialer = dialer.toString()
+        require(!(stream.has("rawSettings") && !stream.isNull("rawSettings") &&
+            stream.has("tcpSettings") && !stream.isNull("tcpSettings"))) { "Conflicting Xray RAW/TCP settings" }
+        require(!(stream.has("xhttpSettings") && !stream.isNull("xhttpSettings") &&
+            stream.has("splithttpSettings") && !stream.isNull("splithttpSettings"))) { "Conflicting Xray XHTTP/SplitHTTP settings" }
         val transportKey = when (network) {
             "raw", "tcp" -> if (stream.has("rawSettings")) "rawSettings" else "tcpSettings"
             "ws" -> "wsSettings"
@@ -498,53 +531,62 @@ object XrayJsonImport {
             "tcp" -> {
                 checkKeys(t, setOf("header"), "RAW")
                 val header = obj(t, "header")
-                require(header.optString("type", "none") == "none") { "Xray RAW HTTP header requires separate conversion" }
+                checkKeys(header, setOf("type"), "RAW header")
+                require(accountString(header, "type", "none") == "none") { "Xray RAW HTTP header requires separate conversion" }
             }
             "ws", "httpupgrade" -> {
                 checkKeys(t, setOf("host", "path", "headers"), "HTTP transport")
-                bean.host = t.optString("host")
-                bean.path = t.optString("path", "/")
+                bean.host = accountString(t, "host")
+                bean.path = accountString(t, "path", "/")
+                require(bean.path.substringAfter('?', "").split('&').none { it.substringBefore('=') == "ed" }) {
+                    "Xray transport early data requires explicit conversion"
+                }
                 val headers = obj(t, "headers")
                 val lines = mutableListOf<String>()
+                val seenHeaders = mutableSetOf<String>()
                 for (key in headers.keys()) {
-                    val value = headers.getString(key)
-                    require(!key.contains(':') && !key.contains('\n') && !value.contains('\n') && !value.contains('\r')) { "Invalid HTTP header" }
+                    val value = accountString(headers, key)
+                    require(!headers.isNull(key) && key.isNotBlank() &&
+                        key.none { it <= ' ' || it == ':' || it == '\u007f' } &&
+                        !value.contains('\n') && !value.contains('\r')) { "Invalid HTTP header" }
+                    require(seenHeaders.add(key.lowercase(java.util.Locale.ROOT))) { "Duplicate HTTP header: $key" }
                     if (key.equals("host", true)) {
                         require(bean.type == "ws") { "HTTPUpgrade Host must be specified separately" }
+                        require(bean.host.isBlank() || bean.host == value) { "Conflicting WebSocket Host fields" }
                         if (bean.host.isBlank()) bean.host = value
                     } else lines.add("$key: $value")
                 }
                 bean.transportHeaders = lines.joinToString("\n")
-                require(bean.type != "httpupgrade" || !bean.path.contains("ed=")) { "HTTPUpgrade early data is unsupported" }
             }
             "grpc" -> {
                 checkKeys(t, setOf("serviceName", "multiMode", "idle_timeout", "health_check_timeout", "permit_without_stream"), "gRPC")
-                require(!t.optBoolean("multiMode")) { "Xray gRPC multiMode is unsupported" }
-                bean.path = t.optString("serviceName")
-                bean.grpcIdleTimeout = t.optInt("idle_timeout")
-                bean.grpcPingTimeout = t.optInt("health_check_timeout")
-                bean.grpcPermitWithoutStream = t.optBoolean("permit_without_stream")
+                require(!transportBoolean(t, "multiMode")) { "Xray gRPC multiMode is unsupported" }
+                bean.path = accountString(t, "serviceName")
+                bean.grpcIdleTimeout = transportSeconds(t, "idle_timeout")
+                bean.grpcPingTimeout = transportSeconds(t, "health_check_timeout")
+                bean.grpcPermitWithoutStream = transportBoolean(t, "permit_without_stream")
             }
             "xhttp" -> {
-                bean.host = t.optString("host")
-                bean.path = t.optString("path", "/")
-                bean.xhttpMode = t.optString("mode", "auto").ifBlank { "auto" }
-                val extra = JSONObject((if (t.has("extra") && !t.isNull("extra")) t.getJSONObject("extra") else t).toString())
-                for (key in listOf("host", "path", "mode", "extra")) extra.remove(key)
+                bean.host = accountString(t, "host")
+                bean.path = accountString(t, "path", "/")
+                bean.xhttpMode = accountString(t, "mode", "auto").ifBlank { "auto" }
+                val extra = XhttpExtra.extractTransportExtra(t)
                 bean.xhttpExtra = if (extra.length() == 0) "" else extra.toString()
                 XhttpExtra.toSingBox(bean.xhttpExtra, bean.xhttpMode, security == "reality")
             }
             "kcp" -> {
                 checkKeys(t, setOf("mtu", "tti", "uplinkCapacity", "downlinkCapacity", "congestion", "readBufferSize", "writeBufferSize", "header", "seed"), "mKCP")
-                bean.kcpMtu = t.optString("mtu")
-                bean.kcpTti = t.optString("tti")
-                bean.kcpUp = t.optString("uplinkCapacity")
-                bean.kcpDown = t.optString("downlinkCapacity")
-                bean.kcpRead = t.optString("readBufferSize")
-                bean.kcpWrite = t.optString("writeBufferSize")
-                bean.kcpCongestion = t.optBoolean("congestion")
-                bean.kcpHeader = obj(t, "header").optString("type")
-                bean.kcpSeed = t.optString("seed")
+                bean.kcpMtu = kcpNumber(t, "mtu")
+                bean.kcpTti = kcpNumber(t, "tti")
+                bean.kcpUp = kcpNumber(t, "uplinkCapacity")
+                bean.kcpDown = kcpNumber(t, "downlinkCapacity")
+                bean.kcpRead = kcpNumber(t, "readBufferSize")
+                bean.kcpWrite = kcpNumber(t, "writeBufferSize")
+                bean.kcpCongestion = transportBoolean(t, "congestion")
+                val header = obj(t, "header")
+                checkKeys(header, setOf("type"), "mKCP header")
+                bean.kcpHeader = accountString(header, "type")
+                bean.kcpSeed = accountString(t, "seed")
             }
         }
     }

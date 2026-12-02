@@ -115,23 +115,40 @@ object XhttpExtra {
         else -> v
     }
 
+    /** Xray's nested extra replaces the transport options. Do not accept
+     * a mixed envelope whose outer options would silently disappear. */
+    internal fun extractTransportExtra(settings: JSONObject): JSONObject {
+        val envelope = setOf("host", "path", "mode", "extra")
+        val nested = if (settings.has("extra") && !settings.isNull("extra")) settings.getJSONObject("extra") else null
+        if (nested != null) {
+            require(settings.keys().asSequence().all { it in envelope }) {
+                "Mixed outer and nested XHTTP options require explicit conversion"
+            }
+            require(nested.keys().asSequence().none { it in envelope || it == "type" }) {
+                "XHTTP extra contains transport envelope fields"
+            }
+        }
+        val result = JSONObject((nested ?: settings).toString())
+        for (key in envelope) result.remove(key)
+        require(!result.has("type")) { "Unexpected XHTTP extra type" }
+        return result
+    }
+
     private fun convertDownload(source: JSONObject): Map<String, Any> {
         val network = source.optString("network", source.optString("method", "xhttp"))
         require(network in setOf("xhttp", "splithttp")) { "XHTTP download requires XHTTP transport" }
         val allowed = setOf("address", "port", "network", "method", "security", "xhttpSettings", "splithttpSettings", "tlsSettings", "realitySettings")
         require(source.keys().asSequence().all { it in allowed }) { "Unsupported Xray download stream option; manual conversion required" }
-        val settings = source.optJSONObject("xhttpSettings") ?: source.optJSONObject("splithttpSettings") ?: JSONObject()
+        val modern = if (source.has("xhttpSettings") && !source.isNull("xhttpSettings")) source.getJSONObject("xhttpSettings") else null
+        val legacy = if (source.has("splithttpSettings") && !source.isNull("splithttpSettings")) source.getJSONObject("splithttpSettings") else null
+        require(modern == null || legacy == null) { "Conflicting XHTTP download transport settings" }
+        val settings = modern ?: legacy ?: JSONObject()
         val result = LinkedHashMap<String, Any>()
-        val extra = settings.optJSONObject("extra")
-        // Xray extra overrides transport options, but outer host/path remain authoritative.
-        val direct = JSONObject((extra ?: settings).toString())
-        if (extra != null) {
-            direct.remove("host")
-            direct.remove("path")
-            for (key in listOf("host", "path")) if (settings.has(key)) direct.put(key, settings.get(key))
+        val direct = extractTransportExtra(settings)
+        for (key in listOf("host", "path")) if (settings.has(key)) {
+            require(settings.opt(key) is String) { "Invalid XHTTP download $key" }
+            direct.put(key, settings.get(key))
         }
-        direct.remove("extra")
-        direct.remove("mode")
         require(!direct.has("downloadSettings") && !direct.has("download")) { "Nested XHTTP download is unsupported" }
         @Suppress("UNCHECKED_CAST")
         val converted = convert(direct, false) as Map<String, Any?>

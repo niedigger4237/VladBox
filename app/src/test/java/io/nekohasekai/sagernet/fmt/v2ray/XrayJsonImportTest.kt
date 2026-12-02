@@ -93,6 +93,80 @@ class XrayJsonImportTest {
         }
     }
 
+    private fun withTransport(stream: String): VMessBean {
+        return XrayJsonImport.parse(accountConfig("vless", JSONObject().put("id", id), false)
+            .put("streamSettings", JSONObject(stream))).single() as VMessBean
+    }
+
+    @Test fun acceptsUnambiguousXhttpEnvelopes() {
+        for (settings in listOf(
+            """{"host":"cdn.example.org","path":"/up","xPaddingBytes":"100-200"}""",
+            """{"host":"cdn.example.org","path":"/up","extra":{"xPaddingBytes":"100-200"}}"""
+        )) {
+            val bean = withTransport("""{"network":"xhttp","xhttpSettings":$settings}""")
+            assertEquals("cdn.example.org", bean.host)
+            assertEquals("/up", bean.path)
+            assertEquals("100-200", XhttpExtra.toSingBox(bean.xhttpExtra)["x_padding_bytes"])
+        }
+        val legacy = withTransport("""{"network":"splithttp","splithttpSettings":{"path":"/legacy"}}""")
+        assertEquals("xhttp", legacy.type)
+        assertEquals("/legacy", legacy.path)
+    }
+
+    @Test fun rejectsAmbiguousTransportAndXhttpOptions() {
+        val streams = listOf(
+            """{"network":"ws","method":"grpc"}""",
+            """{"network":"raw","rawSettings":{},"tcpSettings":{}}""",
+            """{"network":"xhttp","xhttpSettings":{},"splithttpSettings":{}}""",
+            """{"network":"xhttp","xhttpSettings":{"xPaddingBytes":"100-200","extra":{"noGRPCHeader":true}}}""",
+            """{"network":"xhttp","xhttpSettings":{"path":"/up","extra":{"path":"/other"}}}""",
+            """{"network":"xhttp","xhttpSettings":{"extra":{"downloadSettings":{"address":"cdn.example.org","port":443,"xhttpSettings":{"xPaddingBytes":"100-200","extra":{"noGRPCHeader":true}}}}}}""",
+            """{"network":"xhttp","xhttpSettings":{"extra":{"downloadSettings":{"address":"cdn.example.org","port":443,"xhttpSettings":{},"splithttpSettings":{}}}}}""",
+            """{"network":"raw","rawSettings":{"header":{"type":"none","request":{"path":["/ignored"]}}}}"""
+        )
+        for (stream in streams) assertTrue(stream, runCatching { withTransport(stream) }.isFailure)
+    }
+
+    @Test fun validatesHttpHeadersAndEarlyDataPaths() {
+        val ws = withTransport("""{"network":"ws","wsSettings":{"host":"cdn.example.org","path":"/ws","headers":{"Host":"cdn.example.org","X-Test":"yes"}}}""")
+        assertEquals("cdn.example.org", ws.host)
+        assertEquals("X-Test: yes", ws.transportHeaders)
+        assertEquals("/upgrade?token=ed=value", withTransport("""{"network":"httpupgrade","httpupgradeSettings":{"path":"/upgrade?token=ed=value"}}""").path)
+        for (stream in listOf(
+            """{"network":"ws","wsSettings":{"host":"one.example.org","headers":{"Host":"two.example.org"}}}""",
+            """{"network":"ws","wsSettings":{"headers":{"X-Test":"one","x-test":"two"}}}""",
+            """{"network":"ws","wsSettings":{"path":"/ws?token=x&ed=2048"}}""",
+            """{"network":"httpupgrade","httpupgradeSettings":{"path":"/up?ed=2048"}}"""
+        )) assertTrue(stream, runCatching { withTransport(stream) }.isFailure)
+    }
+
+    @Test fun validatesGrpcAndKcpValues() {
+        val grpc = withTransport("""{"network":"grpc","grpcSettings":{"serviceName":"service","idle_timeout":30,"health_check_timeout":15,"permit_without_stream":true}}""")
+        assertEquals("service", grpc.path)
+        assertEquals(30, grpc.grpcIdleTimeout.toInt())
+        assertEquals(15, grpc.grpcPingTimeout.toInt())
+        assertTrue(grpc.grpcPermitWithoutStream)
+        val kcp = withTransport("""{"network":"mkcp","kcpSettings":{"mtu":1350,"tti":20,"uplinkCapacity":5,"downlinkCapacity":20,"readBufferSize":2,"writeBufferSize":2,"congestion":true,"header":{"type":"none"},"seed":"fixture"}}""")
+        assertEquals("kcp", kcp.type)
+        assertEquals("1350", kcp.kcpMtu)
+        assertEquals("20", kcp.kcpTti)
+        assertEquals("5", kcp.kcpUp)
+        assertEquals("20", kcp.kcpDown)
+        assertEquals("2", kcp.kcpRead)
+        assertEquals("2", kcp.kcpWrite)
+        assertTrue(kcp.kcpCongestion)
+        assertEquals("none", kcp.kcpHeader)
+        assertEquals("fixture", kcp.kcpSeed)
+        for (stream in listOf(
+            """{"network":"grpc","grpcSettings":{"idle_timeout":-1}}""",
+            """{"network":"grpc","grpcSettings":{"health_check_timeout":1.5}}""",
+            """{"network":"grpc","grpcSettings":{"multiMode":"true"}}""",
+            """{"network":"kcp","kcpSettings":{"mtu":0}}""",
+            """{"network":"kcp","kcpSettings":{"tti":"invalid"}}""",
+            """{"network":"kcp","kcpSettings":{"readBufferSize":4294967296}}"""
+        )) assertTrue(stream, runCatching { withTransport(stream) }.isFailure)
+    }
+
     @Test fun refusesChainAndNonEquivalentMux() {
         val b = JSONObject("""{"protocol":"vless","settings":{"address":"example.org","port":443,"id":"$id","encryption":"none"},"proxySettings":{"tag":"hop"}}""")
         assertTrue(runCatching { XrayJsonImport.parse(b) }.isFailure)
