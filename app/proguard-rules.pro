@@ -1,9 +1,9 @@
 -repackageclasses ''
 -allowaccessmodification
 
-# First R8 experiment: only the reviewed internal Proton parser/exporter and their nested classes.
+# Reviewed R8 cohorts: internal Proton parser and both exporters, including nested classes.
 # Negated class filters must precede the broad positive match.
--keep class !io.nekohasekai.sagernet.generator.proton.ProtonParser,!io.nekohasekai.sagernet.generator.proton.ProtonParser$**,!io.nekohasekai.sagernet.generator.proton.ProtonConfExporter,!io.nekohasekai.sagernet.generator.proton.ProtonConfExporter$**,io.nekohasekai.sagernet.** { *;}
+-keep class !io.nekohasekai.sagernet.generator.proton.ProtonParser,!io.nekohasekai.sagernet.generator.proton.ProtonParser$**,!io.nekohasekai.sagernet.generator.proton.ProtonConfExporter,!io.nekohasekai.sagernet.generator.proton.ProtonConfExporter$**,!io.nekohasekai.sagernet.generator.proton.ProtonStructuredExporter,!io.nekohasekai.sagernet.generator.proton.ProtonStructuredExporter$**,io.nekohasekai.sagernet.** { *;}
 -keep class moe.matsuri.nb4a.** { *;}
 
 # Clean Kotlin

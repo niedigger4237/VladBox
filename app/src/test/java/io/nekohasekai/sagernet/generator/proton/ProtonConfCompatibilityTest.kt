@@ -46,4 +46,37 @@ class ProtonConfCompatibilityTest {
             ProtonParser.parse(source.copy(text = source.text.replace(":51820", ":65536")))
         }.isFailure)
     }
+
+    @Test fun structuredFormatsPreserveEndpointAndKeys() {
+        val options = ProtonConfExporter.Options(port = 443, defaultI1 = "<b 0x00>")
+        val clash = ProtonStructuredExporter.convert(listOf(source),
+            options.copy(format = ProtonConfExporter.Format.CLASH))
+        assertTrue(clash.errors.isEmpty())
+        val yaml = clash.outputs.single()
+        assertEquals("clash-config.yaml", yaml.fileName)
+        assertTrue(yaml.text.contains("server: \"2001:db8::1\""))
+        assertTrue(yaml.text.contains("private-key: \"fixture-private\""))
+
+        val xray = ProtonStructuredExporter.convert(listOf(source),
+            options.copy(format = ProtonConfExporter.Format.XRAY))
+        assertTrue(xray.errors.isEmpty())
+        val json = org.json.JSONObject(xray.outputs.single().text)
+        val wireguard = json.getJSONArray("outbounds").getJSONObject(0)
+        assertEquals("wireguard", wireguard.getString("protocol"))
+        val settings = wireguard.getJSONObject("settings")
+        assertEquals("fixture-private", settings.getString("secretKey"))
+        val peer = settings.getJSONArray("peers").getJSONObject(0)
+        assertEquals("[2001:db8::1]:443", peer.getString("endpoint"))
+        assertEquals("fixture-public", peer.getString("publicKey"))
+    }
+
+    @Test fun batchReportsInvalidFilesAndDeduplicatesNames() {
+        val invalid = ProtonParser.Source("invalid.conf", "[Interface]")
+        val batch = ProtonStructuredExporter.convert(listOf(source, invalid, source),
+            ProtonConfExporter.Options(defaultI1 = "<b 0x00>"))
+        assertEquals(1, batch.errors.size)
+        assertTrue(batch.errors.single().startsWith("invalid.conf:"))
+        assertEquals(2, batch.outputs.size)
+        assertEquals(2, batch.outputs.map { it.fileName }.toSet().size)
+    }
 }
