@@ -164,7 +164,6 @@ class AssetsActivity : ThemedActivity() {
                     .show()
             }
         }).attachToRecyclerView(layout.recyclerView)
-        lifecycleScope.launch { runCatching { adapter.reloadAssets() }.onFailure { Log.e("VladBoxSRS", "Initial SRS listing failed", it); alert(it.readableMessage).tryToShow() } }
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar =
@@ -285,7 +284,7 @@ class AssetsActivity : ThemedActivity() {
                 val installed = withContext(Dispatchers.IO) {
                     BackupAssets.withStableAssets {
                         SagerNet.application.externalAssets.listFiles().orEmpty()
-                            .filter { it.isFile && it.name.endsWith(".srs", true) }
+                            .filter { it.isFile && BackupAssets.validName(it.name) }
                             .map { it.name }.toSet()
                     }
                 }
@@ -323,7 +322,7 @@ class AssetsActivity : ThemedActivity() {
                         val admissions = BackupAssets.withLock {
                             val files = if (provider == 5) SrsSourcePolicy.runetNames.map { File(dir, it) }
                                 else requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
-                                    .filter { it.isFile && it.extension.equals("srs", true) }
+                                    .filter { it.isFile && BackupAssets.validName(it.name) }
                             files.map { it to runCatching { BackupAssets.admission(it.name) } }
                         }
                         val errors = mutableListOf<String>()
@@ -478,7 +477,7 @@ class AssetsActivity : ThemedActivity() {
             BackupAssets.withLock {
                 val dir = SagerNet.application.externalAssets
                 requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
-                    .filter { it.isFile && it.extension.equals("srs", true) && SrsSourcePolicy.candidates(it.name).isNotEmpty() }
+                    .filter { it.isFile && BackupAssets.validName(it.name) && SrsSourcePolicy.candidates(it.name).isNotEmpty() }
                     .sortedBy { it.name }
                     .mapNotNull { file ->
                         runCatching {
@@ -595,14 +594,14 @@ class AssetsActivity : ThemedActivity() {
                 withContext(Dispatchers.IO) {
                     val admissions = BackupAssets.withLock {
                         requireNotNull(SagerNet.application.externalAssets.listFiles()) { "Cannot list SRS files" }
-                            .filter { it.isFile && it.extension.equals("srs", true) }
+                            .filter { it.isFile && BackupAssets.validName(it.name) }
                             .map { it to runCatching { BackupAssets.admission(it.name) } }
                     }
                     admissions.forEach { (file, captured) ->
                         try {
                             val admission = captured.getOrThrow()
                             val url = admission.source?.let(SrsSourcePolicy::exact)
-                            if (url == null) skipped++
+                            if (url == null || SrsSourcePolicy.protectedLocal(file.name)) skipped++
                             else {
                                 if (SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)) updated++ else unchanged++
                             }
@@ -653,8 +652,9 @@ class AssetsActivity : ThemedActivity() {
     inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(), UndoSnackbarManager.Interface<File> {
         val assets = ArrayList<File>()
         private var allAssets = emptyList<File>()
-        private var descriptions = emptyMap<String, String>()
-        fun description(file: File): String = descriptions[file.name] ?: "SRS metadata unavailable"
+        private var snapshot = emptyMap<String, BackupAssets.DisplayAsset>()
+        private var reloadId = 0L
+        fun info(file: File): BackupAssets.DisplayAsset? = snapshot[file.name]
         fun applyFilter() {
             assets.clear()
             assets.addAll(allAssets.filter { it.name.contains(assetQuery.value, ignoreCase = true) })
@@ -662,27 +662,13 @@ class AssetsActivity : ThemedActivity() {
         }
 
         suspend fun reloadAssets() {
-            val dir = SagerNet.application.externalAssets
-            val (files, metadata) = withContext(Dispatchers.IO) {
-                Log.i("VladBoxSRS", "selected=${dir.absolutePath} exists=${dir.exists()} readable=${dir.canRead()} writable=${dir.canWrite()}")
-                BackupAssets.withStableAssets {
-                    val listed = dir.listFiles() ?: throw java.io.IOException("Cannot list SRS directory: ${dir.absolutePath} (exists=${dir.exists()}, readable=${dir.canRead()})")
-                    val result = listed.filter { it.isFile && it.name.endsWith(".srs", true) }.sortedBy { it.name }
-                    val descriptions = result.associate { file ->
-                        val date = DateFormat.getDateFormat(app).format(Date(file.lastModified()))
-                        val description = runCatching {
-                            SrsMetadata.tile(BackupAssets.displayDescription(file.name))
-                        }.getOrElse { "SRS metadata unavailable" }
-                        file.name to "$description | " + getString(R.string.route_asset_modified, date)
-                    }
-                    Log.i("VladBoxSRS", "Found ${result.size} installed SRS files")
-                    result to descriptions
-                }
-            }
-            descriptions = metadata
-            allAssets = files
-            assetCount.value = files.size
-            assetBytes.value = files.sumOf { it.length() }
+            val id = ++reloadId
+            val rows = withContext(Dispatchers.IO) { BackupAssets.displayAssets() }
+            if (id != reloadId) return
+            snapshot = rows.associateBy { it.file.name }
+            allAssets = rows.map { it.file }
+            assetCount.value = rows.size
+            assetBytes.value = rows.sumOf { it.bytes }
             applyFilter()
         }
         override fun onCreateViewHolder(parent: ViewGroup, viewType: Int) =
@@ -708,13 +694,17 @@ class AssetsActivity : ThemedActivity() {
 
     inner class AssetHolder(private val binding: LayoutAssetItemBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(file: File) {
-            val version = adapter.description(file)
+            val info = adapter.info(file)
+            val version = info?.let {
+                SrsMetadata.tile(it.description) + " | " +
+                    getString(R.string.route_asset_modified, DateFormat.getDateFormat(app).format(Date(it.modified)))
+            } ?: "SRS metadata unavailable"
             io.nekohasekai.sagernet.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
-                file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, file.length()),
-                file in updating, File(file.parentFile, "${file.nameWithoutExtension}.source-url.txt").isFile,
+                file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, info?.bytes ?: 0L),
+                file in updating, info?.canUpdate == true,
                 assignSource = { chooseFileSource(file) }) {
                 val position = bindingAdapterPosition
-                if (position < 0 || !updating.add(file)) return@installAssetTile
+                if (loading || position < 0 || !updating.add(file)) return@installAssetTile
                 adapter.notifyItemChanged(position)
                 lifecycleScope.launch {
                     try {
