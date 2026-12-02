@@ -18,10 +18,61 @@ internal object BackupAssets {
     data class Snapshot(val entries: List<Entry>, val deleted: Set<String>, val provider: Int,
                         val geoipSource: String, val geositeSource: String)
 
-    @Synchronized
-    fun <T> withLock(block: () -> T): T = block()
     private val prefs get() = SagerNet.application.getSharedPreferences("deleted_srs", 0)
     private val directory get() = SagerNet.application.externalAssets
+    private val fence by lazy { RouteProfileFence(File(directory, ".srs-mutation.lock")) }
+
+    private fun syncDirectory(dir: File) {
+        val fd = android.system.Os.open(dir.absolutePath, android.system.OsConstants.O_RDONLY or
+            android.system.OsConstants.O_DIRECTORY, 0)
+        try { android.system.Os.fsync(fd) } finally { android.system.Os.close(fd) }
+    }
+
+    private fun transaction() = SrsFileTransaction(directory, ::syncDirectory,
+        { name -> prefs.getBoolean(name, false) },
+        { flags ->
+            val editor = prefs.edit()
+            flags.forEach { (name, deleted) ->
+                if (deleted) editor.putBoolean(name, true) else editor.remove(name)
+            }
+            check(editor.commit()) { "Cannot restore SRS deletion state" }
+        })
+
+    fun <T> withLock(block: () -> T): T = fence.withLock {
+        transaction().recover()
+        block()
+    }
+
+    fun recoverOnStartup() = withLock { Unit }
+
+    private fun namesFor(name: String): List<String> {
+        require(validName(name))
+        val stem = name.substringBeforeLast('.')
+        return listOf(name, "$stem.source-url.txt", "$stem.version.txt")
+    }
+
+    /** Caller has already validated the staged bytes. */
+    fun install(staged: File, name: String, source: String?, version: String?) = withLock {
+        require(validName(name))
+        check(staged.parentFile == directory && staged.canonicalFile == staged.absoluteFile &&
+            staged.isFile && staged.name != name) { "Invalid staged SRS file" }
+        require((source?.length ?: 0) <= MAX_METADATA && (version?.length ?: 0) <= MAX_METADATA)
+        // Sync the new payload before publishing it. The old one is journaled.
+        java.io.RandomAccessFile(staged, "rw").use { it.fd.sync() }
+        transaction().run(namesFor(name), listOf(name)) {
+            check(staged.renameTo(safeFile(name))) { "Cannot install $name" }
+            write(sidecar(name, ".source-url.txt"), source?.toByteArray(Charsets.UTF_8))
+            write(sidecar(name, ".version.txt"), version?.toByteArray(Charsets.UTF_8))
+            check(prefs.edit().remove(name).commit()) { "Cannot save SRS deletion state" }
+        }
+    }
+
+    fun delete(name: String) = withLock {
+        transaction().run(namesFor(name), listOf(name)) {
+            namesFor(name).forEach { write(safeFile(it), null) }
+            check(prefs.edit().putBoolean(name, true).commit()) { "Cannot save SRS deletion state" }
+        }
+    }
 
     internal fun validName(name: String): Boolean = name.length <= 200 &&
         name.matches(Regex("[A-Za-z0-9][A-Za-z0-9._!-]*\\.[sS][rR][sS]"))
@@ -165,19 +216,24 @@ internal object BackupAssets {
         validate(snapshot)
         val before = installed().map { it.name }
         val keep = snapshot.entries.mapTo(hashSetOf()) { it.name }
-        for (entry in snapshot.entries) {
-            write(safeFile(entry.name), entry.bytes)
-            write(sidecar(entry.name, ".source-url.txt"), entry.source?.toByteArray(Charsets.UTF_8))
-            write(sidecar(entry.name, ".version.txt"), entry.version?.toByteArray(Charsets.UTF_8))
+        val touched = (before + keep).toSet()
+        val oldDeleted = prefs.all.filterValues { it == true }.keys.filter(::validName)
+        transaction().run(touched.flatMap(::namesFor), touched + oldDeleted + snapshot.deleted) {
+            for (entry in snapshot.entries) {
+                write(safeFile(entry.name), entry.bytes)
+                write(sidecar(entry.name, ".source-url.txt"), entry.source?.toByteArray(Charsets.UTF_8))
+                write(sidecar(entry.name, ".version.txt"), entry.version?.toByteArray(Charsets.UTF_8))
+            }
+            for (name in before.filterNot { it in keep }) {
+                write(safeFile(name), null)
+                write(sidecar(name, ".source-url.txt"), null)
+                write(sidecar(name, ".version.txt"), null)
+            }
+            // Preserve explicit deletion markers and avoid clearing unrelated keys.
+            val editor = prefs.edit()
+            oldDeleted.forEach { editor.remove(it) }
+            snapshot.deleted.forEach { editor.putBoolean(it, true) }
+            check(editor.commit()) { "Cannot save SRS deletion state" }
         }
-        for (name in before.filterNot { it in keep }) {
-            write(safeFile(name), null)
-            write(sidecar(name, ".source-url.txt"), null)
-            write(sidecar(name, ".version.txt"), null)
-        }
-        // Preserve an explicit deletion, even for a bundled standard file.
-        val editor = prefs.edit().clear()
-        snapshot.deleted.forEach { editor.putBoolean(it, true) }
-        check(editor.commit()) { "Cannot save SRS deletion state" }
     }
 }
