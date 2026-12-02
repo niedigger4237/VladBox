@@ -86,4 +86,31 @@ class PersistentDnsPolicyTest {
         assertNull(scope(original.copy(servers = emptyList())))
     }
 
+    @Test fun vpnPersistentScopeRequiresNetworkReset() {
+        val network = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        assertNotNull(PersistentDnsPolicy.vpnScope(config, 1, "default", "", network,
+            networkResetEnabled = true))
+        assertNull(PersistentDnsPolicy.vpnScope(config, 1, "default", "", network,
+            networkResetEnabled = false))
+    }
+
+    @Test fun rootPersistentScopeRequiresInteractiveKnownNetwork() {
+        val wifi = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        fun root(network: PersistentDnsPolicy.NetworkScope?, autonomous: Boolean = false,
+                 generation: String = "root:tun:core:") =
+            PersistentDnsPolicy.rootScope(config, 1, "default", generation, network, autonomous)
+        val first = root(wifi)
+        assertNotNull(first)
+        assertEquals(first, root(wifi.copy()))
+        assertNotEquals(first, root(wifi.copy(handle = 456L, interfaceName = "rmnet0")))
+        assertNotEquals(first, root(wifi.copy(bootCount = 13)))
+        assertNotEquals(first, root(wifi.copy(privateDnsActive = true)))
+        assertNotEquals(first, root(wifi, generation = "root:mixed:core:"))
+        assertNull(root(null))
+        assertNull(root(wifi.copy(servers = emptyList())))
+        assertNull(root(wifi, autonomous = true))
+    }
+
 }
