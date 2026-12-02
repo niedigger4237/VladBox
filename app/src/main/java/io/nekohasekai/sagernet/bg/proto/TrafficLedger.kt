@@ -28,13 +28,22 @@ internal class TrafficLedger(
         profileDeltas(counters).mapValues { (id, delta) -> (bases[id] ?: Bytes()) + delta }
 
     // Sum each logical tag once, even if it belongs to several profiles.
-    fun sessionTotal(counters: Map<String, Bytes>): Bytes {
+    fun sessionTotal(counters: Map<String, Bytes>): Bytes =
+        sessionTotal(counters, { it.rx }, { it.tx })
+
+    // Read live counter fields directly rather than allocating an intermediate
+    // map and Bytes for every logical tag on each speed sample.
+    inline fun <T> sessionTotal(
+        counters: Map<String, T>,
+        receive: (T) -> Long,
+        send: (T) -> Long,
+    ): Bytes {
         var rx = 0L
         var tx = 0L
         for ((tag, value) in counters) {
             if (tag == TAG_BYPASS) continue
-            rx += value.rx
-            tx += value.tx
+            rx += receive(value)
+            tx += send(value)
         }
         return Bytes(rx, tx)
     }
