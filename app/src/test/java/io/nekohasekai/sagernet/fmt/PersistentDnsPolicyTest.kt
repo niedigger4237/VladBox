@@ -126,4 +126,11 @@ class PersistentDnsPolicyTest {
         assertNotNull(rootBefore)
         assertNotEquals(rootBefore, PersistentDnsPolicy.rootScope(config, 1, "default", "root:b", wifi, false))
     }
+
+    @Test fun rootBootHandoverDoesNotInvalidateMemoryOnlyBootSnapshot() {
+        assertTrue(PersistentDnsPolicy.invalidateRootScopeOnHandover(true, false))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(true, true))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(false, false))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(false, true))
+    }
 }
