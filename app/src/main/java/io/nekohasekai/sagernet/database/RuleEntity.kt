@@ -34,8 +34,10 @@ data class RuleEntity(
     fun mkSummary(): String {
         var summary = ""
         val dnsTarget = io.nekohasekai.sagernet.fmt.RouteDnsChoice
-        if (dnsTarget.read(config).isNotEmpty()) summary += "DNS: ${dnsTarget.label(config)}\n"
-        if (dnsTarget.clean(config).isNotBlank()) summary += "[config]\n"
+        val target = runCatching { dnsTarget.validatedTarget(config) }
+        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty())
+            summary += "DNS: ${dnsTarget.label(config)}\n"
+        if (runCatching { dnsTarget.clean(config) }.getOrDefault(config).isNotBlank()) summary += "[config]\n"
         if (domains.isNotBlank()) summary += "$domains\n"
         if (ip.isNotBlank()) summary += "$ip\n"
         if (source.isNotBlank()) summary += "src ip: $source\n"
@@ -70,10 +72,10 @@ data class RuleEntity(
         @Query("SELECT * from rules WHERE (packages != '') AND enabled = 1")
         fun checkVpnNeeded(): List<RuleEntity>
 
-        @Query("SELECT * FROM rules ORDER BY userOrder")
+        @Query("SELECT * FROM rules ORDER BY userOrder, id")
         fun allRules(): List<RuleEntity>
 
-        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder")
+        @Query("SELECT * FROM rules WHERE enabled = :enabled ORDER BY userOrder, id")
         fun enabledRules(enabled: Boolean = true): List<RuleEntity>
 
         @Query("SELECT MAX(userOrder) + 1 FROM rules")
@@ -99,6 +101,12 @@ data class RuleEntity(
 
         @Update
         fun updateRules(rules: List<RuleEntity>)
+
+        @Query("UPDATE rules SET userOrder = :order WHERE id = :id")
+        fun updateOrder(id: Long, order: Long): Int
+
+        @Query("UPDATE rules SET enabled = :enabled WHERE id = :id")
+        fun updateEnabled(id: Long, enabled: Boolean): Int
 
         @Query("DELETE FROM rules")
         fun reset()

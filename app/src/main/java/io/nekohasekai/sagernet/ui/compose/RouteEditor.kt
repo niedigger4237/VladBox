@@ -62,9 +62,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
                                 val ip = DataStore.routeIP
                                 val other = listOf(DataStore.routeDomain, DataStore.routePort, DataStore.routeSourcePort,
                                     DataStore.routeSource, DataStore.routeNetwork, DataStore.routeProtocol, DataStore.routePackages)
-                                if (DataStore.dnsEngineMode != "modern") {
-                                    android.widget.Toast.makeText(activity, "Requires Modern DNS", android.widget.Toast.LENGTH_SHORT).show()
-                                } else if (ip.isBlank() || other.any { it.isNotBlank() } || DataStore.serverConfig.isNotBlank()) {
+                                if (ip.isBlank() || other.any { it.isNotBlank() } || DataStore.serverConfig.isNotBlank()) {
                                     android.widget.Toast.makeText(activity, "Use a destination IP-only rule without custom conditions", android.widget.Toast.LENGTH_LONG).show()
                                 } else {
                                     activity.startActivity(Intent(activity, io.nekohasekai.sagernet.ui.DnsRulesActivity::class.java)
@@ -73,7 +71,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
                                         .putExtra(io.nekohasekai.sagernet.ui.DnsRulesActivity.EXTRA_IP_PROFILE,
                                             io.nekohasekai.sagernet.database.RouteProfiles.selectedId()))
                                 }
-                            }, modifier = Modifier.fillMaxWidth()) { Text("DNS by destination IP (Modern)") }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("DNS by destination IP") }
                         }
                     }
                 }
@@ -172,15 +170,21 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
         try { change(policy.update(config, it)); error = null }
         catch (e: Exception) { error = e.message ?: "Invalid DNS target" }
     }
-    Text("Automatic follows the existing DNS routing policy. Explicit targets are for domain and application rules without traffic-only conditions.",
+    Text("Automatic follows DNS routing policy. Explicit targets apply even when Enable DNS Routing is off. They require domain/application-only conditions.",
         style = MaterialTheme.typography.bodySmall)
-    if (policy.read(config) == "dns-remote" && DataStore.dnsMain == "direct_only")
-        Text("Remote DNS is unavailable in Direct Only; this DNS override is paused.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    val target = runCatching { policy.validatedTarget(config) }
+    if (target.isFailure) Text("Invalid DNS target. Select a supported target or Automatic.", color = MaterialTheme.colorScheme.error)
+    val selected = target.getOrNull().orEmpty()
+    if (selected == "dns-remote" && DataStore.dnsMain == "direct_only")
+        Text("${policy.pauseMessage(io.nekohasekai.sagernet.fmt.RouteDnsChoice.Pause.REMOTE_DISABLED)}; this override is paused. Later DNS rules or the default resolver apply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    if (selected.isNotEmpty() && DataStore.routePackages.isNotBlank() &&
+        DataStore.serviceMode != io.nekohasekai.sagernet.Key.MODE_VPN)
+        Text("Application-scoped DNS targets are paused outside ordinary VPN mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system")
         Text("Bootstrap currently uses System DNS.", style = MaterialTheme.typography.bodySmall)
     if (DataStore.serviceMode != io.nekohasekai.sagernet.Key.MODE_VPN &&
         (policy.read(config) == "dns-local" || policy.read(config) == "dns-bootstrap" && DataStore.dnsBootstrapPreset == "system"))
-        Text("ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed. Prefer a configured Direct DNS until ROOT system DNS is verified.",
+        Text("Bundled ROOT on Android 10+ uses the active physical network's DNS servers. Active or strict Android Private DNS pauses that resolver. External cores may behave differently; choose explicit encrypted Direct DNS if needed.",
             color = MaterialTheme.colorScheme.onSurfaceVariant)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }

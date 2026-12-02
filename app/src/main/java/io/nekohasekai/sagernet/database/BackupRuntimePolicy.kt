@@ -15,7 +15,9 @@ internal object BackupRuntimePolicy {
     private val modes = setOf(Key.MODE_VPN, Key.MODE_PROXY, Key.MODE_ROOT_TUN,
         Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
 
-    fun exportable(key: String): Boolean = key !in localConsent && key !in runtime
+    private val retiredDnsSettings = setOf(Key.DNS_ENGINE_MODE, "domain_strategy_for_direct", "domain_strategy_for_remote")
+
+    fun exportable(key: String): Boolean = key !in localConsent && key !in runtime && key !in retiredDnsSettings
 
     fun validate(rows: List<KeyValuePair>) {
         rows.firstOrNull { it.key == Key.SERVICE_MODE }?.let {
@@ -24,6 +26,7 @@ internal object BackupRuntimePolicy {
     }
 
     fun sanitize(rows: MutableMap<String, KeyValuePair>, previous: List<KeyValuePair>, settingsSelected: Boolean) {
+        retiredDnsSettings.forEach { rows.remove(it) }
         // Keep only this installation's actual opt-in, not imported consent.
         for (key in localConsent) {
             rows.remove(key)

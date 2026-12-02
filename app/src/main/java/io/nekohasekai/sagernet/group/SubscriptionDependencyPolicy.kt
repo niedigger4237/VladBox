@@ -11,7 +11,8 @@ import io.nekohasekai.sagernet.database.RuleEntity
 internal object SubscriptionDependencyPolicy {
     fun conflicts(
         removed: List<ProxyEntity>, profiles: List<ProxyEntity>,
-        groups: List<ProxyGroup>, rules: List<Pair<String, RuleEntity>>
+        groups: List<ProxyGroup>, rules: List<Pair<String, RuleEntity>>,
+        removedGroupIds: Set<Long> = emptySet()
     ): List<String> {
         val ids = removed.associate { it.id to it.displayName() }
         if (ids.isEmpty()) return emptyList()
@@ -27,6 +28,7 @@ internal object SubscriptionDependencyPolicy {
             }
         }
         for (group in groups) {
+            if (group.id in removedGroupIds) continue
             val name = group.name.orEmpty().ifBlank { "Group ${group.id}" }
             add(group.frontProxy, "Front Proxy: $name")
             add(group.landingProxy, "Landing Proxy: $name")

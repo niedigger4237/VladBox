@@ -67,7 +67,8 @@ internal class RootTunNetworkMonitor(
     }
 
     private fun ownsSession(): Boolean =
-        !closed && RootDaemon.appliedDownstreams === applied
+        !closed && supervisorPid > 0 && RootDaemon.startedSupervisorPid == supervisorPid &&
+            RootDaemon.appliedDownstreams === applied
 
     private var candidateEpoch = -1L
     private var requestId = 0L
@@ -120,7 +121,7 @@ internal class RootTunNetworkMonitor(
             candidate = null
             return
         }
-        RootDaemon.reconcileTetherRules(mode, applied, observed)
+        RootDaemon.reconcileTetherRules(mode, applied, observed, supervisorPid)
         if (observed == null || !applied.requiresRestart(mode, observed)) {
             candidate = null
             return

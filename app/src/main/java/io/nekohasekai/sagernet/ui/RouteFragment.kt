@@ -25,10 +25,12 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import io.nekohasekai.sagernet.R
+import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.database.RuleOrderPolicy
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.databinding.LayoutEmptyRouteBinding
 import io.nekohasekai.sagernet.databinding.LayoutRouteItemBinding
@@ -136,11 +138,11 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 if (index <= 0) return
                 val rule = (viewHolder as RuleAdapter.RuleHolder).rule
                 // Persist the swipe immediately; the snackbar only offers restoration.
-                val deleted = SagerDatabase.rulesDao.deleteById(rule.id)
+                val deleted = ruleAdapter.deleteBoundRule(rule)
                 if (deleted > 0) {
                     ruleAdapter.remove(index)
                     undoManager.remove(index to rule)
-                    needReload()
+                    SagerNet.notifyRoutingChanged()
                 } else {
                     ruleAdapter.notifyItemChanged(index)
                 }
@@ -150,12 +152,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 recyclerView: RecyclerView,
                 viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder,
             ): Boolean {
-                return if (target is RuleAdapter.DocumentHolder) {
-                    false
-                } else {
-                    ruleAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
-                    true
-                }
+                return if (target is RuleAdapter.DocumentHolder) false
+                else ruleAdapter.move(viewHolder.bindingAdapterPosition, target.bindingAdapterPosition)
             }
 
             override fun clearView(
@@ -204,19 +202,22 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
     }
 
-    private fun profileNameDialog(id: String? = null) {
+    private fun profileNameDialog(id: String? = null, duplicate: Boolean = false) {
         val input = EditText(requireContext()).apply {
             hint = "Profile name"
             setSingleLine()
-            setText(RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty())
+            val original = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()
+            setText(if (duplicate) "$original copy" else original)
         }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(if (id == null) "New routing profile" else "Rename profile")
+            .setTitle(if (duplicate) "Duplicate routing profile" else if (id == null) "New routing profile" else "Rename profile")
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
                 if (name.isNotEmpty()) profileAction {
-                    if (id == null) RouteProfiles.create(name) else RouteProfiles.rename(id, name)
+                    if (id == null) RouteProfiles.create(name)
+                    else if (duplicate) RouteProfiles.duplicate(id, name)
+                    else RouteProfiles.rename(id, name)
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -231,13 +232,13 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         ruleListView.visibility = View.GONE
         (profileHome.parent as View).visibility = View.VISIBLE
         profileHome.removeAllViews()
-        val selected = RouteProfiles.selectedId()
-        val tiles = RouteProfiles.all().map { profile ->
-            val active = profile.id == selected
+        val snapshot = RouteProfiles.backupSnapshot()
+        val tiles = snapshot.profiles.map { profile ->
+            val active = profile.id == snapshot.selected
             io.nekohasekai.sagernet.ui.compose.RouteProfileTile(
                 profile.id, profile.name, active,
-                if (active) DataStore.routeFinal else profile.routeFinal,
-                if (active) ruleAdapter.ruleList.size else profile.rules.size
+                profile.routeFinal,
+                profile.rules.size
             )
         }
         val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -247,6 +248,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             select = { id -> profileAction { RouteProfiles.select(id) } },
             edit = { openRules() },
             rename = { id -> profileNameDialog(id) },
+            duplicate = { id -> profileNameDialog(id, duplicate = true) },
             delete = { id ->
                 val profile = RouteProfiles.all().firstOrNull { it.id == id }
                 if (profile != null) MaterialAlertDialogBuilder(requireContext())
@@ -292,9 +294,49 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
     inner class RuleAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>(), ProfileManager.RuleListener, UndoSnackbarManager.Interface<RuleEntity> {
 
         val ruleList = ArrayList<RuleEntity>()
+        private var loadedProfileId: String? = null
+        private var dragStart: List<RuleOrderPolicy.Entry>? = null
+        private var committing = false
+        private val undoOwners = mutableMapOf<Long, String>()
+
+        fun deleteBoundRule(rule: RuleEntity): Int {
+            val profile = loadedProfileId ?: return 0
+            return try {
+                RouteProfiles.editActive(profile) {
+                    check(SagerDatabase.rulesDao.getById(rule.id) == rule) { "Routing rule changed. Reopen rules." }
+                    SagerDatabase.rulesDao.deleteById(rule.id)
+                }.also { if (it > 0) undoOwners[rule.id] = profile }
+            } catch (e: Exception) {
+                if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                    .setMessage(e.message ?: "Unable to delete rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
+                0
+            }
+        }
+
+        private fun editBound(profile: String?, block: () -> Unit) {
+            if (profile == null) return
+            runOnDefaultDispatcher {
+                try {
+                    RouteProfiles.editActive(profile, block)
+                    SagerNet.notifyRoutingChanged()
+                } catch (e: Exception) {
+                    onMainDispatcher {
+                        if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
+                            .setMessage(e.message ?: "Unable to edit routing rules")
+                            .setPositiveButton(android.R.string.ok, null).show()
+                    }
+                }
+                reload()
+            }
+        }
         suspend fun reload() {
-            val rules = ProfileManager.getRules()
+            val (profileId, rules) = RouteProfiles.withDependencyFence {
+                RouteProfiles.selectedId() to SagerDatabase.rulesDao.allRules()
+            }
             ruleListView.post {
+                if (dragStart != null || committing) return@post
+                loadedProfileId = profileId
                 ruleList.clear()
                 ruleList.addAll(rules)
                 ruleAdapter.notifyDataSetChanged()
@@ -341,30 +383,34 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             return ruleList[position - 1].id
         }
 
-        private val updated = HashSet<RuleEntity>()
-        fun move(from: Int, to: Int) {
-            val first = ruleList[from - 1]
-            var previousOrder = first.userOrder
-            val (step, range) = if (from < to) Pair(1, from - 1 until to - 1) else Pair(-1, to downTo from - 1)
-            for (i in range) {
-                val next = ruleList[i + step]
-                val order = next.userOrder
-                next.userOrder = previousOrder
-                previousOrder = order
-                ruleList[i] = next
-                updated.add(next)
-            }
-            first.userOrder = previousOrder
-            ruleList[to - 1] = first
-            updated.add(first)
+        fun move(from: Int, to: Int): Boolean {
+            if (committing || loadedProfileId == null ||
+                from !in 1..ruleList.size || to !in 1..ruleList.size || from == to) return false
+            if (dragStart == null) dragStart = ruleList.map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
+            ruleList.add(to - 1, ruleList.removeAt(from - 1))
             notifyItemMoved(from, to)
+            return true
         }
 
-        fun commitMove() = runOnDefaultDispatcher {
-            if (updated.isNotEmpty()) {
-                SagerDatabase.rulesDao.updateRules(updated.toList())
-                updated.clear()
-                needReload()
+        fun commitMove() {
+            val expected = dragStart ?: return
+            val profileId = loadedProfileId ?: return
+            val desired = ruleList.map { it.id }
+            dragStart = null
+            if (expected.map { it.id } == desired) return
+            committing = true
+            runOnDefaultDispatcher {
+                val result = runCatching { ProfileManager.reorderRules(profileId, expected, desired) }
+                onMainDispatcher {
+                    committing = false
+                    if (isAdded && view != null) {
+                        if (result.isSuccess) SagerNet.notifyRoutingChanged()
+                        else MaterialAlertDialogBuilder(requireContext())
+                            .setMessage(result.exceptionOrNull()?.message ?: "Unable to reorder rules")
+                            .setPositiveButton(android.R.string.ok, null).show()
+                    }
+                }
+                reload()
             }
         }
 
@@ -374,57 +420,37 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
 
         override fun undo(actions: List<Pair<Int, RuleEntity>>) {
-            for ((index, item) in actions) {
-                // Keep the original ID and order so references and rule priority survive Undo.
-                SagerDatabase.rulesDao.createRule(item)
-                val insertAt = (index - 1).coerceIn(0, ruleList.size)
-                ruleList.add(insertAt, item)
-                notifyItemInserted(insertAt + 1)
+            val owner = loadedProfileId ?: return
+            val owners = actions.map { undoOwners.remove(it.second.id) }
+            if (owners.any { it != owner }) {
+                if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                    .setMessage("Routing profile changed. Cannot undo deletion.")
+                    .setPositiveButton(android.R.string.ok, null).show()
+                return
             }
-            needReload()
+            editBound(owner) {
+                io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                    SagerDatabase.instance.runInTransaction {
+                        for ((_, item) in actions) {
+                            io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(item.outbound) {
+                                SagerDatabase.proxyDao.getById(it) != null
+                            }
+                            SagerDatabase.rulesDao.createRule(item)
+                        }
+                    }
+                }
+            }
         }
 
         // Deletion was already persisted in onSwiped.
-        override fun commit(actions: List<Pair<Int, RuleEntity>>) = Unit
-
-        override suspend fun onAdd(rule: RuleEntity) {
-            ruleListView.post {
-                ruleList.add(rule)
-                ruleAdapter.notifyItemInserted(ruleList.size)
-                needReload()
-            }
+        override fun commit(actions: List<Pair<Int, RuleEntity>>) {
+            actions.forEach { undoOwners.remove(it.second.id) }
         }
 
-        override suspend fun onUpdated(rule: RuleEntity) {
-            val index = ruleList.indexOfFirst { it.id == rule.id }
-            if (index == -1) return
-            ruleListView.post {
-                ruleList[index] = rule
-                ruleAdapter.notifyItemChanged(index + 1)
-                needReload()
-            }
-        }
-
-        override suspend fun onRemoved(ruleId: Long) {
-            val index = ruleList.indexOfFirst { it.id == ruleId }
-            if (index == -1) {
-                onMainDispatcher {
-                    needReload()
-                }
-            } else ruleListView.post {
-                ruleList.removeAt(index)
-                ruleAdapter.notifyItemRemoved(index + 1)
-                needReload()
-            }
-        }
-
-        override suspend fun onCleared() {
-            ruleListView.post {
-                ruleList.clear()
-                ruleAdapter.notifyDataSetChanged()
-                needReload()
-            }
-        }
+        override suspend fun onAdd(rule: RuleEntity) { reload() }
+        override suspend fun onUpdated(rule: RuleEntity) { reload() }
+        override suspend fun onRemoved(ruleId: Long) { reload() }
+        override suspend fun onCleared() { reload() }
 
         inner class DocumentHolder(val binding: LayoutEmptyRouteBinding) : RecyclerView.ViewHolder(binding.root) {
             private val host = androidx.compose.ui.platform.ComposeView(binding.root.context)
@@ -435,6 +461,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
             fun bind() {
                 val ctx = binding.root.context
+                val boundProfile = loadedProfileId
                 // Both settings screens use the same persisted values and resource arrays.
                 val dnsValues = ctx.resources.getStringArray(R.array.dns_routing_mode_values)
                 val dnsNames = ctx.resources.getStringArray(R.array.dns_routing_mode_names)
@@ -452,10 +479,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             arrayOf(getString(R.string.route_proxy), getString(R.string.route_direct)),
                             values.indexOf(DataStore.routeFinal).coerceAtLeast(0)
                         ) { d, which ->
-                            DataStore.routeFinal = values[which]
                             d.dismiss()
-                            notifyItemChanged(0)
-                            needReload()
+                            editBound(boundProfile) { DataStore.routeFinal = values[which] }
                         }.setNegativeButton(R.string.no, null).show()
                 },
                 onDns = {
@@ -463,10 +488,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                         ?: dnsValues.indexOf("remote")
                     MaterialAlertDialogBuilder(activity).setTitle(R.string.dns_routing_mode)
                         .setSingleChoiceItems(dnsNames, selected) { d, which ->
-                            DataStore.dnsMain = dnsValues[which]
                             d.dismiss()
-                            notifyItemChanged(0)
-                            needReload()
+                            editBound(boundProfile) { DataStore.dnsMain = dnsValues[which] }
                         }.setNegativeButton(R.string.no, null).show()
                 },
                 onAssets = {
@@ -482,15 +505,15 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             private val host = binding.root as androidx.compose.ui.platform.ComposeView
             fun bind(ruleEntity: RuleEntity) {
                 rule = ruleEntity
+                val boundProfile = loadedProfileId
                 host.setContent {
                     io.nekohasekai.sagernet.ui.compose.HubTheme {
                         io.nekohasekai.sagernet.ui.compose.RuleTile(ruleEntity.displayName(), ruleEntity.mkSummary().toString(),
                             ruleEntity.displayOutbound().toString(), ruleEntity.enabled,
                             toggle = { checked ->
-                                ruleEntity.enabled = checked
-                                runOnDefaultDispatcher {
-                                    SagerDatabase.rulesDao.updateRule(ruleEntity)
-                                    onMainDispatcher { needReload(); val index = ruleList.indexOfFirst { it.id == ruleEntity.id }; if (index >= 0) notifyItemChanged(index + 1) }
+                                editBound(boundProfile) {
+                                    check(SagerDatabase.rulesDao.getById(ruleEntity.id) == ruleEntity) { "Routing rule changed. Reopen rules." }
+                                    check(SagerDatabase.rulesDao.updateEnabled(ruleEntity.id, checked) == 1) { "Routing rule no longer exists" }
                                 }
                             },
                             edit = {

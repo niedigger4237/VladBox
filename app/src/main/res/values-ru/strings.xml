@@ -360,6 +360,7 @@
 <string name="route_add">Создать маршрут</string>
 <string name="route_asset_no_update">Обновлений нет</string>
 <string name="route_asset_status">Локальная версия: %s</string>
+    <string name="route_asset_modified">Изменён: %s</string>
 <string name="route_asset_updated">Обновлено</string>
 <string name="route_assets">Ресурсы</string>
 <string name="route_block">Блокировать</string>
@@ -632,4 +633,6 @@
     <string name="root_recovery_title">Обнаружена активная ROOT-сессия</string>
     <string name="root_recovery_message">Нативный supervisor продолжает работать, но приложение не может безопасно восстановить управление этой сессией. Остановить её без запуска нового подключения?</string>
     <string name="backup_assets">SRS и геобазы (необязательно)</string>
+    <string name="srs_default_provider">Провайдер онлайн-каталога</string>
+    <string name="srs_install_runet_pack">Установить недостающие RU-базы RunetFreedom</string>
 </resources>

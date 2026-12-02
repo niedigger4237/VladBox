@@ -68,11 +68,14 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
 
         mark("core fingerprint")
 
-        val mode = when (DataStore.serviceMode) {
+        val requestedMode = config.managedServiceMode ?: DataStore.serviceMode
+        check(DataStore.serviceMode == requestedMode) { "ROOT mode changed during startup; reconnect" }
+        val mode = when (requestedMode) {
             Key.MODE_ROOT_TPROXY -> RootDaemon.Mode.TPROXY
             Key.MODE_ROOT_TUN2SOCKS -> RootDaemon.Mode.TUN2SOCKS
             Key.MODE_ROOT_BPF2SOCKS -> RootDaemon.Mode.BPF2SOCKS
-            else -> RootDaemon.Mode.TUN
+            Key.MODE_ROOT_TUN -> RootDaemon.Mode.TUN
+            else -> error("Selected mode is not ROOT")
         }
         val ipv6 = DataStore.ipv6Mode != io.nekohasekai.sagernet.IPv6Mode.DISABLE
         val managed = !profile.isRawCoreConfig()
@@ -92,18 +95,22 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val manageDnsCache = managed && profile.type != ProxyEntity.TYPE_CONFIG &&
             (DataStore.dnsRootCacheStorage == "persistent" || DataStore.dnsRootCacheGeneration.isNotEmpty())
         fun cacheScope(active: RootCore.Active, hash: String): String? {
-            if (!manageDnsCache || !active.bundled || DataStore.dnsEngineMode != "modern" ||
+            if (!manageDnsCache || !active.bundled  ||
                 DataStore.dnsRootCacheStorage != "persistent" ||
                 config.selectorGroupId >= 0 || config.externalIndex.any { it.chain.isNotEmpty() } ||
                 !hash.matches(Regex("[0-9a-fA-F]{64}"))) return null
             return runCatching {
-                io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.scope(
-                    config.config, profile.id, io.nekohasekai.sagernet.database.RouteProfiles.selectedId(),
-                    "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}",
-                    autonomousRestart = autonomousRestart
-                ).also { scope ->
-                    if (scope == null && autonomousRestart)
-                        Logs.i("ROOT autonomous DNS cache scope unavailable; keeping memory cache")
+                val routeId = requireNotNull(config.routingProfileId)
+                io.nekohasekai.sagernet.database.BackupAssets.withCacheEpoch { epoch ->
+                    io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.rootScope(
+                        config.config, profile.id, routeId,
+                        "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}:srs:$epoch",
+                        io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
+                        autonomousRestart = autonomousRestart
+                    )
+                }.also { scope ->
+                    if (scope == null)
+                        Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
                 }
             }.getOrNull()
         }
@@ -224,13 +231,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             onTerminal = ::onObservedTerminal
         ).also { it.start(scope) }
         val initial = RootDaemon.appliedDownstreams
-        val activeMode = DataStore.serviceMode
-        val mode = when (activeMode) {
-            Key.MODE_ROOT_TUN -> RootDaemon.Mode.TUN
-            Key.MODE_ROOT_TPROXY -> RootDaemon.Mode.TPROXY
-            Key.MODE_ROOT_TUN2SOCKS -> RootDaemon.Mode.TUN2SOCKS
-            Key.MODE_ROOT_BPF2SOCKS -> RootDaemon.Mode.BPF2SOCKS
-            else -> null
+        // Observe the native session that actually started or was adopted,
+        // not a later settings selection.
+        val mode = RootDaemon.Mode.values().firstOrNull { it.wire == supervisorMode }
+        val activeMode = when (mode) {
+            RootDaemon.Mode.TUN -> Key.MODE_ROOT_TUN
+            RootDaemon.Mode.TPROXY -> Key.MODE_ROOT_TPROXY
+            RootDaemon.Mode.TUN2SOCKS -> Key.MODE_ROOT_TUN2SOCKS
+            RootDaemon.Mode.BPF2SOCKS -> Key.MODE_ROOT_BPF2SOCKS
+            null -> null
         }
         // No downstream can appear when every selector is disabled.
         // Retain the monitor for manual TUN interfaces and IPv6 guard repair.

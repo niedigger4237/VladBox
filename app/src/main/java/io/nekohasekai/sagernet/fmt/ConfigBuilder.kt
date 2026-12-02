@@ -9,6 +9,7 @@ import io.nekohasekai.sagernet.bg.TunAddressPlan
 import io.nekohasekai.sagernet.Key
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProxyEntity
+import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.ProxyEntity.Companion.TYPE_CONFIG
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.fmt.ConfigBuildResult.IndexEntity
@@ -47,7 +48,6 @@ import moe.matsuri.nb4a.proxy.shadowtls.buildSingBoxOutboundShadowTLSBean
 import moe.matsuri.nb4a.utils.JavaUtil.gson
 import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 const val TAG_MIXED = "mixed-in"
 
@@ -70,6 +70,8 @@ class ConfigBuildResult(
     val selectorDependencyIds: Set<Long> = emptySet(),
     val selectorDependencyGroups: Set<Long> = emptySet(),
     val chainTrafficMappings: Map<Long, ChainTrafficMapping> = emptyMap(),
+    val routingProfileId: String? = null,
+    val managedServiceMode: String? = null,
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -147,10 +149,12 @@ fun buildConfig(
         ).toMutableList()
     }
 
-    val extraRules = if (forTest) listOf() else SagerDatabase.rulesDao.enabledRules().filter { rule ->
-        val mode = DataStore.serviceMode
-        RouteAdvancedConditions.supported(rule.config, rule.network, mode == Key.MODE_VPN,
-            mode == Key.MODE_ROOT_TUN, rule.outbound).also { supported ->
+    // Keep one service-mode decision for route eligibility, inbounds and DNS.
+    val serviceMode = DataStore.serviceMode
+    val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
+    val extraRules = routingInputs?.rules.orEmpty().filter { it.enabled }.filter { rule ->
+        RouteAdvancedConditions.supported(rule.config, rule.network, serviceMode == Key.MODE_VPN,
+            serviceMode == Key.MODE_ROOT_TUN, rule.outbound).also { supported ->
             if (!supported) Logs.w("Skipping routing rule ${rule.id}: conditions or ICMP action unsupported in selected mode")
         }
     }
@@ -166,21 +170,22 @@ fun buildConfig(
     }
     val buildSelector = !forTest && group?.isSelector == true && !forExport
     val userDNSRuleList = mutableListOf<DNSRule_DefaultOptions>()
+    var expectedDnsHijackHead = com.google.gson.JsonArray()
     val domainListDNSDirectForce = mutableListOf<String>()
     val bypassDNSBeans = hashSetOf<AbstractBean>()
-    val inboundPlan = ManagedInboundPolicy.plan(DataStore.serviceMode, forTest,
+    val inboundPlan = ManagedInboundPolicy.plan(serviceMode, forTest,
         DataStore.mixedPort, DataStore.socksPort, DataStore.rootTproxyPort)
-    val isVPN = DataStore.serviceMode == Key.MODE_VPN
+    val isVPN = inboundPlan.vpn
     val isRootTun = inboundPlan.rootTun
     val isRootTproxy = inboundPlan.tproxy
     val isRootSocksHelper = inboundPlan.socksHelper
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
-    val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(DataStore.routeFinal, forTest)
-    val dnsRouting = DnsRoutingPolicy.resolve(DataStore.dnsMain, forTest, defaultOutboundDirect)
-    val remoteDns = (if (dnsRouting.useRemote) DnsPresets.remote() else "").split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val directDNS = DnsPresets.direct().split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
+    val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(routingInputs?.routeFinal ?: "proxy", forTest)
+    val dnsRouting = DnsRoutingPolicy.resolve(routingInputs?.dnsMain ?: "direct", forTest, defaultOutboundDirect)
+    val dnsServers = DnsRoutingPolicy.servers(dnsRouting, DnsPresets.direct(), DnsPresets::remote)
+    val bootstrap = BootstrapDnsPolicy.select(
+        DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName
+    )
     val enableDnsRouting = DataStore.enableDnsRouting
     // Managed FakeIP rules match tun-in, which exists in ordinary VPN and ROOT TUN.
     // ROOT TUN auto_redirect does not capture the FakeIP range; helper/mixed modes
@@ -212,7 +217,7 @@ fun buildConfig(
 
     return MyOptions().apply {
         // root-режимы: ядро во внешнем процессе, статистика и проверка связи идут через Clash API
-        val rootMode = DataStore.serviceMode in listOf(
+        val rootMode = serviceMode in listOf(
             Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS
         )
         if (!forTest && (!forExport || DataStore.enableClashAPI || rootMode)) experimental = ExperimentalOptions().apply {
@@ -252,19 +257,12 @@ fun buildConfig(
             }
         }
 
-        val directDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-direct"))
-        val remoteDnsStrategy = autoDnsDomainStrategy(SingBoxOptionsUtil.domainStrategy("dns-remote"))
-        val dnsMainDirect = dnsRouting.finalServer == "dns-direct"
-        val modernDns = DnsRuleStrategy.isModern(DataStore.dnsEngineMode)
-        val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(
-            modernDns,
-            if (dnsMainDirect) directDnsStrategy else remoteDnsStrategy,
-            autoDnsDomainStrategy(DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty())
+        val defaultDnsStrategy = autoDnsDomainStrategy(
+            DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty()
         )
-        // FakeIP remains IPv4-only. Modern IPv6-only cannot return fake IPv4
-        // addresses: use the normal DNS servers rather than a legacy override.
-        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, modernDns, defaultDnsStrategy)
-        val fakeDnsPolicy = DnsRuleStrategy.fakeDnsPolicy(defaultDnsStrategy)
+        // Modern DNS uses a global strategy. IPv4 FakeIP is unavailable
+        // for IPv6-only strategy; never emit a legacy per-rule override.
+        val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, defaultDnsStrategy)
         if (requestedFakeDns && !useFakeDns) {
             Logs.i("Modern DNS: IPv4 FakeDNS disabled for IPv6-only strategy")
         }
@@ -676,6 +674,11 @@ fun buildConfig(
 
         // apply user rules
         for (rule in extraRules) {
+            val conditions = try {
+                RouteConditionValidation.parse(rule.domains, rule.ip, rule.source, rule.port, rule.sourcePort)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
+            }
             if (rule.packages.isNotEmpty()) {
                 PackageCache.awaitLoadSync()
             }
@@ -689,7 +692,11 @@ fun buildConfig(
                 }
                 PackageCache[it]?.takeIf { uid -> uid >= 1000 }
             }.toHashSet().filterNotNull()
-            val logicalMode = LogicalRulePolicy.mode(rule.config)
+            val logicalMode = try {
+                LogicalRulePolicy.validatedMode(rule.config)
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid logical/custom configuration", e)
+            }
             if (rule.packages.isNotEmpty() && uidList.isEmpty()) {
                 if (logicalMode.isNotEmpty()) error("Logical rule ${rule.displayName()}: selected applications are unavailable")
                 Logs.w("Skipping routing rule ${rule.id}: no selected application UID is available")
@@ -698,11 +705,10 @@ fun buildConfig(
             val ruleSets = mutableListOf<RuleSet>()
             // Commit DNS entries only after the associated traffic rule is accepted.
             val pendingDnsRules = mutableListOf<DNSRule_DefaultOptions>()
-            val resolvedOutboundTag = when (val outId = rule.outbound) {
-                0L -> TAG_PROXY
-                -1L -> TAG_BYPASS
-                -2L -> TAG_BLOCK
-                else -> SelectorRoutingPolicy.explicitRouteTag(buildSelector, proxy.id, outId, tagMap)
+            val resolvedOutboundTag = try {
+                RouteOutboundPolicy.resolve(rule.outbound, buildSelector, proxy.id, tagMap)
+            } catch (e: IllegalArgumentException) {
+                throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
             }
 
             val ruleObj = Rule_DefaultOptions().apply {
@@ -712,42 +718,26 @@ fun buildConfig(
                 }
                 var domainList: List<String>? = null
                 if (rule.domains.isNotBlank()) {
-                    domainList = rule.domains.listByLineOrComma()
+                    domainList = conditions.domains
                     makeSingBoxRule(domainList, false)
                 }
                 if (rule.ip.isNotBlank()) {
-                    makeSingBoxRule(rule.ip.listByLineOrComma(), true)
+                    makeSingBoxRule(conditions.destinationIps, true)
                 }
 
-                if (rule_set != null) generateRuleSet(rule_set, ruleSets)
-
-                if (rule.port.isNotBlank()) {
-                    port = mutableListOf<Int>()
-                    port_range = mutableListOf<String>()
-                    rule.port.listByLineOrComma().map {
-                        if (it.contains(":")) {
-                            port_range.add(it)
-                        } else {
-                            it.toIntOrNull()?.apply { port.add(this) }
-                        }
-                    }
+                 if (rule.port.isNotBlank()) {
+                    port = conditions.destinationPorts.values.toMutableList()
+                    port_range = conditions.destinationPorts.ranges.toMutableList()
                 }
                 if (rule.sourcePort.isNotBlank()) {
-                    source_port = mutableListOf<Int>()
-                    source_port_range = mutableListOf<String>()
-                    rule.sourcePort.listByLineOrComma().map {
-                        if (it.contains(":")) {
-                            source_port_range.add(it)
-                        } else {
-                            it.toIntOrNull()?.apply { source_port.add(this) }
-                        }
-                    }
+                    source_port = conditions.sourcePorts.values.toMutableList()
+                    source_port_range = conditions.sourcePorts.ranges.toMutableList()
                 }
                 if (rule.network.isNotBlank()) {
                     network = listOf(rule.network)
                 }
                 if (rule.source.isNotBlank()) {
-                    source_ip_cidr = rule.source.listByLineOrComma()
+                    source_ip_cidr = conditions.sourceIps
                 }
                 if (rule.protocol.isNotBlank()) {
                     protocol = rule.protocol.listByLineOrComma()
@@ -760,28 +750,32 @@ fun buildConfig(
                     }
                 }
 
-                val dnsChoice = RouteDnsChoice.read(rule.config)
-                val dnsEligible = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
-                    rule.sourcePort, rule.network, rule.source, rule.protocol) &&
-                    RouteDnsChoice.applicationScopeAvailable(rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
+                val dnsChoice = try {
+                    RouteDnsChoice.validatedTarget(rule.config)
+                } catch (e: Exception) {
+                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid DNS target", e)
+                }
+                val eligibleConditions = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
+                    rule.sourcePort, rule.network, rule.source, rule.protocol)
+                val applicationScope = RouteDnsChoice.applicationScopeAvailable(
+                    rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
                 if (dnsChoice.isNotEmpty()) {
-                    if (dnsEligible) {
-                        val target = RouteDnsChoice.resolve(dnsChoice, dnsRouting.useRemote, DataStore.dnsBootstrapPreset != "system")
-                        if (target != null) {
-                            pendingDnsRules += makeDnsRuleObj().apply {
-                                if (target == "block") {
-                                    action = "predefined"
-                                    rcode = "NXDOMAIN"
-                                } else {
-                                    action = "route"
-                                    server = target
-                                    strategy = DnsRuleStrategy.targetOverride(modernDns, target,
-                                        directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
-                                }
+                    val decision = RouteDnsChoice.explicit(dnsChoice, eligibleConditions, applicationScope,
+                        dnsRouting.useRemote, bootstrap != null)
+                    if (decision.pause != null) {
+                        Logs.w("Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(decision.pause)}")
+                    } else {
+                        pendingDnsRules += makeDnsRuleObj().apply {
+                            if (decision.rcode != null) {
+                                action = "predefined"
+                                rcode = decision.rcode
+                            } else {
+                                action = "route"
+                                server = requireNotNull(decision.server)
                             }
-                        } else Logs.w("Skipping unavailable DNS target for routing rule ${rule.id}")
-                    } else Logs.w("Skipping DNS override for routing rule ${rule.id}: incompatible or unavailable match conditions")
-                } else if (enableDnsRouting && dnsEligible) {
+                        }
+                    }
+                } else if (enableDnsRouting && eligibleConditions && applicationScope) {
                     val target = dnsRouting.automaticTarget(rule.outbound, resolvedOutboundTag)
                     if (target == "block") {
                         pendingDnsRules += makeDnsRuleObj().apply {
@@ -792,43 +786,38 @@ fun buildConfig(
                         // Both default Proxy and a pinned proxy profile can use FakeDNS.
                         if (rule.outbound >= 0L && useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
                             server = "dns-fake"
-                            strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
-                            query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
+                            query_type = DnsRuleStrategy.fakeQueryTypes
                             inbound = listOf("tun-in")
                         }
                         pendingDnsRules += makeDnsRuleObj().apply {
                             server = target
-                            strategy = DnsRuleStrategy.targetOverride(modernDns, target,
-                                directDnsStrategy, remoteDnsStrategy, defaultDnsStrategy)
                         }
                     }
                 }
 
                 outbound = resolvedOutboundTag
 
-                _hack_custom_config = RouteDnsChoice.clean(LogicalRulePolicy.clean(rule.config))
+                _hack_custom_config = RouteCustomPolicy.clean(rule.config)
             }
 
             if (logicalMode.isNotEmpty() || !ruleObj.checkEmpty()) {
-                if (ruleObj.outbound.isNullOrBlank()) {
-                    Toast.makeText(
-                        SagerNet.application,
-                        "Warning: " + rule.displayName() + ": A non-existent outbound was specified.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                } else {
-                    // block 改用新的写法
-                    if (ruleObj.outbound == TAG_BLOCK) {
-                        ruleObj.outbound = null
-                        ruleObj.action = "reject"
-                    }
-                    val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
-                        _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
-                    }
-                    route.rules.add(compiledRule)
-                    route.rule_set.addAll(ruleSets)
-                    userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
+                val actionPlan = RouteOutboundPolicy.action(resolvedOutboundTag)
+                ruleObj.outbound = actionPlan.outbound
+                ruleObj.action = actionPlan.action
+                val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
+                    _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
                 }
+                // Register only references in the effective rule, including
+                // nested logical rules and custom prepend/append merges.
+                try {
+                    val localTags = RouteCustomPolicy.localRuleSets(compiledRule.asMap())
+                    if (localTags.isNotEmpty()) generateRuleSet(localTags, ruleSets)
+                } catch (e: Exception) {
+                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
+                }
+                route.rules.add(compiledRule)
+                route.rule_set.addAll(ruleSets)
+                userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
             }
         }
 
@@ -869,17 +858,9 @@ fun buildConfig(
             }
         }
 
-        remoteDns.forEach {
-            var address = it
-            if (address.contains("://")) {
-                address = address.substringAfter("://")
-            }
-            "https://$address".toHttpUrlOrNull()?.apply {
-                if (!host.isIpAddress()) {
-                    domainListDNSDirectForce.add("full:$host")
-                }
-            }
-        }
+        // Only the configured Remote transport needs its hostname resolved
+        // through Direct DNS. Unused lines must never alter query routing.
+        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add("full:$it") }
 
         // ---- DNS servers: sing-box >= 1.12 format (legacy format removed in 1.14) ----
         dns.servers.add(DNSServerOptions().apply {
@@ -887,73 +868,46 @@ fun buildConfig(
             tag = "dns-local"
         })
 
-        val bootstrap = BootstrapDnsPolicy.select(
-            DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName
-        )
-        if (bootstrap != null) {
-            dns.servers.add(DNSServerOptions().apply {
-                tag = "dns-bootstrap"
-                type = bootstrap.type
-                server = bootstrap.host
-                server_port = bootstrap.port
-                path = bootstrap.path
-                if (bootstrap.tlsName != null) {
-                    _hack_config_map["tls"] = mapOf("enabled" to true, "server_name" to bootstrap.tlsName)
-                }
-                // IP literal, no domain_resolver and no proxy detour.
-            })
-        }
-        directDNS.firstOrNull().let {
-            dns.servers.add(
-                buildDnsServer(
-                    it ?: throw Exception("No direct DNS, check your settings!"),
-                    "dns-direct",
-                    if (bootstrap == null) "dns-local" else "dns-bootstrap"
-                )
-            )
-        }
+        if (bootstrap != null) dns.servers.add(BootstrapDnsPolicy.options(bootstrap))
+        dns.servers.add(buildDnsServer(
+            dnsServers.direct, "dns-direct",
+            if (bootstrap == null) "dns-local" else "dns-bootstrap"
+        ))
 
-        remoteDns.firstOrNull().let {
-            // Direct Only and URL tests need no remote DNS transport.
-            if (dnsRouting.useRemote) dns.servers.add(
-                buildDnsServer(
-                    DnsRoutingPolicy.requireRemoteAddress(it ?: throw Exception("No remote DNS, check your settings!")),
-                    "dns-remote",
-                    "dns-direct"
-                ).apply {
-                    // legacy servers were routed through the default outbound;
-                    // new-format servers connect directly unless a detour is set
-                    detour = TAG_PROXY
-                }
-            )
+        // Direct Only and URL tests have no managed Remote DNS server.
+        dnsServers.remote?.let { remote ->
+            dns.servers.add(buildDnsServer(remote, "dns-remote", "dns-direct").apply {
+                detour = TAG_PROXY
+            })
         }
 
         dns.final_ = dnsRouting.finalServer
         // Keep the global DNS strategy; matching rules need no duplicate override.
         dns.strategy = defaultDnsStrategy
         dns.optimistic = DnsOptimisticPolicy.options(
-            modernDns, forTest, DataStore.dnsOptimisticWindow
+            forTest, DataStore.dnsOptimisticWindow
         )
         val dnsTuning = DnsClientTuningPolicy.options(
-            modernDns, forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
+            forTest, DataStore.dnsQueryTimeout, DataStore.dnsCacheCapacity
         )
         dns.timeout = dnsTuning.timeout
         dns.cache_capacity = dnsTuning.cacheCapacity
 
         // Explicit DNS rules override automatic route-derived DNS rules.
         // The mandatory server bootstrap rules inserted below retain priority.
-        if (modernDns && !forTest) {
-            val managedRules = ManagedDnsRules.decode(DataStore.activeDnsRulesJson)
+        if (!forTest) {
+            val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: "[]")
             val bootstrapAvailable = bootstrap != null
-            val activeRules = ManagedDnsRules.effective(managedRules, dnsRouting.useRemote, bootstrapAvailable)
-            val dnsRuleSets = activeRules.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
+            val plan = ManagedDnsRules.plan(managedRules, dnsRouting.useRemote, bootstrapAvailable)
+            plan.paused.forEach { (id, reason) -> Logs.w("Pausing managed DNS rule $id: ${reason.message}") }
+            val dnsRuleSets = plan.active.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
             val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }
             if (missingTags.isNotEmpty()) {
                 val additions = mutableListOf<RuleSet>()
                 generateRuleSet(missingTags, additions)
                 route.rule_set = route.rule_set + additions
             }
-            dns.rules.addAll(ManagedDnsRules.options(managedRules, dnsRouting.useRemote, bootstrapAvailable))
+            dns.rules.addAll(ManagedDnsRules.options(plan))
         }
 
         // dns object user rules
@@ -988,6 +942,9 @@ fun buildConfig(
                 port = listOf(53)
                 action = "hijack-dns"
             }
+            if (hijack.protocol || hijack.port) {
+                expectedDnsHijackHead = gson.toJsonTree(headRules.map { it.asMap() }).asJsonArray
+            }
             if (DataStore.resolveDestination) {
                 headRules += Rule_DefaultOptions().apply {
                     inbound = entryInbounds
@@ -1015,13 +972,11 @@ fun buildConfig(
                     type = "fakeip"
                     tag = "dns-fake"
                     inet4_range = "198.18.0.0/15"
-                    inet6_range = fakeDnsPolicy.ipv6Range
-                })
+                 })
                 dns.rules.add(DNSRule_DefaultOptions().apply {
                     inbound = listOf("tun-in")
                     server = "dns-fake"
-                    strategy = DnsRuleStrategy.ruleOverride(modernDns, fakeDnsPolicy.ruleOverride, defaultDnsStrategy)
-                    query_type = DnsRuleStrategy.fakeQueryTypes(modernDns)
+                    query_type = DnsRuleStrategy.fakeQueryTypes
                     disable_cache = true
                 })
             }
@@ -1032,7 +987,6 @@ fun buildConfig(
                 dns.rules.add(0, DNSRule_DefaultOptions().apply {
                     makeSingBoxRule(domainListDNSDirectForce.toHashSet().toList())
                     server = "dns-direct"
-                    strategy = DnsRuleStrategy.ruleOverride(modernDns, directDnsStrategy, defaultDnsStrategy)
                 })
             }
         }
@@ -1050,8 +1004,14 @@ fun buildConfig(
         // Raw full-core imports return earlier and remain entirely user-owned.
         val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
         ManagedConfigReferences.check(merged)
-        if (DnsRuleStrategy.isModern(DataStore.dnsEngineMode)) {
-            ModernDnsValidation.check(merged)
+        if (!forTest && !forExport && !DnsHijackPolicy.retainsGeneratedHead(merged, expectedDnsHijackHead)) {
+            Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings")
+        }
+        ModernDnsValidation.check(merged)
+        if (!forTest && !forExport) {
+            io.nekohasekai.sagernet.database.BackupAssets.withStableAssets {
+                ManagedSrsReferences.check(merged, SagerNet.application.externalAssets)
+            }
         }
         if (tunPlan != null) {
             // A custom JSON override must not silently leave Android and the core on different subnets.
@@ -1076,7 +1036,9 @@ fun buildConfig(
             selectorProfileTags.toMap(),
             dependencyIds.toSet(),
             dependencyGroups.toSet(),
-            ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged)
+            ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged),
+            routingInputs?.id,
+            serviceMode
         )
     }
 

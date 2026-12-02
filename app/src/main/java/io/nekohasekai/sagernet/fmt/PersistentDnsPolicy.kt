@@ -83,8 +83,39 @@ internal object PersistentDnsPolicy {
         return result
     }
 
+    /** Network context for an interactive VPN disk cache. The hash includes
+     * boot identity, physical network handle, ordered DNS servers and Private
+     * DNS state. Do not persist these values or log them. */
+    data class NetworkScope(val bootCount: Int, val handle: Long, val interfaceName: String,
+        val servers: List<String>, val privateDnsActive: Boolean, val privateDnsName: String?)
+
+    fun vpnScope(config: String, proxyId: Long, routeProfile: String, generation: String,
+                 network: NetworkScope?, networkResetEnabled: Boolean = true): String? {
+        // Without the handover restart, the immutable disk scope could be
+        // contaminated by answers from a different physical network.
+        if (!networkResetEnabled) return null
+        if (network == null || network.bootCount < 0 || network.handle == 0L ||
+            network.interfaceName.isBlank() || network.servers.isEmpty()) return null
+        return scope(config, proxyId, routeProfile, generation, network = network)
+    }
+
+    /** Autonomous boot uses memory, so a handover must not invalidate the
+     * boot input revision through a write to the disk cache generation.
+     * Manual cache clearing still changes the persisted generation. */
+    fun invalidateRootScopeOnHandover(persistentRequested: Boolean, bootRequested: Boolean): Boolean =
+        persistentRequested && !bootRequested
+
+    /** Autonomous ROOT starts cannot recapture Android's network context.
+     * Only admit a disk scope at an interactive start with known identity.
+     * The standalone core still owns live network changes. */
+    fun rootScope(config: String, proxyId: Long, routeProfile: String, generation: String,
+                  network: NetworkScope?, autonomousRestart: Boolean): String? {
+        if (autonomousRestart) return null
+        return vpnScope(config, proxyId, routeProfile, generation, network)
+    }
+
     fun scope(config: String, proxyId: Long, routeProfile: String, generation: String,
-              autonomousRestart: Boolean = false): String? {
+              autonomousRestart: Boolean = false, network: NetworkScope? = null): String? {
         val root = JsonParser.parseString(config).asJsonObject
         val experimental = root.get("experimental")
         if (experimental?.isJsonObject == true && experimental.asJsonObject.has("cache_file")) return null
@@ -105,6 +136,14 @@ internal object PersistentDnsPolicy {
             addProperty("proxy", proxyId)
             addProperty("routingProfile", routeProfile)
             addProperty("clearGeneration", generation)
+            if (network != null) add("physicalNetwork", JsonObject().apply {
+                addProperty("boot", network.bootCount)
+                addProperty("handle", network.handle)
+                addProperty("interface", network.interfaceName)
+                add("servers", JsonArray().apply { network.servers.forEach { add(it) } })
+                addProperty("privateDnsActive", network.privateDnsActive)
+                addProperty("privateDnsName", network.privateDnsName)
+            })
             if (ruleSetHashes.size() > 0) add("ruleSetHashes", ruleSetHashes)
             for (key in listOf("dns", "outbounds", "endpoints", "route", "services", "network_namespace", "certificate")) {
                 root.get(key)?.let { add(key, canonical(it)) }

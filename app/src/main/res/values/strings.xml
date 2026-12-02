@@ -176,6 +176,7 @@
     <string name="route_rules_provider">Rule Assets Provider</string>
     <string name="route_rules_official">Official</string>
     <string name="route_asset_status">Local version: %s</string>
+    <string name="route_asset_modified">Modified: %s</string>
     <string name="route_asset_no_update">No update</string>
     <string name="route_asset_updated">Updated</string>
     <string name="route_not_asset">Not an asset file: excepted .srs, but %s</string>
@@ -741,4 +742,6 @@
     <string name="root_recovery_title">Active ROOT session detected</string>
     <string name="root_recovery_message">The native supervisor is still running, but the app cannot safely attach to this session. Stop it without starting a new connection?</string>
     <string name="backup_assets">SRS &amp; Assets (optional)</string>
+    <string name="srs_default_provider">Default online provider</string>
+    <string name="srs_install_runet_pack">Install missing RunetFreedom RU sets</string>
 </resources>

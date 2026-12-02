@@ -37,4 +37,25 @@ class BootstrapDnsPolicyTest {
             assertTrue(address, runCatching { BootstrapDnsPolicy.parse(address, "") }.isFailure)
         assertTrue(runCatching { BootstrapDnsPolicy.parse("tls://1.1.1.1", "bad/name") }.isFailure)
     }
+
+    @Test fun sharedParserRejectsEmptyHostsAndLists() {
+        for (address in listOf("https:///dns-query", "1.1.1.1,9.9.9.9",
+            "https://[::1]garbage", "https://1.1.1.1/\u0000", "quic://1.1.1.1")) {
+            assertTrue(address, runCatching { BootstrapDnsPolicy.parse(address, "") }.isFailure)
+        }
+    }
+
+    @Test fun encryptedPresetUsesLiteralEndpointAndVerifiedTls() {
+        val options = BootstrapDnsPolicy.options(requireNotNull(
+            BootstrapDnsPolicy.select("quad9_doh", "", ""))).asMap()
+        assertEquals("dns-bootstrap", options["tag"])
+        assertEquals("https", options["type"])
+        assertEquals("9.9.9.9", options["server"])
+        assertEquals(mapOf("enabled" to true, "server_name" to "dns.quad9.net"), options["tls"])
+        assertNull(options["detour"])
+        assertNull(options["domain_resolver"])
+        val withoutName = BootstrapDnsPolicy.options(BootstrapDnsPolicy.parse("tls://1.1.1.1", "")).asMap()
+        assertNull(withoutName["tls"])
+    }
+
 }

@@ -56,4 +56,11 @@ class RootShutdownHandoffTest {
         assertNull(RootShutdownHandoff.waiting(ack(pid = "123.5"), 123, "tun"))
         assertNull(RootShutdownHandoff.waiting(ack(), 0, "tun"))
     }
+
+    @Test fun launchEnvironmentUsesShellAssignmentWithoutEnvCommand() {
+        val token = "01" + "a".repeat(128)
+        org.junit.Assert.assertEquals("", RootShutdownHandoff.launchEnvironment(null))
+        org.junit.Assert.assertEquals("NF_SERVICE_HANDOFF=$token ", RootShutdownHandoff.launchEnvironment(token))
+        org.junit.Assert.assertTrue(runCatching { RootShutdownHandoff.launchEnvironment("invalid; start --config") }.isFailure)
+    }
 }

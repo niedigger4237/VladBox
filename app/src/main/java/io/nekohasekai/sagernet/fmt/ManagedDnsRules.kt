@@ -110,7 +110,9 @@ internal object ManagedDnsRules {
             rules.indexOf(eval) < rules.indexOf(match) &&
             queries(eval).toSet() == setOf("A", "AAAA") &&
             queries(match).toSet() == setOf("A", "AAAA") &&
-            match.responseIp.isNullOrEmpty() &&
+            eval.domains.isBlank() && ruleSets(eval).isEmpty() && eval.logicalMode.isNullOrEmpty() &&
+            match.domains.isBlank() && ruleSets(match).isEmpty() && match.logicalMode.isNullOrEmpty() &&
+            match.responseCode.isNullOrEmpty() && match.responseIp.isNullOrEmpty() &&
             (responseRuleSets(match) + cidrs(match)).toSet() == entries) {
             "Existing IP DNS rules differ from this routing rule. Review them in DNS Rules."
         }
@@ -231,11 +233,12 @@ internal object ManagedDnsRules {
     }
     fun decode(json: String): List<Rule> {
         val rules = requireNotNull(gson.fromJson<List<Rule>>(json, type)) { "Invalid DNS rules" }
-        require(rules.size <= 256 && rules.map { it.id }.distinct().size == rules.size) { "Invalid DNS rule list" }
         validateOrder(rules)
         return rules
     }
     fun validateOrder(rules: List<Rule>) {
+        require(rules.size <= 256) { "DNS rule limit reached" }
+        require(rules.map { it.id }.distinct().size == rules.size) { "Duplicate DNS rule ID" }
         val preceding = mutableMapOf<String, Rule>()
         for (rule in rules) {
             validate(rule)
@@ -253,24 +256,46 @@ internal object ManagedDnsRules {
         }
     }
     fun encode(rules: List<Rule>): String = gson.toJson(rules, type).also { decode(it) }
-    // When Remote DNS is unavailable, pause both its Evaluate and dependent
-    // actions; never bind a response to a different DNS server.
-    fun effective(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): List<Rule> {
-        validateOrder(rules)
-        val available = mutableSetOf<String>()
-        return rules.filter { rule ->
-            val ref = responseId(rule)
-            val active = rule.enabled &&
-                (remoteAvailable || operation(rule) == "respond" || rule.target != "dns-remote") &&
-                (bootstrapAvailable || operation(rule) == "respond" || rule.target != "dns-bootstrap") &&
-                (ref.isEmpty() || ref in available)
-            if (active && operation(rule) == "evaluate") available.add(rule.id)
-            active
-        }
+    enum class Pause(val message: String) {
+        REMOTE_UNAVAILABLE("Remote DNS unavailable in Direct Only"),
+        BOOTSTRAP_UNAVAILABLE("Separate Bootstrap DNS is not configured"),
+        EVALUATE_UNAVAILABLE("Referenced Evaluate is paused")
     }
 
+    data class Plan(val active: List<Rule>, val paused: Map<String, Pause>)
+
+    // Never bind an evaluated response to a different DNS server. Unlike
+    // ordinary Route Target, managed Bootstrap explicitly needs its own server.
+    fun plan(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): Plan {
+        validateOrder(rules)
+        val available = mutableSetOf<String>()
+        val paused = linkedMapOf<String, Pause>()
+        val active = rules.filter { rule ->
+            if (!rule.enabled) return@filter false
+            val ref = responseId(rule)
+            val reason = when {
+                ref.isNotEmpty() && ref !in available -> Pause.EVALUATE_UNAVAILABLE
+                performsQuery(rule) && rule.target == "dns-remote" && !remoteAvailable -> Pause.REMOTE_UNAVAILABLE
+                performsQuery(rule) && rule.target == "dns-bootstrap" && !bootstrapAvailable -> Pause.BOOTSTRAP_UNAVAILABLE
+                else -> null
+            }
+            if (reason != null) {
+                paused[rule.id] = reason
+                return@filter false
+            }
+            if (operation(rule) == "evaluate") available.add(rule.id)
+            true
+        }
+        return Plan(active, paused)
+    }
+
+    fun effective(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): List<Rule> =
+        plan(rules, remoteAvailable, bootstrapAvailable).active
+
     fun options(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): List<DNSRule_DefaultOptions> =
-        effective(rules, remoteAvailable, bootstrapAvailable)
+        options(plan(rules, remoteAvailable, bootstrapAvailable))
+
+    fun options(plan: Plan): List<DNSRule_DefaultOptions> = plan.active
         .map { rule ->
             validate(rule)
             DNSRule_DefaultOptions().apply {

@@ -144,7 +144,8 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     /** outbound for traffic no rule matches: "proxy" or "direct" */
     var routeFinal by configurationStore.string(Key.ROUTE_FINAL) { "proxy" }
     var dnsMain by configurationStore.string(Key.DNS_MAIN) { "direct" }
-    var dnsEngineMode by configurationStore.string(Key.DNS_ENGINE_MODE) { "modern" }
+    // Compatibility accessor for older callers; no stored value can enable Legacy.
+    val dnsEngineMode: String get() = "modern"
     var activeDnsRulesJson by configurationStore.string("activeDnsRulesV1") { "[]" }
     var dnsGlobalStrategy by configurationStore.string(Key.DNS_GLOBAL_STRATEGY) { "auto" }
     var dnsOptimisticWindow by configurationStore.string(Key.DNS_OPTIMISTIC_WINDOW) { "72h" }

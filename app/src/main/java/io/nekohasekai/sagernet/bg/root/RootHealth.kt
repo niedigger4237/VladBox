@@ -13,13 +13,22 @@ internal enum class RootHealth {
         if (this == CYCLE_FAILED && !serviceControlArmed) FAILED else this
 
     companion object {
+        // A not-yet-ready native control socket may explicitly return
+        // "snapshot": null. Gson's getAsJsonObject(key) throws on JsonNull.
+        fun snapshot(result: JsonObject?): JsonObject? =
+            result?.get("snapshot")?.takeIf { it.isJsonObject }?.asJsonObject
+
+        fun snapshotPhase(result: JsonObject?): String? =
+            snapshot(result)?.get("phase")
+                ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
+
         fun parse(result: JsonObject?, owner: String, expectedPid: Int? = null,
                   expectedMode: String? = null): RootHealth = runCatching {
             if (result == null) return UNKNOWN
             when (result.get("code")?.asString) {
                 "not_running" -> ABSENT
                 "ok" -> {
-                    val snapshot = result.getAsJsonObject("snapshot") ?: return UNKNOWN
+                    val snapshot = snapshot(result) ?: return UNKNOWN
                     val pid = snapshot.get("supervisorPid")
                         ?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isNumber }
                         ?.asString?.toIntOrNull() ?: return UNKNOWN

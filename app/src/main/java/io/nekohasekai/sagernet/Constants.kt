@@ -204,6 +204,7 @@ object Action {
     const val SERVICE = "io.nekohasekai.sagernet.SERVICE"
     const val CLOSE = "io.nekohasekai.sagernet.CLOSE"
     const val RELOAD = "io.nekohasekai.sagernet.RELOAD"
+    const val ROUTING_CHANGED = "io.nekohasekai.sagernet.ROUTING_CHANGED"
     const val SELECTOR_CHANGED = "io.nekohasekai.sagernet.SELECTOR_CHANGED"
     const val SELECT_PROFILE = "io.nekohasekai.sagernet.SELECT_PROFILE"
 

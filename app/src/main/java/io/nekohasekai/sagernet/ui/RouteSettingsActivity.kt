@@ -17,9 +17,6 @@ import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.io.File
 import android.text.TextWatcher
 import android.text.Editable
@@ -42,6 +39,7 @@ import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.database.DataStore
 import io.nekohasekai.sagernet.database.ProfileManager
 import io.nekohasekai.sagernet.database.RuleEntity
+import io.nekohasekai.sagernet.database.RouteProfiles
 import io.nekohasekai.sagernet.database.SagerDatabase
 import io.nekohasekai.sagernet.database.preference.OnPreferenceDataStoreChangeListener
 import io.nekohasekai.sagernet.ktx.Logs
@@ -162,79 +160,19 @@ class RouteSettingsActivity(
     lateinit var apps: AppListPreference
 
 
-    private data class OnlineSrs(val name: String, val downloadUrl: String, val provider: String)
+    @Volatile private var onlineSrsInstalling = false
 
-    private fun githubTree(owner: String, repo: String, branch: String, folder: String, label: String): List<OnlineSrs> {
-        val endpoint = "https://api.github.com/repos/$owner/$repo/git/trees/$branch?recursive=1"
-        val connection = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15000
-            readTimeout = 30000
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("User-Agent", "VladBox-SRS-Catalog")
-        }
-        try {
-            check(connection.responseCode == 200) { "GitHub catalog HTTP ${connection.responseCode}: $label" }
-            val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
-            check(!json.optBoolean("truncated")) { "$label catalog is truncated; cannot reliably search all sets" }
-            val tree = json.getJSONArray("tree")
-            val results = mutableListOf<OnlineSrs>()
-            for (i in 0 until tree.length()) {
-                val item = tree.getJSONObject(i)
-                val path = item.optString("path")
-                if (item.optString("type") != "blob" || !path.endsWith(".srs", true)) continue
-                if (folder.isNotBlank() && !path.startsWith("$folder/")) continue
-                val filename = path.substringAfterLast('/')
-                if (!filename.startsWith("geoip-") && !filename.startsWith("geosite-")) continue
-                val encodedPath = path.split('/').joinToString("/") { android.net.Uri.encode(it) }
-                results.add(OnlineSrs(filename, "https://raw.githubusercontent.com/$owner/$repo/$branch/$encodedPath", label))
-            }
-            return results
-        } finally { connection.disconnect() }
-    }
-
-    private fun onlineCatalog(provider: Int): List<OnlineSrs> = when (provider) {
-        0 -> githubTree("SagerNet", "sing-geosite", "rule-set", "", "SagerNet") +
-             githubTree("SagerNet", "sing-geoip", "rule-set", "", "SagerNet")
-        1 -> githubTree("runetfreedom", "russia-v2ray-rules-dat", "release", "sing-box", "RunetFreedom")
-        else -> {
-            // A custom URL may point to one concrete SRS, but does not expose a searchable catalog.
-            emptyList()
-        }
-    }.distinctBy { it.name }.sortedBy { it.name }
-
-    private fun installOnlineSrs(item: OnlineSrs) {
-        val target = File(SagerNet.application.externalAssets, item.name)
+    private fun installOnlineSrs(item: OnlineSrsPicker.Item) {
+        if (onlineSrsInstalling) return
+        onlineSrsInstalling = true
+        val expectedId = DataStore.editingId
+        val expectedProfile = editorProfileId
         lifecycleScope.launch {
             try {
                 withContext(Dispatchers.IO) {
-                    val connection = (URL(item.downloadUrl).openConnection() as HttpURLConnection).apply {
-                        connectTimeout = 15000
-                        readTimeout = 60000
-                        setRequestProperty("User-Agent", "VladBox-SRS-Catalog")
-                    }
-                    try {
-                        check(connection.responseCode == 200) { "Download HTTP ${connection.responseCode}" }
-                        val temp = File.createTempFile("online-srs-", ".tmp", target.parentFile)
-                        try {
-                            connection.inputStream.use { input -> temp.outputStream().use { input.copyTo(it) } }
-                            val valid = temp.inputStream().buffered().use {
-                                it.read() == 0x53 && it.read() == 0x52 && it.read() == 0x53 &&
-                                    it.read() > 0 && it.read() >= 0
-                            }
-                            check(valid) { "Invalid SRS file: ${item.name}" }
-                            // Keep the existing installed set intact until the replacement is fully downloaded.
-                            val backup = File(target.parentFile, "${target.name}.backup")
-                            if (target.exists()) check(target.renameTo(backup)) { "Cannot back up installed SRS" }
-                            if (!temp.renameTo(target)) {
-                                if (backup.exists()) backup.renameTo(target)
-                                error("Cannot install SRS")
-                            }
-                            backup.delete()
-                            File(target.parentFile, "${target.nameWithoutExtension}.source-url.txt").writeText(item.downloadUrl)
-                            File(target.parentFile, "${target.nameWithoutExtension}.version.txt").writeText(item.provider)
-                        } finally { temp.delete() }
-                    } finally { connection.disconnect() }
+                    io.nekohasekai.sagernet.fmt.SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)
                 }
+                if (isFinishing || isDestroyed || DataStore.editingId != expectedId || editorProfileId != expectedProfile) return@launch
                 val selector = item.name.removeSuffix(".srs").let {
                     if (it.startsWith("geoip-")) "geoip:" + it.removePrefix("geoip-")
                     else "geosite:" + it.removePrefix("geosite-")
@@ -251,75 +189,21 @@ class RouteSettingsActivity(
                 DataStore.dirty = true
                 refreshEditor()
                 Toast.makeText(this@RouteSettingsActivity, "Installed and selected: $selector", Toast.LENGTH_LONG).show()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
-                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                if (!isFinishing && !isDestroyed) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
                     .setTitle("SRS download failed").setMessage(e.message ?: "Unknown error")
                     .setPositiveButton(android.R.string.ok, null).show()
+            } finally {
+                onlineSrsInstalling = false
             }
         }
     }
 
     private fun showOnlineSrsPicker() {
-        val providers = arrayOf("SagerNet", "RunetFreedom")
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            val pad = (16 * resources.displayMetrics.density).toInt()
-            setPadding(pad, pad, pad, 0)
-        }
-        val provider = android.widget.Spinner(this).apply {
-            adapter = ArrayAdapter(this@RouteSettingsActivity, android.R.layout.simple_spinner_dropdown_item, providers)
-            setSelection(when (DataStore.rulesProvider) { 5 -> 1; else -> 0 })
-        }
-        val search = EditText(this).apply { hint = "Search online SRS"; setSingleLine(true) }
-        val list = ListView(this)
-        container.addView(provider)
-        container.addView(search)
-        container.addView(list, LinearLayout.LayoutParams(-1, (300 * resources.displayMetrics.density).toInt()))
-        val dialog = MaterialAlertDialogBuilder(this).setTitle("Online SRS repository")
-            .setView(container).setNegativeButton(android.R.string.cancel, null).create()
-        var catalog = emptyList<OnlineSrs>()
-        fun refresh() {
-            val query = search.text.toString().trim()
-            val visible = catalog.filter { it.name.contains(query, ignoreCase = true) }
-            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1,
-                visible.map { it.name.removeSuffix(".srs") })
-            list.setOnItemClickListener { _, _, position, _ ->
-                dialog.dismiss()
-                installOnlineSrs(visible[position])
-            }
-        }
-        var requestId = 0
-        fun load() {
-            val id = ++requestId
-            val selected = provider.selectedItemPosition
-            list.adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, listOf("Loading repository catalog…"))
-            list.onItemClickListener = null
-            lifecycleScope.launch {
-                try {
-                    val loaded = withContext(Dispatchers.IO) { onlineCatalog(selected) }
-                    if (id != requestId || !dialog.isShowing) return@launch
-                    catalog = loaded
-                    refresh()
-                    if (catalog.isEmpty()) Toast.makeText(this@RouteSettingsActivity,
-                        "No SRS files found in this repository", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    if (id != requestId || !dialog.isShowing) return@launch
-                    list.adapter = ArrayAdapter(this@RouteSettingsActivity,
-                        android.R.layout.simple_list_item_1, listOf("Catalog error: ${e.message}"))
-                    list.onItemClickListener = null
-                }
-            }
-        }
-        search.addTextChangedListener(object : TextWatcher {
-            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { refresh() }
-            override fun afterTextChanged(s: Editable?) {}
-        })
-        provider.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
-            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) { load() }
-        }
-        dialog.show()
+        if (onlineSrsInstalling) return
+        OnlineSrsPicker.show(this, onSelect = ::installOnlineSrs)
     }
 
     fun PreferenceFragmentCompat.viewCreated(view: View, savedInstanceState: Bundle?) {
@@ -349,6 +233,15 @@ class RouteSettingsActivity(
             )
             true
         }
+    }
+
+    private var editorProfileId: String? = null
+    private var originalRule: RuleEntity? = null
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString("route_editor_profile", editorProfileId)
+        outState.putParcelable("route_editor_original", originalRule)
+        super.onSaveInstanceState(outState)
     }
 
     val editorRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -466,12 +359,27 @@ class RouteSettingsActivity(
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_route_prompt)
             setPositiveButton(R.string.yes) { _, _ ->
-                runOnDefaultDispatcher {
-                    ProfileManager.deleteRule(arg.ruleId)
-                }
-                requireActivity().finish()
+                (requireActivity() as RouteSettingsActivity).deleteEditedRule(arg.ruleId)
             }
             setNegativeButton(R.string.no, null)
+        }
+    }
+
+    private fun deleteEditedRule(id: Long) {
+        runOnDefaultDispatcher {
+            try {
+                val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
+                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                check(id == original.id) { "Rule editor changed" }
+                ProfileManager.deleteRule(id, profile, original)
+                onMainDispatcher { finish() }
+            } catch (e: Exception) {
+                onMainDispatcher {
+                    if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                        .setMessage(e.message ?: "Unable to delete rule")
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
         }
     }
 
@@ -492,20 +400,26 @@ class RouteSettingsActivity(
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
+        editorProfileId = savedInstanceState?.getString("route_editor_profile")
+        @Suppress("DEPRECATION")
+        originalRule = savedInstanceState?.getParcelable<RuleEntity>("route_editor_original")
         if (savedInstanceState == null) {
             val editingId = intent.getLongExtra(EXTRA_ROUTE_ID, 0L)
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
+                val active = RouteProfiles.activeInputs()
+                editorProfileId = active.id
                 if (editingId == 0L) {
                     init(intent.getStringExtra(EXTRA_PACKAGE_NAME))
                 } else {
-                    val ruleEntity = SagerDatabase.rulesDao.getById(editingId)
+                    val ruleEntity = active.rules.firstOrNull { it.id == editingId }
                     if (ruleEntity == null) {
                         onMainDispatcher {
                             finish()
                         }
                         return@runOnDefaultDispatcher
                     }
+                    originalRule = ruleEntity.copy(packages = ruleEntity.packages.toSet())
                     ruleEntity.init()
                 }
 
@@ -524,28 +438,22 @@ class RouteSettingsActivity(
         }
     }
 
-    private fun missingRouteSrs(): List<String> {
+    private fun missingRouteSrs(tags: List<String>): List<String> {
         val assets = SagerNet.application.externalAssets
-        val missing = linkedSetOf<String>()
-        listOf(DataStore.routeDomain, DataStore.routeIP).forEach { input ->
-            input.split('\n', ',').map { it.trim() }.forEach { entry ->
-                val filename = when {
-                    entry.startsWith("geosite:", ignoreCase = true) ->
-                        "geosite-${entry.substringAfter(':').trim()}.srs"
-                    entry.startsWith("geoip:", ignoreCase = true) ->
-                        "geoip-${entry.substringAfter(':').trim()}.srs"
-                    else -> null
-                }
-                if (filename != null && filename.substringAfter('-').removeSuffix(".srs").isNotBlank()) {
-                    val file = java.io.File(assets, filename)
-                    if (!file.isFile || file.length() == 0L) missing.add(filename)
-                }
-            }
+        return tags.map { it.replaceFirst(':', '-') + ".srs" }.filter { filename ->
+            val file = File(assets, filename)
+            !file.isFile || file.length() == 0L
         }
-        return missing.toList()
     }
 
     suspend fun saveAndExit(skipSrsWarning: Boolean = false) {
+        if (onlineSrsInstalling) {
+            onMainDispatcher {
+                if (!isFinishing && !isDestroyed) Toast.makeText(this@RouteSettingsActivity,
+                    "SRS download in progress", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
 
         if (!needSave()) {
             onMainDispatcher {
@@ -557,11 +465,40 @@ class RouteSettingsActivity(
             return
         }
 
+        val conditions = runCatching {
+            io.nekohasekai.sagernet.fmt.RouteConditionValidation.parse(
+                DataStore.routeDomain, DataStore.routeIP, DataStore.routeSource,
+                DataStore.routePort, DataStore.routeSourcePort)
+        }
+        if (conditions.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(conditions.exceptionOrNull()?.message ?: "Invalid routing condition")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+
         val outbound = when (DataStore.routeOutbound) {
             0 -> 0L
             1 -> -1L
             2 -> -2L
             else -> DataStore.routeOutboundRule
+        }
+        val outboundValidation = runCatching {
+            require(DataStore.routeOutbound in 0..3) { "Invalid routing action" }
+            require(DataStore.routeOutbound != 3 || outbound > 0L) { "Choose a proxy profile" }
+            io.nekohasekai.sagernet.fmt.RouteOutboundPolicy.validateId(outbound) { id ->
+                SagerDatabase.proxyDao.getById(id) != null
+            }
+        }
+        if (outboundValidation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(outboundValidation.exceptionOrNull()?.message ?: "Invalid routing outbound")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
         }
         if (DataStore.routeNetwork == "icmp" && outbound !in setOf(-1L, -2L)) {
             onMainDispatcher {
@@ -573,7 +510,16 @@ class RouteSettingsActivity(
         }
 
         val dnsChoice = io.nekohasekai.sagernet.fmt.RouteDnsChoice
-        val selectedDns = dnsChoice.read(DataStore.serverConfig)
+        val targetValidation = runCatching { dnsChoice.validatedTarget(DataStore.serverConfig) }
+        if (targetValidation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage("Invalid routing DNS target")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
+        val selectedDns = targetValidation.getOrThrow()
         if (selectedDns.isNotEmpty() &&
             (dnsChoice.choices.none { it.first == selectedDns } ||
                 !dnsChoice.eligible(DataStore.serverConfig, DataStore.routeDomain,
@@ -589,9 +535,9 @@ class RouteSettingsActivity(
         }
 
         val logical = io.nekohasekai.sagernet.fmt.LogicalRulePolicy
-        if (logical.mode(DataStore.serverConfig).isNotEmpty()) {
-            val validation = runCatching {
-                logical.clean(DataStore.serverConfig)
+        val validation = runCatching {
+            val mode = logical.validatedMode(DataStore.serverConfig)
+            if (mode.isNotEmpty()) {
                 require(listOf(DataStore.routeDomain, DataStore.routeIP, DataStore.routePort,
                     DataStore.routeSourcePort, DataStore.routeNetwork, DataStore.routeSource,
                     DataStore.routeProtocol, DataStore.routePackages).any { it.isNotBlank() } ||
@@ -599,18 +545,31 @@ class RouteSettingsActivity(
                     "Logical rule requires at least one condition"
                 }
             }
-            if (validation.isFailure) {
-                onMainDispatcher {
-                    MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                        .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
-                        .setPositiveButton(android.R.string.ok, null).show()
-                }
-                return
+        }
+        if (validation.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
+            return
+        }
+
+        val localTags = runCatching {
+            io.nekohasekai.sagernet.fmt.RouteCustomPolicy.editorLocalRuleSets(
+                conditions.getOrThrow(), DataStore.serverConfig)
+        }
+        if (localTags.isFailure) {
+            onMainDispatcher {
+                MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(localTags.exceptionOrNull()?.message ?: "Invalid custom routing rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
         }
 
         if (!skipSrsWarning) {
-            val missing = missingRouteSrs()
+            val missing = missingRouteSrs(localTags.getOrThrow())
             if (missing.isNotEmpty()) {
                 onMainDispatcher {
                     MaterialAlertDialogBuilder(this@RouteSettingsActivity)
@@ -631,22 +590,26 @@ class RouteSettingsActivity(
             }
         }
 
-        val editingId = DataStore.editingId
-        if (editingId == 0L) {
-            if (intent.hasExtra(EXTRA_PACKAGE_NAME)) {
-                setResult(RESULT_OK, Intent())
+        try {
+            val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
+            val editingId = DataStore.editingId
+            if (editingId == 0L) {
+                check(originalRule == null) { "Rule editor changed" }
+                ProfileManager.createRule(RuleEntity().apply { serialize() }, expectedProfile = profile)
+                if (intent.hasExtra(EXTRA_PACKAGE_NAME)) setResult(RESULT_OK, Intent())
+            } else {
+                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                check(original.id == editingId) { "Rule editor changed. Reopen rules." }
+                ProfileManager.updateRule(original.copy().apply { serialize() }, profile, original)
             }
-
-            ProfileManager.createRule(RuleEntity().apply { serialize() })
-        } else {
-            val entity = SagerDatabase.rulesDao.getById(DataStore.editingId)
-            if (entity == null) {
-                finish()
-                return
+            onMainDispatcher { finish() }
+        } catch (e: Exception) {
+            onMainDispatcher {
+                if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
+                    .setMessage(e.message ?: "Unable to save rule")
+                    .setPositiveButton(android.R.string.ok, null).show()
             }
-            ProfileManager.updateRule(entity.apply { serialize() })
         }
-        finish()
 
     }
 

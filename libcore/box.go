@@ -280,10 +280,20 @@ func (b *BoxInstance) QueryStats(tag, direct string) int64 {
 }
 
 func (b *BoxInstance) SelectOutbound(tag string) bool {
-	if b.selector != nil {
-		return b.selector.SelectOutbound(tag)
+	b.access.Lock()
+	defer b.access.Unlock()
+	if b.state != 1 || b.Box == nil || b.ctx == nil || b.ctx.Err() != nil || b.selector == nil {
+		return false
 	}
-	return false
+	// Remote DNS follows the selector, but the DNS answer cache belongs to
+	// the box, not to its individual member. Do not reuse the previous
+	// member's cached answers after the application changes the selection.
+	// Keep the TUN, existing selector interruption policy and FakeIP store.
+	return selectOutboundAndInvalidateDNS(tag, b.selector.SelectOutbound, func() {
+		if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
+			router.ClearCache()
+		}
+	})
 }
 
 func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err error) {

@@ -55,9 +55,14 @@ object GroupManager {
     }
 
     suspend fun clearGroup(groupId: Long) {
-        val removed = SagerDatabase.proxyDao.getIdsByGroup(groupId)
-        SagerDatabase.proxyDao.deleteAll(groupId)
-        if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
+        val removed = RouteProfiles.withDependencyFence {
+            val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
+            ProxyRemovalGuard.check(profiles)
+            SagerDatabase.proxyDao.deleteAll(groupId)
+            profiles.map { it.id }.also {
+                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
+            }
+        }
         SagerNet.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupUpdated(groupId) }
     }
@@ -105,14 +110,19 @@ object GroupManager {
     }
 
     suspend fun deleteGroup(groupId: Long) {
-        val removed = SagerDatabase.proxyDao.getIdsByGroup(groupId)
-        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.groupDao.deleteById(groupId)
-                SagerDatabase.proxyDao.deleteByGroup(groupId)
+        val removed = RouteProfiles.withDependencyFence {
+            val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
+            ProxyRemovalGuard.check(profiles, setOf(groupId))
+            io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                SagerDatabase.instance.runInTransaction {
+                    SagerDatabase.groupDao.deleteById(groupId)
+                    SagerDatabase.proxyDao.deleteByGroup(groupId)
+                }
+            }
+            profiles.map { it.id }.also {
+                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
         }
-        if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
         SagerNet.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupRemoved(groupId) }
         SubscriptionUpdater.reconfigureUpdater()
@@ -120,14 +130,19 @@ object GroupManager {
 
     suspend fun deleteGroup(group: List<ProxyGroup>) {
         val groupIds = group.map { it.id }
-        val removed = groupIds.flatMap { SagerDatabase.proxyDao.getIdsByGroup(it) }
-        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-            SagerDatabase.instance.runInTransaction {
-                SagerDatabase.groupDao.deleteGroup(group)
-                SagerDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
+        val removed = RouteProfiles.withDependencyFence {
+            val profiles = groupIds.distinct().flatMap { SagerDatabase.proxyDao.getByGroup(it) }
+            ProxyRemovalGuard.check(profiles, groupIds.toSet())
+            io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+                SagerDatabase.instance.runInTransaction {
+                    SagerDatabase.groupDao.deleteGroup(group)
+                    SagerDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
+                }
+            }
+            profiles.map { it.id }.also {
+                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
         }
-        if (DataStore.selectedProxy in removed) DataStore.selectedProxy = 0L
         SagerNet.notifySelectorChanged(groupIds, removed)
         for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
         SubscriptionUpdater.reconfigureUpdater()

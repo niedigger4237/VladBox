@@ -62,4 +62,75 @@ class PersistentDnsPolicyTest {
         assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", "", autonomousRestart = true))
         assertNotNull(PersistentDnsPolicy.scope(config, 1, "default", "", autonomousRestart = true))
     }
+
+    @Test fun vpnDiskScopeSeparatesNetworkBootAndResolverIdentity() {
+        val original = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1", "192.0.2.2"), false, null)
+        fun scope(network: PersistentDnsPolicy.NetworkScope?) =
+            PersistentDnsPolicy.vpnScope(config, 1, "default", "", network)
+        val first = scope(original)
+        assertNotNull(first)
+        assertEquals(first, scope(original.copy()))
+        assertNotEquals(first, PersistentDnsPolicy.scope(config, 1, "default", ""))
+        for (changed in listOf(original.copy(bootCount = 13), original.copy(handle = 456L),
+            original.copy(interfaceName = "rmnet0"), original.copy(servers = original.servers.reversed()),
+            original.copy(servers = listOf("192.0.2.3")), original.copy(privateDnsActive = true),
+            original.copy(privateDnsName = "dns.example"))) {
+            assertNotNull(scope(changed))
+            assertNotEquals(first, scope(changed))
+        }
+        assertNull(scope(null))
+        assertNull(scope(original.copy(bootCount = -1)))
+        assertNull(scope(original.copy(handle = 0)))
+        assertNull(scope(original.copy(interfaceName = "")))
+        assertNull(scope(original.copy(servers = emptyList())))
+    }
+
+    @Test fun vpnPersistentScopeRequiresNetworkReset() {
+        val network = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        assertNotNull(PersistentDnsPolicy.vpnScope(config, 1, "default", "", network,
+            networkResetEnabled = true))
+        assertNull(PersistentDnsPolicy.vpnScope(config, 1, "default", "", network,
+            networkResetEnabled = false))
+    }
+
+    @Test fun rootPersistentScopeRequiresInteractiveKnownNetwork() {
+        val wifi = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        fun root(network: PersistentDnsPolicy.NetworkScope?, autonomous: Boolean = false,
+                 generation: String = "root:tun:core:") =
+            PersistentDnsPolicy.rootScope(config, 1, "default", generation, network, autonomous)
+        val first = root(wifi)
+        assertNotNull(first)
+        assertEquals(first, root(wifi.copy()))
+        assertNotEquals(first, root(wifi.copy(handle = 456L, interfaceName = "rmnet0")))
+        assertNotEquals(first, root(wifi.copy(bootCount = 13)))
+        assertNotEquals(first, root(wifi.copy(privateDnsActive = true)))
+        assertNotEquals(first, root(wifi, generation = "root:mixed:core:"))
+        assertNull(root(null))
+        assertNull(root(wifi.copy(servers = emptyList())))
+        assertNull(root(wifi, autonomous = true))
+    }
+
+
+    @Test fun invalidatedNetworkGenerationCannotReuseScopeAfterReturningToWifi() {
+        val wifi = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1"), false, null)
+        val mobile = wifi.copy(handle = 456L, interfaceName = "rmnet0")
+        val before = PersistentDnsPolicy.vpnScope(config, 1, "default", "a", wifi)
+        assertNotNull(before)
+        assertNotEquals(before, PersistentDnsPolicy.vpnScope(config, 1, "default", "b", mobile))
+        assertNotEquals(before, PersistentDnsPolicy.vpnScope(config, 1, "default", "c", wifi))
+        val rootBefore = PersistentDnsPolicy.rootScope(config, 1, "default", "root:a", wifi, false)
+        assertNotNull(rootBefore)
+        assertNotEquals(rootBefore, PersistentDnsPolicy.rootScope(config, 1, "default", "root:b", wifi, false))
+    }
+
+    @Test fun rootBootHandoverDoesNotInvalidateMemoryOnlyBootSnapshot() {
+        assertTrue(PersistentDnsPolicy.invalidateRootScopeOnHandover(true, false))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(true, true))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(false, false))
+        assertFalse(PersistentDnsPolicy.invalidateRootScopeOnHandover(false, true))
+    }
 }

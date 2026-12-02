@@ -73,4 +73,22 @@ class ModernDnsValidationTest {
     @Test fun rejectsTaggedLogicalRespond() {
         rejects("""[{"action":"evaluate","server":"dns-remote","tag":"a"},{"type":"logical","mode":"and","rules":[{"match_response":"a","ip_accept_any":true}],"action":"respond"}]""", "non-logical")
     }
+
+    @Test fun typedServersRejectRetiredManagedServerSyntax() {
+        for (dns in listOf(
+            """{"servers":[{"tag":"old","address":"https://dns.example/dns-query"}]}""",
+            """{"servers":[{"type":"https","server":"dns.example","address_strategy":"ipv4_only"}]}""",
+            """{"servers":[{"type":"udp","server":"1.1.1.1","strategy":"ipv4_only"}]}""",
+            """{"fakeip":{"enabled":true,"inet4_range":"198.18.0.0/15"}}"""
+        )) {
+            val error = runCatching {
+                ModernDnsValidation.check(JsonParser.parseString("""{"dns":$dns}""").asJsonObject)
+            }.exceptionOrNull()
+            assertTrue(dns, error is IllegalArgumentException)
+        }
+        ModernDnsValidation.check(JsonParser.parseString(
+            """{"dns":{"strategy":"prefer_ipv4","servers":[{"type":"https","tag":"remote","server":"dns.example","domain_resolver":"direct"},{"type":"udp","tag":"direct","server":"1.1.1.1"},{"type":"fakeip","tag":"fake","inet4_range":"198.18.0.0/15"}],"rules":[{"query_type":["A","AAAA"],"server":"fake"}]}}"""
+        ).asJsonObject)
+    }
+
 }

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.fmt
 
-import java.net.InetAddress
+import java.util.Locale
+import moe.matsuri.nb4a.SingBoxOptions.DNSServerOptions
 
 /** Bootstrap must be independently dialable: only literal IP endpoints, no DNS
  * dependency, no proxy detour, no insecure TLS option. */
@@ -33,52 +34,26 @@ internal object BootstrapDnsPolicy {
         }
     }
 
-    private fun literalIp(host: String): Boolean {
-        if (':' in host) {
-            // Only numeric IPv6 grammar reaches InetAddress; never query a hostname.
-            return host.matches(Regex("[0-9A-Fa-f:.]+")) &&
-                runCatching { InetAddress.getByName(host) }.isSuccess
-        }
-        val parts = host.split('.')
-        return parts.size == 4 && parts.all {
-            it.matches(Regex("0|[1-9][0-9]{0,2}")) && (it.toIntOrNull() ?: -1) in 0..255
-        }
+    fun parse(address: String, tlsName: String): Server {
+        // Retain the documented Bootstrap transport set. The common parser
+        // validates syntax, ports and numeric IPs without a DNS lookup.
+        val scheme = address.trim().substringBefore("://", "udp").lowercase(Locale.ROOT)
+        require(scheme in setOf("udp", "tcp", "tls", "https")) { "Unsupported Bootstrap DNS transport" }
+        val parsed = DnsServerAddress.parse(address)
+        require(parsed.literal && parsed.host != null) { "Bootstrap DNS requires a literal IPv4 or IPv6 address" }
+        require(validTlsName(tlsName)) { "Invalid Bootstrap DNS TLS server name" }
+        val name = tlsName.trim().takeIf { it.isNotEmpty() && parsed.type in setOf("tls", "https") }
+        return Server(parsed.type, parsed.host, parsed.port, parsed.path, name)
     }
 
-    fun parse(address: String, tlsName: String): Server {
-        val raw = address.trim()
-        require(raw.isNotEmpty() && raw.none { it.isWhitespace() || it == '@' || it == '#' || it == '?' || it == '\\' }) {
-            "Bootstrap DNS requires an IP address without credentials, query or fragment"
+    fun options(bootstrap: Server): DNSServerOptions = DNSServerOptions().apply {
+        tag = "dns-bootstrap"
+        type = bootstrap.type
+        server = bootstrap.host
+        server_port = bootstrap.port
+        path = bootstrap.path
+        if (bootstrap.tlsName != null) {
+            _hack_config_map["tls"] = mapOf("enabled" to true, "server_name" to bootstrap.tlsName)
         }
-        val type = raw.substringBefore("://", "udp").lowercase()
-        require(type in setOf("udp", "tcp", "tls", "https")) { "Unsupported Bootstrap DNS transport" }
-        val rest = raw.substringAfter("://", raw)
-        val authority = rest.substringBefore('/')
-        val path = if ('/' in rest) "/" + rest.substringAfter('/') else null
-        require(path == null || type == "https") { "Only Bootstrap DoH supports a path" }
-
-        val host: String
-        val portString: String?
-        if (authority.startsWith('[')) {
-            val match = Regex("^\\[([^]]+)\\](?::([0-9]+))?$").matchEntire(authority)
-                ?: error("Invalid bracketed Bootstrap DNS address")
-            host = match.groupValues[1]
-            require(':' in host) { "Brackets require an IPv6 literal" }
-            portString = match.groups[2]?.value
-        } else if (authority.count { it == ':' } == 1) {
-            host = authority.substringBefore(':')
-            portString = authority.substringAfter(':')
-        } else {
-            host = authority
-            portString = null
-        }
-        require(literalIp(host)) { "Bootstrap DNS requires a literal IPv4 or IPv6 address" }
-        val port = portString?.let {
-            require(it.matches(Regex("[0-9]{1,5}"))) { "Invalid Bootstrap DNS port" }
-            it.toInt().also { value -> require(value in 1..65535) { "Invalid Bootstrap DNS port" } }
-        }
-        require(validTlsName(tlsName)) { "Invalid Bootstrap DNS TLS server name" }
-        val name = tlsName.trim().takeIf { it.isNotEmpty() && type in setOf("tls", "https") }
-        return Server(type, host, port, path?.takeUnless { it == "/dns-query" }, name)
     }
 }

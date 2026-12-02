@@ -69,10 +69,20 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_confirm_prompt)
             setPositiveButton(R.string.yes) { _, _ ->
+                val host = requireActivity()
                 runOnDefaultDispatcher {
-                    ProfileManager.deleteProfile(arg.groupId, arg.profileId)
+                    try {
+                        ProfileManager.deleteProfile(arg.groupId, arg.profileId)
+                        onMainDispatcher { if (!host.isFinishing) host.finish() }
+                    } catch (e: Exception) {
+                        onMainDispatcher {
+                            if (!host.isFinishing && !host.isDestroyed)
+                                com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
+                                    .setMessage(e.message ?: "Unable to delete")
+                                    .setPositiveButton(android.R.string.ok, null).show()
+                        }
+                    }
                 }
-                requireActivity().finish()
             }
             setNegativeButton(R.string.no, null)
         }

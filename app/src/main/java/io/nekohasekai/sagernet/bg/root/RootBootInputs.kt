@@ -67,6 +67,8 @@ internal object RootBootInputs {
             override fun createRule(rule: RuleEntity) = change { delegate.createRule(rule) }
             override fun updateRule(rule: RuleEntity) = change { delegate.updateRule(rule) }
             override fun updateRules(rules: List<RuleEntity>) = change { delegate.updateRules(rules) }
+            override fun updateOrder(id: Long, order: Long) = change { delegate.updateOrder(id, order) }
+            override fun updateEnabled(id: Long, enabled: Boolean) = change { delegate.updateEnabled(id, enabled) }
             override fun reset() = change { delegate.reset() }
             override fun insert(rules: List<RuleEntity>) = change { delegate.insert(rules) }
         }

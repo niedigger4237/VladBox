@@ -9,18 +9,22 @@
         app:showAsAction="always" />
     <item
         android:id="@+id/action_geo_provider"
-        android:title="@string/route_rules_provider"
+        android:title="@string/srs_default_provider"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_download_rule_sets"
-        android:title="Download / replace SRS rule sets"
-        app:showAsAction="never" />
-    <item
-        android:id="@+id/action_update_all_srs"
-        android:title="Update all installed SRS"
+        android:title="@string/srs_install_runet_pack"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_geo_custom"
         android:title="@string/route_rules_custom"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_srs_detect_sources"
+        android:title="Detect missing sources"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_srs_assign_sources"
+        android:title="Assign missing sources"
         app:showAsAction="never" />
 </menu>

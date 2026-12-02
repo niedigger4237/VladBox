@@ -71,6 +71,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v5
         with:
           cache-read-only: false
+      - name: SRS envelope host regression
+        if: ${{ inputs.run_unit_tests }}
+        run: |
+          bash -n buildScript/lib/assets.sh
+          python3 buildScript/test/check_srs_envelope.py --self-test
       - name: Install Go for SRS compiler
         if: ${{ !inputs.compile_only }}
         uses: actions/setup-go@v6

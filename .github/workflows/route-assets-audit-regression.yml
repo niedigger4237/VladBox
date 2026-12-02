@@ -1,0 +1,28 @@
+name: Route and Assets audit regression
+on:
+  push:
+    branches:
+      - audit/route-assets
+    paths:
+      - .github/workflows/route-assets-audit-regression.yml
+      - app/src/main/**
+      - app/src/test/**
+      - app/build.gradle.kts
+      - libcore/**
+      - buildScript/lib/core/**
+      - buildScript/lib/assets.sh
+      - buildScript/rules/**
+      - buildScript/test/check_srs_envelope.py
+      - .github/workflows/native-build.yml
+      - .github/workflows/preview.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-test:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: true
+      run_unit_tests: true
+      force_core_rebuild: false

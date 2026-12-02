@@ -50,4 +50,37 @@ class RouteDnsChoiceTest {
         assertFalse(RouteDnsChoice.applicationScopeAvailable(true, true, false))
         assertFalse(RouteDnsChoice.applicationScopeAvailable(true, false, true))
     }
+
+    @Test fun explicitTargetPlansUseActualResolverAvailability() {
+        for (remote in listOf(false, true)) {
+            for (bootstrap in listOf(false, true)) {
+                fun decision(target: String) = RouteDnsChoice.explicit(target, true, true, remote, bootstrap)
+                assertEquals(RouteDnsChoice.Decision(server = "dns-local"), decision("dns-local"))
+                assertEquals(RouteDnsChoice.Decision(server = "dns-direct"), decision("dns-direct"))
+                assertEquals(RouteDnsChoice.Decision(server = if (bootstrap) "dns-bootstrap" else "dns-local"),
+                    decision("dns-bootstrap"))
+                assertEquals(RouteDnsChoice.Decision(rcode = "NXDOMAIN"), decision("block"))
+                assertEquals(if (remote) RouteDnsChoice.Decision(server = "dns-remote")
+                    else RouteDnsChoice.Decision(pause = RouteDnsChoice.Pause.REMOTE_DISABLED), decision("dns-remote"))
+            }
+        }
+    }
+
+    @Test fun pausedTargetsDoNotGenerateAnUnscopedDnsAction() {
+        for (target in RouteDnsChoice.choices.map { it.first }.filter { it.isNotEmpty() }) {
+            assertEquals(RouteDnsChoice.Decision(pause = RouteDnsChoice.Pause.INCOMPATIBLE_CONDITIONS),
+                RouteDnsChoice.explicit(target, false, true, true, true))
+            assertEquals(RouteDnsChoice.Decision(pause = RouteDnsChoice.Pause.APPLICATION_SCOPE_UNAVAILABLE),
+                RouteDnsChoice.explicit(target, true, false, true, true))
+        }
+    }
+
+    @Test fun corruptDnsMetadataIsNotPresentedAsAutomatic() {
+        for (config in listOf("""{"_nf_dns_target":false}""", """{"_nf_dns_target":"missing"}""")) {
+            assertEquals("Invalid DNS target", RouteDnsChoice.label(config))
+            assertTrue(runCatching { RouteDnsChoice.validatedTarget(config) }.isFailure)
+            assertEquals("Automatic", RouteDnsChoice.label(RouteDnsChoice.update(config, "")))
+        }
+    }
+
 }

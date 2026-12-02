@@ -15,28 +15,17 @@ import kotlinx.coroutines.flow.StateFlow
 import android.text.format.Formatter
 
 fun installAssetsPanel(host: ComposeView, count: StateFlow<Int>, bytes: StateFlow<Long>, loading: StateFlow<Boolean>, query: StateFlow<String>,
-    update: () -> Unit, download: () -> Unit, sources: () -> Unit, provider: () -> Unit, importFile: () -> Unit, search: (String) -> Unit) {
+    update: () -> Unit, download: () -> Unit, search: (String) -> Unit) {
     host.setContent {
         HubTheme {
             val n by count.collectAsState()
             val size by bytes.collectAsState()
             val busy by loading.collectAsState()
             val q by query.collectAsState()
-            var menu by remember { mutableStateOf(false) }
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("Geodata · SRS", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                            Box {
-                                IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More") }
-                                DropdownMenu(menu, { menu = false }) {
-                                    DropdownMenuItem(text = { Text("Provider") }, onClick = { menu = false; provider() })
-                                    DropdownMenuItem(text = { Text("Custom sources") }, onClick = { menu = false; sources() })
-                                    DropdownMenuItem(text = { Text("Import SRS") }, onClick = { menu = false; importFile() })
-                                }
-                            }
-                        }
+                        Text("Geodata · SRS", style = MaterialTheme.typography.titleLarge)
                         Text("$n rule sets · ${Formatter.formatFileSize(LocalContext.current, size)}")
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -51,7 +40,7 @@ fun installAssetsPanel(host: ComposeView, count: StateFlow<Int>, bytes: StateFlo
     }
 }
 
-fun installAssetTile(host: ComposeView, name: String, version: String, size: String, busy: Boolean, canUpdate: Boolean, update: () -> Unit) {
+fun installAssetTile(host: ComposeView, name: String, version: String, size: String, busy: Boolean, canUpdate: Boolean, assignSource: () -> Unit, update: () -> Unit) {
     host.setContent {
         HubTheme {
             Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp), shape = RoundedCornerShape(22.dp)) {
@@ -74,6 +63,13 @@ fun installAssetTile(host: ComposeView, name: String, version: String, size: Str
                         Text("✓ Installed", color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.weight(1f))
                         if (canUpdate) TextButton(onClick = update) { Text("Update") }
+                        var expanded by remember(name) { mutableStateOf(false) }
+                        Box {
+                            IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options") }
+                            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                DropdownMenuItem(text = { Text("Assign source") }, onClick = { expanded = false; assignSource() })
+                            }
+                        }
                     }
                 }
             }

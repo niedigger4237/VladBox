@@ -68,25 +68,38 @@ class SagerNet : Application(),
             check(name in files) { "Missing bundled Default rule set: $name" }
             val destination = File(externalAssets, name)
             if (!destination.isFile || destination.length() == 0L) {
-                val temporary = File(externalAssets, ".$name.installing")
+                val temporary = File.createTempFile("bundled-srs-", ".tmp", externalAssets)
                 try {
                     assets.open("$prefix/$name").use { input ->
-                        temporary.outputStream().use { output -> input.copyTo(output) }
+                        temporary.outputStream().use { output ->
+                            io.nekohasekai.sagernet.fmt.SrsTransfer.copy(input, output)
+                        }
                     }
-                    temporary.inputStream().use { input ->
-                        check(input.read() == 0x53 && input.read() == 0x52 && input.read() == 0x53) {
+                    temporary.inputStream().buffered().use { input ->
+                        check(io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(input)) {
                             "Invalid bundled SRS: $name"
                         }
                     }
-                    check(temporary.renameTo(destination)) { "Cannot install $name" }
+                    // Only newly installed bytes inherit bundled provenance.
+                    val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
+                    val source = if (sourceName in files) assets.open("$prefix/$sourceName").bufferedReader().use {
+                        it.readText().trim().let(io.nekohasekai.sagernet.fmt.SrsSourcePolicy::exact)
+                    } else null
+                    val checksum = assets.open("$prefix/checksums.txt").bufferedReader().use { reader ->
+                        reader.lineSequence().mapNotNull { line ->
+                            val fields = line.trim().split(Regex("\\s+"), limit = 2)
+                            if (fields.size == 2 && fields[1] == name) fields[0] else null
+                        }.toList().singleOrNull()
+                    }
+                    check(checksum == io.nekohasekai.sagernet.fmt.SrsMetadata.identity(temporary).sha256) {
+                        "Bundled SRS checksum mismatch: $name"
+                    }
+                    val versionName = name.removeSuffix(".srs") + ".version.txt"
+                    val label = if (versionName in files) assets.open("$prefix/$versionName").bufferedReader().use {
+                        it.readText().trim()
+                    } else "Bundled"
+                    io.nekohasekai.sagernet.database.BackupAssets.install(temporary, name, source, label)
                 } finally { temporary.delete() }
-            }
-            val sourceName = name.removeSuffix(".srs") + ".source-url.txt"
-            val sourceFile = File(externalAssets, sourceName)
-            if (!sourceFile.exists() && sourceName in files) {
-                assets.open("$prefix/$sourceName").use { input ->
-                    sourceFile.outputStream().use { output -> input.copyTo(output) }
-                }
             }
         }
     }
@@ -100,9 +113,32 @@ class SagerNet : Application(),
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
+        var routingRecovered = true
         if (isMainProcess || isBgProcess) {
             check(RootRuntimeLayout.ensureAssets()) { "Cannot create private SRS directory" }
-            if (isMainProcess) installBundledDefaultRuleSets()
+            routingRecovered = runCatching {
+                io.nekohasekai.sagernet.database.RouteProfiles.recoverOnStartup()
+            }.onFailure {
+                io.nekohasekai.sagernet.ktx.Logs.w("Routing profile recovery failed; managed config generation will retry", it)
+            }.isSuccess
+            // Retire stored Legacy engine selection, including upgrades from old builds.
+            // Removing the boot-affecting key also invalidates any old ROOT boot inputs.
+            for (key in listOf(Key.DNS_ENGINE_MODE, "domain_strategy_for_direct", "domain_strategy_for_remote")) {
+                if (DataStore.configurationStore.getString(key) != null) {
+                    DataStore.configurationStore.remove(key)
+                }
+            }
+            if (isMainProcess) {
+                // Resolve interrupted file/metadata commits before installing defaults.
+                val recovered = runCatching {
+                    io.nekohasekai.sagernet.database.BackupAssets.recoverOnStartup()
+                }.onFailure {
+                    Logs.w("SRS transaction recovery failed; retaining rollback journal", it)
+                }.isSuccess
+                if (recovered) io.nekohasekai.sagernet.database.BackupAssets.withLock {
+                    installBundledDefaultRuleSets()
+                }
+            }
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
             if (!DataStore.configurationStore.getBoolean("logLevelDefaultInfo", false)) {
                 if (DataStore.logLevel == 0) DataStore.logLevel = 2
@@ -129,13 +165,19 @@ class SagerNet : Application(),
         }
 
         if (isMainProcess) {
-            ProfileManager.installDefaultRouteTemplate()
-            ProfileManager.migrateDefaultAnalysisDomains()
+            if (routingRecovered) {
+                ProfileManager.installDefaultRouteTemplate()
+                ProfileManager.migrateDefaultAnalysisDomains()
+            }
             Theme.apply(this)
             Theme.applyNightTheme()
             runOnDefaultDispatcher {
-                DefaultNetworkListener.start(this) {
-                    underlyingNetwork = it
+                DefaultNetworkListener.start(this) { network ->
+                    underlyingNetwork = network?.takeIf {
+                        val caps = connectivity.getNetworkCapabilities(it)
+                        caps != null && caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                            !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                    }
                 }
 
                 updateNotificationChannels()
@@ -279,6 +321,9 @@ class SagerNet : Application(),
 
         fun reloadService() =
             application.sendBroadcast(Intent(Action.RELOAD).setPackage(application.packageName))
+
+        fun notifyRoutingChanged() =
+            application.sendBroadcast(Intent(Action.ROUTING_CHANGED).setPackage(application.packageName))
 
         // Unlike a generic reload, a queued selection may never start a stopped service.
         fun requestProfileSelection() =

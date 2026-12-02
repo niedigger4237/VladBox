@@ -165,4 +165,46 @@ class ManagedDnsRulesTest {
         assertTrue(runCatching { ManagedDnsRules.existingDestinationIpPair(pair, "Direct IP", "geoip:private") }.isFailure)
         assertTrue(runCatching { ManagedDnsRules.existingDestinationIpPair(pair.take(1), "Direct IP", "geoip:ru") }.isFailure)
     }
+
+    @Test fun directValidationRejectsDuplicateIdsAndOversizedLists() {
+        val rule = ManagedDnsRules.Rule(id = "same", name = "Rule", domains = "example.org")
+        val duplicate = listOf(rule, rule.copy(name = "Duplicate"))
+        assertTrue(runCatching { ManagedDnsRules.validateOrder(duplicate) }.isFailure)
+        assertTrue(runCatching { ManagedDnsRules.options(duplicate, true) }.isFailure)
+        val oversized = (0..256).map { rule.copy(id = "id-$it") }
+        assertTrue(runCatching { ManagedDnsRules.validateOrder(oversized) }.isFailure)
+    }
+
+    @Test fun planPreservesOrderAndReportsUnavailableEvaluateWithoutRebinding() {
+        val remote = ManagedDnsRules.Rule(id = "remote", name = "Remote", queries = "A", operation = "evaluate", target = "dns-remote")
+        val response = ManagedDnsRules.Rule(id = "response", name = "Respond", operation = "respond", responseFrom = remote.id, target = "dns-bootstrap")
+        val bootstrap = ManagedDnsRules.Rule(id = "bootstrap", name = "Bootstrap", domains = "example.org", target = "dns-bootstrap")
+        val direct = ManagedDnsRules.Rule(id = "direct", name = "Direct", domains = "example.net")
+        val rules = listOf(remote, response, bootstrap, direct)
+        val paused = ManagedDnsRules.plan(rules, false, false)
+        assertEquals(listOf(direct), paused.active)
+        assertEquals(mapOf(remote.id to ManagedDnsRules.Pause.REMOTE_UNAVAILABLE,
+            response.id to ManagedDnsRules.Pause.EVALUATE_UNAVAILABLE,
+            bootstrap.id to ManagedDnsRules.Pause.BOOTSTRAP_UNAVAILABLE), paused.paused)
+        val resumed = ManagedDnsRules.plan(rules, true, false)
+        assertEquals(listOf(remote, response, direct), resumed.active)
+        assertEquals(listOf("evaluate", "respond", "route"), ManagedDnsRules.options(resumed).map { it.action })
+        assertNull(ManagedDnsRules.options(resumed)[1].server)
+        assertEquals(rules, ManagedDnsRules.plan(rules, true, true).active)
+    }
+
+    @Test fun wizardRefusesManuallyChangedConditionsButPreservesTuning() {
+        val input = "geoip:ru"
+        val pair = ManagedDnsRules.fromDestinationIp("IP", input, "dns-direct", "dns-local")
+        for (modified in listOf(
+            listOf(pair.first().copy(domains = "example.org"), pair.last()),
+            listOf(pair.first().copy(logicalMode = "not"), pair.last()),
+            listOf(pair.first(), pair.last().copy(responseCode = "NOERROR"))
+        )) {
+            assertTrue(runCatching { ManagedDnsRules.saveDestinationIp(modified, "IP", input, "dns-remote", "dns-direct") }.isFailure)
+        }
+        val tuned = listOf(pair.first().copy(queryTimeout = "5s"), pair.last())
+        assertEquals("5s", ManagedDnsRules.saveDestinationIp(tuned, "IP", input, "dns-remote", "dns-direct").first().queryTimeout)
+    }
+
 }

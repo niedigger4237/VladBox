@@ -50,4 +50,31 @@ class RootLifecyclePolicyTest {
         assertEquals(true, RootLifecyclePolicy.verifiedRestartWaiting(RootHealth.CYCLE_FAILED))
         assertFalse(RootLifecyclePolicy.readyWaiting(false, true, RootHealth.CYCLE_FAILED, "stopped"))
     }
+
+    @Test fun reloadWaitsThroughNullSnapshotBeforeNativeReadiness() {
+        fun response(json: String) = com.google.gson.JsonParser.parseString(json).asJsonObject
+        for (raw in listOf(
+            """{"code":"not_running","snapshot":null}""",
+            """{"code":"ok","snapshot":null}""",
+            """{"code":"ok"}""",
+            """{"code":"ok","snapshot":[]}""",
+            """{"code":"ok","snapshot":"invalid"}""",
+            """{"code":"ok","snapshot":{"phase":null}}"""
+        )) {
+            val status = response(raw)
+            val health = RootHealth.parse(status, "asteriskbox", expectedMode = "bpf2socks")
+            assertTrue(health == RootHealth.ABSENT || health == RootHealth.UNKNOWN)
+            assertNull(RootHealth.snapshotPhase(status))
+            assertFalse(RootLifecyclePolicy.readyWaiting(true, true, health,
+                RootHealth.snapshotPhase(status), fullCycle = true))
+        }
+        for (phase in listOf("running", "paused", "stopped")) {
+            val status = response("""{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"mode":"bpf2socks","phase":"$phase"}}""")
+            val health = RootHealth.parse(status, "asteriskbox", expectedMode = "bpf2socks")
+            assertEquals(phase, RootHealth.snapshotPhase(status))
+            assertEquals(phase != "running", RootLifecyclePolicy.readyWaiting(true, true,
+                health, RootHealth.snapshotPhase(status), fullCycle = true))
+            if (phase == "running") assertEquals(RootHealth.RUNNING, health)
+        }
+    }
 }
