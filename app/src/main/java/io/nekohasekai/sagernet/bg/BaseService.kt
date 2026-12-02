@@ -878,7 +878,13 @@ class BaseService {
                             // network lifecycle. Keep their proven full-restart path.
                             val embedded = if (owner.isBoxInitialized())
                                 owner.box as? io.nekohasekai.sagernet.bg.core.LibcoreBox else null
+                            // A persistent database has an immutable scope marker for
+                            // its lifetime. Do not write answers from the new network
+                            // under the old scope, even after clearing the DNS cache.
+                            val persistentCacheRequested = DataStore.dnsCacheStorage == "persistent" &&
+                                !owner.profile.isRawCoreConfig() && owner.profile.type != ProxyEntity.TYPE_CONFIG
                             val refreshInPlace = DataStore.vpnInPlaceNetworkRefresh &&
+                                !persistentCacheRequested &&
                                 !owner.profile.isRawCoreConfig() &&
                                 owner.config.externalIndex.all { it.chain.isEmpty() }
                             if (refreshInPlace && embedded != null) {

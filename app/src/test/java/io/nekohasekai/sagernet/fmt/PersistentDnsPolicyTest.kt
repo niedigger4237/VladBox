@@ -62,4 +62,28 @@ class PersistentDnsPolicyTest {
         assertNotNull(PersistentDnsPolicy.scope(inline, 1, "default", "", autonomousRestart = true))
         assertNotNull(PersistentDnsPolicy.scope(config, 1, "default", "", autonomousRestart = true))
     }
+
+    @Test fun vpnDiskScopeSeparatesNetworkBootAndResolverIdentity() {
+        val original = PersistentDnsPolicy.NetworkScope(12, 123L, "wlan0",
+            listOf("192.0.2.1", "192.0.2.2"), false, null)
+        fun scope(network: PersistentDnsPolicy.NetworkScope?) =
+            PersistentDnsPolicy.vpnScope(config, 1, "default", "", network)
+        val first = scope(original)
+        assertNotNull(first)
+        assertEquals(first, scope(original.copy()))
+        assertNotEquals(first, PersistentDnsPolicy.scope(config, 1, "default", ""))
+        for (changed in listOf(original.copy(bootCount = 13), original.copy(handle = 456L),
+            original.copy(interfaceName = "rmnet0"), original.copy(servers = original.servers.reversed()),
+            original.copy(servers = listOf("192.0.2.3")), original.copy(privateDnsActive = true),
+            original.copy(privateDnsName = "dns.example"))) {
+            assertNotNull(scope(changed))
+            assertNotEquals(first, scope(changed))
+        }
+        assertNull(scope(null))
+        assertNull(scope(original.copy(bootCount = -1)))
+        assertNull(scope(original.copy(handle = 0)))
+        assertNull(scope(original.copy(interfaceName = "")))
+        assertNull(scope(original.copy(servers = emptyList())))
+    }
+
 }
