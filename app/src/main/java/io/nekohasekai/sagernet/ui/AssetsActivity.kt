@@ -383,6 +383,8 @@ class AssetsActivity : ThemedActivity() {
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
                 try { adapter.reloadAssets() }
+                catch (e: CancellationException) { throw e }
+                catch (e: Exception) { if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow() }
                 finally {
                     loading = false
                     assetLoading.value = false
@@ -438,7 +440,8 @@ class AssetsActivity : ThemedActivity() {
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 runSourceOperation {
                     BackupAssets.assignSource(target, valid)
-                    "Source saved. Use Update to download new contents."
+                    if (valid == null) "Local source saved. Automatic updates disabled."
+                    else "Source saved. Use Update to download new contents."
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -468,7 +471,7 @@ class AssetsActivity : ThemedActivity() {
                 lifecycleScope.launch {
                     try {
                         val targets = missingSourceTargets().filter {
-                            SrsSourcePolicy.providerUrl(provider, it.admission.ticket.name) != null
+                            SrsSourcePolicy.assignmentUrl(provider, it.admission.ticket.name) != null
                         }
                         if (loading || isFinishing || isDestroyed) return@launch
                         if (targets.isEmpty()) { snackbar("No eligible SRS without a source").show(); return@launch }
@@ -485,7 +488,7 @@ class AssetsActivity : ThemedActivity() {
                                     for (target in chosen) {
                                         currentCoroutineContext().ensureActive()
                                         try {
-                                            val url = requireNotNull(SrsSourcePolicy.providerUrl(provider, target.admission.ticket.name))
+                                            val url = requireNotNull(SrsSourcePolicy.assignmentUrl(provider, target.admission.ticket.name))
                                             if (BackupAssets.assignSource(target, url)) assigned++
                                         } catch (e: Exception) {
                                             if (e is CancellationException) throw e
@@ -523,7 +526,7 @@ class AssetsActivity : ThemedActivity() {
                             var uncertain = false
                             for (url in SrsSourcePolicy.candidates(file.name)) {
                                 try {
-                                    withDownloadedSrs(file, url) { temp ->
+                                    withDownloadedSrs<Unit>(file, url) { temp ->
                                         if (SrsMetadata.identity(temp) == target.identity) {
                                             require(temp.inputStream().buffered().use { io.nekohasekai.sagernet.fmt.SrsIntegrity.valid(it) }) { "Invalid SRS candidate" }
                                             matches.add(url)
