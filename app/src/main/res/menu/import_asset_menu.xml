@@ -23,4 +23,12 @@
         android:id="@+id/action_geo_custom"
         android:title="@string/route_rules_custom"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_srs_detect_sources"
+        android:title="Detect missing sources"
+        app:showAsAction="never" />
+    <item
+        android:id="@+id/action_srs_assign_sources"
+        android:title="Assign missing sources"
+        app:showAsAction="never" />
 </menu>
