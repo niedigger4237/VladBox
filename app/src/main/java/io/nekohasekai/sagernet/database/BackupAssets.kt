@@ -44,7 +44,40 @@ internal object BackupAssets {
         block()
     }
 
-    fun recoverOnStartup() = withLock { Unit }
+    private fun revisions() = SrsRevisionFence(directory, ::syncDirectory)
+
+    data class Admission(val ticket: SrsRevisionFence.Ticket, val exists: Boolean, val source: String?)
+
+    fun admission(name: String): Admission = withLock {
+        require(validName(name))
+        requireNoStemCollision(name)
+        val source = sidecar(name, ".source-url.txt")
+        val value = if (source.isFile) {
+            require(source.length() <= MAX_METADATA) { "SRS source metadata is too large" }
+            source.readText().trim().takeIf { it.isNotEmpty() }
+        } else null
+        Admission(revisions().ticket(name), safeFile(name).isFile, value)
+    }
+
+    private fun requireNoStemCollision(name: String) {
+        val stem = name.substringBeforeLast('.')
+        check(installed().none { it.name != name && it.name.substringBeforeLast('.') == stem }) {
+            "Conflicting SRS metadata filenames: $name"
+        }
+    }
+
+    fun recoverOnStartup() = withLock {
+        // Main-process startup precedes its UI transfers. Restrict cleanup to
+        // recognized staging names and older files; never touch journals or live SRS.
+        val cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000
+        val temporary = Regex("(srs-[0-9]+\\.download|(?:import-|bundled-srs-|\\.backup-srs-|\\.srs-revision-)[0-9]+\\.tmp)")
+        directory.listFiles().orEmpty().forEach { file ->
+            if (temporary.matches(file.name) && file.isFile &&
+                file.canonicalFile == file.absoluteFile && file.lastModified() in 1 until cutoff) {
+                file.delete()
+            }
+        }
+    }
 
     private fun namesFor(name: String): List<String> {
         require(validName(name))
@@ -53,11 +86,16 @@ internal object BackupAssets {
     }
 
     /** Caller has already validated the staged bytes. */
-    fun install(staged: File, name: String, source: String?, version: String?): Boolean = withLock {
+    fun install(staged: File, name: String, source: String?, version: String?,
+                expected: SrsRevisionFence.Ticket? = null): Boolean = withLock {
         require(validName(name))
         check(staged.parentFile == directory && staged.canonicalFile == staged.absoluteFile &&
             staged.isFile && staged.name != name) { "Invalid staged SRS file" }
         require((source?.length ?: 0) <= MAX_METADATA && (version?.length ?: 0) <= MAX_METADATA)
+        requireNoStemCollision(name)
+        if (expected != null) check(expected.name == name && revisions().isCurrent(expected)) {
+            "SRS changed during operation: $name; retry"
+        }
         val target = safeFile(name)
         val identity = SrsMetadata.identity(staged)
         val sourceFile = sidecar(name, ".source-url.txt")
@@ -72,6 +110,7 @@ internal object BackupAssets {
         val description = SrsMetadata.describe(version ?: "Local", identity)
         // Sync the new payload before publishing it. The old one is journaled.
         java.io.RandomAccessFile(staged, "rw").use { it.fd.sync() }
+        revisions().changed(name)
         transaction().run(namesFor(name), listOf(name)) {
             check(staged.renameTo(safeFile(name))) { "Cannot install $name" }
             write(sidecar(name, ".source-url.txt"), source?.toByteArray(Charsets.UTF_8))
@@ -82,6 +121,9 @@ internal object BackupAssets {
     }
 
     fun delete(name: String) = withLock {
+        require(validName(name))
+        requireNoStemCollision(name)
+        revisions().changed(name)
         transaction().run(namesFor(name), listOf(name)) {
             namesFor(name).forEach { write(safeFile(it), null) }
             check(prefs.edit().putBoolean(name, true).commit()) { "Cannot save SRS deletion state" }
@@ -232,18 +274,19 @@ internal object BackupAssets {
         val keep = snapshot.entries.mapTo(hashSetOf()) { it.name }
         val touched = (before + keep).toSet()
         val oldDeleted = prefs.all.filterValues { it == true }.keys.filter(::validName)
+        revisions().replacedAll()
         transaction().run(touched.flatMap(::namesFor), touched + oldDeleted + snapshot.deleted) {
+            for (name in before.filterNot { it in keep }) {
+                write(safeFile(name), null)
+                write(sidecar(name, ".source-url.txt"), null)
+                write(sidecar(name, ".version.txt"), null)
+            }
             for (entry in snapshot.entries) {
                 write(safeFile(entry.name), entry.bytes)
                 write(sidecar(entry.name, ".source-url.txt"), entry.source?.toByteArray(Charsets.UTF_8))
                 val description = SrsMetadata.describe(entry.version ?: "Restored",
                     entry.bytes.inputStream().use(SrsMetadata::identity))
                 write(sidecar(entry.name, ".version.txt"), description.toByteArray(Charsets.UTF_8))
-            }
-            for (name in before.filterNot { it in keep }) {
-                write(safeFile(name), null)
-                write(sidecar(name, ".source-url.txt"), null)
-                write(sidecar(name, ".version.txt"), null)
             }
             // Preserve explicit deletion markers and avoid clearing unrelated keys.
             val editor = prefs.edit()
