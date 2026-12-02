@@ -1,0 +1,35 @@
+name: Legacy resource inventory
+on:
+  push:
+    branches:
+      - audit/legacy-cleanup
+    paths:
+      - .github/workflows/legacy-resource-inventory.yml
+      - buildScript/test/legacy_resource_audit.py
+      - app/src/**
+      - app/build.gradle.kts
+      - libcore/**
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Inventory fixture self-test
+        run: python3 buildScript/test/legacy_resource_audit.py --self-test
+      - name: Scan tracked repository sources
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p audit-output
+          python3 buildScript/test/legacy_resource_audit.py --output audit-output/legacy-resource-inventory.json | tee audit-output/summary.txt
+          cat audit-output/summary.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload inventory report
+        uses: actions/upload-artifact@v6
+        with:
+          name: legacy-resource-inventory
+          path: audit-output/
+          if-no-files-found: error
