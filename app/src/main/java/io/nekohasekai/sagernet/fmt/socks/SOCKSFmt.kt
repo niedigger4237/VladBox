@@ -11,13 +11,25 @@ import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun parseSOCKS(link: String): SOCKSBean {
-    val url = ("http://" + link.substringAfter("://")).toHttpUrlOrNull()
-        ?: error("Not supported: $link")
+    val scheme = link.substringBefore("://").lowercase(java.util.Locale.ROOT)
+    require(scheme in setOf("socks", "socks4", "socks4a", "socks5")) { "Invalid SOCKS scheme" }
+    val payload = link.substringAfter("://")
+    // v2rayN also encodes the entire authority rather than just user info.
+    val authority = payload.substringBefore('#')
+    val legacy = if (scheme == "socks" && '@' !in authority && ':' !in authority) {
+        runCatching { authority.decodeBase64UrlSafe() }.getOrNull()?.takeIf { decoded ->
+            decoded.none { it.isISOControl() } && (decoded.substringAfterLast(':').toIntOrNull()?.let { it in 1..65535 } == true)
+        }
+    } else null
+    val raw = ("http://" + (legacy ?: payload)).toHttpUrlOrNull()
+        ?: error("Invalid SOCKS URI")
+    val url = if (legacy != null) raw.newBuilder().encodedFragment(payload.substringAfter('#', "").ifBlank { null }).build() else raw
+    require(url.encodedPath == "/" && url.query == null) { "Unsupported SOCKS URI path or query" }
 
     return SOCKSBean().apply {
-        protocol = when {
-            link.startsWith("socks4://") -> SOCKSBean.PROTOCOL_SOCKS4
-            link.startsWith("socks4a://") -> SOCKSBean.PROTOCOL_SOCKS4A
+        protocol = when (scheme) {
+            "socks4" -> SOCKSBean.PROTOCOL_SOCKS4
+            "socks4a" -> SOCKSBean.PROTOCOL_SOCKS4A
             else -> SOCKSBean.PROTOCOL_SOCKS5
         }
         name = url.fragment
@@ -25,8 +37,11 @@ fun parseSOCKS(link: String): SOCKSBean {
         serverPort = url.port
         username = url.username
         password = url.password
-        // v2rayN fmt
-        if (protocol == SOCKSBean.PROTOCOL_SOCKS5 && password.isNullOrBlank() && !username.isNullOrBlank()) {
+        require(protocol == SOCKSBean.PROTOCOL_SOCKS5 || password.isEmpty()) {
+            "SOCKS4/4a does not support passwords"
+        }
+        // v2rayN user-info format (not the already decoded whole authority).
+        if (legacy == null && protocol == SOCKSBean.PROTOCOL_SOCKS5 && password.isEmpty() && username.isNotEmpty()) {
             try {
                 val n = username.decodeBase64UrlSafe()
                 if (n.contains(":") && n.none { it.isISOControl() }) {

@@ -20,7 +20,7 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
 
     if (url.substringBefore("#").contains("@")) {
         var link = url.replace("ss://", "https://").toHttpUrlOrNull() ?: error(
-            "invalid ss-android link $url"
+            "Invalid Shadowsocks URI"
         )
 
         if (link.username.isBlank()) { // fix justmysocks's shit link
@@ -31,9 +31,11 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
                     ).newBuilder().fragment(url.substringAfter("#")).build()
         }
 
-        // ss-android style
+        require(link.queryParameterValues("plugin").distinct().size <= 1) { "Conflicting Shadowsocks plugin parameters" }
 
-        if (link.password.isNotBlank()) {
+        // SIP002: explicit user info (including Shadowsocks 2022).
+        if (link.password.isNotEmpty()) {
+            require(link.username.isNotBlank()) { "Missing Shadowsocks method" }
             return ShadowsocksBean().apply {
                 serverAddress = link.host
                 serverPort = link.port
@@ -46,6 +48,13 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
         }
 
         val methodAndPswd = link.username.decodeSsPayload()
+        require(':' in methodAndPswd && methodAndPswd.substringBefore(':').isNotBlank()) {
+            "Invalid Shadowsocks Base64 credentials"
+        }
+        val methodName = methodAndPswd.substringBefore(':')
+        require(methodAndPswd.substringAfter(':').isNotEmpty() || methodName == "none") {
+            "Missing Shadowsocks password"
+        }
 
         return ShadowsocksBean().apply {
             serverAddress = link.host
@@ -62,14 +71,27 @@ fun parseShadowsocks(url: String): ShadowsocksBean {
 
         if (v2Url.contains("#")) v2Url = v2Url.substringBefore("#")
 
-        val link = ("https://" + v2Url.substringAfter("ss://")
-            .decodeSsPayload()).toHttpUrlOrNull() ?: error("invalid v2rayN link $url")
+        // The legacy payload is raw method:password@host:port, not a
+        // percent-encoded URL. Parse its endpoint separately from credentials.
+        val decoded = v2Url.substringAfter("ss://").decodeSsPayload()
+        require('@' in decoded) { "Missing Shadowsocks endpoint" }
+        val credentials = decoded.substringBeforeLast('@')
+        val endpoint = decoded.substringAfterLast('@')
+        require(':' in credentials && credentials.substringBefore(':').isNotBlank()) {
+            "Invalid Shadowsocks legacy credentials"
+        }
+        val methodName = credentials.substringBefore(':')
+        val secret = credentials.substringAfter(':')
+        require(secret.isNotEmpty() || methodName == "none") { "Missing Shadowsocks password" }
+        val link = ("https://" + endpoint).toHttpUrlOrNull() ?: error("Invalid Shadowsocks legacy endpoint")
+        require(link.encodedPath == "/" && link.query == null && link.fragment == null &&
+            link.username.isEmpty() && link.password.isEmpty()) { "Invalid Shadowsocks legacy endpoint" }
 
         return ShadowsocksBean().apply {
             serverAddress = link.host
             serverPort = link.port
-            method = link.username
-            password = link.password
+            method = methodName
+            password = secret
             plugin = ""
             val remarks = url.substringAfter("#", "").unUrlSafe()
             if (remarks.isNotBlank()) name = remarks

@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.fmt.http
 
 import io.nekohasekai.sagernet.fmt.v2ray.isTLS
+import io.nekohasekai.sagernet.fmt.v2ray.readShareInsecure
 import io.nekohasekai.sagernet.fmt.v2ray.setTLS
 import io.nekohasekai.sagernet.ktx.urlSafe
 import okhttp3.HttpUrl
@@ -10,6 +11,10 @@ fun parseHttp(link: String): HttpBean {
     val httpUrl = link.toHttpUrlOrNull() ?: error("Invalid http(s) link: $link")
 
     if (httpUrl.encodedPath != "/") error("Not http proxy")
+    for (key in listOf("sni", "path", "headers", "alpn", "pinSHA256")) {
+        require(httpUrl.queryParameterValues(key).distinct().size <= 1) { "Conflicting HTTP proxy parameter: $key" }
+    }
+    val insecure = readShareInsecure(httpUrl)
 
     return HttpBean().apply {
         serverAddress = httpUrl.host
@@ -20,7 +25,7 @@ fun parseHttp(link: String): HttpBean {
         httpPath = httpUrl.queryParameter("path") ?: ""
         httpHeaders = httpUrl.queryParameter("headers") ?: ""
         alpn = httpUrl.queryParameter("alpn")?.replace(",", "\n") ?: ""
-        allowInsecure = httpUrl.queryParameter("allowInsecure") in listOf("1","true")
+        allowInsecure = insecure ?: false
         tlsPubKeySha256 = httpUrl.queryParameter("pinSHA256") ?: ""
         name = httpUrl.fragment
         setTLS(httpUrl.scheme == "https")
