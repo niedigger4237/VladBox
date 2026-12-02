@@ -976,6 +976,11 @@ object RootDaemon {
                 writeText(buildConfig(mode, stagedCorePath, tproxyPort, ipv6, effectiveConfig, flowToken, useMatcher, daemonDownstreams,
                     dynamicDownstreams?.ipv6Prefixes.orEmpty().map { it.subnet }, serviceControl, tetherDnsHijack, gatewayDnsPort))
             }
+            if (managed) {
+                io.nekohasekai.sagernet.fmt.ManagedInboundPolicy.validateRootDelivery(
+                    com.google.gson.JsonParser.parseString(cfg.readText()).asJsonObject,
+                    com.google.gson.JsonParser.parseString(dcfg.readText()).asJsonObject, mode.wire)
+            }
             mark("generate configs")
             val prep = RootShell.run(
                 "set -e",
