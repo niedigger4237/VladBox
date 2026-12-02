@@ -16,6 +16,26 @@ internal object DnsRoutingPolicy {
         }
     }
 
+    /** The settings support commented multi-line input for compatibility.
+     * Only the first active address is used by the managed single-server design.
+     * Parse exactly that address, never emit bypass rules for unused entries. */
+    data class Servers(val direct: DnsServerAddress.Parsed, val remote: DnsServerAddress.Parsed?) {
+        val remoteHostname: String? get() = remote?.takeUnless { it.literal }?.host
+    }
+
+    private fun primaryAddress(input: String, label: String): String =
+        input.lineSequence().map { it.trim() }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("#") }
+            ?: throw IllegalArgumentException("No $label DNS, check your settings!")
+
+    fun servers(plan: Plan, direct: String, remote: () -> String): Servers {
+        val selectedDirect = DnsServerAddress.parse(primaryAddress(direct, "direct"))
+        val selectedRemote = if (plan.useRemote) {
+            DnsServerAddress.parse(requireRemoteAddress(primaryAddress(remote(), "remote")))
+        } else null
+        return Servers(selectedDirect, selectedRemote)
+    }
+
     /** Platform local/DHCP transports cannot reliably honor a proxy detour.
      * In particular the embedded Android local transport calls netd directly.
      * Never silently turn a selected Remote DNS into an upstream local query.

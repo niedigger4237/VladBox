@@ -59,4 +59,51 @@ class DnsRoutingPolicyTest {
             assertEquals(address, DnsRoutingPolicy.requireRemoteAddress(address))
         }
     }
+
+    @Test fun primaryDnsSelectionMatchesGeneratedTransportAndBootstrapHost() {
+        val plan = DnsRoutingPolicy.resolve("remote", false, false)
+        val selected = DnsRoutingPolicy.servers(plan,
+            "# comment\nhttps://9.9.9.9/dns-query\n1.1.1.1") {
+            "# comment\nhttps://dns.example:8443/custom\nhttps://unused.example/dns-query"
+        }
+        assertEquals("9.9.9.9", selected.direct.host)
+        assertEquals("dns.example", selected.remoteHostname)
+        val remote = buildDnsServer(requireNotNull(selected.remote), "dns-remote", "dns-direct").apply {
+            detour = TAG_PROXY
+        }.asMap()
+        assertEquals("dns.example", remote["server"])
+        assertEquals("dns-direct", remote["domain_resolver"])
+        assertEquals("proxy", remote["detour"])
+        assertEquals(8443, (remote["server_port"] as Number).toInt())
+        assertEquals("/custom", remote["path"])
+        val numeric = DnsRoutingPolicy.servers(plan, "local") { "tls://[2001:db8::1]:853" }
+        assertEquals(null, numeric.remoteHostname)
+        val ipv6 = buildDnsServer(requireNotNull(numeric.remote), "dns-remote", "dns-direct").asMap()
+        assertEquals("2001:db8::1", ipv6["server"])
+        assertEquals(null, ipv6["domain_resolver"])
+    }
+
+    @Test fun disabledRemoteDoesNotReadOrValidateItsSettings() {
+        for (plan in listOf(DnsRoutingPolicy.resolve("direct_only", false, true),
+            DnsRoutingPolicy.resolve("remote", true, false))) {
+            val selected = DnsRoutingPolicy.servers(plan, "local") { error("Remote settings accessed") }
+            assertEquals("local", selected.direct.type)
+            assertEquals(null, selected.remote)
+            assertEquals(null, selected.remoteHostname)
+            assertEquals("dns-direct", plan.finalServer)
+        }
+    }
+
+    @Test fun invalidPrimaryCannotSilentlyFallBackToUnusedAddress() {
+        val plan = DnsRoutingPolicy.resolve("remote", false, false)
+        for (address in listOf("", "# comment", "local\n1.1.1.1", "dns.example:abc\n1.1.1.1")) {
+            assertTrue(address, runCatching {
+                DnsRoutingPolicy.servers(plan, "1.1.1.1") { address }
+            }.isFailure)
+        }
+        assertTrue(runCatching {
+            DnsRoutingPolicy.servers(plan, "invalid:bad\n1.1.1.1") { "9.9.9.9" }
+        }.isFailure)
+    }
+
 }

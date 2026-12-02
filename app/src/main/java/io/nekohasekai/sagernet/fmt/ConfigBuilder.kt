@@ -48,7 +48,6 @@ import moe.matsuri.nb4a.proxy.shadowtls.buildSingBoxOutboundShadowTLSBean
 import moe.matsuri.nb4a.utils.JavaUtil.gson
 import moe.matsuri.nb4a.utils.Util
 import moe.matsuri.nb4a.utils.listByLineOrComma
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 const val TAG_MIXED = "mixed-in"
 
@@ -179,10 +178,7 @@ fun buildConfig(
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(routingInputs?.routeFinal ?: "proxy", forTest)
     val dnsRouting = DnsRoutingPolicy.resolve(routingInputs?.dnsMain ?: "direct", forTest, defaultOutboundDirect)
-    val remoteDns = (if (dnsRouting.useRemote) DnsPresets.remote() else "").split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
-    val directDNS = DnsPresets.direct().split("\n")
-        .mapNotNull { dns -> dns.trim().takeIf { it.isNotBlank() && !it.startsWith("#") } }
+    val dnsServers = DnsRoutingPolicy.servers(dnsRouting, DnsPresets.direct(), DnsPresets::remote)
     val enableDnsRouting = DataStore.enableDnsRouting
     // Managed FakeIP rules match tun-in, which exists in ordinary VPN and ROOT TUN.
     // ROOT TUN auto_redirect does not capture the FakeIP range; helper/mixed modes
@@ -853,17 +849,9 @@ fun buildConfig(
             }
         }
 
-        remoteDns.forEach {
-            var address = it
-            if (address.contains("://")) {
-                address = address.substringAfter("://")
-            }
-            "https://$address".toHttpUrlOrNull()?.apply {
-                if (!host.isIpAddress()) {
-                    domainListDNSDirectForce.add("full:$host")
-                }
-            }
-        }
+        // Only the configured Remote transport needs its hostname resolved
+        // through Direct DNS. Unused lines must never alter query routing.
+        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add("full:$it") }
 
         // ---- DNS servers: sing-box >= 1.12 format (legacy format removed in 1.14) ----
         dns.servers.add(DNSServerOptions().apply {
@@ -887,29 +875,16 @@ fun buildConfig(
                 // IP literal, no domain_resolver and no proxy detour.
             })
         }
-        directDNS.firstOrNull().let {
-            dns.servers.add(
-                buildDnsServer(
-                    it ?: throw Exception("No direct DNS, check your settings!"),
-                    "dns-direct",
-                    if (bootstrap == null) "dns-local" else "dns-bootstrap"
-                )
-            )
-        }
+        dns.servers.add(buildDnsServer(
+            dnsServers.direct, "dns-direct",
+            if (bootstrap == null) "dns-local" else "dns-bootstrap"
+        ))
 
-        remoteDns.firstOrNull().let {
-            // Direct Only and URL tests need no remote DNS transport.
-            if (dnsRouting.useRemote) dns.servers.add(
-                buildDnsServer(
-                    DnsRoutingPolicy.requireRemoteAddress(it ?: throw Exception("No remote DNS, check your settings!")),
-                    "dns-remote",
-                    "dns-direct"
-                ).apply {
-                    // legacy servers were routed through the default outbound;
-                    // new-format servers connect directly unless a detour is set
-                    detour = TAG_PROXY
-                }
-            )
+        // Direct Only and URL tests have no managed Remote DNS server.
+        dnsServers.remote?.let { remote ->
+            dns.servers.add(buildDnsServer(remote, "dns-remote", "dns-direct").apply {
+                detour = TAG_PROXY
+            })
         }
 
         dns.final_ = dnsRouting.finalServer

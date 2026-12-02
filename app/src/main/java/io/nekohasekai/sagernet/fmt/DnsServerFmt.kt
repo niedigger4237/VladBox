@@ -72,8 +72,11 @@ internal object DnsServerAddress {
 /** Resolve hostname transports with the designated bootstrap resolver; numeric
  * hosts, local and DHCP must not acquire a spurious resolver dependency. */
 fun buildDnsServer(address: String, tag: String, resolver: String?): DNSServerOptions {
-    val parsed = DnsServerAddress.parse(address)
-    return DNSServerOptions().apply {
+    return buildDnsServer(DnsServerAddress.parse(address), tag, resolver)
+}
+
+internal fun buildDnsServer(parsed: DnsServerAddress.Parsed, tag: String, resolver: String?): DNSServerOptions =
+    DNSServerOptions().apply {
         this.tag = tag
         type = parsed.type
         server = parsed.host
@@ -82,4 +85,3 @@ fun buildDnsServer(address: String, tag: String, resolver: String?): DNSServerOp
         interface_ = parsed.interfaceName
         if (parsed.host != null && !parsed.literal) domain_resolver = resolver
     }
-}
