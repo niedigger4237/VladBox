@@ -40,4 +40,13 @@ class SrsSourcePolicyTest {
         assertFalse(SrsSourcePolicy.mayDownload(true, null, runet))
         assertFalse(SrsSourcePolicy.mayDownload(true, "https://example.org/custom.srs", official))
     }
+
+    @Test fun detectionExcludesLocalAndCustomSlots() {
+        assertTrue(SrsSourcePolicy.candidates("geosite-ru-suffixes.srs").isEmpty())
+        assertTrue(SrsSourcePolicy.candidates("geoip-custom.srs").isEmpty())
+        assertTrue(SrsSourcePolicy.candidates("geosite-custom.srs").isEmpty())
+        assertEquals(2, SrsSourcePolicy.candidates("geosite-category-ru.srs").size)
+        assertEquals(1, SrsSourcePolicy.candidates("geoip-ru.srs").size)
+        assertTrue(SrsSourcePolicy.candidates("custom.srs").isEmpty())
+    }
 }
