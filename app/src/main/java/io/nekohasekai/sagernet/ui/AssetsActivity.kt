@@ -269,13 +269,16 @@ class AssetsActivity : ThemedActivity() {
         layout.refreshLayout.isRefreshing = true
         lifecycleScope.launch {
             try {
+                var updated = 0
+                var unchanged = 0
                 withContext(Dispatchers.IO) {
                     sources.filter { it.second.isNotBlank() }.forEach { (name, source) ->
-                        downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name), SrsSourcePolicy.resolve(source, name), "Custom")
+                        if (downloadRuleSetFromUrl(File(SagerNet.application.externalAssets, name),
+                                SrsSourcePolicy.resolve(source, name), "Custom")) updated++ else unchanged++
                     }
                 }
                 adapter.reloadAssets()
-                snackbar(R.string.route_asset_updated).show()
+                snackbar("Updated: $updated, unchanged: $unchanged").show()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 adapter.reloadAssets()
