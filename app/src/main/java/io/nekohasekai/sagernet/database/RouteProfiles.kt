@@ -8,6 +8,8 @@ import io.nekohasekai.sagernet.SagerNet
 import java.util.UUID
 import java.io.File
 import android.util.AtomicFile
+import android.system.Os
+import android.system.OsConstants
 
 /**
  * Independent routing profiles. The selected profile lives in the existing rules table,
@@ -123,9 +125,13 @@ object RouteProfiles {
     private fun transition(previous: Backup, next: Backup) {
         val validated = decodeBackup(encodeBackup(next))
         io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
-            RouteSwitchTransaction.apply(previous, validated, ::applyActive) {
-                persist(it.profiles, it.selected)
-            }
+            RouteSwitchTransaction.applyJournaled(
+                previous, validated,
+                { switchJournal.prepare(encodeBackup(it)) },
+                ::applyActive,
+                { persist(it.profiles, it.selected) },
+                switchJournal::clear
+            )
         }
     }
 
@@ -145,10 +151,43 @@ object RouteProfiles {
         AtomicFile(File(SagerNet.application.filesDir, "routing_profiles_v2.json"))
     }
 
+    private fun syncSnapshotDirectory() {
+        val fd = Os.open(SagerNet.application.filesDir.absolutePath,
+            OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+        try { Os.fsync(fd) } finally { Os.close(fd) }
+    }
+
+    private val switchJournal by lazy {
+        RouteSwitchJournal(File(SagerNet.application.filesDir, "routing_switch_v1.pending"), ::syncSnapshotDirectory)
+    }
+
+    private var fenceDepth = 0
+
+    private fun recoverInterruptedSwitch() {
+        val record = switchJournal.read() ?: return
+        val previous = decodeBackup(record)
+        io.nekohasekai.sagernet.bg.root.RootBootInputs.change {
+            RouteSwitchTransaction.recover(previous, ::applyActive,
+                { persist(it.profiles, it.selected) }, switchJournal::clear)
+        }
+        io.nekohasekai.sagernet.ktx.Logs.i("Recovered interrupted routing profile switch")
+    }
+
+    internal fun recoverOnStartup() = withDependencyFence { Unit }
+
     /** All writers and subscription deletion checks use this lock before
-     * entering Room. Never hold it across network I/O or UI suspension. */
+     * entering Room. Recover once on the outermost entry, before reading or
+     * changing routing state. Never hold across network I/O or suspension. */
     @Synchronized
-    internal fun <T> withDependencyFence(block: () -> T): T = storage.withLock(block)
+    internal fun <T> withDependencyFence(block: () -> T): T = storage.withLock {
+        val outer = fenceDepth++ == 0
+        try {
+            if (outer) recoverInterruptedSwitch()
+            block()
+        } finally {
+            fenceDepth--
+        }
+    }
 
     private fun readSnapshot(): Backup {
         val file = atomicSnapshot.baseFile
@@ -199,6 +238,7 @@ object RouteProfiles {
             throw e
         }
         atomicSnapshot.finishWrite(stream)
+        syncSnapshotDirectory()
         check(atomicSnapshot.readFully().contentEquals(json.toByteArray(Charsets.UTF_8))) {
             "Unable to publish routing profiles"
         }

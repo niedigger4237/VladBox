@@ -100,8 +100,14 @@ class SagerNet : Application(),
 
         Thread.setDefaultUncaughtExceptionHandler(CrashHandler)
 
+        var routingRecovered = true
         if (isMainProcess || isBgProcess) {
             check(RootRuntimeLayout.ensureAssets()) { "Cannot create private SRS directory" }
+            routingRecovered = runCatching {
+                io.nekohasekai.sagernet.database.RouteProfiles.recoverOnStartup()
+            }.onFailure {
+                io.nekohasekai.sagernet.ktx.Logs.w("Routing profile recovery failed; managed config generation will retry", it)
+            }.isSuccess
             if (isMainProcess) installBundledDefaultRuleSets()
             // earlier builds defaulted the log level to "none" and the settings screen persisted it
             if (!DataStore.configurationStore.getBoolean("logLevelDefaultInfo", false)) {
@@ -129,8 +135,10 @@ class SagerNet : Application(),
         }
 
         if (isMainProcess) {
-            ProfileManager.installDefaultRouteTemplate()
-            ProfileManager.migrateDefaultAnalysisDomains()
+            if (routingRecovered) {
+                ProfileManager.installDefaultRouteTemplate()
+                ProfileManager.migrateDefaultAnalysisDomains()
+            }
             Theme.apply(this)
             Theme.applyNightTheme()
             runOnDefaultDispatcher {

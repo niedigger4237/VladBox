@@ -55,4 +55,81 @@ class RouteSwitchTransactionTest {
         assertEquals(listOf(rollback), error!!.suppressed.toList())
         assertEquals(old, published)
     }
+
+    private class SimulatedDeath : Error()
+
+    @Test fun processDeathAtEveryWriteBoundaryRollsBackOnNextAccess() {
+        for (phase in listOf("prepared", "room", "preferences", "snapshot")) {
+            val directory = kotlin.io.path.createTempDirectory("route-switch").toFile()
+            try {
+                val file = java.io.File(directory, "pending")
+                val journal = RouteSwitchJournal(file) {}
+                var routes = old.routes
+                var dns = old.dns
+                var selected = old.id
+                fun writeActive(value: State) { routes = value.routes; dns = value.dns }
+                val result = runCatching {
+                    RouteSwitchTransaction.applyJournaled(old, next, {
+                        journal.prepare(it.id)
+                        if (phase == "prepared") throw SimulatedDeath()
+                    }, {
+                        routes = it.routes
+                        if (phase == "room") throw SimulatedDeath()
+                        dns = it.dns
+                        if (phase == "preferences") throw SimulatedDeath()
+                    }, {
+                        selected = it.id
+                        if (phase == "snapshot") throw SimulatedDeath()
+                    }, journal::clear)
+                }
+                assertTrue(result.exceptionOrNull() is SimulatedDeath)
+                val reopened = RouteSwitchJournal(file) {}
+                assertEquals(old.id, reopened.read())
+                RouteSwitchTransaction.recover(old, ::writeActive, { selected = it.id }, reopened::clear)
+                assertEquals(old.routes, routes)
+                assertEquals(old.dns, dns)
+                assertEquals(old.id, selected)
+                assertNull(reopened.read())
+            } finally { directory.deleteRecursively() }
+        }
+    }
+
+    @Test fun failedRecoveryRetainsJournalAndSuccessfulCommitRemovesIt() {
+        val directory = kotlin.io.path.createTempDirectory("route-recovery").toFile()
+        try {
+            val journal = RouteSwitchJournal(java.io.File(directory, "pending")) {}
+            var active = old
+            var published = old
+            val failure = runCatching {
+                RouteSwitchTransaction.applyJournaled(old, next, { journal.prepare(it.id) }, {
+                    active = it
+                    if (it == old) error("rollback failed")
+                }, { error("publish failed") }, journal::clear)
+            }.exceptionOrNull()
+            assertNotNull(failure)
+            assertEquals(old.id, journal.read())
+            RouteSwitchTransaction.recover(old, { active = it }, { published = it }, journal::clear)
+            assertNull(journal.read())
+            RouteSwitchTransaction.applyJournaled(old, next, { journal.prepare(it.id) },
+                { active = it }, { published = it }, journal::clear)
+            assertEquals(next, active)
+            assertEquals(next, published)
+            assertNull(journal.read())
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun unpublishedTemporaryRecordIsIgnoredButCorruptPublishedRecordFailsClosed() {
+        val directory = kotlin.io.path.createTempDirectory("route-journal").toFile()
+        try {
+            val file = java.io.File(directory, "pending")
+            java.io.File(directory, "pending.tmp").writeText("partial")
+            val journal = RouteSwitchJournal(file) {}
+            assertNull(journal.read())
+            assertFalse(java.io.File(directory, "pending.tmp").exists())
+            file.writeText("corrupt")
+            assertTrue(runCatching { journal.read() }.isFailure)
+            assertTrue(file.exists())
+        } finally { directory.deleteRecursively() }
+    }
+
 }
