@@ -63,7 +63,11 @@ class DnsRulesActivity : ThemedActivity() {
                     val name = routing.name
                     val parsed = ManagedDnsRules.decode(json)
                     val useRemote = routing.dnsMain != "direct_only"
-                    val useBootstrap = DataStore.dnsBootstrapPreset != "system"
+                    val bootstrap = runCatching {
+                        io.nekohasekai.sagernet.fmt.BootstrapDnsPolicy.select(
+                            DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName)
+                    }
+                    val useBootstrap = bootstrap.getOrNull() != null
                     val sets = SagerNet.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geosite-[A-Za-z0-9._!-]+[.]srs")) }
                         .map { "geosite:" + it.name.removePrefix("geosite-").removeSuffix(".srs") }.distinct().sorted()
@@ -77,6 +81,7 @@ class DnsRulesActivity : ThemedActivity() {
                         source = json; profileId = id; profileName = name
                         rules = parsed; remote = useRemote; ready = true
                         installedGeoIp = geoIp
+                        if (bootstrap.isFailure) error = "Invalid Bootstrap DNS settings. Check DNS Settings."
                         if (intent.hasExtra(EXTRA_IP_RULE_VALUES)) {
                             if (intent.getStringExtra(EXTRA_IP_PROFILE) != id) error = "Routing profile changed. Reopen the IP rule."
                         }
@@ -102,8 +107,8 @@ class DnsRulesActivity : ThemedActivity() {
                 finally { busy = false }
             }
         }
-        val activeIds = remember(rules, remote, bootstrapAvailable) {
-            ManagedDnsRules.effective(rules, remote, bootstrapAvailable).map { it.id }.toSet()
+        val plan = remember(rules, remote, bootstrapAvailable) {
+            ManagedDnsRules.plan(rules, remote, bootstrapAvailable)
         }
         val ipContext = intent.hasExtra(EXTRA_IP_RULE_VALUES)
         val ipName = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
@@ -126,7 +131,7 @@ class DnsRulesActivity : ThemedActivity() {
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text("Explicit rules run before automatic DNS routing rules. Evaluate continues; matching final actions stop processing.", style = MaterialTheme.typography.bodyMedium)
+                        Text("Required server bootstrap rules run first, then DNS Rules in list order, then route-derived DNS targets and FakeDNS fallback. Evaluate continues; matching final actions stop processing.", style = MaterialTheme.typography.bodyMedium)
                         if (!remote) Text("Remote DNS rules are paused in Direct Only mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         if (!ready && error == null) CircularProgressIndicator()
@@ -145,7 +150,7 @@ class DnsRulesActivity : ThemedActivity() {
                                         ipLookup?.isFailure == true -> ipLookup.exceptionOrNull()?.message.orEmpty()
                                         pair != null -> "A DNS template already exists for this rule."
                                         ipContextValid -> "No template created. DNS rules are optional; IP routing still works without them."
-                                        else -> "IP response matching requires the original routing profile and Modern DNS."
+                                        else -> "IP response matching requires the original routing profile."
                                     }, style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = { error = null; ipWizard = true },
                                         enabled = ipContextValid && !busy && ipLookup?.isSuccess == true &&
@@ -188,7 +193,9 @@ class DnsRulesActivity : ThemedActivity() {
                                         ManagedDnsRules.tuningSummary(rule).takeIf { it.isNotEmpty() }?.let {
                                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        if (rule.enabled && rule.id !in activeIds) Text("Paused", color = MaterialTheme.colorScheme.error)
+                                        plan.paused[rule.id]?.let {
+                                            Text("Paused: ${it.message}", color = MaterialTheme.colorScheme.error)
+                                        }
                                     }
                                     Switch(checked = rule.enabled, onCheckedChange = { enabled ->
                                         save(rules.map { if (it.id == rule.id) it.copy(enabled = enabled) else it })
@@ -352,7 +359,7 @@ class DnsRulesActivity : ThemedActivity() {
                     if (target == "dns-local") Text(
                         if (DataStore.serviceMode == io.nekohasekai.sagernet.Key.MODE_VPN)
                             "Uses the Android system resolver; Private DNS or network settings may affect the upstream."
-                        else "ROOT uses the standalone core's local resolver. Android provider DNS is not guaranteed; prefer a configured Direct DNS until verified.",
+                        else "Bundled ROOT on Android 10+ uses physical network DNS. Active or strict Android Private DNS pauses it; external cores may behave differently.",
                         style = MaterialTheme.typography.bodySmall)
                     if (target == "dns-bootstrap" && !bootstrapAvailable) Text("Paused until a separate Bootstrap DNS is configured.", style = MaterialTheme.typography.bodySmall)
                 }

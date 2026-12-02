@@ -894,15 +894,16 @@ fun buildConfig(
         if (!forTest) {
             val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: "[]")
             val bootstrapAvailable = bootstrap != null
-            val activeRules = ManagedDnsRules.effective(managedRules, dnsRouting.useRemote, bootstrapAvailable)
-            val dnsRuleSets = activeRules.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
+            val plan = ManagedDnsRules.plan(managedRules, dnsRouting.useRemote, bootstrapAvailable)
+            plan.paused.forEach { (id, reason) -> Logs.w("Pausing managed DNS rule $id: ${reason.message}") }
+            val dnsRuleSets = plan.active.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
             val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }
             if (missingTags.isNotEmpty()) {
                 val additions = mutableListOf<RuleSet>()
                 generateRuleSet(missingTags, additions)
                 route.rule_set = route.rule_set + additions
             }
-            dns.rules.addAll(ManagedDnsRules.options(managedRules, dnsRouting.useRemote, bootstrapAvailable))
+            dns.rules.addAll(ManagedDnsRules.options(plan))
         }
 
         // dns object user rules
