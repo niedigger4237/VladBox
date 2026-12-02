@@ -31,6 +31,23 @@ class ManagedConfigReferencesTest {
     @Test fun resolverCycleFails() = rejects(fixture.replace("\"domain_resolver\":\"dns-local\"", "\"domain_resolver\":\"dns-remote\""), "DNS resolver cycle")
     @Test fun duplicateServerTagsFail() = rejects(fixture.replace("\"tag\":\"dns-local\"", "\"tag\":\"dns-direct\""), "Duplicate tag")
 
+    @Test fun managedRemoteRequiresNetworkTransportAndProxyAfterCustomMerge() {
+        val original = """{"tag":"dns-remote","type":"https","domain_resolver":{"server":"dns-direct"},"detour":"proxy"}"""
+        fun withRemote(server: String): String {
+            assertTrue(fixture.contains(original))
+            return fixture.replace(original, server)
+        }
+        for (type in listOf("udp", "tcp", "tls", "https", "quic", "h3")) {
+            check(withRemote(original.replace("https", type)))
+        }
+        for (type in listOf("local", "dhcp", "fakeip")) {
+            rejects(withRemote(original.replace("https", type)), "network DNS transport")
+        }
+        rejects(withRemote(original.replace(""","detour":"proxy" """.trimEnd(), "")), "managed proxy detour")
+        rejects(withRemote(original.replace(""""detour":"proxy"""", """"detour":"direct"""")), "managed proxy detour")
+        rejects(withRemote(original.replace(""""detour":"proxy"""", """"detour":null""")), "managed proxy detour")
+    }
+
     @Test fun bootstrapMustRemainIndependentAfterCustomMerge() {
         val original = """{"tag":"dns-bootstrap","type":"https","server":"9.9.9.9","tls":{"enabled":true,"server_name":"dns.quad9.net"}}"""
         fun withBootstrap(server: String) = fixture.replace(
