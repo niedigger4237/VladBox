@@ -152,8 +152,10 @@ object RouteProfiles {
     }
 
     private fun syncSnapshotDirectory() {
-        val fd = Os.open(SagerNet.application.filesDir.absolutePath,
-            OsConstants.O_RDONLY or OsConstants.O_DIRECTORY, 0)
+        // Android's public OsConstants does not expose O_DIRECTORY.
+        // The app-private filesDir is already a known directory; Linux allows
+        // opening it read-only and syncing its metadata with fsync.
+        val fd = Os.open(SagerNet.application.filesDir.absolutePath, OsConstants.O_RDONLY, 0)
         try { Os.fsync(fd) } finally { Os.close(fd) }
     }
 
