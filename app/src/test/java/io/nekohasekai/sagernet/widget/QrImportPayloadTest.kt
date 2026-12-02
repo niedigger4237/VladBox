@@ -33,6 +33,30 @@ class QrImportPayloadTest {
         assertSame(parsed.beans[1], parsed.chains.single().hops[1])
     }
 
+    @Test fun nestedChainQrPreservesOrderAndSharedDependencies() = runBlocking {
+        val a = leaf(1, "entry.example.org")
+        val b = leaf(2, "exit.example.org")
+        val inner = ProxyEntity(id = 3).putBean(ChainBean().apply {
+            name = "Inner"; proxies = listOf(1L, 2L); initializeDefaultValues()
+        })
+        val outer = ProxyEntity(id = 4).putBean(ChainBean().apply {
+            name = "Outer"; proxies = listOf(3L, 1L); initializeDefaultValues()
+        })
+        val all = listOf(a, b, inner, outer).associateBy { it.id }
+        val parsed = QrRoundTripFixture.roundTrip(outer, ProfileQrPayload.Format.SN) { all[it] }
+        assertTrue(parsed.managed)
+        assertEquals(4, parsed.count)
+        assertEquals(listOf("Inner", "Outer"), parsed.chains.map { it.name })
+        assertSame(parsed.beans[0], parsed.chains[0].hops[0])
+        assertSame(parsed.beans[1], parsed.chains[0].hops[1])
+        assertSame(parsed.chains[0].source, parsed.chains[1].hops[0])
+        assertSame(parsed.beans[0], parsed.chains[1].hops[1])
+        assertArrayEquals(io.nekohasekai.sagernet.fmt.KryoConverters.serialize(a.requireBean()),
+            io.nekohasekai.sagernet.fmt.KryoConverters.serialize(parsed.beans[0]))
+        assertArrayEquals(io.nekohasekai.sagernet.fmt.KryoConverters.serialize(b.requireBean()),
+            io.nekohasekai.sagernet.fmt.KryoConverters.serialize(parsed.beans[1]))
+    }
+
     @Test fun bothXrayFormatsUseManagedImport() = runBlocking {
         val bean = leaf(1, "example.org").requireBean()
         for (format in XrayJsonExport.Format.values()) {
