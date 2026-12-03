@@ -381,3 +381,46 @@ func TestNieFiggerXHTTPHandoverH1LateCancelCannotCloseReusedLease(t *testing.T) 
         pool.close()
     }
 }
+
+func TestNieFiggerXHTTPHandoverAtomicPoolAcquisition(t *testing.T) {
+    for i:=0;i<64;i++ {
+        manager:=nfTestXmuxManager()
+        acquired:=make(chan *XmuxClient,1)
+        go func(){acquired<-manager.AcquireXmuxClient(context.Background())}()
+        manager.Close()
+        client:=<-acquired
+        if client.GetOpenUsage()!=1 || client.XmuxConn.IsClosed(){
+            t.Fatal("reset closed a reserved client")
+        }
+        manager.Close()
+        if client.XmuxConn.IsClosed(){t.Fatal("reserved client closed on reset")}
+        client.AddOpenUsage(-1)
+        if got:=client.XmuxConn.(*nfTestXmuxConn).closes.Load();got!=1{
+            t.Fatalf("close count %d",got)
+        }
+    }
+}
+
+func TestNieFiggerXHTTPHandoverPacketLeaseRotation(t *testing.T) {
+    manager:=nfTestXmuxManager()
+    ctx:=context.Background()
+    old:=manager.AcquireXmuxClient(ctx)
+    // Logical stream, worker and in-flight request each own one usage.
+    old.AddOpenUsage(1)
+    old.AddOpenUsage(1)
+    manager.Close()
+    fresh:=manager.AcquireXmuxClient(ctx)
+    if fresh==old || fresh.XmuxConn.IsClosed(){t.Fatal("retired pool selected")}
+    old.AddOpenUsage(-1) // worker rotates
+    old.AddOpenUsage(-1) // logical stream closes
+    if old.GetOpenUsage()!=1 || old.XmuxConn.IsClosed(){
+        t.Fatal("in-flight request lost ownership")
+    }
+    old.AddOpenUsage(-1) // request finishes
+    if !old.XmuxConn.IsClosed() || fresh.XmuxConn.IsClosed(){
+        t.Fatal("old/new lease lifetime mixed")
+    }
+    manager.Close()
+    fresh.AddOpenUsage(-1)
+    if !fresh.XmuxConn.IsClosed(){t.Fatal("rotated worker lease leaked")}
+}
