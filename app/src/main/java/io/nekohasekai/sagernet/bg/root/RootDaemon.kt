@@ -394,6 +394,16 @@ object RootDaemon {
             document.get("mode").asString != mode.wire) return null
         val armed = document.getAsJsonObject("serviceControl").get("enabled").asBoolean
         val waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode.wire), armed) ?: return null
+        // Bundled-only migration: refuse an autonomous session from a previously
+        // selected external core or an older APK's staged executable.
+        val stagedCore = "${RootCore.BASE}/bin/libsingbox.so"
+        if (document.get("coreExecutablePath")?.asString != stagedCore ||
+            !RootShell.read("cmp -s ${RootShell.q(RootCore.bundled)} ${RootShell.q(stagedCore)}", timeoutMs = 5000).ok) return null
+        if (!waiting) {
+            val corePid = recoveryCorePid(pid, mode.wire) ?: return null
+            if (!RootShell.read("cmp -s ${RootShell.q(RootCore.bundled)} /proc/$corePid/exe", timeoutMs = 5000).ok ||
+                recoveryCorePid(pid, mode.wire) != corePid) return null
+        }
         if (!RootBootInputs.matches(revision)) return null
         BootSession(pid, mode, waiting, armed, path, revision)
     }.getOrNull()

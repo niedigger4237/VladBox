@@ -97,10 +97,6 @@ fun buildSettingsTree(manager: PreferenceManager): PreferenceScreen {
         addPreference(SwitchPreference(ctx).apply { key = "rootHevTcpFastOpen"; setTitle(R.string.root_hev_tfo); setDefaultValue(true) })
         addPreference(Preference(ctx).apply { key = "serviceControl"; setTitle(R.string.service_control); setSummary(R.string.service_control_sum) })
         addPreference(SwitchPreference(ctx).apply { key = "startOnBoot"; setTitle(R.string.start_on_boot); setSummary(R.string.start_on_boot_sum); setDefaultValue(false) })
-        addPreference(Preference(ctx).apply { key = "rootCoreUpdate"; setTitle(R.string.root_core_update) })
-        addPreference(Preference(ctx).apply { key = "rootCoreImport"; setTitle(R.string.root_core_import) })
-        addPreference(Preference(ctx).apply { key = "rootCoreRollback"; setTitle(R.string.root_core_rollback) })
-        addPreference(Preference(ctx).apply { key = "rootCoreBundled"; setTitle(R.string.root_core_bundled) })
     }
     category(R.string.cat_security) {
         addPreference(UrlTestPreference(ctx).apply { key = "connectionTestURL"; setTitle(R.string.connection_test_url); setDefaultValue("http://cp.cloudflare.com/"); summaryProvider = EditTextPreference.SimpleSummaryProvider.getInstance() })

@@ -24,81 +24,6 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
     private lateinit var globalCustomConfig: EditConfigPreference
 
 
-    private val importCore = registerForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.GetContent()
-    ) { uri ->
-        if (uri == null) return@registerForActivityResult
-        runOnDefaultDispatcher {
-            val ctx = requireContext()
-            val tmp = java.io.File(ctx.cacheDir, "import-core").apply { delete() }
-            ctx.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { o -> i.copyTo(o) } }
-            val res = io.nekohasekai.sagernet.bg.root.RootCore.install(tmp, "imported-" + System.currentTimeMillis() / 1000)
-            tmp.delete()
-            rootCoreResult(res)
-        }
-    }
-
-    private fun rootCoreResult(res: Result<String>) = runOnMainDispatcher {
-        val ctx = context ?: return@runOnMainDispatcher
-        android.widget.Toast.makeText(
-            ctx, res.fold({ "sing-box: $it" }, { it.message ?: it.toString() }),
-            android.widget.Toast.LENGTH_LONG
-        ).show()
-        refreshRootCoreSummary()
-    }
-
-    private fun refreshRootCoreSummary() = runOnDefaultDispatcher {
-        val label = if (io.nekohasekai.sagernet.bg.root.RootShell.isAvailable())
-            io.nekohasekai.sagernet.bg.root.RootCore.selectedLabel() else "-"
-        runOnMainDispatcher {
-            findPreference<Preference>("rootCoreUpdate")?.summary =
-                getString(R.string.root_core_summary, label)
-        }
-    }
-
-    private fun setupRootCore() {
-        refreshRootCoreSummary()
-        findPreference<Preference>("rootCoreUpdate")!!.setOnPreferenceClickListener {
-            MaterialAlertDialogBuilder(requireContext())
-                .setTitle("ROOT core update channel")
-                .setItems(arrayOf("Patched (recommended)", "Upstream (without app patches)")) { _, choice ->
-                    val channel = if (choice == 0) io.nekohasekai.sagernet.bg.root.RootCore.Channel.PATCHED
-                        else io.nekohasekai.sagernet.bg.root.RootCore.Channel.UPSTREAM
-                    fun update() = runOnDefaultDispatcher {
-                        val rel = io.nekohasekai.sagernet.bg.root.RootCore.fetchLatest(channel)
-                            .getOrElse { e -> rootCoreResult(Result.failure(e)); return@runOnDefaultDispatcher }
-                        rootCoreResult(io.nekohasekai.sagernet.bg.root.RootCore.downloadAndInstall(rel))
-                    }
-                    if (choice == 0) update()
-                    else MaterialAlertDialogBuilder(requireContext())
-                        .setTitle("Use upstream core?")
-                        .setMessage("Upstream does not guarantee Firefox 148 uTLS, Flow Metadata or other NieFigger patches. Reconnect to apply.")
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(android.R.string.ok) { _, _ -> update() }
-                        .show()
-                }.show()
-            true
-        }
-        findPreference<Preference>("rootCoreImport")!!.setOnPreferenceClickListener {
-            importCore.launch("*/*")
-            true
-        }
-        findPreference<Preference>("rootCoreBundled")?.setOnPreferenceClickListener {
-            runOnDefaultDispatcher {
-                val ok = io.nekohasekai.sagernet.bg.root.RootCore.useBundled()
-                rootCoreResult(if (ok) Result.success("Bundled (patched) — reconnect to apply") else Result.failure(IllegalStateException("Cannot reset core selection")))
-            }
-            true
-        }
-        findPreference<Preference>("rootCoreRollback")!!.setOnPreferenceClickListener {
-            runOnDefaultDispatcher {
-                val ok = io.nekohasekai.sagernet.bg.root.RootCore.rollback()
-                rootCoreResult(if (ok) Result.success("rolled back") else Result.failure(IllegalStateException("No previous core")))
-            }
-            true
-        }
-    }
-
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
         listView.layoutManager = FixedLinearLayoutManager(listView)
@@ -195,7 +120,6 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
         findPreference<EditTextPreference>(Key.ROOT_TPROXY_PORT)!!
             .setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
-        setupRootCore()
 
         fun updatePersistentDnsVisibility(service: String) {
             val visible = service == Key.MODE_VPN

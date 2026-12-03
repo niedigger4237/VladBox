@@ -122,26 +122,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val inherited = serviceHandoff?.takeIf { serviceControlArmed }
         handoffLaunchAttempted = inherited != null
         serviceHandoff = null
-        var launchedCore = core
-        var launchedConfig = runtimeConfig(core)
-        var err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
+        val launchedConfig = runtimeConfig(core)
+        val err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
             allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
-        // Do not replay a potentially consumed handoff on a fallback core.
-        if (err != null && inherited == null && !core.bundled && RootCore.bundled.exists()) {
-            // an installed (unpatched / incompatible) core must not leave the user without root mode
-            Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
-            val fallback = RootCore.Active(RootCore.bundled.absolutePath, "bundled", true)
-            launchedCore = fallback
-            launchedConfig = runtimeConfig(fallback)
-            err = RootDaemon.start(
-                mode, fallback, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
-                manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(fallback, RootCore.fingerprint(fallback.path)),
-                allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision
-            )
-        }
         if (err != null) throw IllegalStateException(err)
-        generalUnderlayEligible = managed && launchedCore.bundled && allowAutonomousBoot && runCatching {
+        generalUnderlayEligible = managed && core.bundled && allowAutonomousBoot && runCatching {
             RootUnderlayAdmission.generalRescan(
                 config = launchedConfig,
                 expectedSecret = ClashApiSecret.value

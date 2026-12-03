@@ -36,8 +36,8 @@ private val rootOnlySettings = setOf(
     "rootTproxyPort", "bpfBridgePort", "rootTunInterfaces", "rootTunBypassRuleSets",
     "rootHevMultiQueue", "rootHevTcpFastOpen", "rootFlowMetadata", "rootEbpfMatcher",
     "rootIgnoredInterfaces", "tetherWifi", "tetherBluetooth", "tetherUsb", "tetherEthernet",
-    "tetherCustom", "serviceControl", "startOnBoot", "rootCoreUpdate", "rootCoreImport",
-    "rootCoreRollback", "rootCoreBundled", "rootDisableSystemIpv6", "dnsRootCacheStorage", "dnsRootCacheClear"
+    "tetherCustom", "serviceControl", "startOnBoot",
+    "rootDisableSystemIpv6", "dnsRootCacheStorage", "dnsRootCacheClear"
 )
 
 internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean {
@@ -60,7 +60,7 @@ internal fun settingVisible(key: String?, mode: String, access: Access = Access.
     "rootIgnoredInterfaces" -> mode.startsWith("root_")
     "tetherWifi", "tetherBluetooth", "tetherUsb", "tetherEthernet", "tetherCustom" ->
         mode == "vpn" || mode.startsWith("root_")
-    "serviceControl", "startOnBoot", "rootCoreUpdate", "rootCoreImport", "rootCoreRollback", "rootCoreBundled", "rootDisableSystemIpv6" -> mode.startsWith("root_")
+    "serviceControl", "startOnBoot", "rootDisableSystemIpv6" -> mode.startsWith("root_")
     "meteredNetwork", "appendHttpProxy", "vpnInPlaceNetworkRefresh" -> mode == "vpn"
     "tunImplementation", "mtu" -> mode == "vpn" || mode == "root_tun" || mode == "root_tun2socks"
     else -> true

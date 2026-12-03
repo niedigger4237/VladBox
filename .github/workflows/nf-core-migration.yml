@@ -1,0 +1,34 @@
+name: NF-Core migration regression
+on:
+  push:
+    branches: [experiment/nf-core]
+    paths:
+      - 'app/src/main/java/**'
+      - 'app/src/main/res/xml/global_preferences.xml'
+      - 'buildScript/lib/core/**'
+      - 'libcore/**'
+      - '.github/workflows/nf-core-migration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  settings:
+    name: Bundled core source policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check removal of runtime core replacement
+        run: |
+          set -euo pipefail
+          if git grep -nE 'rootCore(Update|Import|Rollback|Bundled)|RootCore\.(install|downloadAndInstall|fetchLatest|rollback|useBundled|activeLabel|installedLabels|Channel)' -- app/src/main/java app/src/main/res/xml app/src/test; then
+            echo 'Unexpected legacy replacement reference'
+            exit 1
+          fi
+          grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootCore.kt
+          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootDaemon.kt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
