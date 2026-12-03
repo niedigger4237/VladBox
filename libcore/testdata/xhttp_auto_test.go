@@ -2,6 +2,13 @@ package xhttp
 
 import (
     "context"
+    "errors"
+    "io"
+    "net"
+    "net/http"
+    "net/http/httptrace"
+    "strings"
+    "time"
     "sync/atomic"
     "testing"
 
@@ -98,4 +105,86 @@ func TestNieFiggerXHTTPHandoverRetiresBusyPool(t *testing.T) {
     if fresh.XmuxConn.IsClosed() { t.Fatal("old release closed new transport") }
     manager.Close()
     if !fresh.XmuxConn.IsClosed() { t.Fatal("fresh transport not closed") }
+}
+
+type nfTestRoundTripper func(*http.Request) (*http.Response, error)
+func (f nfTestRoundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func nfTestStreamDialer(f nfTestRoundTripper) *DefaultDialerClient {
+    return &DefaultDialerClient{
+        options: &option.V2RayXHTTPBaseOptions{},
+        client: &http.Client{Transport: f},
+        httpVersion: "2",
+    }
+}
+
+func TestNieFiggerXHTTPHandoverDialCancellation(t *testing.T) {
+    entered := make(chan struct{})
+    finished := make(chan struct{})
+    dialer := nfTestStreamDialer(func(r *http.Request) (*http.Response, error) {
+        close(entered)
+        defer close(finished)
+        <-r.Context().Done()
+        return nil, r.Context().Err()
+    })
+    ctx, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    result := make(chan error, 1)
+    go func() {
+        _, _, _, err := dialer.OpenStream(ctx, "https://example.invalid/", "", nil, true)
+        result <- err
+    }()
+    select { case <-entered: case <-time.After(2*time.Second): t.Fatal("request did not start") }
+    cancel()
+    select {
+    case err := <-result:
+        if !errors.Is(err, context.Canceled) { t.Fatalf("dial error: %v", err) }
+    case <-time.After(2*time.Second): t.Fatal("canceled dial remained blocked")
+    }
+    select { case <-finished: case <-time.After(2*time.Second): t.Fatal("request did not cancel") }
+}
+
+func TestNieFiggerXHTTPHandoverAcquisitionLifetime(t *testing.T) {
+    left, right := net.Pipe()
+    defer left.Close()
+    defer right.Close()
+    requestCtx := make(chan context.Context, 1)
+    dialer := nfTestStreamDialer(func(r *http.Request) (*http.Response, error) {
+        trace := httptrace.ContextClientTrace(r.Context())
+        trace.GotConn(httptrace.GotConnInfo{Conn: left})
+        // Multiple callbacks must not block or mutate a returned result.
+        trace.GotConn(httptrace.GotConnInfo{Conn: right})
+        requestCtx <- r.Context()
+        return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("ok")), Header: make(http.Header)}, nil
+    })
+    ctx, cancel := context.WithCancel(context.Background())
+    defer cancel()
+    stream, _, _, err := dialer.OpenStream(ctx, "https://example.invalid/", "", nil, false)
+    if err != nil { t.Fatal(err) }
+    defer stream.Close()
+    active := <-requestCtx
+    cancel()
+    if active.Err() != nil { t.Fatal("dial cancellation terminated acquired stream") }
+    stream.Close()
+    if active.Err() == nil { t.Fatal("stream close did not cancel request") }
+}
+
+func TestNieFiggerXHTTPHandoverEarlyFailure(t *testing.T) {
+    failure := errors.New("test acquisition failure")
+    dialer := nfTestStreamDialer(func(*http.Request) (*http.Response, error) {
+        return nil, failure
+    })
+    stream, _, _, err := dialer.OpenStream(context.Background(), "https://example.invalid/", "", nil, true)
+    if stream != nil || !errors.Is(err, failure) { t.Fatalf("early failure: %v", err) }
+}
+
+func TestNieFiggerXHTTPHandoverRetiredTransportImmutable(t *testing.T) {
+    transport := &http.Transport{}
+    dialer := &DefaultDialerClient{client: &http.Client{Transport: transport}}
+    dialer.Close()
+    if !dialer.IsClosed() || dialer.client.Transport != transport {
+        t.Fatal("retired client changed its published transport")
+    }
+    _, _, _, err := dialer.OpenStream(context.Background(), "https://example.invalid/", "", nil, false)
+    if !errors.Is(err, net.ErrClosed) { t.Fatalf("retired stream admission: %v", err) }
 }
