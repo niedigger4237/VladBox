@@ -11,14 +11,18 @@ diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
  		// The native monitor owns any subsequent interface-change notification.
  		if device.nfTryRecoveryRestart(peer, epoch, generation) {
  			return
-@@ -92,6 +95,7 @@
- 	if ctx.Err() != nil || device.nfRecoveryPaused() || (!retry && !peer.nfHandshake.isCandidate(epoch)) {
- 		return current, false, false
- 	}
-+	if nfRootHandoverPending(ctx) { return current, false, false }
- 	// The fourth or later candidate can meet the restart threshold.
- 	// The short repair retry belongs to the same rebind operation.
- 	if !retry {
+@@ -70,6 +73,11 @@
+ 	current := device.net.nfBindGeneration.Load()
+ 	enabled := device.nfHandshakeRecoveryEnabled.Load()
+ 	running := peer.timersActive() && !device.nfRecoveryPaused()
++	// An already failed socket open owns its generation-fenced repair.
++	// Do not strand it if the competing handover is cancelled.
++	if nfRootRecoveryDeferred(ctx, retry) {
++		return current, false, false
++	}
+ 	if retry {
+ 		if !nfRecoveryRetryAllowed(generation, current, enabled, running, ctx.Err() == nil) {
+ 			return current, false, false
 diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
 --- a/device/nf_handshake_restart.go
 +++ b/device/nf_handshake_restart.go

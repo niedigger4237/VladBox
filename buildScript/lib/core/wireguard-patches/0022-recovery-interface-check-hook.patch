@@ -21,7 +21,7 @@ diff --git a/device/nf_interface_check_hook.go b/device/nf_interface_check_hook.
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_interface_check_hook.go
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,72 @@
 +package device
 +
 +import (
@@ -88,11 +88,17 @@ new file mode 100644
 +	pending, _ := ctx.Value(nfRootHandoverKey{}).(func() bool)
 +	return pending != nil && pending()
 +}
++
++// Native handover defers new recovery only. A short repair of an
++// already failed bind is still subject to generation and lifecycle fences.
++func nfRootRecoveryDeferred(ctx context.Context, repair bool) bool {
++	return !repair && nfRootHandoverPending(ctx)
++}
 diff --git a/device/nf_interface_check_hook_test.go b/device/nf_interface_check_hook_test.go
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_interface_check_hook_test.go
-@@ -0,0 +1,77 @@
+@@ -0,0 +1,93 @@
 +package device
 +
 +import (
@@ -168,5 +174,21 @@ new file mode 100644
 +	pending.Store(false)
 +	if nfRootHandoverPending(ctx) {
 +		t.Fatal("finished/failed handover must release priority")
++	}
++}
++
++func TestNieFiggerInterfaceCheckHookPreservesCommittedRepair(t *testing.T) {
++	var pending atomic.Bool
++	ctx := WithNieFiggerRootHandover(context.Background(), pending.Load)
++	pending.Store(true)
++	if !nfRootRecoveryDeferred(ctx, false) {
++		t.Fatal("new recovery must defer during native handover")
++	}
++	if nfRootRecoveryDeferred(ctx, true) {
++		t.Fatal("generation-fenced repair must not be stranded")
++	}
++	pending.Store(false)
++	if nfRootRecoveryDeferred(ctx, false) || nfRootRecoveryDeferred(ctx, true) {
++		t.Fatal("released handover retained priority")
 +	}
 +}

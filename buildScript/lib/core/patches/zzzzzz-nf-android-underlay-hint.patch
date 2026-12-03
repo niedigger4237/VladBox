@@ -186,7 +186,7 @@ diff --git a/protocol/wireguard/nf_same_interface.go b/protocol/wireguard/nf_sam
 new file mode 100644
 --- /dev/null
 +++ b/protocol/wireguard/nf_same_interface.go
-@@ -0,0 +1,19 @@
+@@ -0,0 +1,23 @@
 +package wireguard
 +
 +// Confirm the native binding still matches the Android hint. A changed
@@ -195,7 +195,11 @@ new file mode 100644
 +	if !w.nfRootRebind || !w.started.Load() || name == "" {
 +		return
 +	}
-+	w.bindAccess.Lock()
++	// An advisory hint must not queue behind an already executing native
++	// rebind. A delayed refill could invalidate a newer failure episode.
++	if !w.bindAccess.TryLock() {
++		return
++	}
 +	defer w.bindAccess.Unlock()
 +	if !w.started.Load() || w.ctx.Err() != nil || w.nfRootDirty {
 +		return
