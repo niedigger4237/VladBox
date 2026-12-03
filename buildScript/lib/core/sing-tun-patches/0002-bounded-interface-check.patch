@@ -1,0 +1,186 @@
+diff --git a/monitor_shared.go b/monitor_shared.go
+--- a/monitor_shared.go
++++ b/monitor_shared.go
+@@ -49,5 +49,5 @@
+ 	logger                logger.Logger
+ 	checkAccess           sync.Mutex
+-	checkUpdateTimer      *time.Timer
++	checkSchedule         nfInterfaceCheckSchedule
+ 	element               *list.Element[NetworkUpdateCallback]
+ 	access                sync.Mutex
+@@ -72,13 +72,7 @@
+ }
+ 
+-func (m *defaultInterfaceMonitor) delayCheckUpdate() {
+-	m.access.Lock()
+-	defer m.access.Unlock()
+-	if m.checkUpdateTimer == nil {
+-		m.checkUpdateTimer = time.AfterFunc(time.Second, m.postCheckUpdate)
+-	} else {
+-		m.checkUpdateTimer.Reset(time.Second)
+-	}
+-}
++func (m *defaultInterfaceMonitor) delayCheckUpdate() {
++	m.checkSchedule.schedule(time.Second, m.postCheckUpdate, time.AfterFunc)
++}
+ 
+ func (m *defaultInterfaceMonitor) postCheckUpdate() {
+@@ -83,7 +77,10 @@
+ 
+ func (m *defaultInterfaceMonitor) postCheckUpdate() {
+-	m.checkAccess.Lock()
+-	defer m.checkAccess.Unlock()
+-	err := m.interfaceFinder.Update()
++	m.checkAccess.Lock()
++	defer m.checkAccess.Unlock()
++	if m.checkSchedule.isClosed() {
++		return
++	}
++	err := m.interfaceFinder.Update()
+ 	if err != nil {
+ 		m.logger.Error("update interface: ", err)
+@@ -106,6 +103,7 @@
+ }
+ 
+-func (m *defaultInterfaceMonitor) Close() error {
+-	if m.element != nil {
++func (m *defaultInterfaceMonitor) Close() error {
++	m.checkSchedule.close()
++	if m.element != nil {
+ 		m.networkMonitor.UnregisterCallback(m.element)
+ 	}
+@@ -137,6 +135,9 @@
+ }
+ 
+-func (m *defaultInterfaceMonitor) emit(defaultInterface *control.Interface, flags int) {
+-	m.access.Lock()
++func (m *defaultInterfaceMonitor) emit(defaultInterface *control.Interface, flags int) {
++	if m.checkSchedule.isClosed() {
++		return
++	}
++	m.access.Lock()
+ 	callbacks := m.callbacks.Array()
+ 	m.access.Unlock()
+diff --git a/nf_interface_check_schedule.go b/nf_interface_check_schedule.go
+new file mode 100644
+--- /dev/null
++++ b/nf_interface_check_schedule.go
+@@ -0,0 +1,54 @@
++//go:build linux || windows || darwin
++
++package tun
++
++import (
++	"sync"
++	"time"
++)
++
++// Coalesce a burst from its first event, rather than moving the deadline on
++// every subsequent event. No timer exists while the network is quiet.
++type nfInterfaceCheckSchedule struct {
++	mu sync.Mutex
++	timer *time.Timer
++	closed bool
++}
++
++// after must schedule asynchronously, as time.AfterFunc does.
++func (s *nfInterfaceCheckSchedule) schedule(delay time.Duration, check func(), after func(time.Duration, func()) *time.Timer) bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	if s.closed || s.timer != nil {
++		return false
++	}
++	s.timer = after(delay, func() {
++		s.mu.Lock()
++		if s.closed {
++			s.mu.Unlock()
++			return
++		}
++		// Release the pending slot before checking. An event arriving
++		// during a check can schedule one follow-up without losing it.
++		s.timer = nil
++		s.mu.Unlock()
++		check()
++	})
++	return true
++}
++
++func (s *nfInterfaceCheckSchedule) isClosed() bool {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	return s.closed
++}
++
++func (s *nfInterfaceCheckSchedule) close() {
++	s.mu.Lock()
++	defer s.mu.Unlock()
++	s.closed = true
++	if s.timer != nil {
++		s.timer.Stop()
++		s.timer = nil
++	}
++}
+diff --git a/nf_interface_check_schedule_test.go b/nf_interface_check_schedule_test.go
+new file mode 100644
+--- /dev/null
++++ b/nf_interface_check_schedule_test.go
+@@ -0,0 +1,59 @@
++//go:build linux || windows || darwin
++
++package tun
++
++import (
++	"testing"
++	"time"
++)
++
++func TestNieFiggerInterfaceCheckCoalescesWithoutReset(t *testing.T) {
++	var s nfInterfaceCheckSchedule
++	defer s.close()
++	var callbacks []func()
++	var timers []*time.Timer
++	after := func(delay time.Duration, run func()) *time.Timer {
++		if delay != time.Second {
++			t.Fatalf("unexpected delay: %v", delay)
++		}
++		timer := time.NewTimer(time.Hour)
++		timers = append(timers, timer)
++		callbacks = append(callbacks, run)
++		return timer
++	}
++	defer func() { for _, timer := range timers { timer.Stop() } }()
++	checks := 0
++	var check func()
++	check = func() {
++		checks++
++		if checks == 1 && !s.schedule(time.Second, check, after) {
++			t.Fatal("event during check lost")
++		}
++	}
++	if !s.schedule(time.Second, check, after) { t.Fatal("first event lost") }
++	for i := 0; i < 1000; i++ {
++		if s.schedule(time.Second, check, after) { t.Fatal("burst moved pending deadline") }
++	}
++	if len(callbacks) != 1 { t.Fatal("more than one pending check") }
++	callbacks[0]()
++	if checks != 1 || len(callbacks) != 2 { t.Fatal("follow-up not scheduled") }
++	callbacks[1]()
++	if checks != 2 || s.timer != nil { t.Fatal("quiet network must have no pending timer") }
++}
++
++func TestNieFiggerInterfaceCheckCloseCancels(t *testing.T) {
++	var s nfInterfaceCheckSchedule
++	var fire func()
++	after := func(_ time.Duration, run func()) *time.Timer {
++		fire = run
++		return time.NewTimer(time.Hour)
++	}
++	check := func() { t.Fatal("closed monitor ran queued check") }
++	if !s.schedule(time.Second, check, after) { t.Fatal("missing timer") }
++	s.close()
++	s.close()
++	fire() // callback already dispatched when Close won the lock
++	if s.schedule(time.Second, check, after) || !s.isClosed() || s.timer != nil {
++		t.Fatal("closed monitor accepted new work")
++	}
++}
