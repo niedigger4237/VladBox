@@ -35,9 +35,11 @@ def binding(name):
 
 
 
-def id_dependencies(sources, rows, warnings):
+def id_dependencies(sources, rows, warnings, review_layouts=()):
     """Report ID dependencies for removing the entire no-reference file set.
 
+    Explicitly reviewed layouts may have references (e.g. CI path filters).
+    Including them here does not declare those references harmless.
     Explicit references and weak names are separate. An ID declared in another
     source set is not proof of availability in every Android variant.
     """
@@ -45,7 +47,8 @@ def id_dependencies(sources, rows, warnings):
     declaration = re.compile(r"@\+id/([A-Za-z_][A-Za-z0-9_]*)\b")
     explicit_ref = re.compile(r"\bR(?:\.|\$)id\.([A-Za-z_][A-Za-z0-9_]*)\b|"
                               r"@id/([A-Za-z_][A-Za-z0-9_]*)\b")
-    candidate_paths = {p for row in rows if row["status"] == "no-text-reference"
+    candidate_paths = {p for row in rows if row["status"] == "no-text-reference" or
+                       (row["type"] == "layout" and row["name"] in review_layouts)
                        for p in row["declarations"]
                        if Path(p).parent.name.split("-")[0] in KINDS}
     for path, content in sources.items():
@@ -99,7 +102,7 @@ def id_dependencies(sources, rows, warnings):
     return result
 
 
-def inspect(root, paths):
+def inspect(root, paths, review_layouts=()):
     declarations = collections.defaultdict(set)
     sources = {}
     warnings = []
@@ -182,8 +185,12 @@ def inspect(root, paths):
         rows.append({"type": key[0], "name": key[1], "declarations": sorted(files),
                      "status": "review-references" if hits else "no-text-reference",
                      "references": [{"path": p, "line": n, "kind": k} for p, n, k in hits]})
-    ids = id_dependencies(sources, rows, warnings)
-    return {"scanned_text_files": len(sources), "resources": rows,
+    missing_layouts = set(review_layouts) - {r["name"] for r in rows if r["type"] == "layout"}
+    if missing_layouts:
+        raise ValueError("Requested review layouts not found: " + ", ".join(sorted(missing_layouts)))
+    ids = id_dependencies(sources, rows, warnings, review_layouts)
+    return {"explicit_review_layouts": sorted(set(review_layouts)),
+            "scanned_text_files": len(sources), "resources": rows,
             "candidate_id_dependencies": ids,
             "manifest_entrypoints": entrypoints, "dynamic_lookup_sites": dynamic,
             "warnings": warnings,
@@ -205,6 +212,8 @@ def self_test():
             "app/src/main/res/layout/row_item.xml": '<View />',
             "app/src/main/res/layout/tv_screen.xml": '<View />',
             "app/src/main/res/layout/unused.xml": '<View />',
+            "app/src/main/res/layout/review_host.xml": '<View id="@+id/review_only" />',
+            ".github/workflows/ci.yml": "paths: [app/src/main/res/layout/review_host.xml]",
             "app/src/main/res/layout/unused_ids.xml": '<View id="@+id/only_old" other="@+id/shared_id" extra="@+id/unique_old" />',
             "app/src/main/res/values/ids.xml": '<resources><item type="id" name="shared_id"/></resources>',
             "app/src/main/res/menu/actions.xml": '<menu />',
@@ -234,6 +243,12 @@ def self_test():
         assert ids["shared_id"]["status"] == "check-variant-declarations"
         assert ids["unique_old"]["status"] == "no-external-text-evidence"
         assert not report["warnings"]
+        assert rows[("layout", "review_host")]["status"] == "review-references"
+        assert "review_only" not in ids
+        explicit_report = inspect(root, fixture, review_layouts=("review_host",))
+        explicit_ids = {r["name"]: r for r in explicit_report["candidate_id_dependencies"]}
+        assert explicit_ids["review_only"]["status"] == "no-external-text-evidence"
+        assert explicit_report["explicit_review_layouts"] == ["review_host"]
     print("Legacy resource inventory self-test passed")
 
 
@@ -242,12 +257,14 @@ def main():
     parser.add_argument("--root", type=Path, default=Path("."))
     parser.add_argument("--output", type=Path, default=Path("legacy-resource-inventory.json"))
     parser.add_argument("--self-test", action="store_true")
+    parser.add_argument("--review-layout", action="append", default=[],
+                        help="Include a named layout in ID analysis despite textual references; repeatable")
     args = parser.parse_args()
     if args.self_test:
         self_test()
         return
     root = args.root.resolve()
-    report = inspect(root, tracked(root))
+    report = inspect(root, tracked(root), review_layouts=args.review_layout)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     counts = collections.Counter((r["type"], r["status"]) for r in report["resources"])

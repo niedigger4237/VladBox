@@ -26,7 +26,7 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p audit-output
-          python3 buildScript/test/legacy_resource_audit.py --output audit-output/legacy-resource-inventory.json | tee audit-output/summary.txt
+          python3 buildScript/test/legacy_resource_audit.py --review-layout layout_logcat --output audit-output/legacy-resource-inventory.json | tee audit-output/summary.txt
           cat audit-output/summary.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Code inventory fixture self-test
         run: python3 buildScript/test/legacy_code_audit.py --self-test
