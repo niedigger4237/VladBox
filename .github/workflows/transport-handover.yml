@@ -5,6 +5,7 @@ on:
       - audit/transport-handover
     paths:
       - app/src/main/java/io/nekohasekai/sagernet/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootDaemon.kt
       - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**

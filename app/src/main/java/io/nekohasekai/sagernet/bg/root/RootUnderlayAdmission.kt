@@ -12,6 +12,14 @@ internal object RootUnderlayAdmission {
             if (wireGuardRecovery) change.sameInterfaceName else null
     }
 
+    /** Only the exact owned boot supervisor path determines its paired config. */
+    fun bootCorePath(daemon: String, bootDaemon: String, runtimeDaemon: String,
+                     bootCore: String, runtimeCore: String): String? = when (daemon) {
+        bootDaemon -> bootCore
+        runtimeDaemon -> runtimeCore
+        else -> null
+    }
+
     /** Called on the configuration passed to the successfully launched bundled
      * core, not on a preference or an untrusted raw configuration. */
     fun generalRescan(config: String, expectedSecret: String): Boolean = runCatching {

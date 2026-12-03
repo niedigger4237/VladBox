@@ -19,6 +19,17 @@ class RootUnderlayAdmissionTest {
         assertFalse(RootUnderlayAdmission.generalRescan("invalid", "test-secret"))
     }
 
+    @Test fun bootConfigPairMustMatchOwnedSupervisorPath() {
+        fun path(daemon: String) = RootUnderlayAdmission.bootCorePath(
+            daemon, "/boot/asteriskd.json", "/boot/runtime-asteriskd.json",
+            "/boot/config.json", "/boot/runtime-config.json"
+        )
+        assertEquals("/boot/config.json", path("/boot/asteriskd.json"))
+        assertEquals("/boot/runtime-config.json", path("/boot/runtime-asteriskd.json"))
+        assertNull(path("/run/asteriskd.json"))
+        assertNull(path("/boot/../boot/asteriskd.json"))
+    }
+
     @Test fun observerAdmissionPreservesWireGuardAndAvoidsDuplicateSenders() {
         for (wg in listOf(false, true)) for (general in listOf(false, true)) {
             val observation = RootUnderlayAdmission.Observation(wg, general)

@@ -44,7 +44,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     private var serviceControlArmed = false
     private var supervisorPid = 0
     private var supervisorMode = ""
-    // Set only by a successful interactive native launch; never infer from settings.
+    // Set by successful launch or verified running boot adoption, never settings alone.
     private var generalUnderlayEligible = false
     private var tunNetworkMonitor: RootTunNetworkMonitor? = null
 
@@ -212,9 +212,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (config.externalIndex.any { it.chain.isNotEmpty() }) return@withContext false
         val live = RootDaemon.adoptBoot(profile.id, !profile.isRawCoreConfig())
             ?: return@withContext false
-        // Do not expand observation for an adopted executable until its
-        // actual capabilities are verified. Preserve existing WG behavior.
-        generalUnderlayEligible = false
+        // Optional proof failure leaves existing WG/native monitor behavior intact.
+        generalUnderlayEligible = live.generalUnderlayEligible
         supervisorPid = live.pid
         supervisorMode = live.mode.wire
         serviceControlArmed = live.serviceControl

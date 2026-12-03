@@ -347,6 +347,7 @@ object RootDaemon {
     internal data class BootSession(
         val pid: Int, val mode: Mode, val waiting: Boolean,
         val serviceControl: Boolean, val configPath: String, val revision: String,
+        val generalUnderlayEligible: Boolean = false,
     )
 
     internal fun bootSnapshotRevision(profileId: Long): String? = runCatching {
@@ -397,6 +398,31 @@ object RootDaemon {
         BootSession(pid, mode, waiting, armed, path, revision)
     }.getOrNull()
 
+    /** Optional, read-only proof for expanding observation after boot adoption.
+     * A staged executable can differ from the installed APK after an update.
+     * Compare the running image, not a saved core selection or path alone. */
+    private fun adoptedGeneralUnderlay(live: BootSession, daemon: com.google.gson.JsonObject): Boolean = runCatching {
+        val bundled = RootCore.bundled
+        val staged = "${RootCore.BASE}/bin/libsingbox.so"
+        val expectedConfig = RootUnderlayAdmission.bootCorePath(
+            live.configPath, RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath,
+            RootBoot.bootCoreConfigPath, RootBoot.runtimeBootCorePath
+        ) ?: return false
+        if (daemon.get("coreExecutablePath")?.asString != staged ||
+            daemon.get("coreConfigPath")?.asString != expectedConfig) return false
+        val pid = recoveryCorePid(live.pid, live.mode.wire) ?: return false
+        val proof = RootShell.read(
+            "cmp -s ${RootShell.q(bundled)} /proc/$pid/exe && " +
+                "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fxq ${RootShell.q(expectedConfig)}",
+            timeoutMs = 5000
+        )
+        if (!proof.ok) return false
+        val coreConfig = RootShell.read("cat ${RootShell.q(expectedConfig)}", timeoutMs = 3000)
+        if (!coreConfig.ok || !RootUnderlayAdmission.generalRescan(
+                coreConfig.out, io.nekohasekai.sagernet.bg.proto.ClashApiSecret.value)) return false
+        recoveryCorePid(live.pid, live.mode.wire) == pid && RootBootInputs.matches(live.revision)
+    }.getOrDefault(false)
+
     /** Transfer autonomous downstream ownership only after a verified discovery.
      * No start, shutdown, publication, or log truncation is performed here. */
     @Synchronized
@@ -408,9 +434,10 @@ object RootDaemon {
         if (candidate.revision != live.revision || candidate.mode != live.mode) return null
         val config = RootShell.read("cat ${RootShell.q(live.configPath)}", timeoutMs = 3000)
         if (!config.ok) return null
-        val network = runCatching {
-            com.google.gson.JsonParser.parseString(config.out).asJsonObject.getAsJsonObject("network")
+        val daemon = runCatching {
+            com.google.gson.JsonParser.parseString(config.out).asJsonObject
         }.getOrNull() ?: return null
+        val network = runCatching { daemon.getAsJsonObject("network") }.getOrNull() ?: return null
         val ipv6 = network.get("enableIpv6")?.asBoolean == true
         val blocked = network.get("disableSystemIpv6")?.asBoolean == true
         // The autonomous configuration uses native selectors except for exact TUN
@@ -427,7 +454,8 @@ object RootDaemon {
         val health = sessionHealth(live.pid, live.mode.wire)
         if (!RootBootInputs.matches(live.revision)) return null
         val waiting = RootBootAdoptionPolicy.waiting(health, live.serviceControl) ?: return null
-        val adopted = live.copy(waiting = waiting)
+        val generalUnderlayEligible = managed && !waiting && adoptedGeneralUnderlay(live, daemon)
+        val adopted = live.copy(waiting = waiting, generalUnderlayEligible = generalUnderlayEligible)
         hotTetherEnabled = false
         hotTetherServiceControl = adopted.serviceControl
         appliedDownstreams = initial
