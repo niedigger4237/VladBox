@@ -53,4 +53,16 @@ class RootUnderlayIdentityTest {
         org.junit.Assert.assertFalse(identity.observe(RootUnderlayState.Absent)!!.requestsRescan)
         org.junit.Assert.assertTrue(identity.observe(b)!!.requestsRescan)
     }
+
+    @Test fun sameInterfaceHintRequiresTwoVerifiedDifferentHandles() {
+        val identity = RootUnderlayIdentity()
+        val a = RootUnderlayState.Present(101L, "rmnet_data1")
+        val b = RootUnderlayState.Present(202L, "rmnet_data1")
+        assertNull(identity.observe(a)!!.sameInterfaceName)
+        assertEquals("rmnet_data1", identity.observe(b)!!.sameInterfaceName)
+        assertNull(identity.observe(b))
+        assertNull(identity.observe(b.copy(interfaceName = "rmnet_data4"))!!.sameInterfaceName)
+        assertNull(identity.observe(RootUnderlayState.Absent)!!.sameInterfaceName)
+        assertNull(identity.observe(a)!!.sameInterfaceName)
+    }
 }

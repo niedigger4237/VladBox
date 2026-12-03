@@ -28,7 +28,7 @@ bash "$ROOT/libcore/verify_utls.sh" "$SB"
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^(TestNieFigger(NetworkPauseRecovery|PlatformMonitorNoPause)|TestDisconnectedTCPHalfClose)$' -v ./route )
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerRootDial' -v ./common/dialer )
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerRootBind' -v ./protocol/wireguard )
-( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -tags "$TAGS" -run '^TestNieFiggerUnderlayHintAdmission$' -v ./experimental/clashapi )
+( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -race -count=1 -tags "$TAGS" -run '^TestNieFiggerUnderlayHint' -v ./experimental/clashapi )
 ( cd "$SB" && GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 go test -count=1 -tags "$TAGS" -run '^TestNieFiggerAndroidNetworkRefresh' -v ./adapter )
 
 # Test the actual selected WireGuard dependency, including byte order and packet offset.

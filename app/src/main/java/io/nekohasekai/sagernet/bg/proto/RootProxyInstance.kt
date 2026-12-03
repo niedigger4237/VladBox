@@ -245,7 +245,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                             }
                             if (pid != null && current) {
                                 val sequence = android.os.SystemClock.elapsedRealtimeNanos()
-                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence) }.getOrDefault(false)
+                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence, change.sameInterfaceName) }.getOrDefault(false)
                                 if (applied) Logs.i("ROOT underlay: native rescan hint accepted")
                             }
                         }

@@ -12,6 +12,16 @@ internal class RootUnderlayIdentity {
         // Initial baseline and loss are not restart requests. A verified return
         // or changed physical identity is only a native rescan hint.
         val requestsRescan: Boolean get() = previous != null && current is RootUnderlayState.Present
+
+        // Only a confirmed handle replacement on the same named interface
+        // may refill an existing failure; absence and rename only request scan.
+        val sameInterfaceName: String? get() {
+            val before = previous as? RootUnderlayState.Present ?: return null
+            val after = current as? RootUnderlayState.Present ?: return null
+            return after.interfaceName.takeIf {
+                it == before.interfaceName && after.handle != before.handle
+            }
+        }
     }
 
     private var last: RootUnderlayState? = null

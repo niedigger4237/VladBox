@@ -18,10 +18,11 @@ internal object RootRecoveryPower {
         return sendRequest(PATH, body)
     }
 
-    fun sendUnderlay(pid: Int, sequence: Long): Boolean {
+    fun sendUnderlay(pid: Int, sequence: Long, sameInterface: String?): Boolean {
         if (pid <= 0 || sequence <= 0) return false
-        return sendRequest("/nf/recovery/underlay",
-            JSONObject().put("pid", pid).put("sequence", sequence).toString())
+        val body = JSONObject().put("pid", pid).put("sequence", sequence)
+        if (sameInterface != null) body.put("same_interface", sameInterface)
+        return sendRequest("/nf/recovery/underlay", body.toString())
     }
 
     private fun sendRequest(path: String, body: String): Boolean {

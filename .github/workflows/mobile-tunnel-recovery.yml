@@ -17,6 +17,11 @@ on:
       - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - .github/workflows/mobile-tunnel-recovery.yml
   workflow_dispatch:
+    inputs:
+      full_apk:
+        description: "Build signed ARM64 APK at a verification checkpoint"
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -24,7 +29,7 @@ jobs:
     uses: ./.github/workflows/preview.yml
     with:
       fast: true
-      compile_only: false
+      compile_only: ${{ github.event_name != 'workflow_dispatch' || !inputs.full_apk }}
       run_unit_tests: true
       force_core_rebuild: false
     secrets: inherit
