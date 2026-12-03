@@ -256,3 +256,63 @@ func TestNieFiggerXHTTPHandoverH1PoolConcurrentClose(t *testing.T) {
         nfTestUploadClosed(t,peer)
     }
 }
+
+func TestNieFiggerXHTTPHandoverPacketDelayCancellation(t *testing.T) {
+    ctx,cancel := context.WithCancel(context.Background())
+    defer cancel()
+    if !nfWaitPacketUpload(ctx,0) { t.Fatal("live immediate upload rejected") }
+    result := make(chan bool,1)
+    go func(){ result <- nfWaitPacketUpload(ctx,time.Hour) }()
+    cancel()
+    select {
+    case ok := <-result:
+        if ok { t.Fatal("canceled upload admitted") }
+    case <-time.After(time.Second): t.Fatal("upload delay ignored cancellation")
+    }
+    if nfWaitPacketUpload(ctx,0) { t.Fatal("canceled immediate upload admitted") }
+}
+
+func TestNieFiggerXHTTPHandoverPacketCancellationKeepsSharedClient(t *testing.T) {
+    entered := make(chan struct{})
+    dialer := nfTestStreamDialer(func(r *http.Request) (*http.Response,error) {
+        close(entered)
+        <-r.Context().Done()
+        return nil,r.Context().Err()
+    })
+    ctx,cancel := context.WithCancel(context.Background())
+    defer cancel()
+    result := make(chan error,1)
+    go func(){ result <- dialer.PostPacket(ctx,"https://example.invalid/","session","1",nil) }()
+    select { case <-entered: case <-time.After(2*time.Second): t.Fatal("POST not started") }
+    cancel()
+    select {
+    case err := <-result:
+        if !errors.Is(err,context.Canceled) { t.Fatalf("POST error %v",err) }
+    case <-time.After(2*time.Second): t.Fatal("POST ignored cancellation")
+    }
+    if dialer.IsClosed() { t.Fatal("one canceled POST retired shared client") }
+}
+
+func TestNieFiggerXHTTPHandoverH1PacketDialCancellation(t *testing.T) {
+    entered := make(chan struct{})
+    dialer := &DefaultDialerClient{
+        options: &option.V2RayXHTTPBaseOptions{},
+        httpVersion: "1.1",
+        dialUploadConn: func(ctx context.Context)(net.Conn,error) {
+            close(entered)
+            <-ctx.Done()
+            return nil,ctx.Err()
+        },
+    }
+    ctx,cancel := context.WithCancel(context.Background())
+    defer cancel()
+    result := make(chan error,1)
+    go func(){ result <- dialer.PostPacket(ctx,"http://example.invalid/","session","1",nil) }()
+    select { case <-entered: case <-time.After(2*time.Second): t.Fatal("H1 dial not started") }
+    cancel()
+    select {
+    case err := <-result:
+        if !errors.Is(err,context.Canceled) { t.Fatalf("H1 dial error %v",err) }
+    case <-time.After(2*time.Second): t.Fatal("H1 dial ignored cancellation")
+    }
+}

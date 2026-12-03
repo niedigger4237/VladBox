@@ -1,0 +1,331 @@
+diff --git a/transport/v2rayxhttp/client.go b/transport/v2rayxhttp/client.go
+--- a/transport/v2rayxhttp/client.go
++++ b/transport/v2rayxhttp/client.go
+@@ -212,66 +212,86 @@
+ 	// uploadWriter wrapper, exact size limits can be enforced
+ 	// uploadPipeReader, uploadPipeWriter := pipe.New(pipe.WithSizeLimit(maxUploadSize - 1))
+ 	uploadPipeReader, uploadPipeWriter := pipe.New(pipe.WithSizeLimit(max(0, maxUploadSize-buf.Size)))
+-	conn.writer = uploadWriter{
+-		uploadPipeWriter,
+-		maxUploadSize,
+-	}
+-	go func() {
+-		var seq int64
+-		var lastWrite time.Time
+-		dynamicHTTPClient := httpClient
+-		dynamicXmuxClient := xmuxClient
+-		for {
+-			// by offloading the uploads into a buffered pipe, multiple conn.Write
+-			// calls get automatically batched together into larger POST requests.
+-			// without batching, bandwidth is extremely limited.
+-			remainder, err := uploadPipeReader.ReadMultiBuffer()
+-			if err != nil {
+-				break
+-			}
+-			doSplit := atomic.Bool{}
+-			for doSplit.Store(true); doSplit.Load(); {
+-				var chunk buf.MultiBuffer
+-				remainder, chunk = buf.SplitSize(remainder, maxUploadSize)
+-				if chunk.IsEmpty() {
+-					break
+-				}
+-				wroteRequest := done.New()
+-				ctx := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+-					WroteRequest: func(httptrace.WroteRequestInfo) {
+-						wroteRequest.Close()
+-					},
+-				})
+-				seqStr := strconv.FormatInt(seq, 10)
+-				seq += 1
+-				if scMinPostsIntervalMs.From > 0 {
+-					time.Sleep(time.Duration(scMinPostsIntervalMs.Rand())*time.Millisecond - time.Since(lastWrite))
+-				}
+-				lastWrite = time.Now()
+-				if dynamicXmuxClient != nil && (dynamicXmuxClient.LeftRequests.Add(-1) <= 0 ||
+-					(dynamicXmuxClient.UnreusableAt != time.Time{} && lastWrite.After(dynamicXmuxClient.UnreusableAt))) {
+-					dynamicHTTPClient, dynamicXmuxClient = c.getHTTPClient()
+-				}
+-				go func(hClient DialerClient) {
+-					err := hClient.PostPacket(
+-						ctx,
+-						requestURL.String(),
+-						sessionId,
+-						seqStr,
+-						chunk,
+-					)
+-					wroteRequest.Close()
+-					if err != nil {
+-						uploadPipeReader.Interrupt()
+-						doSplit.Store(false)
+-					}
+-				}(dynamicHTTPClient)
+-				if _, ok := dynamicHTTPClient.(*DefaultDialerClient); ok {
+-					<-wroteRequest.Wait()
+-				}
+-			}
+-		}
+-	}()
++	conn.writer = uploadWriter{
++		uploadPipeWriter,
++		maxUploadSize,
++	}
++	// Packet-up uploads belong to the logical stream, not the dial context.
++	uploadCtx, cancelUploads := context.WithCancel(context.WithoutCancel(ctx))
++	previousClose := conn.onClose
++	conn.onClose = func() {
++		cancelUploads()
++		uploadPipeReader.Interrupt()
++		previousClose()
++	}
++	download := conn.reader
++	go func() {
++		var seq int64
++		var lastWrite time.Time
++		dynamicHTTPClient := httpClient
++		dynamicXmuxClient := xmuxClient
++		for uploadCtx.Err() == nil {
++			// by offloading the uploads into a buffered pipe, multiple conn.Write
++			// calls get automatically batched together into larger POST requests.
++			// without batching, bandwidth is extremely limited.
++			remainder, err := uploadPipeReader.ReadMultiBuffer()
++			if err != nil {
++				break
++			}
++			for uploadCtx.Err() == nil {
++				var chunk buf.MultiBuffer
++				remainder, chunk = buf.SplitSize(remainder, maxUploadSize)
++				if chunk.IsEmpty() {
++					break
++				}
++				wroteRequest := done.New()
++				requestCtx := httptrace.WithClientTrace(uploadCtx, &httptrace.ClientTrace{
++					WroteRequest: func(httptrace.WroteRequestInfo) {
++						wroteRequest.Close()
++					},
++				})
++				seqStr := strconv.FormatInt(seq, 10)
++				seq += 1
++				if scMinPostsIntervalMs.From > 0 {
++					if !nfWaitPacketUpload(uploadCtx, time.Duration(scMinPostsIntervalMs.Rand())*time.Millisecond - time.Since(lastWrite)) {
++						buf.ReleaseMulti(chunk)
++						break
++					}
++				}
++				if uploadCtx.Err() != nil {
++					buf.ReleaseMulti(chunk)
++					break
++				}
++				lastWrite = time.Now()
++				if dynamicXmuxClient != nil && (dynamicXmuxClient.LeftRequests.Add(-1) <= 0 ||
++					(dynamicXmuxClient.UnreusableAt != time.Time{} && lastWrite.After(dynamicXmuxClient.UnreusableAt))) {
++					dynamicHTTPClient, dynamicXmuxClient = c.getHTTPClient()
++				}
++				go func(hClient DialerClient) {
++					err := hClient.PostPacket(
++						requestCtx,
++						requestURL.String(),
++						sessionId,
++						seqStr,
++						chunk,
++					)
++					wroteRequest.Close()
++					if err != nil {
++						cancelUploads()
++						uploadPipeReader.Interrupt()
++						_ = download.Close()
++					}
++				}(dynamicHTTPClient)
++				if _, ok := dynamicHTTPClient.(*DefaultDialerClient); ok {
++					select {
++					case <-wroteRequest.Wait():
++					case <-uploadCtx.Done():
++					}
++				}
++			}
++			buf.ReleaseMulti(remainder)
++		}
++	}()
+ 	return &conn, nil
+ }
+ 
+diff --git a/transport/v2rayxhttp/dialer.go b/transport/v2rayxhttp/dialer.go
+--- a/transport/v2rayxhttp/dialer.go
++++ b/transport/v2rayxhttp/dialer.go
+@@ -146,77 +146,82 @@
+ 	}
+ }
+ 
+-func (c *DefaultDialerClient) PostPacket(ctx context.Context, url string, sessionId string, seqStr string, payload buf.MultiBuffer) error {
+-	method := c.options.GetNormalizedUplinkHTTPMethod()
+-	req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), method, url, nil)
+-	if err != nil {
+-		return err
+-	}
+-	FillPacketRequest(req, sessionId, seqStr, payload, c.options)
+-	if c.httpVersion != "1.1" {
+-		resp, err := c.client.Do(req)
+-		if err != nil {
+-			c.Close()
+-			return err
+-		}
+-		io.Copy(io.Discard, resp.Body)
+-		defer resp.Body.Close()
+-		if resp.StatusCode != 200 {
+-			return E.New("bad status code: ", resp.Status)
+-		}
+-	} else {
+-		// stringify the entire HTTP/1.1 request so it can be
+-		// safely retried. if instead req.Write is called multiple
+-		// times, the body is already drained after the first
+-		// request
+-		requestBuff := new(bytes.Buffer)
+-		requestBuff.Grow(512 + int(req.ContentLength))
+-		common.Must(req.Write(requestBuff))
+-		for {
+-			h1UploadConn, err := c.uploadRawPool.take()
+-			if err != nil { return err }
+-			newConnection := h1UploadConn == nil
+-			if newConnection {
+-				newConn, err := c.dialUploadConn(context.WithoutCancel(ctx))
+-				if err != nil {
+-					return err
+-				}
+-				h1UploadConn = NewH1Conn(newConn)
+-				if !c.uploadRawPool.adopt(h1UploadConn) { return net.ErrClosed }
+-			} else {
+-
+-				// TODO: Replace 0 here with a config value later
+-				// Or add some other condition for optimization purposes
+-				if h1UploadConn.UnreadedResponsesCount > 0 {
+-					resp, err := http.ReadResponse(h1UploadConn.RespBufReader, req)
+-					if err != nil {
+-						c.uploadRawPool.discard(h1UploadConn)
+-						c.Close()
+-						return fmt.Errorf("error while reading response: %s", err.Error())
+-					}
+-					_, readErr := io.Copy(io.Discard, resp.Body)
+-					_ = resp.Body.Close()
+-					if readErr != nil || resp.StatusCode != 200 {
+-						c.uploadRawPool.discard(h1UploadConn)
+-						if readErr != nil { return readErr }
+-						return fmt.Errorf("got non-200 error response code: %d", resp.StatusCode)
+-					}
+-				}
+-			}
+-			n, err := h1UploadConn.Write(requestBuff.Bytes())
+-			if err == nil && n != requestBuff.Len() { err = io.ErrShortWrite }
+-			if err == nil {
+-				c.uploadRawPool.release(h1UploadConn)
+-				break
+-			}
+-			c.uploadRawPool.discard(h1UploadConn)
+-			// Preserve stale pooled-socket retry only before any bytes were
+-			// written. Never replay a partially submitted application request.
+-			if newConnection || n != 0 { return err }
+-		}
+-	}
+-	return nil
+-}
++func (c *DefaultDialerClient) PostPacket(ctx context.Context, url string, sessionId string, seqStr string, payload buf.MultiBuffer) error {
++	method := c.options.GetNormalizedUplinkHTTPMethod()
++	req, err := http.NewRequestWithContext(ctx, method, url, nil)
++	if err != nil {
++		buf.ReleaseMulti(payload)
++		return err
++	}
++	FillPacketRequest(req, sessionId, seqStr, payload, c.options)
++	if err := ctx.Err(); err != nil { return err }
++	if c.IsClosed() { return net.ErrClosed }
++	if c.httpVersion != "1.1" {
++		resp, err := c.client.Do(req)
++		if err != nil {
++			// Cancellation of one logical stream must not retire shared XMUX.
++			if ctx.Err() == nil { c.Close() }
++			return err
++		}
++		_, readErr := io.Copy(io.Discard, resp.Body)
++		_ = resp.Body.Close()
++		if readErr != nil { return readErr }
++		if resp.StatusCode != 200 {
++			return E.New("bad status code: ", resp.Status)
++		}
++	} else {
++		// stringify the entire HTTP/1.1 request so it can be
++		// safely retried. if instead req.Write is called multiple
++		// times, the body is already drained after the first
++		// request
++		requestBuff := new(bytes.Buffer)
++		requestBuff.Grow(512 + int(req.ContentLength))
++		common.Must(req.Write(requestBuff))
++		for {
++			h1UploadConn, err := c.uploadRawPool.take()
++			if err != nil { return err }
++			newConnection := h1UploadConn == nil
++			if newConnection {
++				newConn, err := c.dialUploadConn(ctx)
++				if err != nil {
++					return err
++				}
++				h1UploadConn = NewH1Conn(newConn)
++				if !c.uploadRawPool.adopt(h1UploadConn) { return net.ErrClosed }
++			} else {
++
++				// TODO: Replace 0 here with a config value later
++				// Or add some other condition for optimization purposes
++				if h1UploadConn.UnreadedResponsesCount > 0 {
++					resp, err := http.ReadResponse(h1UploadConn.RespBufReader, req)
++					if err != nil {
++						c.uploadRawPool.discard(h1UploadConn)
++						c.Close()
++						return fmt.Errorf("error while reading response: %s", err.Error())
++					}
++					_, readErr := io.Copy(io.Discard, resp.Body)
++					_ = resp.Body.Close()
++					if readErr != nil || resp.StatusCode != 200 {
++						c.uploadRawPool.discard(h1UploadConn)
++						if readErr != nil { return readErr }
++						return fmt.Errorf("got non-200 error response code: %d", resp.StatusCode)
++					}
++				}
++			}
++			n, err := h1UploadConn.Write(requestBuff.Bytes())
++			if err == nil && n != requestBuff.Len() { err = io.ErrShortWrite }
++			if err == nil {
++				c.uploadRawPool.release(h1UploadConn)
++				break
++			}
++			c.uploadRawPool.discard(h1UploadConn)
++			// Preserve stale pooled-socket retry only before any bytes were
++			// written. Never replay a partially submitted application request.
++			if newConnection || n != 0 { return err }
++		}
++	}
++	return nil
++}
+ 
+ type WaitReadCloser struct {
+ 	wait   *done.Instance
+diff --git a/transport/v2rayxhttp/nf_packet_upload.go b/transport/v2rayxhttp/nf_packet_upload.go
+new file mode 100644
+--- /dev/null
++++ b/transport/v2rayxhttp/nf_packet_upload.go
+@@ -0,0 +1,19 @@
++package xhttp
++
++import (
++    "context"
++    "time"
++)
++
++func nfWaitPacketUpload(ctx context.Context, delay time.Duration) bool {
++    if ctx.Err() != nil { return false }
++    if delay <= 0 { return true }
++    timer := time.NewTimer(delay)
++    defer timer.Stop()
++    select {
++    case <-ctx.Done():
++        return false
++    case <-timer.C:
++        return ctx.Err() == nil
++    }
++}
