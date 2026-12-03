@@ -9,22 +9,55 @@ on:
       - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**
+      - buildScript/test/transport-jvm/**
+      - buildScript/test/root_service_handoff.*
       - libcore/**
       - .github/workflows/transport-handover.yml
   workflow_dispatch:
-    inputs:
-      full_apk:
-        description: Build signed ARM64 APK at a device checkpoint
-        type: boolean
-        default: false
 permissions:
   contents: read
 jobs:
-  preview:
-    uses: ./.github/workflows/preview.yml
-    with:
-      fast: true
-      compile_only: ${{ github.event_name != 'workflow_dispatch' || !inputs.full_apk }}
-      run_unit_tests: true
-      force_core_rebuild: false
-    secrets: inherit
+  go-regression:
+    name: Go host regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: transport-host-go-v1-${{ runner.os }}-${{ runner.arch }}-1.26.4-${{ hashFiles('buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/patches/**', 'buildScript/lib/core/wireguard-patches/**', 'buildScript/lib/core/sing-tun-patches/**', 'buildScript/lib/core/test_root_core_host.sh', 'libcore/testdata/**', 'libcore/verify_utls.sh') }}
+          restore-keys: |
+            transport-host-go-v1-${{ runner.os }}-${{ runner.arch }}-1.26.4-
+      - name: Prepare exact patched sources
+        env:
+          NF_HOST_REGRESSION: '1'
+          GOTOOLCHAIN: local
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Run host regressions
+        env:
+          GOTOOLCHAIN: local
+        run: bash buildScript/lib/core/test_root_core_host.sh
+  underlay-regression:
+    name: JVM underlay regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run isolated JVM tests (no Android plugin)
+        run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
+  root-regression:
+    name: ROOT service handoff regression tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash buildScript/test/root_service_handoff.sh

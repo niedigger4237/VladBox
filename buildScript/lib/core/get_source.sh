@@ -1,7 +1,9 @@
 #!/bin/bash
 set -e
 
-source "buildScript/init/env.sh"
+if [ "${NF_HOST_REGRESSION:-0}" != 1 ]; then
+  source "buildScript/init/env.sh"
+fi
 ENV_NB4A=1
 source "buildScript/lib/core/get_source_env.sh"
 ROOT="$(pwd)"
@@ -98,6 +100,11 @@ cp "$ROOT/libcore/testdata/reality_mldsa_test.go" sing-box/common/tls/niefigger_
 cp "$ROOT/libcore/testdata/vless_record_test.go" sing-box/protocol/vless/encryption/niefigger_record_test.go
 cp "$ROOT/libcore/testdata/xhttp_auto_test.go" sing-box/transport/v2rayxhttp/niefigger_auto_test.go
 cp "$ROOT/libcore/testdata/network_pause_test.go" sing-box/route/niefigger_network_pause_test.go
+
+if [ "${NF_HOST_REGRESSION:-0}" = 1 ]; then
+  popd
+  exit 0
+fi
 
 ####  libneko
 
