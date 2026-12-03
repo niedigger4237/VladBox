@@ -48,7 +48,10 @@ import java.util.*
 class BackupFragment : NamedFragment() {
 
     override fun onCreateView(inflater: android.view.LayoutInflater, container: android.view.ViewGroup?, savedInstanceState: Bundle?): View =
-        android.widget.FrameLayout(requireContext())
+        ComposeView(requireContext()).apply {
+            layoutParams = android.view.ViewGroup.LayoutParams(-1, -1)
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        }
 
     override fun name0() = app.getString(R.string.backup)
 
@@ -84,84 +87,78 @@ class BackupFragment : NamedFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val root = view as android.view.ViewGroup
-        root.removeAllViews()
-        root.setPadding(0, 0, 0, 0)
-        root.addView(ComposeView(requireContext()).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent {
-                HubTheme {
-                    var profiles by rememberSaveable { mutableStateOf(true) }
-                    var rules by rememberSaveable { mutableStateOf(true) }
-                    var settings by rememberSaveable { mutableStateOf(true) }
-                    var assets by rememberSaveable { mutableStateOf(false) }
-                    var busy by remember { mutableStateOf(false) }
-                    var reset by rememberSaveable { mutableStateOf(false) }
-                    Column(Modifier.fillMaxSize()) {
-                        VladTopAppBar(title = stringResource(R.string.backup), onNavigation = {
-                            (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START)
-                        })
-                        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(stringResource(R.string.action_export), style = MaterialTheme.typography.titleLarge)
-                                    BackupChoice(stringResource(R.string.backup_groups_and_configurations), profiles, !busy) { profiles = it }
-                                    BackupChoice(stringResource(R.string.backup_rules), rules, !busy) { rules = it }
-                                    BackupChoice(stringResource(R.string.backup_settings), settings, !busy) { settings = it }
-                                    BackupChoice(stringResource(R.string.backup_assets), assets, !busy) { assets = it }
-                                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        Button(onClick = {
-                                            busy = true
-                                            prepareBackup(profiles, rules, settings, assets, false) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
-                                            Text(stringResource(R.string.action_export))
-                                        }
-                                        FilledTonalButton(onClick = {
-                                            busy = true
-                                            prepareBackup(profiles, rules, settings, assets, true) { busy = false }
-                                        }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
-                                            Text(stringResource(R.string.share))
-                                        }
+        (view as ComposeView).setContent {
+            HubTheme {
+                var profiles by rememberSaveable { mutableStateOf(true) }
+                var rules by rememberSaveable { mutableStateOf(true) }
+                var settings by rememberSaveable { mutableStateOf(true) }
+                var assets by rememberSaveable { mutableStateOf(false) }
+                var busy by remember { mutableStateOf(false) }
+                var reset by rememberSaveable { mutableStateOf(false) }
+                Column(Modifier.fillMaxSize()) {
+                    VladTopAppBar(title = stringResource(R.string.backup), onNavigation = {
+                        (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START)
+                    })
+                    Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(stringResource(R.string.action_export), style = MaterialTheme.typography.titleLarge)
+                                BackupChoice(stringResource(R.string.backup_groups_and_configurations), profiles, !busy) { profiles = it }
+                                BackupChoice(stringResource(R.string.backup_rules), rules, !busy) { rules = it }
+                                BackupChoice(stringResource(R.string.backup_settings), settings, !busy) { settings = it }
+                                BackupChoice(stringResource(R.string.backup_assets), assets, !busy) { assets = it }
+                                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(onClick = {
+                                        busy = true
+                                        prepareBackup(profiles, rules, settings, assets, false) { busy = false }
+                                    }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.action_export))
+                                    }
+                                    FilledTonalButton(onClick = {
+                                        busy = true
+                                        prepareBackup(profiles, rules, settings, assets, true) { busy = false }
+                                    }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
+                                        Text(stringResource(R.string.share))
                                     }
                                 }
                             }
-                            Card(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Text(stringResource(R.string.backup_import), style = MaterialTheme.typography.titleLarge)
-                                    Text(stringResource(R.string.backup_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    FilledTonalButton(onClick = { startFilesForResult(importFile, "*/*") },
-                                        enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-                                        Text(stringResource(R.string.action_import_file))
-                                    }
-                                }
-                            }
-                            OutlinedCard(Modifier.fillMaxWidth()) {
-                                Column(Modifier.padding(16.dp)) {
-                                    TextButton(onClick = { reset = true }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
-                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                                        Text(stringResource(R.string.reset_settings))
-                                    }
-                                }
-                            }
-                            Spacer(Modifier.height(160.dp))
                         }
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Text(stringResource(R.string.backup_import), style = MaterialTheme.typography.titleLarge)
+                                Text(stringResource(R.string.backup_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                FilledTonalButton(onClick = { startFilesForResult(importFile, "*/*") },
+                                    enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                                    Text(stringResource(R.string.action_import_file))
+                                }
+                            }
+                        }
+                        OutlinedCard(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                TextButton(onClick = { reset = true }, enabled = !busy, modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+                                    Text(stringResource(R.string.reset_settings))
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(160.dp))
                     }
-                    if (reset) androidx.compose.material3.AlertDialog(
-                        onDismissRequest = { reset = false },
-                        title = { Text(stringResource(R.string.confirm)) },
-                        text = { Text(stringResource(R.string.reset_settings_message)) },
-                        confirmButton = { TextButton(onClick = {
-                            reset = false
-                            DataStore.configurationStore.reset()
-                            triggerFullRestart(requireContext())
-                        }) { Text(stringResource(R.string.yes)) } },
-                        dismissButton = { TextButton(onClick = { reset = false }) { Text(stringResource(R.string.no)) } }
-                    )
                 }
+                if (reset) androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { reset = false },
+                    title = { Text(stringResource(R.string.confirm)) },
+                    text = { Text(stringResource(R.string.reset_settings_message)) },
+                    confirmButton = { TextButton(onClick = {
+                        reset = false
+                        DataStore.configurationStore.reset()
+                        triggerFullRestart(requireContext())
+                    }) { Text(stringResource(R.string.yes)) } },
+                    dismissButton = { TextButton(onClick = { reset = false }) { Text(stringResource(R.string.no)) } }
+                )
             }
-        }, android.view.ViewGroup.LayoutParams(-1, -1))
+        }
     }
 
     @Composable

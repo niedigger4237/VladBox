@@ -10,6 +10,7 @@ on:
       - app/proguard-rules.pro
       - buildScript/test/legacy_r8_audit.py
       - app/src/main/java/io/nekohasekai/sagernet/ui/LogcatFragment.kt
+      - app/src/main/java/io/nekohasekai/sagernet/ui/BackupFragment.kt
       - app/src/main/res/layout/layout_logcat.xml
   workflow_dispatch:
 permissions:
