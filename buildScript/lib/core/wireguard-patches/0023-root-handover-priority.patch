@@ -1,0 +1,31 @@
+diff --git a/device/nf_handshake_recovery.go b/device/nf_handshake_recovery.go
+--- a/device/nf_handshake_recovery.go
++++ b/device/nf_handshake_recovery.go
+@@ -38,6 +38,9 @@
+ 			nfRequestInterfaceCheck(device.nfHandshakeRecoveryContext, time.Now())
+ 		}
++		if nfRootHandoverPending(device.nfHandshakeRecoveryContext) {
++			return
++		}
+ 		// Ordinary recovery keeps its existing generation, pause and epoch fences.
+ 		// The native monitor owns any subsequent interface-change notification.
+ 		if device.nfTryRecoveryRestart(peer, epoch, generation) {
+ 			return
+@@ -92,6 +95,7 @@
+ 	if ctx.Err() != nil || device.nfRecoveryPaused() || (!retry && !peer.nfHandshake.isCandidate(epoch)) {
+ 		return current, false, false
+ 	}
++	if nfRootHandoverPending(ctx) { return current, false, false }
+ 	// The fourth or later candidate can meet the restart threshold.
+ 	// The short repair retry belongs to the same rebind operation.
+ 	if !retry {
+diff --git a/device/nf_handshake_restart.go b/device/nf_handshake_restart.go
+--- a/device/nf_handshake_restart.go
++++ b/device/nf_handshake_restart.go
+@@ -43,5 +43,5 @@
+ 	device.peers.RUnlock()
+ 	if !owned || !peer.nfHandshake.isCandidate(epoch) ||
+-		ctx.Err() != nil || device.nfRecoveryPaused() ||
++		ctx.Err() != nil || device.nfRecoveryPaused() || nfRootHandoverPending(ctx) ||
+ 		!peer.nfEscalation.claimRestart(epoch, age, now) {
+ 		device.net.Unlock()

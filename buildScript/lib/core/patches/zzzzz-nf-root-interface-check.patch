@@ -13,7 +13,7 @@ diff --git a/transport/wireguard/nf_interface_check.go b/transport/wireguard/nf_
 new file mode 100644
 --- /dev/null
 +++ b/transport/wireguard/nf_interface_check.go
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,39 @@
 +package wireguard
 +
 +import (
@@ -33,6 +33,7 @@ new file mode 100644
 +		service.FromContext[adapter.PlatformInterface](ctx) != nil {
 +		return ctx
 +	}
++	ctx = device.WithNieFiggerRootHandover(ctx, e.options.NFRootHandoverPending)
 +	manager := service.FromContext[adapter.NetworkManager](ctx)
 +	if manager == nil {
 +		return ctx

@@ -21,7 +21,7 @@ diff --git a/device/nf_interface_check_hook.go b/device/nf_interface_check_hook.
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_interface_check_hook.go
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,66 @@
 +package device
 +
 +import (
@@ -69,11 +69,30 @@ new file mode 100644
 +	}
 +	return hook.request()
 +}
++
++type nfRootHandoverKey struct{}
++
++// pending must be a nonblocking atomic read: callers may hold device locks.
++// Native handover owns this short-lived flag, never a recovery worker.
++func WithNieFiggerRootHandover(ctx context.Context, pending func() bool) context.Context {
++	if pending == nil {
++		return ctx
++	}
++	return context.WithValue(ctx, nfRootHandoverKey{}, pending)
++}
++
++func nfRootHandoverPending(ctx context.Context) bool {
++	if ctx == nil {
++		return false
++	}
++	pending, _ := ctx.Value(nfRootHandoverKey{}).(func() bool)
++	return pending != nil && pending()
++}
 diff --git a/device/nf_interface_check_hook_test.go b/device/nf_interface_check_hook_test.go
 new file mode 100644
 --- /dev/null
 +++ b/device/nf_interface_check_hook_test.go
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,77 @@
 +package device
 +
 +import (
@@ -132,5 +151,22 @@ new file mode 100644
 +	wg.Wait()
 +	if calls.Load() != 1 {
 +		t.Fatalf("concurrent admission: %d", calls.Load())
++	}
++}
++
++func TestNieFiggerInterfaceCheckHookHandoverPriority(t *testing.T) {
++	var pending atomic.Bool
++	ctx := WithNieFiggerRootHandover(context.Background(), pending.Load)
++	if nfRootHandoverPending(nil) || nfRootHandoverPending(context.Background()) ||
++		nfRootHandoverPending(ctx) {
++		t.Fatal("unconfigured or idle handover blocked recovery")
++	}
++	pending.Store(true)
++	if !nfRootHandoverPending(ctx) {
++		t.Fatal("active native handover must take priority")
++	}
++	pending.Store(false)
++	if nfRootHandoverPending(ctx) {
++		t.Fatal("finished/failed handover must release priority")
 +	}
 +}
