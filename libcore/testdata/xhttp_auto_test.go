@@ -316,3 +316,68 @@ func TestNieFiggerXHTTPHandoverH1PacketDialCancellation(t *testing.T) {
     case <-time.After(2*time.Second): t.Fatal("H1 dial ignored cancellation")
     }
 }
+
+func TestNieFiggerXHTTPHandoverH1BorrowedSocketCancellation(t *testing.T) {
+    for _, read := range []bool{false,true} {
+        name := "write"
+        if read { name = "read" }
+        t.Run(name,func(t *testing.T) {
+            var pool nfH1UploadPool
+            defer pool.close()
+            blocked,peer := nfTestUploadSocket(t)
+            other,otherPeer := nfTestUploadSocket(t)
+            if !pool.adopt(blocked) || !pool.adopt(other) { t.Fatal("admission") }
+            ctx,cancel := context.WithCancel(context.Background())
+            defer cancel()
+            entered := make(chan struct{})
+            result := make(chan error,1)
+            go func() {
+                result <- nfH1UseSocket(ctx,&pool,blocked,func()error{
+                    close(entered)
+                    if read { var b [1]byte; _,err := blocked.Read(b[:]); return err }
+                    _,err := blocked.Write([]byte("blocked"))
+                    return err
+                })
+            }()
+            select {case <-entered: case <-time.After(time.Second):t.Fatal("operation not entered")}
+            cancel()
+            select {
+            case err:=<-result:
+                if !errors.Is(err,context.Canceled) {t.Fatalf("canceled operation: %v",err)}
+            case <-time.After(2*time.Second):t.Fatal("blocked socket not interrupted")
+            }
+            nfTestUploadClosed(t,peer)
+            pool.release(other)
+            reused,err:=pool.take()
+            if err!=nil || reused!=other {t.Fatal("neighbor lease lost")}
+            // Verify the unrelated socket remains usable.
+            done:=make(chan error,1)
+            go func(){_,err:=otherPeer.Write([]byte("x"));done<-err}()
+            _=other.SetReadDeadline(time.Now().Add(time.Second))
+            var b [1]byte
+            if _,err:=io.ReadFull(other,b[:]);err!=nil||b[0]!='x'{t.Fatalf("neighbor socket closed: %v",err)}
+            if err:=<-done;err!=nil{t.Fatal(err)}
+            pool.discard(other)
+        })
+    }
+}
+
+func TestNieFiggerXHTTPHandoverH1LateCancelCannotCloseReusedLease(t *testing.T) {
+    for i:=0;i<32;i++ {
+        var pool nfH1UploadPool
+        conn,peer:=nfTestUploadSocket(t)
+        if !pool.adopt(conn){t.Fatal("admission")}
+        ctx,cancel:=context.WithCancel(context.Background())
+        if err:=nfH1UseSocket(ctx,&pool,conn,func()error{return nil});err!=nil{t.Fatal(err)}
+        next,err:=pool.take()
+        if err!=nil||next!=conn{t.Fatal("successful lease not reused")}
+        cancel()
+        done:=make(chan error,1)
+        go func(){_,err:=peer.Write([]byte("x"));done<-err}()
+        _=next.SetReadDeadline(time.Now().Add(time.Second))
+        var b [1]byte
+        if _,err:=io.ReadFull(next,b[:]);err!=nil||b[0]!='x'{t.Fatalf("late cancel closed new lease: %v",err)}
+        if err:=<-done;err!=nil{t.Fatal(err)}
+        pool.close()
+    }
+}
