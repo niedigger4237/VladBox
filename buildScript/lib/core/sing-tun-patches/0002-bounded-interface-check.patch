@@ -8,7 +8,7 @@ diff --git a/monitor_shared.go b/monitor_shared.go
 +	checkSchedule         nfInterfaceCheckSchedule
  	element               *list.Element[NetworkUpdateCallback]
  	access                sync.Mutex
-@@ -72,13 +72,7 @@
+@@ -72,18 +72,15 @@
  }
  
 -func (m *defaultInterfaceMonitor) delayCheckUpdate() {
@@ -23,9 +23,6 @@ diff --git a/monitor_shared.go b/monitor_shared.go
 +func (m *defaultInterfaceMonitor) delayCheckUpdate() {
 +	m.checkSchedule.schedule(time.Second, m.postCheckUpdate, time.AfterFunc)
 +}
- 
- func (m *defaultInterfaceMonitor) postCheckUpdate() {
-@@ -83,7 +77,10 @@
  
  func (m *defaultInterfaceMonitor) postCheckUpdate() {
 -	m.checkAccess.Lock()
@@ -65,7 +62,7 @@ diff --git a/nf_interface_check_schedule.go b/nf_interface_check_schedule.go
 new file mode 100644
 --- /dev/null
 +++ b/nf_interface_check_schedule.go
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,75 @@
 +//go:build linux || windows || darwin
 +
 +package tun
@@ -75,11 +72,14 @@ new file mode 100644
 +	"time"
 +)
 +
-+// Coalesce a burst from its first event, rather than moving the deadline on
-+// every subsequent event. No timer exists while the network is quiet.
++// Coalesce a burst from its first event, rather than moving the deadline
++// on every subsequent event. At most one timer or one running check plus
++// one requested follow-up. No timer exists while the network is quiet.
 +type nfInterfaceCheckSchedule struct {
 +	mu sync.Mutex
 +	timer *time.Timer
++	running bool
++	followup func()
 +	closed bool
 +}
 +
@@ -87,22 +87,39 @@ new file mode 100644
 +func (s *nfInterfaceCheckSchedule) schedule(delay time.Duration, check func(), after func(time.Duration, func()) *time.Timer) bool {
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
-+	if s.closed || s.timer != nil {
++	if s.closed || s.timer != nil || s.followup != nil {
 +		return false
 +	}
++	if s.running {
++		// A slow scan cannot build a queue of blocked scan goroutines.
++		s.followup = func() { s.armLocked(delay, check, after) }
++		return true
++	}
++	s.armLocked(delay, check, after)
++	return true
++}
++
++func (s *nfInterfaceCheckSchedule) armLocked(delay time.Duration, check func(), after func(time.Duration, func()) *time.Timer) {
 +	s.timer = after(delay, func() {
 +		s.mu.Lock()
 +		if s.closed {
 +			s.mu.Unlock()
 +			return
 +		}
-+		// Release the pending slot before checking. An event arriving
-+		// during a check can schedule one follow-up without losing it.
 +		s.timer = nil
++		s.running = true
 +		s.mu.Unlock()
++		defer func() {
++			s.mu.Lock()
++			defer s.mu.Unlock()
++			s.running = false
++			if next := s.followup; !s.closed && next != nil {
++				s.followup = nil
++				next()
++			}
++		}()
 +		check()
 +	})
-+	return true
 +}
 +
 +func (s *nfInterfaceCheckSchedule) isClosed() bool {
@@ -115,6 +132,7 @@ new file mode 100644
 +	s.mu.Lock()
 +	defer s.mu.Unlock()
 +	s.closed = true
++	s.followup = nil
 +	if s.timer != nil {
 +		s.timer.Stop()
 +		s.timer = nil
@@ -124,7 +142,7 @@ diff --git a/nf_interface_check_schedule_test.go b/nf_interface_check_schedule_t
 new file mode 100644
 --- /dev/null
 +++ b/nf_interface_check_schedule_test.go
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,87 @@
 +//go:build linux || windows || darwin
 +
 +package tun
@@ -153,8 +171,12 @@ new file mode 100644
 +	var check func()
 +	check = func() {
 +		checks++
-+		if checks == 1 && !s.schedule(time.Second, check, after) {
-+			t.Fatal("event during check lost")
++		if checks == 1 {
++			if !s.schedule(time.Second, check, after) { t.Fatal("event during check lost") }
++			for i := 0; i < 1000; i++ {
++				if s.schedule(time.Second, check, after) { t.Fatal("slow scan queued multiple follow-ups") }
++			}
++			if len(callbacks) != 1 { t.Fatal("follow-up timer armed before scan completed") }
 +		}
 +	}
 +	if !s.schedule(time.Second, check, after) { t.Fatal("first event lost") }
@@ -182,5 +204,29 @@ new file mode 100644
 +	fire() // callback already dispatched when Close won the lock
 +	if s.schedule(time.Second, check, after) || !s.isClosed() || s.timer != nil {
 +		t.Fatal("closed monitor accepted new work")
++	}
++}
++
++func TestNieFiggerInterfaceCheckCloseDuringScan(t *testing.T) {
++	var s nfInterfaceCheckSchedule
++	var fire func()
++	timer := time.NewTimer(time.Hour)
++	defer timer.Stop()
++	count := 0
++	after := func(_ time.Duration, run func()) *time.Timer {
++		count++
++		fire = run
++		return timer
++	}
++	check := func() {
++		if !s.schedule(time.Second, func() { t.Fatal("closed follow-up ran") }, after) {
++			t.Fatal("missing follow-up")
++		}
++		s.close()
++	}
++	if !s.schedule(time.Second, check, after) { t.Fatal("missing timer") }
++	fire()
++	if count != 1 || s.followup != nil || s.timer != nil || s.running {
++		t.Fatal("close retained queued work")
 +	}
 +}
