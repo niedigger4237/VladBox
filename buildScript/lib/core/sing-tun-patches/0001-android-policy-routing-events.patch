@@ -1,0 +1,62 @@
+diff --git a/monitor_linux.go b/monitor_linux.go
+--- a/monitor_linux.go
++++ b/monitor_linux.go
+@@ -23,4 +23,14 @@
+ 	netlinkReceiveBufferSize = 1 << 20
+ )
+ 
++// Android selects its default network through policy routing rules.
++// A rule-only change must wake the existing coalesced rescan path.
++func nfNetworkMonitorGroups(goos string) uint32 {
++	groups := uint32(netlinkGroups)
++	if goos == "android" {
++		groups |= 1<<(unix.RTNLGRP_IPV4_RULE-1) | 1<<(unix.RTNLGRP_IPV6_RULE-1)
++	}
++	return groups
++}
++
+ type networkUpdateMonitor struct {
+@@ -70,5 +80,14 @@
+ 	err = unix.Bind(netlinkSocket, &unix.SockaddrNetlink{
+ 		Family: unix.AF_NETLINK,
+-		Groups: netlinkGroups,
+-	})
++		Groups: nfNetworkMonitorGroups(runtime.GOOS),
++	})
++	if runtime.GOOS == "android" && (errors.Is(err, unix.EPERM) || errors.Is(err, unix.EACCES) || errors.Is(err, unix.EINVAL)) {
++		// Preserve the previous monitor on kernels/SELinux policies that
++		// reject the extra multicast groups. Do not hide degraded coverage.
++		m.logger.Warn("Android policy routing rule subscription unavailable: ", err)
++		err = unix.Bind(netlinkSocket, &unix.SockaddrNetlink{
++			Family: unix.AF_NETLINK,
++			Groups: netlinkGroups,
++		})
++	}
+ 	if err != nil {
+diff --git a/nf_monitor_linux_test.go b/nf_monitor_linux_test.go
+new file mode 100644
+--- /dev/null
++++ b/nf_monitor_linux_test.go
+@@ -0,0 +1,22 @@
++package tun
++
++import (
++	"testing"
++
++	"golang.org/x/sys/unix"
++)
++
++func TestNieFiggerAndroidRuleGroups(t *testing.T) {
++	base := uint32(netlinkGroups)
++	rules := uint32(1<<(unix.RTNLGRP_IPV4_RULE-1) | 1<<(unix.RTNLGRP_IPV6_RULE-1))
++	if got := nfNetworkMonitorGroups("linux"); got != base {
++		t.Fatalf("non-Android groups changed: %#x != %#x", got, base)
++	}
++	if got := nfNetworkMonitorGroups("android"); got != base|rules || got&rules != rules {
++		t.Fatalf("Android groups: %#x, expected %#x", got, base|rules)
++	}
++	// RTNLGRP values are group numbers, not multicast bit masks.
++	if rules != 0x40080 {
++		t.Fatalf("unexpected IPv4/IPv6 rule mask: %#x", rules)
++	}
++}
