@@ -222,6 +222,37 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             }
         }.getOrDefault(false)
         onRecoveryPowerChanged(refill = false)
+        if (managedRecoveryEndpoint) {
+            scope.launch {
+                io.nekohasekai.sagernet.bg.root.RootUnderlayObserver.observe { change ->
+                    val observer = io.nekohasekai.sagernet.bg.root.RootUnderlayObserver
+                    Logs.i("ROOT underlay: " + observer.describe(change.previous) + " -> " +
+                        observer.describe(change.current))
+                    if (change.requestsRescan) {
+                        // The observer owns one serial, cancellable sender. The
+                        // core only schedules its existing native monitor.
+                        val session = withContext(Dispatchers.Main.immediate) {
+                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&
+                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&
+                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null
+                        }
+                        if (session != null) {
+                            val pid = RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)
+                            val current = withContext(Dispatchers.Main.immediate) {
+                                rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&
+                                    !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&
+                                    owner.data.rootHealth == RootHealth.RUNNING && owner.data.selectorSessionId == session
+                            }
+                            if (pid != null && current) {
+                                val sequence = android.os.SystemClock.elapsedRealtimeNanos()
+                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence, change.sameInterfaceName) }.getOrDefault(false)
+                                if (applied) Logs.i("ROOT underlay: native rescan hint accepted")
+                            }
+                        }
+                    }
+                }
+            }
+        }
         rootLooper = RootTrafficLooper(owner.data, scope)
         if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(

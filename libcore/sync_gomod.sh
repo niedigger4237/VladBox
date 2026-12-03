@@ -18,4 +18,6 @@ go mod edit \
 go mod edit -replace=github.com/metacubex/utls=../../utls-lx
 # Use the same checksum-verified, patched WireGuard dependency as ROOT.
 go mod edit -replace=github.com/sagernet/wireguard-go=../../wireguard-nf
+# Keep the same patched sing-tun as the bundled ROOT core.
+go mod edit -replace=github.com/sagernet/sing-tun=../../sing-tun-nf
 go mod tidy

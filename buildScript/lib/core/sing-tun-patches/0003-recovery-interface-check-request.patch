@@ -1,0 +1,17 @@
+diff --git a/nf_interface_check_request.go b/nf_interface_check_request.go
+new file mode 100644
+--- /dev/null
++++ b/nf_interface_check_request.go
+@@ -0,0 +1,12 @@
++//go:build linux || windows || darwin
++
++package tun
++
++import "time"
++
++// RequestNieFiggerInterfaceCheck joins the existing event scheduler.
++// It never waits for a scan or invokes interface callbacks inline.
++// False means the monitor is closed or the work is already coalesced.
++func (m *defaultInterfaceMonitor) RequestNieFiggerInterfaceCheck() bool {
++	return m.checkSchedule.schedule(time.Second, m.postCheckUpdate, time.AfterFunc)
++}

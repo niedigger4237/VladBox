@@ -48,3 +48,24 @@ D2="$T/app/nf-dns-cache-v1"
 [ "$(stat -c '%u:%a' "$D2")" = '0:700' ]
 if sh "$P" "$D2" "$A" 12346; then exit 1; fi
 echo 'PASS app-owned parent and owner mismatch'
+
+# Diagnostic protocol: only fixed status tokens, and failures remain nonzero.
+expect_error() {
+    expected="$1"; shift
+    if output="$(sh "$P" "$@")"; then
+        echo "Expected failure: $expected" >&2; exit 1
+    fi
+    [ "$output" = "error:$expected" ]
+}
+expect_error base_owner "$D2" "$A" 12346
+expect_error invalid_scope "$D2" abc 12345
+# Absent disk cache is normal in memory mode.
+D3="$T/app/nf-dns-cache-v1"
+[ "$(sh "$P" "$D3" '' 12345)" = memory ]
+[ ! -e "$D3/cache.db" ]
+expect_error db_invalid "$D" "$A"
+(
+    flock -n -x 9
+    expect_error lease_lock "$D3" "$A" 12345
+) 9<>"$D3/lease"
+echo 'PASS non-sensitive status and memory fallback'

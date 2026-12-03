@@ -51,6 +51,30 @@ chmod -R u+w ../wireguard-nf
   done
 )
 go mod edit -replace=github.com/sagernet/wireguard-go=../wireguard-nf
+
+# Android policy routing events: patch the exact upstream sing-tun module,
+# never the shared Go module cache. Both core builds use this verified copy.
+TUN_MODULE=github.com/sagernet/sing-tun
+TUN_VERSION=v0.9.7-0.20261009020158-bca4bf029237
+test "$(go list -m -f '{{.Version}}' "$TUN_MODULE")" = "$TUN_VERSION"
+grep -Fx "$TUN_MODULE $TUN_VERSION h1:B9tUcRf1FAatPyzN8sKEvIHMvKNkFMBZikeIOL4gqtQ=" go.sum >/dev/null
+go mod download "$TUN_MODULE@$TUN_VERSION"
+TUN_CACHE="$(go env GOMODCACHE)/$TUN_MODULE@$TUN_VERSION"
+if [ -d ../sing-tun-nf ]; then
+  chmod -R u+w ../sing-tun-nf
+  rm -rf ../sing-tun-nf
+fi
+mkdir ../sing-tun-nf
+cp -a "$TUN_CACHE/." ../sing-tun-nf/
+chmod -R u+w ../sing-tun-nf
+(
+  cd ../sing-tun-nf
+  for p in "$ROOT"/buildScript/lib/core/sing-tun-patches/*.patch; do
+    git apply --check "$p"
+    git apply "$p"
+  done
+)
+go mod edit -replace=github.com/sagernet/sing-tun=../sing-tun-nf
 popd
 
 ####  MetaCubeX uTLS upstream (Firefox 148, Safari 26.3)

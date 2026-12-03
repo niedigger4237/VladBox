@@ -25,7 +25,12 @@ internal object RootPersistentDnsCache {
                 timeoutMs = 10000
             )
             if (!result.ok || result.out != (if (scope == null) "memory" else "persistent")) {
-                Logs.w("ROOT managed DNS cache unavailable; keeping memory cache")
+                val operation = if (scope == null) "cleanup" else "prepare"
+                // Only trust a fixed shell status token, not arbitrary stderr
+                // or paths. Memory mode does not imply a persistent-cache failure.
+                val reason = result.out.takeIf { it.matches(Regex("error:[a-z_]{1,40}")) }
+                    ?.removePrefix("error:") ?: if (result.ok) "unexpected_status" else "command_failed"
+                Logs.w("ROOT managed DNS cache $operation deferred ($reason, exit=${result.code}); using memory cache")
                 return config
             }
             if (scope == null) return config
@@ -39,7 +44,8 @@ internal object RootPersistentDnsCache {
             Logs.i("ROOT managed persistent DNS cache prepared")
             root.toString()
         }.getOrElse {
-            Logs.w("ROOT managed DNS cache preparation failed; keeping memory cache")
+            val operation = if (scope == null) "cleanup" else "prepare"
+            Logs.w("ROOT managed DNS cache $operation failed (${it.javaClass.simpleName}); using memory cache")
             config
         }
     }
