@@ -1,0 +1,29 @@
+name: Transport handover regression
+on:
+  push:
+    branches:
+      - audit/transport-handover
+    paths:
+      - app/src/main/java/io/nekohasekai/sagernet/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
+      - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
+      - buildScript/lib/core/**
+      - libcore/**
+      - .github/workflows/transport-handover.yml
+  workflow_dispatch:
+    inputs:
+      full_apk:
+        description: Build signed ARM64 APK at a device checkpoint
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: ${{ github.event_name != 'workflow_dispatch' || !inputs.full_apk }}
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit

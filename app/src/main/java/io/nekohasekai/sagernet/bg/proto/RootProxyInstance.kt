@@ -1,6 +1,7 @@
 package io.nekohasekai.sagernet.bg.proto
 
 import io.nekohasekai.sagernet.bg.BaseService
+import io.nekohasekai.sagernet.bg.root.RootUnderlayAdmission
 import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
 import io.nekohasekai.sagernet.bg.root.RootShell
@@ -43,6 +44,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
     private var serviceControlArmed = false
     private var supervisorPid = 0
     private var supervisorMode = ""
+    // Set only by a successful interactive native launch; never infer from settings.
+    private var generalUnderlayEligible = false
     private var tunNetworkMonitor: RootTunNetworkMonitor? = null
 
     override suspend fun loadConfig() {
@@ -119,7 +122,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val inherited = serviceHandoff?.takeIf { serviceControlArmed }
         handoffLaunchAttempted = inherited != null
         serviceHandoff = null
-        var err = RootDaemon.start(mode, core, runtimeConfig(core), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
+        var launchedCore = core
+        var launchedConfig = runtimeConfig(core)
+        var err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
             allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
         // Do not replay a potentially consumed handoff on a fallback core.
@@ -127,13 +132,21 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             // an installed (unpatched / incompatible) core must not leave the user without root mode
             Logs.w("core ${core.label} failed: $err\nretrying with the bundled core")
             val fallback = RootCore.Active(RootCore.bundled.absolutePath, "bundled", true)
+            launchedCore = fallback
+            launchedConfig = runtimeConfig(fallback)
             err = RootDaemon.start(
-                mode, fallback, runtimeConfig(fallback), DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
+                mode, fallback, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
                 manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(fallback, RootCore.fingerprint(fallback.path)),
                 allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision
             )
         }
         if (err != null) throw IllegalStateException(err)
+        generalUnderlayEligible = managed && launchedCore.bundled && allowAutonomousBoot && runCatching {
+            RootUnderlayAdmission.generalRescan(
+                config = launchedConfig,
+                expectedSecret = ClashApiSecret.value
+            )
+        }.getOrDefault(false)
         waitingAtStart = RootDaemon.startedWaiting
         supervisorPid = RootDaemon.startedSupervisorPid
         supervisorMode = mode.wire
@@ -199,6 +212,9 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (config.externalIndex.any { it.chain.isNotEmpty() }) return@withContext false
         val live = RootDaemon.adoptBoot(profile.id, !profile.isRawCoreConfig())
             ?: return@withContext false
+        // Do not expand observation for an adopted executable until its
+        // actual capabilities are verified. Preserve existing WG behavior.
+        generalUnderlayEligible = false
         supervisorPid = live.pid
         supervisorMode = live.mode.wire
         serviceControlArmed = live.serviceControl
@@ -222,7 +238,11 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             }
         }.getOrDefault(false)
         onRecoveryPowerChanged(refill = false)
-        if (managedRecoveryEndpoint) {
+        val underlay = RootUnderlayAdmission.Observation(
+            wireGuardRecovery = managedRecoveryEndpoint,
+            generalRescan = generalUnderlayEligible
+        )
+        if (underlay.enabled) {
             scope.launch {
                 io.nekohasekai.sagernet.bg.root.RootUnderlayObserver.observe { change ->
                     val observer = io.nekohasekai.sagernet.bg.root.RootUnderlayObserver
@@ -245,7 +265,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                             }
                             if (pid != null && current) {
                                 val sequence = android.os.SystemClock.elapsedRealtimeNanos()
-                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence, change.sameInterfaceName) }.getOrDefault(false)
+                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence, underlay.sameInterfaceHint(change)) }.getOrDefault(false)
                                 if (applied) Logs.i("ROOT underlay: native rescan hint accepted")
                             }
                         }
