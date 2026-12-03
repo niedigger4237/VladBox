@@ -1,12 +1,21 @@
 diff --git a/transport/v2rayxhttp/dialer.go b/transport/v2rayxhttp/dialer.go
 --- a/transport/v2rayxhttp/dialer.go
 +++ b/transport/v2rayxhttp/dialer.go
-@@ -56,1 +56,3 @@
+@@ -53,7 +53,9 @@
+ 		return
+ 	}
+ 	c.closed = true
 -	c.client.Transport = force_close.ResetTransport(c.client.Transport)
 +	// A retired client is never reused. Keep http.Client.Transport immutable
 +	// while Do is running; only execute the existing transport close operation.
 +	_ = force_close.ResetTransport(c.client.Transport)
-@@ -65,51 +67,81 @@
+ }
+ 
+ func (c *DefaultDialerClient) IsClosed() bool {
+@@ -62,57 +64,87 @@
+ 	return c.closed
+ }
+ 
 -func (c *DefaultDialerClient) OpenStream(ctx context.Context, url string, sessionId string, body io.Reader, uploadOnly bool) (wrc io.ReadCloser, remoteAddr, localAddr net.Addr, err error) {
 -	// this is done when the TCP/UDP connection to the server was established,
 -	// and we can unblock the Dial function and print correct net addresses in
@@ -139,10 +148,15 @@ diff --git a/transport/v2rayxhttp/dialer.go b/transport/v2rayxhttp/dialer.go
 +	}
 +}
 +
+ func (c *DefaultDialerClient) PostPacket(ctx context.Context, url string, sessionId string, seqStr string, payload buf.MultiBuffer) error {
+ 	method := c.options.GetNormalizedUplinkHTTPMethod()
+ 	req, err := http.NewRequestWithContext(context.WithoutCancel(ctx), method, url, nil)
 diff --git a/transport/v2rayxhttp/client.go b/transport/v2rayxhttp/client.go
 --- a/transport/v2rayxhttp/client.go
 +++ b/transport/v2rayxhttp/client.go
-@@ -168,4 +172,8 @@
+@@ -170,8 +170,12 @@
+ 			xmuxClient.LeftRequests.Add(-1)
+ 		}
 -		conn.reader, conn.remoteAddr, conn.localAddr, err = httpClient.OpenStream(ctx, requestURL.String(), sessionId, reader, false)
 -		if err != nil { // browser dialer only
 -			return nil, err
@@ -155,7 +169,11 @@ diff --git a/transport/v2rayxhttp/client.go b/transport/v2rayxhttp/client.go
 +			if conn.reader != nil { _ = conn.reader.Close() }
 +			return nil, err
 +		}
-@@ -177,4 +185,8 @@
+ 		return &conn, nil
+ 	} else { // stream-down
+@@ -179,8 +183,12 @@
+ 			xmuxClient2.LeftRequests.Add(-1)
+ 		}
 -		conn.reader, conn.remoteAddr, conn.localAddr, err = httpClient2.OpenStream(ctx, requestURL2.String(), sessionId, nil, false)
 -		if err != nil { // browser dialer only
 -			return nil, err
@@ -168,7 +186,11 @@ diff --git a/transport/v2rayxhttp/client.go b/transport/v2rayxhttp/client.go
 +			if conn.reader != nil { _ = conn.reader.Close() }
 +			return nil, err
 +		}
-@@ -186,4 +198,8 @@
+ 	}
+ 	if mode == "stream-up" {
+@@ -188,8 +196,12 @@
+ 			xmuxClient.LeftRequests.Add(-1)
+ 		}
 -		_, _, _, err = httpClient.OpenStream(ctx, requestURL.String(), sessionId, reader, true)
 -		if err != nil { // browser dialer only
 -			return nil, err
@@ -181,3 +203,5 @@ diff --git a/transport/v2rayxhttp/client.go b/transport/v2rayxhttp/client.go
 +			if conn.reader != nil { _ = conn.reader.Close() }
 +			return nil, err
 +		}
+ 		return &conn, nil
+ 	}
