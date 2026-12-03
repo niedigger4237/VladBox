@@ -8,7 +8,11 @@ internal sealed class RootUnderlayState {
 }
 
 internal class RootUnderlayIdentity {
-    data class Change(val previous: RootUnderlayState?, val current: RootUnderlayState)
+    data class Change(val previous: RootUnderlayState?, val current: RootUnderlayState) {
+        // Initial baseline and loss are not restart requests. A verified return
+        // or changed physical identity is only a native rescan hint.
+        val requestsRescan: Boolean get() = previous != null && current is RootUnderlayState.Present
+    }
 
     private var last: RootUnderlayState? = null
 

@@ -15,10 +15,20 @@ internal object RootRecoveryPower {
         if (pid <= 0 || sequence <= 0) return false
         val body = JSONObject().put("pid", pid).put("sequence", sequence)
             .put("idle", idle).put("refill", refill).toString()
+        return sendRequest(PATH, body)
+    }
+
+    fun sendUnderlay(pid: Int, sequence: Long): Boolean {
+        if (pid <= 0 || sequence <= 0) return false
+        return sendRequest("/nf/recovery/underlay",
+            JSONObject().put("pid", pid).put("sequence", sequence).toString())
+    }
+
+    private fun sendRequest(path: String, body: String): Boolean {
         val bytes = body.toByteArray(Charsets.UTF_8)
         // A response from an unsupported external core is not a retryable error.
         try {
-            val connection = URL(BASE + PATH).openConnection(Proxy.NO_PROXY) as HttpURLConnection
+            val connection = URL(BASE + path).openConnection(Proxy.NO_PROXY) as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
                 connection.requestMethod = "POST"
@@ -38,12 +48,12 @@ internal object RootRecoveryPower {
             // bounded root request, never the read-only telemetry shell.
         }
         val auth = "Authorization: Bearer " + ClashApiSecret.value
-        val request = "POST $PATH HTTP/1.0\r\nHost: 127.0.0.1\r\n$auth\r\n" +
+        val request = "POST $path HTTP/1.0\r\nHost: 127.0.0.1\r\n$auth\r\n" +
             "Content-Type: application/json\r\nContent-Length: ${bytes.size}\r\nConnection: close\r\n\r\n$body"
         val command = "if command -v curl >/dev/null 2>&1; then " +
             "curl -s --max-time 2 -o /dev/null -w '%{http_code}' -X POST " +
             "-H ${RootShell.q(auth)} -H 'Content-Type: application/json' " +
-            "--data-binary ${RootShell.q(body)} ${RootShell.q(BASE + PATH)}; else " +
+            "--data-binary ${RootShell.q(body)} ${RootShell.q(BASE + path)}; else " +
             "printf '%s' ${RootShell.q(request)} | timeout 2s nc 127.0.0.1 9090; fi"
         val result = RootShell.run(command, timeoutMs = 3000)
         return result.ok && (result.out == "204" ||

@@ -42,4 +42,15 @@ class RootUnderlayIdentityTest {
         assertEquals(RootUnderlayIdentity.Change(RootUnderlayState.Absent, first),
             identity.observe(first))
     }
+
+    @Test fun rescanOnlyOnVerifiedChangeOrReturn() {
+        val identity = RootUnderlayIdentity()
+        val a = RootUnderlayState.Present(101L, "rmnet_data1")
+        val b = RootUnderlayState.Present(202L, "rmnet_data1")
+        org.junit.Assert.assertFalse(identity.observe(a)!!.requestsRescan)
+        org.junit.Assert.assertNull(identity.observe(a))
+        org.junit.Assert.assertTrue(identity.observe(b)!!.requestsRescan)
+        org.junit.Assert.assertFalse(identity.observe(RootUnderlayState.Absent)!!.requestsRescan)
+        org.junit.Assert.assertTrue(identity.observe(b)!!.requestsRescan)
+    }
 }

@@ -31,7 +31,7 @@ internal object RootUnderlayObserver {
     }
 
     @android.annotation.TargetApi(24)
-    private suspend fun observeApi24(onChange: (RootUnderlayIdentity.Change) -> Unit) {
+    private suspend fun observeApi24(onChange: suspend (RootUnderlayIdentity.Change) -> Unit) {
         val connectivity = SagerNet.connectivity
         val updates = Channel<Unit>(Channel.CONFLATED)
         val identity = RootUnderlayIdentity()
@@ -60,7 +60,8 @@ internal object RootUnderlayObserver {
                     null
                 }
                 currentCoroutineContext().ensureActive()
-                identity.observe(state)?.let(onChange)
+                val change = identity.observe(state)
+                if (change != null) onChange(change)
             }
         } finally {
             updates.close()
@@ -69,7 +70,7 @@ internal object RootUnderlayObserver {
         }
     }
 
-    suspend fun observe(onChange: (RootUnderlayIdentity.Change) -> Unit) {
+    suspend fun observe(onChange: suspend (RootUnderlayIdentity.Change) -> Unit) {
         if (Build.VERSION.SDK_INT < 24) return
         try {
             observeApi24(onChange)

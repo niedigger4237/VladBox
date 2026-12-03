@@ -1,0 +1,126 @@
+diff --git a/experimental/clashapi/server.go b/experimental/clashapi/server.go
+--- a/experimental/clashapi/server.go
++++ b/experimental/clashapi/server.go
+@@ -116,5 +116,6 @@
+ 		r.Use(authentication(options.Secret))
+ 		if runtime.GOOS == "android" && options.Secret != "" && nfRecoveryLoopback(options.ExternalController) {
+ 			r.Post("/nf/recovery/power", s.nfRecoveryPowerHandler())
++			r.Post("/nf/recovery/underlay", s.nfUnderlayHandler())
+ 		}
+ 		r.Get("/", hello(options.ExternalUI != ""))
+diff --git a/experimental/clashapi/nf_underlay_hint.go b/experimental/clashapi/nf_underlay_hint.go
+new file mode 100644
+--- /dev/null
++++ b/experimental/clashapi/nf_underlay_hint.go
+@@ -0,0 +1,72 @@
++package clashapi
++
++import (
++	"context"
++	"encoding/json"
++	"io"
++	"net/http"
++	"os"
++	"sync"
++
++	"github.com/sagernet/sing-box/adapter"
++	"github.com/sagernet/sing/service"
++)
++
++type nfUnderlayRequest struct {
++	PID int `json:"pid"`
++	Sequence int64 `json:"sequence"`
++}
++
++// A hint never chooses an interface or restarts a device. The native
++// monitor retains ownership of actual route and interface transitions.
++func (s *Server) nfUnderlayHandler() http.HandlerFunc {
++	return nfUnderlayHintHandler(s.ctx, os.Getpid(), func() bool {
++		if service.FromContext[adapter.PlatformInterface](s.ctx) != nil ||
++			s.network == nil || !s.network.AutoDetectInterface() {
++			return false
++		}
++		monitor, ok := s.network.InterfaceMonitor().(interface{ RequestNieFiggerInterfaceCheck() bool })
++		if !ok {
++			return false
++		}
++		if monitor.RequestNieFiggerInterfaceCheck() {
++			s.logger.Info("ROOT underlay: native interface rescan requested")
++		}
++		return true
++	})
++}
++
++func nfUnderlayHintHandler(ctx context.Context, pid int, requestScan func() bool) http.HandlerFunc {
++	var access sync.Mutex
++	var lastSequence int64
++	return func(w http.ResponseWriter, r *http.Request) {
++		if !nfRecoveryLoopback(r.RemoteAddr) {
++			http.Error(w, "loopback required", http.StatusForbidden)
++			return
++		}
++		var request nfUnderlayRequest
++		decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512))
++		decoder.DisallowUnknownFields()
++		if decoder.Decode(&request) != nil || decoder.Decode(new(any)) != io.EOF ||
++			request.PID != pid || request.Sequence <= 0 {
++			http.Error(w, "invalid underlay hint", http.StatusBadRequest)
++			return
++		}
++		access.Lock()
++		defer access.Unlock()
++		if ctx.Err() != nil || r.Context().Err() != nil {
++			http.Error(w, "core not running", http.StatusServiceUnavailable)
++			return
++		}
++		if request.Sequence <= lastSequence {
++			w.WriteHeader(http.StatusNoContent)
++			return
++		}
++		if !requestScan() {
++			http.Error(w, "native monitor unavailable", http.StatusServiceUnavailable)
++			return
++		}
++		lastSequence = request.Sequence
++		w.WriteHeader(http.StatusNoContent)
++	}
++}
+diff --git a/experimental/clashapi/nf_underlay_hint_test.go b/experimental/clashapi/nf_underlay_hint_test.go
+new file mode 100644
+--- /dev/null
++++ b/experimental/clashapi/nf_underlay_hint_test.go
+@@ -0,0 +1,34 @@
++package clashapi
++
++import (
++	"context"
++	"net/http"
++	"net/http/httptest"
++	"strings"
++	"testing"
++)
++
++func TestNieFiggerUnderlayHintAdmission(t *testing.T) {
++	ctx, cancel := context.WithCancel(context.Background())
++	defer cancel()
++	calls := 0
++	handler := nfUnderlayHintHandler(ctx, 42, func() bool { calls++; return true })
++	post := func(remote, body string, want int) {
++		req := httptest.NewRequest("POST", "/nf/recovery/underlay", strings.NewReader(body))
++		req.RemoteAddr = remote
++		out := httptest.NewRecorder()
++		handler(out, req)
++		if out.Code != want { t.Fatalf("status %d, want %d", out.Code, want) }
++	}
++	post("192.0.2.1:5000", `{"pid":42,"sequence":1}`, http.StatusForbidden)
++	post("127.0.0.1:5000", `{"pid":41,"sequence":1}`, http.StatusBadRequest)
++	post("127.0.0.1:5000", `{"pid":42,"sequence":0}`, http.StatusBadRequest)
++	post("127.0.0.1:5000", `{"pid":42,"sequence":1,"reset":true}`, http.StatusBadRequest)
++	post("127.0.0.1:5000", `{"pid":42,"sequence":2}`, http.StatusNoContent)
++	post("127.0.0.1:5000", `{"pid":42,"sequence":1}`, http.StatusNoContent)
++	post("127.0.0.1:5000", `{"pid":42,"sequence":2}`, http.StatusNoContent)
++	if calls != 1 { t.Fatalf("scan calls %d", calls) }
++	cancel()
++	post("127.0.0.1:5000", `{"pid":42,"sequence":3}`, http.StatusServiceUnavailable)
++	if calls != 1 { t.Fatal("scan after close") }
++}
