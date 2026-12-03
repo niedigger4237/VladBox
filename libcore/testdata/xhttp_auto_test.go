@@ -188,3 +188,71 @@ func TestNieFiggerXHTTPHandoverRetiredTransportImmutable(t *testing.T) {
     _, _, _, err := dialer.OpenStream(context.Background(), "https://example.invalid/", "", nil, false)
     if !errors.Is(err, net.ErrClosed) { t.Fatalf("retired stream admission: %v", err) }
 }
+
+func nfTestUploadSocket(t *testing.T) (*H1Conn, net.Conn) {
+    t.Helper()
+    left,right := net.Pipe()
+    t.Cleanup(func(){ left.Close(); right.Close() })
+    return NewH1Conn(left),right
+}
+
+func nfTestUploadClosed(t *testing.T, peer net.Conn) {
+    t.Helper()
+    _ = peer.SetReadDeadline(time.Now().Add(time.Second))
+    var b [1]byte
+    if _,err := peer.Read(b[:]); !errors.Is(err,io.EOF) {
+        t.Fatalf("socket not closed: %v",err)
+    }
+}
+
+func TestNieFiggerXHTTPHandoverH1PoolClose(t *testing.T) {
+    var pool nfH1UploadPool
+    idle, idlePeer := nfTestUploadSocket(t)
+    busy, busyPeer := nfTestUploadSocket(t)
+    late, latePeer := nfTestUploadSocket(t)
+    if !pool.adopt(idle) || !pool.adopt(busy) { t.Fatal("initial admission") }
+    pool.release(idle)
+    pool.close()
+    pool.release(busy)
+    pool.discard(busy)
+    pool.close()
+    nfTestUploadClosed(t,idlePeer)
+    nfTestUploadClosed(t,busyPeer)
+    if pool.adopt(late) { t.Fatal("late dial admitted") }
+    nfTestUploadClosed(t,latePeer)
+    if c,err := pool.take(); c != nil || !errors.Is(err,net.ErrClosed) { t.Fatal("retired pool reused") }
+}
+
+func TestNieFiggerXHTTPHandoverH1PoolReuseAndLimit(t *testing.T) {
+    var pool nfH1UploadPool
+    defer pool.close()
+    for i:=0;i<nfH1MaxIdleUploads;i++ {
+        c,_ := nfTestUploadSocket(t)
+        if !pool.adopt(c) { t.Fatal("admission") }
+        pool.release(c)
+    }
+    overflow,peer := nfTestUploadSocket(t)
+    if !pool.adopt(overflow) { t.Fatal("active socket limited") }
+    pool.release(overflow)
+    nfTestUploadClosed(t,peer)
+    c,err := pool.take()
+    if c==nil || err!=nil { t.Fatal("no idle socket") }
+    pool.release(c)
+    again,err := pool.take()
+    if again!=c || err!=nil { t.Fatal("socket not reused") }
+    pool.discard(again)
+    if len(pool.idle)!=nfH1MaxIdleUploads-1 || len(pool.active)!=0 { t.Fatal("ownership leak") }
+}
+
+func TestNieFiggerXHTTPHandoverH1PoolConcurrentClose(t *testing.T) {
+    for i:=0;i<32;i++ {
+        var pool nfH1UploadPool
+        c,peer := nfTestUploadSocket(t)
+        if !pool.adopt(c) { t.Fatal("admission") }
+        done := make(chan struct{})
+        go func(){ pool.release(c); close(done) }()
+        pool.close()
+        <-done
+        nfTestUploadClosed(t,peer)
+    }
+}
