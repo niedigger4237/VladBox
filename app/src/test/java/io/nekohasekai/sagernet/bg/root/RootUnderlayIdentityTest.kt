@@ -1,0 +1,45 @@
+package io.nekohasekai.sagernet.bg.root
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class RootUnderlayIdentityTest {
+    private val first = RootUnderlayState.Present(101L, "rmnet_data1")
+    private val next = RootUnderlayState.Present(202L, "rmnet_data1")
+
+    @Test fun detectsNewHandleOnSameInterface() {
+        val identity = RootUnderlayIdentity()
+        assertEquals(RootUnderlayIdentity.Change(null, first), identity.observe(first))
+        assertNull(identity.observe(first))
+        assertEquals(RootUnderlayIdentity.Change(first, next), identity.observe(next))
+        assertNull(identity.observe(next))
+    }
+
+    @Test fun detectsInterfaceChangeWithSameHandle() {
+        val identity = RootUnderlayIdentity()
+        val wifi = first.copy(interfaceName = "wlan0")
+        identity.observe(first)
+        assertEquals(RootUnderlayIdentity.Change(first, wifi), identity.observe(wifi))
+    }
+
+    @Test fun unknownDoesNotEraseVerifiedBaseline() {
+        val identity = RootUnderlayIdentity()
+        assertNull(identity.observe(null))
+        identity.observe(first)
+        assertNull(identity.observe(null))
+        assertNull(identity.observe(first))
+        assertEquals(RootUnderlayIdentity.Change(first, next), identity.observe(next))
+    }
+
+    @Test fun absenceAndRecoveryAreDistinctEvenOnSameNetwork() {
+        val identity = RootUnderlayIdentity()
+        identity.observe(first)
+        assertEquals(RootUnderlayIdentity.Change(first, RootUnderlayState.Absent),
+            identity.observe(RootUnderlayState.Absent))
+        assertNull(identity.observe(RootUnderlayState.Absent))
+        assertNull(identity.observe(null))
+        assertEquals(RootUnderlayIdentity.Change(RootUnderlayState.Absent, first),
+            identity.observe(first))
+    }
+}

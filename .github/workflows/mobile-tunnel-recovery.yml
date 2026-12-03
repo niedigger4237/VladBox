@@ -11,6 +11,9 @@ on:
       - buildScript/lib/core/build_root_core.sh
       - .github/workflows/native-build.yml
       - libcore/**
+      - app/src/main/java/io/nekohasekai/sagernet/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
+      - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
       - .github/workflows/mobile-tunnel-recovery.yml
   workflow_dispatch:
 permissions:

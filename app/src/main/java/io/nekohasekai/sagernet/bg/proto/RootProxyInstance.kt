@@ -222,6 +222,15 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             }
         }.getOrDefault(false)
         onRecoveryPowerChanged(refill = false)
+        if (managedRecoveryEndpoint) {
+            scope.launch {
+                io.nekohasekai.sagernet.bg.root.RootUnderlayObserver.observe { change ->
+                    val observer = io.nekohasekai.sagernet.bg.root.RootUnderlayObserver
+                    Logs.i("ROOT underlay: " + observer.describe(change.previous) + " -> " +
+                        observer.describe(change.current))
+                }
+            }
+        }
         rootLooper = RootTrafficLooper(owner.data, scope)
         if (owner.data.state == BaseService.State.Connected) rootLooper?.start()
         observer = RootServiceObserver(
