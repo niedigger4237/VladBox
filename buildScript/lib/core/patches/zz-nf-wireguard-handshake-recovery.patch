@@ -26,7 +26,7 @@ diff --git a/transport/wireguard/endpoint_options.go b/transport/wireguard/endpo
 diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
 --- a/transport/wireguard/endpoint.go
 +++ b/transport/wireguard/endpoint.go
-@@ -324,7 +324,12 @@
+@@ -324,7 +324,14 @@
  		wgDevice.Close()
  		return E.Cause(err, "setup wireguard: \n", ipcConf.String())
  	}
@@ -36,6 +36,8 @@ diff --git a/transport/wireguard/endpoint.go b/transport/wireguard/endpoint.go
 +	recoveryEnabled := e.options.NFHandshakeRecovery && isUDPListener
 +	wgDevice.EnableNieFiggerHandshakeRecovery(recoveryEnabled)
 +	wgDevice.EnableNieFiggerHandshakeRestart(recoveryEnabled)
++	// One privacy-safe diagnostic per endpoint initialization, not per packet.
++	e.options.Logger.Info("WireGuard recovery: enabled=", recoveryEnabled, " policy=", e.options.NFHandshakeRecovery, " native_udp=", isUDPListener)
  	e.pause = service.FromContext[pause.Manager](e.options.Context)
  	if e.pause != nil {
  		e.pauseCallback = e.pause.RegisterCallback(e.onPauseUpdated)

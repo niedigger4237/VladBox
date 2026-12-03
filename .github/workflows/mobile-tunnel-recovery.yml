@@ -1,0 +1,22 @@
+name: Mobile tunnel recovery diagnostic
+on:
+  push:
+    branches:
+      - audit/mobile-tunnel-recovery
+    paths:
+      - buildScript/lib/core/patches/**
+      - buildScript/lib/core/wireguard-patches/**
+      - libcore/**
+      - .github/workflows/mobile-tunnel-recovery.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit
