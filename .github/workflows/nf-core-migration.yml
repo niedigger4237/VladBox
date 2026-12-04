@@ -17,6 +17,7 @@ on:
       - 'buildScript/test/nf_dns_fakeip_contract_test.go'
       - 'buildScript/test/nf_dns_hijack_contract_test.go'
       - 'buildScript/test/nf_route_selector_contract_test.go'
+      - 'buildScript/test/nf_route_logical_contract_test.go'
       - 'buildScript/test/NfCoreApiContract.java'
       - '.github/workflows/native-build.yml'
       - '.github/workflows/native-naive-check.yml'

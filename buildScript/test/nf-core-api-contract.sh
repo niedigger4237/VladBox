@@ -34,7 +34,11 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   test ! -e "$fake_contract" && test ! -e "$hijack_contract"
   route_contract=route/nf_app_selector_contract_test.go
   test ! -e "$route_contract"
-  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract" "$route_contract"' EXIT
+  logical_contract=route/rule/nf_app_logical_contract_test.go
+  test ! -e "$logical_contract"
+  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract" "$route_contract" "$logical_contract"' EXIT
+  cp "$ROOT/buildScript/test/nf_route_logical_contract_test.go" "$logical_contract"
+  gofmt -w "$logical_contract"
   cp "$ROOT/buildScript/test/nf_route_selector_contract_test.go" "$route_contract"
   gofmt -w "$route_contract"
   cp "$ROOT/buildScript/test/nf_dns_fakeip_contract_test.go" "$fake_contract"
