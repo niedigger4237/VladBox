@@ -4,6 +4,8 @@ on:
     branches: [experiment/nf-core]
     paths:
       - 'app/src/main/java/**'
+      - 'app/src/test/java/**'
+      - 'buildScript/test/transport-jvm/**'
       - 'app/src/main/assets/root/dns-cache-prepare.sh'
       - 'buildScript/test/root_dns_cache_prepare.sh'
       - 'app/src/main/res/xml/global_preferences.xml'

@@ -15,11 +15,30 @@ kotlin {
             kotlin.srcDir("../../../app/src/main/java")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootUnderlayIdentity.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootUnderlayAdmission.kt")
+            // Pure Modern DNS policies: no Android SDK or native compilation.
+            kotlin.include("io/nekohasekai/sagernet/bg/UpstreamDnsSnapshot.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootSystemDnsPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteDnsChoice.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsClientTuningPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsHijackPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsOptimisticPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsRuleStrategy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ModernDnsValidation.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsTargetCatalog.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/LogicalRulePolicy.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootUnderlayIdentityTest.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootUnderlayAdmissionTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/UpstreamDnsSnapshotTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootSystemDnsPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteDnsChoiceTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsClientTuningPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsHijackPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsOptimisticPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/DnsRuleStrategyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ModernDnsValidationTest.kt")
         }
     }
 }
@@ -27,6 +46,14 @@ tasks.test {
     useJUnit()
     filter {
         includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootUnderlay*Test")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.UpstreamDnsSnapshotTest")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootSystemDnsPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteDnsChoiceTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsClientTuningPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsHijackPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsOptimisticPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsRuleStrategyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ModernDnsValidationTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {
