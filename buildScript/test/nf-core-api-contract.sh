@@ -24,4 +24,7 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZ(ClashTraffic|RootPower|UnderlayHint|PeerReader)' -v ./experimental/clashapi ./common/trafficcontrol ./common/chainstats ./transport/wireguard
   go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZRecoveryActivation|^TestNFPatch0021' -v ./protocol/wireguard ./transport/wireguard ./adapter
   go test -race -count=1 -tags "$TAGS" -v ./common/androidcli/manageddns ./dns/transport/local/systemconfig
+  # Exercise the pinned core's real DNS router, option decoder, response
+  # filters and managed network cache, not just the Java API signatures.
+  go test -race -count=1 -tags "$TAGS" -run '^Test(DNS|NFPatch0017ManagedDNSCache)' -v ./dns ./option ./route/rule
 )
