@@ -95,7 +95,7 @@ jobs:
           NF_HOST_REGRESSION: '1'
         run: bash buildScript/lib/core/get_source.sh
       - name: Download successful integrated ARM64 build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: native-naive-arm64
           run-id: 47284114742
@@ -133,11 +133,11 @@ jobs:
           fi
           grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootCore.kt
           grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootDaemon.kt
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v5
       - run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
   root-dns-cache:
     name: ROOT DNS cache preflight (POSIX and Android-style mksh)
