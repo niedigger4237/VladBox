@@ -34,7 +34,11 @@ jobs:
       - name: Synchronize embedded module graph
         run: bash libcore/sync_gomod.sh
       - name: Syntax check build entry points
-        run: bash -n buildScript/lib/core/build_root_core.sh && bash -n libcore/build.sh
+        run: |
+          bash -n buildScript/lib/core/build_root_core.sh
+          bash -n buildScript/lib/core/build_asteriskd.sh
+          bash -n buildScript/lib/core/build_root_helpers.sh
+          bash -n libcore/build.sh
   api-contract:
     name: Generated AAR and ROOT API contract
     runs-on: ubuntu-latest

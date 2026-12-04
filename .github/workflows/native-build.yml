@@ -178,6 +178,10 @@ jobs:
             app/src/main/jniLibs/*/libbpf2socks.so
             app/src/main/jniLibs/*/libbpf-matcher.so
           key: native-helpers-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.toolchain.outputs.bpf_ndk }}-${{ hashFiles('buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
+      - name: ROOT helper shell syntax preflight
+        run: |
+          bash -n buildScript/lib/core/build_asteriskd.sh
+          bash -n buildScript/lib/core/build_root_helpers.sh
       - name: ROOT handoff host regression
         run: bash buildScript/test/root_service_handoff.sh
       - name: Compile ROOT helpers

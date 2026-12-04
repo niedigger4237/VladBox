@@ -73,31 +73,10 @@ build_hev() { # abi triple
 build_b2s() { # abi
   local abi=$1
   want "$abi" || return 0
-  # The pinned BPF program exceeds the kernel stack budget with old Clang 14.
-  # Use r28 for this helper only; keep the real 512-byte compiler limit.
+  # Use r28 for BPF2SOCKS only; keep the real 512-byte compiler limit.
   local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
   local bpf_ndk="${NF_BPF_NDK:-$sdk/ndk/28.0.13004108}"
-  grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.0\.13004108[[:space:]]*
-  mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
-  cp "$B2S/build/android/$abi/libbpf2socks.so" "$ROOT/app/src/main/jniLibs/$abi/libbpf2socks.so"
-}
-
-build_matcher() {
-  local abi=$1 triple=$2
-  want "$abi" || return 0
-  mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
-  "$TOOLCHAIN/${triple}${API}-clang" -O2 -std=gnu17 -fPIE -pie \
-    "$MATCHER/bpf-matcher.c" -o "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
-  "$TOOLCHAIN/llvm-strip" "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
-}
-
-for spec in "arm64-v8a aarch64-linux-android" "armeabi-v7a armv7a-linux-androideabi" "x86_64 x86_64-linux-android"; do
-  set -- $spec
-  build_hev "$1" "$2"
-  build_b2s "$1"
-  build_matcher "$1" "$2"
-done
- "$bpf_ndk/source.properties" || {
+  grep -Eq '^Pkg\.Revision[[:space:]]*=[[:space:]]*28\.0\.13004108[[:space:]]*$' "$bpf_ndk/source.properties" || {
     echo "BPF2SOCKS requires NDK r28 (28.0.13004108)" >&2; return 1;
   }
   "$bpf_ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
