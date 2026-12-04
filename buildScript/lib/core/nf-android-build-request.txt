@@ -1,0 +1,4 @@
+request=first-december-embedded-and-root-arm64
+app-base=414faef8901ed65f6c0a765cbd65d1910d9b3c99
+core=09b1557ce24c4cb6d7006e82f1505ccac0f2c43e
+native_naive=1

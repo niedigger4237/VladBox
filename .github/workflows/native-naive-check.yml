@@ -1,10 +1,15 @@
 name: Native NaiveProxy Check
 on:
+  push:
+    branches: [experiment/nf-core]
+    paths:
+      - buildScript/lib/core/nf-android-build-request.txt
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   cronet:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/experiment/nf-core'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
@@ -43,11 +48,21 @@ jobs:
       - name: Prepare scripts
         run: |
           find . -type f \( -name '*.sh' -o -name run \) -not -path './.git/*' -exec chmod +x {} +
-      - name: Build embedded Android core and ROOT core
+      - name: Resolve gomobile source revision
+        id: gomobile
         run: |
-          set -e
+          set -euo pipefail
+          revision=$(git ls-remote https://github.com/MatsuriDayo/gomobile.git refs/heads/master2 | cut -f1)
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - name: Build embedded Android core
+        env:
+          GOMOBILE_REVISION: ${{ steps.gomobile.outputs.revision }}
+        run: |
+          set -euo pipefail
           ./run lib core
-          bash buildScript/lib/core/build_root_core.sh
+      - name: Build standalone ROOT core
+        run: bash buildScript/lib/core/build_root_core.sh
       - name: Inspect Android binaries
         run: |
           set -e
@@ -63,7 +78,12 @@ jobs:
           for binary in "$RUNNER_TEMP"/embedded/jni/arm64-v8a/*.so app/src/main/jniLibs/arm64-v8a/libsingbox.so; do
             echo "=== $binary ==="
             "$READELF" -h -d "$binary"
+            "$READELF" -h "$binary" | grep -E "Machine:.*AArch64"
           done
+          test -s "$RUNNER_TEMP/embedded/jni/arm64-v8a/libgojni.so"
+          unzip -Z1 app/libs/libcore.aar | grep -Fx classes.jar
+          (cd app/libs && sha256sum libcore.aar nf-root-build-info.txt nf-embedded-build-info.txt)
+          sha256sum app/src/main/jniLibs/arm64-v8a/libsingbox.so
       - uses: actions/upload-artifact@v6
         with:
           name: native-naive-arm64
