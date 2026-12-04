@@ -9,6 +9,8 @@ import io.nekohasekai.sagernet.fmt.shadowsocks.ShadowsocksBean
 import io.nekohasekai.sagernet.fmt.socks.SOCKSBean
 import io.nekohasekai.sagernet.fmt.ssh.SSHBean
 import io.nekohasekai.sagernet.fmt.tuic.TuicBean
+import io.nekohasekai.sagernet.fmt.tuic.parseTuic
+import io.nekohasekai.sagernet.fmt.tuic.tuicRelayOptions
 import io.nekohasekai.sagernet.fmt.v2ray.VMessBean
 import io.nekohasekai.sagernet.fmt.v2ray.XrayJsonImport
 import io.nekohasekai.sagernet.fmt.wireguard.WireGuardBean
@@ -133,6 +135,33 @@ class ShareLinkRoundTripTest {
                 }) assertEquals(field.name, field.get(source), field.get(back))
             }
         }
+    }
+
+    @Test fun tuicRelaySettingsSurviveStandardAndSnRoundTrip() = runBlocking {
+        val base = "tuic://$uuid:p%40ss@example.org:8443?sni=tls.example.org"
+        val cases = listOf(
+            Triple("&udp_relay_mode=native", "native", false),
+            Triple("&udp_relay_mode=quic", "quic", false),
+            Triple("&udp_relay_mode=native&udp_over_stream=1", "native", true),
+            Triple("&udp_over_stream=1", "native", true)
+        )
+        for ((query, mode, overStream) in cases) {
+            val source = importOne(base + query + "#TUIC") as TuicBean
+            assertEquals(mode, source.udpRelayMode)
+            assertEquals(overStream, source.tuicUdpOverStream)
+            val entity = ProxyEntity().putBean(source)
+            assertTrue(entity.haveStandardLink())
+            val expected = if (overStream) mapOf("udp_over_stream" to true)
+                else mapOf("udp_relay_mode" to mode)
+            for (link in listOf(entity.toStdLink(), source.toUniversalLink())) {
+                val restored = importOne(link) as TuicBean
+                sameSerialized(source, restored)
+                assertEquals(expected, tuicRelayOptions(restored.udpRelayMode, restored.tuicUdpOverStream))
+            }
+        }
+        assertTrue(runCatching {
+            parseTuic(base + "&udp_relay_mode=quic&udp_over_stream=1")
+        }.isFailure)
     }
 
     @Test fun advancedOptionsUseSnInCompactExport() = runBlocking {
