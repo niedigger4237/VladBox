@@ -37,6 +37,13 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsConfig.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/proto/ChainStatisticsSnapshotPolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/ui/ChainStatisticsPollingPolicy.kt")
+            // Standalone SRS integrity, source identity and rollback policies.
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsIntegrity.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsTransfer.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsSourcePolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsMetadata.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ManagedSrsReferences.kt")
+            kotlin.include("io/nekohasekai/sagernet/database/SrsFileTransaction.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
@@ -59,6 +66,12 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsPeerFallbackTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsTransportRegressionTest.kt")
             kotlin.include("io/nekohasekai/sagernet/ui/ChainStatisticsPollingPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsIntegrityTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsTransferTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsSourcePolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SrsMetadataTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ManagedSrsReferencesTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/database/SrsFileTransactionTest.kt")
         }
     }
 }
@@ -83,6 +96,12 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainStatisticsPeerFallbackTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainStatisticsTransportRegressionTest")
         includeTestsMatching("io.nekohasekai.sagernet.ui.ChainStatisticsPollingPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.SrsIntegrityTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.SrsTransferTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.SrsSourcePolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.SrsMetadataTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ManagedSrsReferencesTest")
+        includeTestsMatching("io.nekohasekai.sagernet.database.SrsFileTransactionTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {
