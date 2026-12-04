@@ -27,6 +27,7 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/ModernDnsValidation.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsTargetCatalog.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/LogicalRulePolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ProfileJsonNames.kt")
             // Route ordering and standalone condition policies.
             kotlin.include("io/nekohasekai/sagernet/database/RuleOrderPolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteConditionValidation.kt")
@@ -70,6 +71,7 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/bg/UpstreamDnsSnapshotTest.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootSystemDnsPolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteDnsChoiceTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ProfileJsonNamesTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsClientTuningPolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsHijackPolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsOptimisticPolicyTest.kt")
@@ -118,6 +120,7 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.bg.UpstreamDnsSnapshotTest")
         includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootSystemDnsPolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteDnsChoiceTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ProfileJsonNamesTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsClientTuningPolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsHijackPolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsOptimisticPolicyTest")
