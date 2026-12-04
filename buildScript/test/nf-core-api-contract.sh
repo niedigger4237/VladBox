@@ -30,7 +30,11 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   fake_contract=dns/transport/fakeip/nf_app_fakeip_contract_test.go
   hijack_contract=protocol/dns/nf_app_hijack_contract_test.go
   test ! -e "$fake_contract" && test ! -e "$hijack_contract"
-  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract"' EXIT
+  route_contract=route/nf_app_selector_contract_test.go
+  test ! -e "$route_contract"
+  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract" "$route_contract"' EXIT
+  cp "$ROOT/buildScript/test/nf_route_selector_contract_test.go" "$route_contract"
+  gofmt -w "$route_contract"
   cp "$ROOT/buildScript/test/nf_dns_fakeip_contract_test.go" "$fake_contract"
   cp "$ROOT/buildScript/test/nf_dns_hijack_contract_test.go" "$hijack_contract"
   gofmt -w "$fake_contract" "$hijack_contract"
@@ -39,4 +43,5 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   # Exercise the pinned core's real DNS router, option decoder, response
   # filters and managed network cache, not just the Java API signatures.
   go test -race -count=1 -tags "$TAGS" -run '^Test(DNS|NFPatch0017ManagedDNSCache)' -v ./dns ./option ./route/rule ./dns/transport/fakeip ./protocol/dns
+  go test -race -count=1 -tags "$TAGS" -run '^Test(NFAppRoute|NestedGroupsInterrupt)' -v ./route ./common/interrupt
 )
