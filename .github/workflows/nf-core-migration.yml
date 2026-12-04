@@ -12,6 +12,23 @@ on:
 permissions:
   contents: read
 jobs:
+  source-contract:
+    name: Pinned December core and embedded module graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - name: Fetch immutable NF-Core and libneko
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Synchronize embedded module graph
+        run: bash libcore/sync_gomod.sh
+      - name: Syntax check build entry points
+        run: bash -n buildScript/lib/core/build_root_core.sh && bash -n libcore/build.sh
   settings:
     name: Bundled core source policy
     runs-on: ubuntu-latest
