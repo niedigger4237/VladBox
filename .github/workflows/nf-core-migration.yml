@@ -8,12 +8,15 @@ on:
       - 'buildScript/lib/core/**'
       - 'libcore/**'
       - 'buildScript/init/**'
+      - 'buildScript/test/nf-core-api-contract.sh'
+      - 'buildScript/test/NfCoreApiContract.java'
       - '.github/workflows/native-build.yml'
       - '.github/workflows/native-naive-check.yml'
       - '.github/workflows/nf-core-migration.yml'
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   source-contract:
     name: Pinned December core and embedded module graph
@@ -32,6 +35,34 @@ jobs:
         run: bash libcore/sync_gomod.sh
       - name: Syntax check build entry points
         run: bash -n buildScript/lib/core/build_root_core.sh && bash -n libcore/build.sh
+  api-contract:
+    name: Generated AAR and ROOT API contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch reviewed core snapshot
+        env:
+          NF_HOST_REGRESSION: '1'
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Download successful integrated ARM64 build
+        uses: actions/download-artifact@v4
+        with:
+          name: native-naive-arm64
+          run-id: 47284114742
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/nf-api-artifact
+      - name: Verify generated Java ABI and ROOT API
+        run: bash buildScript/test/nf-core-api-contract.sh "$RUNNER_TEMP/nf-api-artifact"
   settings:
     name: Bundled core source policy
     runs-on: ubuntu-latest

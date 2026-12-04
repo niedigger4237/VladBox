@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd -P)"
+source "$ROOT/buildScript/lib/core/get_source_env.sh"
+export GOTOOLCHAIN=local GOWORK=off
+ARTIFACT="${1:?path to extracted native-naive-arm64 artifact}"
+mapfile -t aars < <(find "$ARTIFACT" -name libcore.aar -type f)
+mapfile -t roots < <(find "$ARTIFACT" -name nf-root-build-info.txt -type f)
+mapfile -t embedded < <(find "$ARTIFACT" -name nf-embedded-build-info.txt -type f)
+test "${#aars[@]}" -eq 1 && test "${#roots[@]}" -eq 1 && test "${#embedded[@]}" -eq 1
+grep -Fx "source=$NF_CORE_COMMIT" "${roots[0]}"
+grep -Fx "source=$NF_CORE_COMMIT" "${embedded[0]}"
+STAGE="$(mktemp -d)"
+trap 'rm -rf "$STAGE"' EXIT
+unzip -p "${aars[0]}" classes.jar > "$STAGE/classes.jar"
+test -s "$STAGE/classes.jar"
+javac -classpath "$STAGE/classes.jar" -d "$STAGE" "$ROOT/buildScript/test/NfCoreApiContract.java"
+echo "Generated AAR Java service, DNS and platform ABI verified"
+
+# Exercise actual server-side API behavior and the selected bridge dependencies.
+TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0
+(
+  cd "$NF_CORE_SOURCE/sing-box"
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZ(ClashTraffic|RootPower|UnderlayHint|PeerReader)' -v ./experimental/clashapi ./common/trafficcontrol ./common/chainstats ./transport/wireguard
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZRecoveryActivation|^TestNFPatch0021' -v ./protocol/wireguard ./transport/wireguard ./adapter
+  go test -race -count=1 -tags "$TAGS" -v ./common/androidcli/manageddns ./dns/transport/local/systemconfig
+)
