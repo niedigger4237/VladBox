@@ -70,6 +70,24 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Bootstrap Android SDK for APK
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned app toolchain
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - name: Check bundled NF-Core provenance and Java ABI
+        run: |
+          set -euo pipefail
+          source buildScript/lib/core/get_source_env.sh
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
+          unzip -p app/libs/libcore.aar classes.jar > "$RUNNER_TEMP/nf-classes.jar"
+          javac -classpath "$RUNNER_TEMP/nf-classes.jar" -d "$RUNNER_TEMP/nf-api-classes" buildScript/test/NfCoreApiContract.java
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
@@ -139,6 +157,30 @@ jobs:
           test -d "$APK"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK" >> "$GITHUB_ENV"
+      - name: Verify signed NF-Core APK payload
+        if: ${{ !inputs.compile_only && inputs.fast }}
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          python3 - "$APK" <<'PY'
+          import pathlib, sys, zipfile, hashlib
+          apks=list(pathlib.Path(sys.argv[1]).rglob("*.apk"))
+          assert apks
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  names=set(z.namelist())
+                  for lib in ("libsingbox.so","libgojni.so","libasteriskd.so","libhevtun.so","libbpf2socks.so","libbpf-matcher.so"):
+                      assert "lib/arm64-v8a/"+lib in names, (apk,lib)
+                  assert not any(n.startswith("lib/") and not n.startswith("lib/arm64-v8a/") for n in names), apk
+                  root=pathlib.Path("app/src/main/jniLibs/arm64-v8a/libsingbox.so").read_bytes()
+                  assert hashlib.sha256(z.read("lib/arm64-v8a/libsingbox.so")).digest()==hashlib.sha256(root).digest(), apk
+                  with zipfile.ZipFile("app/libs/libcore.aar") as aar:
+                      assert z.read("lib/arm64-v8a/libgojni.so")==aar.read("jni/arm64-v8a/libgojni.so"), apk
+              print("Verified NF-Core APK payload:",apk)
+          PY
+          while IFS= read -r -d '' apk; do
+            "$SDK/build-tools/35.0.1/apksigner" verify "$apk"
+          done < <(find "$APK" -type f -name '*.apk' -print0)
       - name: Collect R8 and APK baseline
         if: ${{ !inputs.compile_only && inputs.r8_audit }}
         run: |
