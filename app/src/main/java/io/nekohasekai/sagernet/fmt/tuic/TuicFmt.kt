@@ -97,9 +97,7 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
         uuid = bean.uuid
         password = bean.token
         congestion_control = bean.congestionController
-        when (bean.udpRelayMode) {
-            "quic", "native" -> udp_relay_mode = bean.udpRelayMode
-        }
+        _hack_config_map.putAll(tuicRelayOptions(bean.udpRelayMode, bean.tuicUdpOverStream))
         zero_rtt_handshake = bean.reduceRTT
         bean.tuicHeartbeat.trim().takeIf { it.isNotEmpty() }?.let {
             _hack_config_map["heartbeat"] = it
@@ -129,10 +127,6 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
             val n = it.toIntOrNull() ?: error("Invalid initial_packet_size")
             require(n > 0)
             _hack_config_map["initial_packet_size"] = n
-        }
-        if (bean.tuicUdpOverStream) {
-            require(bean.udpRelayMode != "quic") { "UDP over stream requires native relay mode" }
-            _hack_config_map["udp_over_stream"] = true
         }
         if (bean.tuicDisablePathMtu) _hack_config_map["disable_path_mtu_discovery"] = true
         tls = SingBoxOptions.OutboundTLSOptions().apply {
