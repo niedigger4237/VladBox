@@ -4,6 +4,7 @@ on:
     branches: [experiment/nf-core]
     paths:
       - 'app/src/main/java/**'
+      - 'app/schemas/**'
       - 'app/src/test/java/**'
       - 'buildScript/test/transport-jvm/**'
       - 'app/src/main/assets/root/dns-cache-prepare.sh'
@@ -107,6 +108,22 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify stored profile schema against pre-migration baseline
+        run: |
+          set -euo pipefail
+          # Migration-only guard. A deliberate future storage schema change
+          # must be reviewed separately with its own database migration.
+          baseline=0e185a963aa0a3723fa1ab9ea8a759292f60caa0
+          git diff --exit-code "$baseline" HEAD -- \
+            app/schemas/ \
+            app/src/main/java/io/nekohasekai/sagernet/database/ \
+            app/src/main/java/io/nekohasekai/sagernet/fmt/ \
+            app/src/main/java/moe/matsuri/nb4a/proxy/ \
+            ':(exclude)app/src/main/java/io/nekohasekai/sagernet/fmt/tuic/TuicFmt.kt' \
+            ':(exclude)app/src/main/java/io/nekohasekai/sagernet/fmt/tuic/TuicRelayPolicy.kt'
       - name: Check removal of runtime core replacement
         run: |
           set -euo pipefail
