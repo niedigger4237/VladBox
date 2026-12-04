@@ -780,15 +780,11 @@ class BaseService {
             var refreshRevision = 0L
             fun invalidateDiskScope() {
                 if (owner.profile.type == ProxyEntity.TYPE_CONFIG || owner.profile.isRawCoreConfig()) return
-                // Never clear the live database here. Rotate its next-start
-                // identity even when the user stops before debounce completes.
+                // Embedded VPN still uses an immutable app-captured scope.
+                // ROOT native DNS cache validates network changes in the core;
+                // do not rotate its manual-clear generation on handover.
                 if (ordinaryVpn && DataStore.dnsCacheStorage == "persistent") {
                     DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
-                } else if (externalRoot &&
-                    io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.invalidateRootScopeOnHandover(
-                        DataStore.dnsRootCacheStorage == "persistent",
-                        DataStore.configurationStore.getBoolean("startOnBoot", false))) {
-                    DataStore.dnsRootCacheGeneration = java.util.UUID.randomUUID().toString()
                 }
             }
             val main = Handler(Looper.getMainLooper())

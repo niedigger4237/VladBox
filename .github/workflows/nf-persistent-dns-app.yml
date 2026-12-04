@@ -20,6 +20,13 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Verify immutable native ROOT DNS core source
+        env:
+          NF_HOST_REGRESSION: '1'
+        run: |
+          bash buildScript/lib/core/get_source.sh
+          source buildScript/lib/core/get_source_env.sh
+          grep -F 'nf_root_persistent_dns' "$NF_CORE_SOURCE/sing-box/option/dns.go"
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

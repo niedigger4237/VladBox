@@ -45,4 +45,27 @@ class RootNativeDnsCachePolicyTest {
             "{}", "invalid"
         )) assertNull(json, scope(json = json))
     }
+
+    @Test fun preparedConfigUsesNativeOptInAndStableCacheId() {
+        val marker = requireNotNull(scope())
+        val directory = "/data/user/0/com.niefigger.hub/files/niefiggerhub/nf-dns-cache-v1"
+        val original = """{"dns":{"final":"remote"},"experimental":{"clash_api":{"secret":"keep"}}}"""
+        val prepared = requireNotNull(RootNativeDnsCachePolicy.preparedConfig(original, directory, marker))
+        val root = com.google.gson.JsonParser.parseString(prepared).asJsonObject
+        val dns = root.getAsJsonObject("dns")
+        assertTrue(dns.get("nf_root_persistent_dns").asBoolean)
+        assertEquals("remote", dns.get("final").asString)
+        val experimental = root.getAsJsonObject("experimental")
+        assertEquals("keep", experimental.getAsJsonObject("clash_api").get("secret").asString)
+        val cache = experimental.getAsJsonObject("cache_file")
+        assertEquals("$directory/cache.db", cache.get("path").asString)
+        assertEquals(marker, cache.get("cache_id").asString)
+        assertTrue(cache.get("enabled").asBoolean)
+        assertTrue(cache.get("store_dns").asBoolean)
+        assertFalse(cache.get("store_fakeip").asBoolean)
+        assertNull(RootNativeDnsCachePolicy.preparedConfig(prepared, directory, marker))
+        assertNull(RootNativeDnsCachePolicy.preparedConfig(original, directory, "invalid"))
+        assertNull(RootNativeDnsCachePolicy.preparedConfig(original, "/wrong", marker))
+        assertNull(RootNativeDnsCachePolicy.preparedConfig("""{"dns":{"disable_expire":true}}""", directory, marker))
+    }
 }

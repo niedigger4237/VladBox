@@ -1,6 +1,5 @@
 package io.nekohasekai.sagernet.bg.root
 
-import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import io.nekohasekai.sagernet.SagerNet
 import io.nekohasekai.sagernet.ktx.Logs
@@ -16,8 +15,10 @@ internal object RootPersistentDnsCache {
             val root = JsonParser.parseString(config).asJsonObject
             val existing = root.get("experimental")
             if (existing != null && !existing.isJsonObject) return config
-            val experimental = existing?.asJsonObject ?: JsonObject()
-            if (experimental.has("cache_file")) return config
+            if (existing?.asJsonObject?.has("cache_file") == true) return config
+            val prepared = scope?.let {
+                RootNativeDnsCachePolicy.preparedConfig(config, directory, it) ?: return config
+            }
             val script = SagerNet.application.assets.open("root/dns-cache-prepare.sh")
                 .bufferedReader().use { it.readText() }
             val result = RootShell.run(
@@ -33,16 +34,9 @@ internal object RootPersistentDnsCache {
                 Logs.w("ROOT managed DNS cache $operation deferred ($reason, exit=${result.code}); using memory cache")
                 return config
             }
-            if (scope == null) return config
-            experimental.add("cache_file", JsonObject().apply {
-                addProperty("enabled", true)
-                addProperty("path", "$directory/cache.db")
-                addProperty("store_dns", true)
-                addProperty("store_fakeip", false)
-            })
-            root.add("experimental", experimental)
-            Logs.i("ROOT managed persistent DNS cache prepared")
-            root.toString()
+            if (prepared == null) return config
+            Logs.i("ROOT managed persistent DNS cache prepared (native network scope)")
+            prepared
         }.getOrElse {
             val operation = if (scope == null) "cleanup" else "prepare"
             Logs.w("ROOT managed DNS cache $operation failed (${it.javaClass.simpleName}); using memory cache")

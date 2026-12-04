@@ -4,6 +4,7 @@ import io.nekohasekai.sagernet.bg.BaseService
 import io.nekohasekai.sagernet.bg.root.RootUnderlayAdmission
 import io.nekohasekai.sagernet.bg.root.RootCore
 import io.nekohasekai.sagernet.bg.root.RootDaemon
+import io.nekohasekai.sagernet.bg.root.RootNativeDnsCachePolicy
 import io.nekohasekai.sagernet.bg.root.RootShell
 import io.nekohasekai.sagernet.bg.root.RootHealth
 import io.nekohasekai.sagernet.bg.root.RootBootAdoptionPolicy
@@ -93,38 +94,25 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         // Only the native core and ROOT helpers are available to the autonomous boot
         // supervisor. App-side plugin processes are not recreated at system boot.
         val allowAutonomousBoot = config.externalIndex.none { it.chain.isNotEmpty() }
-        val autonomousRestart = serviceControlArmed || monitorOnly ||
-            (allowAutonomousBoot && DataStore.configurationStore.getBoolean("startOnBoot", false))
         val manageDnsCache = managed && profile.type != ProxyEntity.TYPE_CONFIG &&
             (DataStore.dnsRootCacheStorage == "persistent" || DataStore.dnsRootCacheGeneration.isNotEmpty())
-        fun cacheScope(active: RootCore.Active, hash: String): String? {
-            if (!manageDnsCache || !active.bundled  ||
-                DataStore.dnsRootCacheStorage != "persistent" ||
-                config.selectorGroupId >= 0 || config.externalIndex.any { it.chain.isNotEmpty() } ||
-                !hash.matches(Regex("[0-9a-fA-F]{64}"))) return null
-            return runCatching {
-                val routeId = requireNotNull(config.routingProfileId)
-                io.nekohasekai.sagernet.database.BackupAssets.withCacheEpoch { epoch ->
-                    io.nekohasekai.sagernet.fmt.PersistentDnsPolicy.rootScope(
-                        config.config, profile.id, routeId,
-                        "root:${mode.wire}:$hash:${DataStore.dnsRootCacheGeneration}:srs:$epoch",
-                        io.nekohasekai.sagernet.bg.VpnDnsCacheNetwork.capture(),
-                        autonomousRestart = autonomousRestart
-                    )
-                }.also { scope ->
-                    if (scope == null)
-                        Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
-                }
-            }.getOrNull()
-        }
         fun runtimeConfig(active: RootCore.Active): String =
             prepareChainRuntime(bundled = active.bundled)
         val inherited = serviceHandoff?.takeIf { serviceControlArmed }
         handoffLaunchAttempted = inherited != null
         serviceHandoff = null
         val launchedConfig = runtimeConfig(core)
+        val cacheScope = RootNativeDnsCachePolicy.scope(
+            config = launchedConfig, mode = mode.wire, coreHash = fingerprint,
+            generation = DataStore.dnsRootCacheGeneration,
+            managed = manageDnsCache, bundled = core.bundled,
+            persistent = DataStore.dnsRootCacheStorage == "persistent",
+            selector = config.selectorGroupId >= 0, externalPlugin = !allowAutonomousBoot
+        )
+        if (manageDnsCache && DataStore.dnsRootCacheStorage == "persistent" && cacheScope == null)
+            Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
         val err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
-            manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope(core, fingerprint),
+            manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope,
             allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
         if (err != null) throw IllegalStateException(err)
         generalUnderlayEligible = managed && core.bundled && allowAutonomousBoot && runCatching {
