@@ -17,11 +17,17 @@ B="$(printf '%064d' 2)"
 [ "$(stat -c %a "$D")" = 700 ]; [ "$(stat -c %a "$D/cache.db")" = 600 ]; echo 'PASS create private'
 printf saved > "$D/cache.db"
 [ "$("$TEST_SHELL" "$P" "$D" "$A")" = persistent ]; [ "$(cat "$D/cache.db")" = saved ]; echo 'PASS same scope'
+[ "$("$TEST_SHELL" "$P" "$D" "$A" 0 retain)" = retained ]; [ "$(cat "$D/cache.db")" = saved ]; echo 'PASS bypass retains warm store'
+EMPTY="$T/empty/nf-dns-cache-v1"
+mkdir -m 700 "$T/empty"
+[ "$("$TEST_SHELL" "$P" "$EMPTY" "$A" 0 retain)" = retained ]; [ ! -e "$EMPTY" ]; echo 'PASS bypass does not allocate'
 (
     flock -n -x 8
     if "$TEST_SHELL" "$P" "$D" "$B"; then exit 1; fi
     [ "$(cat "$D/cache.db")" = saved ]
 ) 8<>"$D/cache.db"; echo 'PASS locked DB'
+[ "$("$TEST_SHELL" "$P" "$D" "$B" 0 retain)" = retained ]; [ ! -e "$D/cache.db" ]; [ ! -e "$D/scope" ]; echo 'PASS bypass honors clear/core fence'
+[ "$("$TEST_SHELL" "$P" "$D" "$A")" = persistent ]; printf saved > "$D/cache.db"
 (
     flock -n -x 9
     if "$TEST_SHELL" "$P" "$D" ''; then exit 1; fi

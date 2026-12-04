@@ -10,7 +10,7 @@ import io.nekohasekai.sagernet.ktx.Logs
 internal object RootPersistentDnsCache {
     private val directory get() = "${RootCore.BASE}/nf-dns-cache-v1"
 
-    fun prepare(config: String, scope: String?): String {
+    fun prepare(config: String, scope: String?, storageScope: String? = scope): String {
         return runCatching {
             val root = JsonParser.parseString(config).asJsonObject
             val existing = root.get("experimental")
@@ -19,14 +19,16 @@ internal object RootPersistentDnsCache {
             val prepared = scope?.let {
                 RootNativeDnsCachePolicy.preparedConfig(config, directory, it) ?: return config
             }
+            val retain = scope == null && storageScope != null
+            val expected = if (retain) "retained" else if (scope == null) "memory" else "persistent"
             val script = SagerNet.application.assets.open("root/dns-cache-prepare.sh")
                 .bufferedReader().use { it.readText() }
             val result = RootShell.run(
-                "sh -c ${RootShell.q(script)} sh ${RootShell.q(directory)} ${RootShell.q(scope.orEmpty())} ${android.os.Process.myUid()}",
+                "sh -c ${RootShell.q(script)} sh ${RootShell.q(directory)} ${RootShell.q((scope ?: storageScope).orEmpty())} ${android.os.Process.myUid()} ${if (retain) "retain" else "prepare"}",
                 timeoutMs = 10000
             )
-            if (!result.ok || result.out != (if (scope == null) "memory" else "persistent")) {
-                val operation = if (scope == null) "cleanup" else "prepare"
+            if (!result.ok || result.out != expected) {
+                val operation = if (scope != null) "prepare" else if (storageScope != null) "retain" else "cleanup"
                 // Only trust a fixed shell status token, not arbitrary stderr
                 // or paths. Memory mode does not imply a persistent-cache failure.
                 val reason = result.out.takeIf { it.matches(Regex("error:[a-z_]{1,40}")) }
@@ -38,7 +40,7 @@ internal object RootPersistentDnsCache {
             Logs.i("ROOT managed persistent DNS cache prepared (native network scope)")
             prepared
         }.getOrElse {
-            val operation = if (scope == null) "cleanup" else "prepare"
+            val operation = if (scope != null) "prepare" else if (storageScope != null) "retain" else "cleanup"
             Logs.w("ROOT managed DNS cache $operation failed (${it.javaClass.simpleName}); using memory cache")
             config
         }

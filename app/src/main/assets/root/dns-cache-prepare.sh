@@ -11,6 +11,8 @@ fail() {
 dir="$1"
 scope="$2"
 base_owner="${3:-0}"
+operation="${4:-prepare}"
+case "$operation" in prepare) ;; retain) [ -n "$scope" ] || fail invalid_scope ;; *) fail invalid_operation ;; esac
 case "$base_owner" in ''|*[!0-9]*) fail invalid_owner;; esac
 limit=33554432
 [ "$(id -u)" = 0 ] || fail root_required
@@ -30,6 +32,7 @@ case "$base_mode" in
     *[2367]?|*[2367]) fail base_mode ;;
 esac
 if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+    if [ "$operation" = retain ]; then echo retained; exit 0; fi
     if [ -z "$scope" ]; then echo memory; exit 0; fi
     mkdir -m 700 "$dir" || fail cache_mkdir
 fi
@@ -65,6 +68,16 @@ safe_file "$lease" || fail lease_invalid
                 rm -- "$db" || fail db_remove
             fi
         ) 8<>"$db" || exit 1
+    fi
+    if [ "$operation" = retain ]; then
+        # A bypassed profile must not allocate a database or publish a new marker.
+        # A changed clear/core fence still invalidates any previous store.
+        if [ "$previous" != "$scope" ]; then
+            rm -f -- "$marker" || fail marker_remove
+        fi
+        sync -f "$dir" || fail cache_sync
+        echo retained
+        exit 0
     fi
     if [ -z "$scope" ]; then
         rm -f -- "$marker" || fail marker_remove

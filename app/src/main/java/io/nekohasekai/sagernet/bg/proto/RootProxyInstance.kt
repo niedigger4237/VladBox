@@ -102,17 +102,22 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         handoffLaunchAttempted = inherited != null
         serviceHandoff = null
         val launchedConfig = runtimeConfig(core)
+        val persistentRequested = DataStore.dnsRootCacheStorage == "persistent"
+        val cacheGeneration = DataStore.dnsRootCacheGeneration
+        val storageScope = if (persistentRequested)
+            RootNativeDnsCachePolicy.storageScope(fingerprint, cacheGeneration) else null
         val cacheScope = RootNativeDnsCachePolicy.scope(
             config = launchedConfig, mode = mode.wire, coreHash = fingerprint,
-            generation = DataStore.dnsRootCacheGeneration,
+            generation = cacheGeneration,
             managed = manageDnsCache, bundled = core.bundled,
-            persistent = DataStore.dnsRootCacheStorage == "persistent",
+            persistent = persistentRequested,
             selector = config.selectorGroupId >= 0, externalPlugin = !allowAutonomousBoot
         )
         if (manageDnsCache && DataStore.dnsRootCacheStorage == "persistent" && cacheScope == null)
             Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
         val err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope,
+            dnsCacheStorageScope = storageScope,
             allowAutonomousBoot = allowAutonomousBoot, bootInputRevision = bootInputRevision, serviceHandoff = inherited)
         if (err != null) throw IllegalStateException(err)
         generalUnderlayEligible = managed && core.bundled && allowAutonomousBoot && runCatching {

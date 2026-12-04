@@ -46,6 +46,16 @@ class RootNativeDnsCachePolicyTest {
         )) assertNull(json, scope(json = json))
     }
 
+    @Test fun storageFenceIsIndependentOfTemporaryProfileAdmission() {
+        val fence = RootNativeDnsCachePolicy.storageScope(core, "")
+        assertEquals(scope(), fence)
+        assertNull(scope(selector = true))
+        assertNull(scope(external = true))
+        assertNotEquals(fence, RootNativeDnsCachePolicy.storageScope(core, "clear"))
+        assertNotEquals(fence, RootNativeDnsCachePolicy.storageScope("b".repeat(64), ""))
+        assertNull(RootNativeDnsCachePolicy.storageScope("unknown", ""))
+    }
+
     @Test fun preparedConfigUsesNativeOptInAndStableCacheId() {
         val marker = requireNotNull(scope())
         val directory = "/data/user/0/com.niefigger.hub/files/niefiggerhub/nf-dns-cache-v1"

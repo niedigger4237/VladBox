@@ -888,7 +888,7 @@ object RootDaemon {
               serviceControl: JsonObject = ServiceControl.toJson(), monitorOnly: Boolean = false,
               manageDnsCache: Boolean = false, dnsCacheScope: String? = null,
               allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null,
-              serviceHandoff: String? = null): String? {
+              serviceHandoff: String? = null, dnsCacheStorageScope: String? = null): String? {
         if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
             return "Service Control requires at least one valid start condition"
         if (serviceHandoff != null && !RootShutdownHandoff.validToken(serviceHandoff))
@@ -929,7 +929,7 @@ object RootDaemon {
             Logs.i("ROOT System DNS: managed Android network DNS enabled")
         val cacheConfig = if (managed && manageDnsCache &&
             cleanupEvidence() in listOf(RootCleanupEvidence.STOPPED, RootCleanupEvidence.NO_STATE)) {
-            RootPersistentDnsCache.prepare(systemDnsConfig, if (core.bundled) dnsCacheScope else null)
+            RootPersistentDnsCache.prepare(systemDnsConfig, if (core.bundled) dnsCacheScope else null, dnsCacheStorageScope)
         } else systemDnsConfig
         val useFlow = managed && core.patched && DataStore.rootFlowMetadata &&
             mode in listOf(Mode.TUN2SOCKS, Mode.BPF2SOCKS)

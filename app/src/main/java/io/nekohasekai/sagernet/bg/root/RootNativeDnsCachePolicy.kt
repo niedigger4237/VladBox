@@ -33,13 +33,17 @@ internal object RootNativeDnsCachePolicy {
             val type = it.asJsonObject.get("type")?.asString.orEmpty()
             type !in setOf("", "inline", "local")
         } == true) return null
-        // Directory preparation marker is a format/core/clear-generation fence,
-        // not a network or profile key. The native disk key scopes actual config,
-        // loaded rules and network separately, including autonomous restarts.
-        val identity = "nf-root-native-dns-v1\u0000" + coreHash.lowercase() + "\u0000" + generation
-        MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it.toInt() and 255) }
+        storageScope(coreHash, generation)
     }.getOrNull()
+
+    // Independent of profile admission: temporarily unsupported profiles may
+    // retain the existing store, but must still fence core upgrades and clears.
+    fun storageScope(coreHash: String, generation: String): String? {
+        if (!coreHash.matches(Regex("[0-9a-fA-F]{64}"))) return null
+        val identity = "nf-root-native-dns-v1\u0000" + coreHash.lowercase() + "\u0000" + generation
+        return MessageDigest.getInstance("SHA-256").digest(identity.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it.toInt() and 255) }
+    }
 
     /** Publish the opt-in only after the root-owned database was prepared.
      * The cache ID fences manual clears and core upgrades without exposing
