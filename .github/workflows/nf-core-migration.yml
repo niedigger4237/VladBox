@@ -49,6 +49,7 @@ jobs:
           bash -n buildScript/lib/core/build_asteriskd.sh
           bash -n buildScript/lib/core/build_root_helpers.sh
           bash -n libcore/build.sh
+          bash -n buildScript/test/nf-core-api-contract.sh
   api-contract:
     name: Generated AAR and ROOT API contract
     runs-on: ubuntu-latest

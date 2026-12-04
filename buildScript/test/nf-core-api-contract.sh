@@ -67,8 +67,6 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   go test -race -count=1 -tags "$TAGS" -run '^Test(NFPatch001[123]|UTLSClient)' -v ./common/tls ./protocol/vless/encryption
   # Compile the original December XHTTP package in the same regression graph; no patch injection.
   go test -race -count=1 -tags "$TAGS" -v ./transport/v2rayxhttp ./protocol/vless
-  go test -race -count=1 -tags "$TAGS" -run '^TestNFAppProxyOptions
-)
- -v ./option
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFAppProxyOptions$' -v ./option
   go test -race -count=1 -tags "$TAGS" -v ./protocol/vmess ./protocol/trojan ./protocol/shadowsocks
 )
