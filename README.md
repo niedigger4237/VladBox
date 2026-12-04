@@ -1,6 +1,6 @@
 # NieFigger Hub
 
-Универсальный прокси-клиент для Android на ядре **sing-box-extended** (`v1.14.3-extended-2.7.3`) со встроенными инструментами: генератор конфигов Cloudflare WARP и конвертер Proton VPN в AmneziaWG и другие форматы.
+Универсальный прокси-клиент для Android на ядре **NF-Core** (экспериментальная декабрьская версия `1.14.6-extended-2.7.4`) со встроенными инструментами: генератор конфигов Cloudflare WARP и конвертер Proton VPN в AmneziaWG и другие форматы.
 
 Интерфейс на базе Material 3 и Jetpack Compose с главным экраном профилей, статистикой подключения и поддержкой светлой, тёмной и системной темы.
 
@@ -96,3 +96,7 @@
 
 ## Лицензия
 GPL-3.0, см. файл `LICENSE`.
+
+## Экспериментальная интеграция NF-Core
+
+ROOT standalone и embedded VPN используют одну зафиксированную ревизию `NF_CORE_COMMIT` в `buildScript/lib/core/get_source_env.sh`. Исходники загружаются из NieFigger-Core; исторические sing-box, WireGuard и sing-tun патчи не применяются при сборке. ROOT использует проверенный standalone builder ядра, embedded — существующий JNI/gomobile bridge приложения с тем же графом модулей и upstream linker flags. Артефакты имеют метаданные исходной ревизии; кеши старого ядра не используются. Исторические патчи сохранены для аудита до завершения тестирования. Native NaiveProxy и ROOT DNS helper включаются прежними соответствующими build tags. Проверка Android AAR и APK ещё предстоит.

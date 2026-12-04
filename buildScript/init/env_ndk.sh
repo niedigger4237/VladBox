@@ -11,8 +11,8 @@ if [ -z "$ANDROID_HOME" ]; then
 fi
 
 # Use the selected Cronet toolchain without falling back to an old NDK.
-if [ "${NATIVE_NAIVE:-0}" = 1 ]; then
-  _NDK="${NATIVE_NAIVE_NDK:-$ANDROID_HOME/ndk/28.0.13004108}"
+if [ "${NATIVE_NAIVE:-0}" = 1 ] || [ -n "${NF_CORE_NDK:-}" ]; then
+  _NDK="${NF_CORE_NDK:-${NATIVE_NAIVE_NDK:-$ANDROID_HOME/ndk/28.0.13004108}}"
   if [ ! -f "$_NDK/source.properties" ]; then
     echo "Error: Native NaiveProxy requires Android NDK r28 (28.0.13004108)."
     exit 1

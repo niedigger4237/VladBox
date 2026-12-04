@@ -21,23 +21,25 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Setup Android NDK r28
-        id: setup-ndk
-        uses: nttld/setup-ndk@v1
+      - name: Bootstrap Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.3
         with:
-          ndk-version: r28
-      - name: Verify Cronet toolchain
-        env:
-          NATIVE_NAIVE_NDK: ${{ steps.setup-ndk.outputs.ndk-path }}
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned NF-Core Android toolchain
         run: |
-          set -e
-          source buildScript/init/env_ndk.sh
-          echo "NATIVE_NAIVE_NDK=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          cat "$ANDROID_NDK_HOME/source.properties"
-          "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld" --version
-          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_ROOT=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
-          echo "NDK=$ANDROID_NDK_HOME" >> "$GITHUB_ENV"
+          set -euo pipefail
+          sdkmanager 'ndk;28.0.13004108' 'platforms;android-36' 'build-tools;36.0.0'
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -f "$SDK/ndk/28.0.13004108/source.properties"
+          test -f "$SDK/platforms/android-36/android.jar"
+          test -x "$SDK/build-tools/36.0.0/d8"
+          echo "NF_CORE_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "NATIVE_NAIVE_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
       - name: Prepare scripts
         run: |
           find . -type f \( -name '*.sh' -o -name run \) -not -path './.git/*' -exec chmod +x {} +
@@ -51,6 +53,9 @@ jobs:
           set -e
           source buildScript/init/env_ndk.sh
           READELF="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          source buildScript/lib/core/get_source_env.sh
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
           test -s app/libs/libcore.aar
           unzip -tq app/libs/libcore.aar
           unzip -q app/libs/libcore.aar 'jni/arm64-v8a/*' -d "$RUNNER_TEMP/embedded"
@@ -64,5 +69,7 @@ jobs:
           name: native-naive-arm64
           path: |
             app/libs/libcore.aar
+            app/libs/nf-root-build-info.txt
+            app/libs/nf-embedded-build-info.txt
             app/src/main/jniLibs/arm64-v8a/libsingbox.so
           if-no-files-found: error

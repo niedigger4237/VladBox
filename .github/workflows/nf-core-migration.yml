@@ -7,6 +7,9 @@ on:
       - 'app/src/main/res/xml/global_preferences.xml'
       - 'buildScript/lib/core/**'
       - 'libcore/**'
+      - 'buildScript/init/**'
+      - '.github/workflows/native-build.yml'
+      - '.github/workflows/native-naive-check.yml'
       - '.github/workflows/nf-core-migration.yml'
   workflow_dispatch:
 permissions:

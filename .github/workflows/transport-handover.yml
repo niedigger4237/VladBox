@@ -31,10 +31,10 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: transport-host-go-v1-${{ runner.os }}-${{ runner.arch }}-1.26.4-${{ hashFiles('buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/patches/**', 'buildScript/lib/core/wireguard-patches/**', 'buildScript/lib/core/sing-tun-patches/**', 'buildScript/lib/core/test_root_core_host.sh', 'libcore/testdata/**', 'libcore/verify_utls.sh') }}
+          key: nf-december-transport-host-go-v1-${{ runner.os }}-${{ runner.arch }}-1.26.4-${{ hashFiles('buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/test_root_core_host.sh', 'libcore/testdata/**', 'libcore/verify_utls.sh') }}
           restore-keys: |
             transport-host-go-v1-${{ runner.os }}-${{ runner.arch }}-1.26.4-
-      - name: Prepare exact patched sources
+      - name: Prepare pinned NF-Core snapshot
         env:
           NF_HOST_REGRESSION: '1'
           GOTOOLCHAIN: local
