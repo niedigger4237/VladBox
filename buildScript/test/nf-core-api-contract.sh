@@ -52,4 +52,6 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   go test -race -count=1 -tags "$TAGS" -run '^Test(NFAppRoute|NestedGroupsInterrupt)' -v ./route ./common/interrupt
   # Validate actual December SRS binary compatibility, update publication and Android TUN route sets.
   go test -race -count=1 -tags "$TAGS" -v ./common/srs ./route/rule ./protocol/tun
+  # Private ROOT helper metadata path, including relay lifetime and framing.
+  go test -race -count=1 -tags "$TAGS" -v ./common/androidcli/flowmeta
 )

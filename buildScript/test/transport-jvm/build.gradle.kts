@@ -44,6 +44,10 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/SrsMetadata.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ManagedSrsReferences.kt")
             kotlin.include("io/nekohasekai/sagernet/database/SrsFileTransaction.kt")
+            // ROOT tether identity, DNS admission and service lifecycle policy.
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootTetherDnsPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootTetherIdentity.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootServiceControlCyclePolicy.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
@@ -72,6 +76,9 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/SrsMetadataTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ManagedSrsReferencesTest.kt")
             kotlin.include("io/nekohasekai/sagernet/database/SrsFileTransactionTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootTetherDnsPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootTetherIdentityTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootServiceControlCyclePolicyTest.kt")
         }
     }
 }
@@ -102,6 +109,9 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.fmt.SrsMetadataTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.ManagedSrsReferencesTest")
         includeTestsMatching("io.nekohasekai.sagernet.database.SrsFileTransactionTest")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootTetherDnsPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootTetherIdentityTest")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootServiceControlCyclePolicyTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {
