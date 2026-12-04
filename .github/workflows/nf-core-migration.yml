@@ -66,7 +66,9 @@ jobs:
       - name: Verify native recovery admission and mocked tether cleanup
         run: |
           bash buildScript/test/root_sysctl_wal.sh
-          bash buildScript/test/root_recovery_gate.sh
+          # The production ROOT identity guard must be able to stat PID 1's namespace.
+          # Only the isolated recovery harness needs elevated privileges.
+          sudo bash buildScript/test/root_recovery_gate.sh
           sh -n app/src/main/assets/root/tether-crash-watchdog.sh
           sh buildScript/test/tether_crash_recovery.sh
   api-contract:
