@@ -33,4 +33,24 @@ class TetherSnapshotChecksTest {
         val rows = listOf("17900: from all iif ap0 lookup 17900", "17899: from all to fd12:34::/64 iif tun0 lookup 17900", "fd12:34::/64 dev ap0 metric 1024")
         assertTrue(TetherSnapshotChecks.hasRouting(rows, "tun0", 17900, 17900, listOf("ap0" to "fd12:0034:0:0:0:0:0:0/64")))
     }
+
+    @Test fun forwardingAndNatRequireExactOwnedRulesForBothFamilies() {
+        for (prefix in listOf("192.168.43.0/24", "fd12:34::/64")) {
+            val down = listOf("ap0" to prefix)
+            val rows = listOf(
+                "-A NFV_F_test -s $prefix -i ap0 -o tun0 -j ACCEPT",
+                "-A NFV_F_test -d $prefix -i tun0 -o ap0 -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT",
+                "-A NFV_N_test -s $prefix -o tun0 -j MASQUERADE",
+            )
+            fun valid(lines: List<String>) =
+                TetherSnapshotChecks.hasForwardingAndNat(lines, "NFV_F_test", "NFV_N_test", "tun0", down)
+            assertTrue(valid(rows))
+            for (i in rows.indices) assertFalse(valid(rows.filterIndexed { j, _ -> j != i }))
+            assertFalse(valid(rows + rows[0]))
+            assertFalse(valid(rows + "-A NFV_N_test -j RETURN"))
+            assertFalse(valid(rows.map { it.replace("-o tun0", "-o wlan0") }))
+            assertFalse(valid(rows.map { it.replace("RELATED,ESTABLISHED", "NEW,ESTABLISHED") }))
+            assertTrue(valid(rows + "-A FORWARD -j NFV_F_test"))
+        }
+    }
 }

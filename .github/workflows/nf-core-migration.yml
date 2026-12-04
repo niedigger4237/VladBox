@@ -15,6 +15,8 @@ on:
       - 'buildScript/test/root_sysctl_wal.sh'
       - 'buildScript/test/root_sysctl_wal.c'
       - 'buildScript/test/tether_crash_recovery.sh'
+      - 'buildScript/test/boot_tether_parser.sh'
+      - 'app/src/main/assets/root/boot-tether-monitor.sh'
       - 'app/src/main/assets/root/tether-crash-recovery.sh'
       - 'app/src/main/assets/root/tether-crash-watchdog.sh'
       - 'app/src/main/res/xml/global_preferences.xml'
@@ -71,6 +73,7 @@ jobs:
           sudo bash buildScript/test/root_recovery_gate.sh
           sh -n app/src/main/assets/root/tether-crash-watchdog.sh
           sh buildScript/test/tether_crash_recovery.sh
+          sh buildScript/test/boot_tether_parser.sh
   api-contract:
     name: Generated AAR and ROOT API contract
     runs-on: ubuntu-latest
