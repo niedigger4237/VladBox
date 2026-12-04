@@ -47,6 +47,43 @@ class XrayJsonExportTest {
         assertEquals(original.path, imported.path)
     }
 
+    @Test fun modernAndLegacyRealityDownloadProduceEquivalentCoreOptions() {
+        val original = bean().apply {
+            name = "XHTTP fixture"
+            xhttpMode = "stream-up"
+            xhttpExtra = """{"xPaddingBytes":"100-200","xmux":{"maxConcurrency":"8-16"},
+                "downloadSettings":{"address":"cdn.example.net","port":8443,"network":"xhttp",
+                "security":"reality","realitySettings":{"serverName":"cdn.example.net",
+                "fingerprint":"firefox","publicKey":"download-key","shortId":"abcd"},
+                "xhttpSettings":{"path":"/down","xPaddingBytes":"150-250"}}}"""
+        }
+        val expected = XhttpExtra.toSingBox(original.xhttpExtra, original.xhttpMode, true)
+        for (format in XrayJsonExport.Format.values()) {
+            val legacy = format == XrayJsonExport.Format.LEGACY
+            val config = XrayJsonExport.build(original, format)
+            val outbound = config.getJSONArray("outbounds").getJSONObject(0)
+            val settings = outbound.getJSONObject("settings")
+            assertEquals(legacy, settings.has("vnext"))
+            val stream = outbound.getJSONObject("streamSettings")
+            val key = if (legacy) "publicKey" else "password"
+            val other = if (legacy) "password" else "publicKey"
+            val primary = stream.getJSONObject("realitySettings")
+            val download = stream.getJSONObject("xhttpSettings").getJSONObject("extra")
+                .getJSONObject("downloadSettings").getJSONObject("realitySettings")
+            assertEquals(original.realityPubKey, primary.getString(key))
+            assertEquals("download-key", download.getString(key))
+            assertFalse(primary.has(other))
+            assertFalse(download.has(other))
+            val restored = XrayJsonImport.parse(config).single() as VMessBean
+            assertEquals(original.name, restored.name)
+            assertEquals(original.uuid, restored.uuid)
+            assertEquals(original.utlsFingerprint, restored.utlsFingerprint)
+            assertEquals(original.realityPubKey, restored.realityPubKey)
+            assertEquals(original.xhttpMode, restored.xhttpMode)
+            assertEquals(expected, XhttpExtra.toSingBox(restored.xhttpExtra, restored.xhttpMode, true))
+        }
+    }
+
     @Test fun rejectsNonPortableOptions() {
         assertTrue(runCatching { XrayJsonExport.build(bean().apply { xhttpExtra = """{"cwnd":10}""" }) }.isFailure)
         assertTrue(runCatching { XrayJsonExport.build(bean().apply { realityHybridMode = "disabled" }) }.isFailure)
