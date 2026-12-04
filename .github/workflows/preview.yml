@@ -165,7 +165,7 @@ jobs:
           python3 - "$APK" <<'PY'
           import pathlib, sys, zipfile, hashlib
           apks=list(pathlib.Path(sys.argv[1]).rglob("*.apk"))
-          assert apks
+          assert apks, "no APKs produced"
           for apk in apks:
               with zipfile.ZipFile(apk) as z:
                   names=set(z.namelist())
@@ -173,9 +173,12 @@ jobs:
                       assert "lib/arm64-v8a/"+lib in names, (apk,lib)
                   assert not any(n.startswith("lib/") and not n.startswith("lib/arm64-v8a/") for n in names), apk
                   root=pathlib.Path("app/src/main/jniLibs/arm64-v8a/libsingbox.so").read_bytes()
-                  assert hashlib.sha256(z.read("lib/arm64-v8a/libsingbox.so")).digest()==hashlib.sha256(root).digest(), apk
+                  packaged=z.read("lib/arm64-v8a/libsingbox.so")
+                  assert packaged==root, (str(apk), "ROOT binary mismatch", hashlib.sha256(packaged).hexdigest(), hashlib.sha256(root).hexdigest())
                   with zipfile.ZipFile("app/libs/libcore.aar") as aar:
-                      assert z.read("lib/arm64-v8a/libgojni.so")==aar.read("jni/arm64-v8a/libgojni.so"), apk
+                      packaged= z.read("lib/arm64-v8a/libgojni.so")
+                      source=aar.read("jni/arm64-v8a/libgojni.so")
+                      assert packaged==source, (str(apk), "VPN JNI binary mismatch", hashlib.sha256(packaged).hexdigest(), hashlib.sha256(source).hexdigest())
               print("Verified NF-Core APK payload:",apk)
           PY
           while IFS= read -r -d '' apk; do

@@ -1,3 +1,3 @@
-request=retry-december-nf-core-preview-bpf-script-syntax
+request=retry-december-nf-core-preview-preserve-go-binaries
 app-base=498bc1b5ce9636584ba2cc5ebc90e7e180038965
 core=09b1557ce24c4cb6d7006e82f1505ccac0f2c43e

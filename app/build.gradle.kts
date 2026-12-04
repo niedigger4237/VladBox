@@ -57,6 +57,9 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            // NF-Core binaries are already stripped by the pinned Go build.
+            // Preserve exact verified bytes and avoid a second strip by AGP's older NDK.
+            keepDebugSymbols += setOf("**/libsingbox.so", "**/libgojni.so")
         }
     }
     androidResources {
