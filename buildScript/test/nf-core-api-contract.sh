@@ -54,4 +54,9 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   go test -race -count=1 -tags "$TAGS" -v ./common/srs ./route/rule ./protocol/tun
   # Private ROOT helper metadata path, including relay lifetime and framing.
   go test -race -count=1 -tags "$TAGS" -v ./common/androidcli/flowmeta
+  # Test the actual WireGuard dependency through the same module graph as sing-box.
+  # No separate CLI/APK build or network namespace setup is required.
+  go test -race -count=1 -tags "$TAGS" -v ./protocol/wireguard ./transport/wireguard
+  go test -race -count=1 -tags "$TAGS" -run '^Test(NieFigger|EndpointResolver|CalculatePadding|RandomPadding|DeterminePacketType|HeaderProtection|KeepaliveLength|DataPacketNever)' -v github.com/sagernet/wireguard-go/device
+  go test -race -count=1 -tags "$TAGS" -v github.com/sagernet/wireguard-go/internal/nfreserved
 )
