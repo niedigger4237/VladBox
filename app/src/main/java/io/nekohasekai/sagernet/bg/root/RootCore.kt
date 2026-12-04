@@ -16,7 +16,7 @@ object RootCore {
 
     data class Active(val path: String, val label: String, val bundled: Boolean, val patched: Boolean = bundled)
 
-    fun selectedLabel(): String = if (resolve() != null) "Bundled (NF-Core)" else "Unavailable"
+    fun selectedLabel(): String = if (resolve() != null) "Bundled (NF Core)" else "Unavailable"
 
     fun resolve(): Active? = bundled.takeIf { it.isFile && it.length() > 0L }
         ?.let { Active(it.absolutePath, "bundled", true) }
