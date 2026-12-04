@@ -6,6 +6,7 @@ repositories {
 }
 dependencies {
     implementation("com.google.code.gson:gson:2.9.0")
+    implementation("org.json:json:20240303")
     testImplementation("junit:junit:4.13.2")
 }
 kotlin {
@@ -34,6 +35,7 @@ kotlin {
             // Standalone chain mapping, counter ownership and polling policies.
             kotlin.include("io/nekohasekai/sagernet/fmt/ChainTrafficMapping.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsConfig.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/proto/ChainStatisticsSnapshotPolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/ui/ChainStatisticsPollingPolicy.kt")
         }
         test {
