@@ -36,7 +36,11 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   test ! -e "$route_contract"
   logical_contract=route/rule/nf_app_logical_contract_test.go
   test ! -e "$logical_contract"
-  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract" "$route_contract" "$logical_contract"' EXIT
+  proxy_contract=option/nf_app_proxy_options_contract_test.go
+  test ! -e "$proxy_contract"
+  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract" "$route_contract" "$logical_contract" "$proxy_contract"' EXIT
+  cp "$ROOT/buildScript/test/nf_proxy_options_contract_test.go" "$proxy_contract"
+  gofmt -w "$proxy_contract"
   cp "$ROOT/buildScript/test/nf_route_logical_contract_test.go" "$logical_contract"
   gofmt -w "$logical_contract"
   cp "$ROOT/buildScript/test/nf_route_selector_contract_test.go" "$route_contract"
@@ -63,4 +67,8 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   go test -race -count=1 -tags "$TAGS" -run '^Test(NFPatch001[123]|UTLSClient)' -v ./common/tls ./protocol/vless/encryption
   # Compile the original December XHTTP package in the same regression graph; no patch injection.
   go test -race -count=1 -tags "$TAGS" -v ./transport/v2rayxhttp ./protocol/vless
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFAppProxyOptions
+)
+ -v ./option
+  go test -race -count=1 -tags "$TAGS" -v ./protocol/vmess ./protocol/trojan ./protocol/shadowsocks
 )
