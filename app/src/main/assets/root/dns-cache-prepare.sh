@@ -20,7 +20,15 @@ base="$(dirname "$dir")"
 [ -d "$base" ] && [ ! -L "$base" ] || fail base_directory
 [ "$(stat -c %u "$base")" = "$base_owner" ] || fail base_owner
 base_mode="$(stat -c %a "$base")" || fail base_stat
-[ "$((0$base_mode & 0022))" -eq 0 ] || fail base_mode
+# Android mksh need not interpret leading zeroes as octal. Inspect the
+# permission digits directly, retaining the no group/other write policy.
+case "$base_mode" in
+    [0-7][0-7][0-7]|[0-7][0-7][0-7][0-7]) ;;
+    *) fail base_mode ;;
+esac
+case "$base_mode" in
+    *[2367]?|*[2367]) fail base_mode ;;
+esac
 if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
     if [ -z "$scope" ]; then echo memory; exit 0; fi
     mkdir -m 700 "$dir" || fail cache_mkdir
