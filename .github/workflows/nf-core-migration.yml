@@ -10,6 +10,11 @@ on:
       - 'buildScript/test/root_dns_cache_prepare.sh'
       - 'buildScript/test/root_service_handoff.sh'
       - 'buildScript/test/root_service_handoff.c'
+      - 'buildScript/test/root_recovery_gate.sh'
+      - 'buildScript/test/root_recovery_gate.c'
+      - 'buildScript/test/tether_crash_recovery.sh'
+      - 'app/src/main/assets/root/tether-crash-recovery.sh'
+      - 'app/src/main/assets/root/tether-crash-watchdog.sh'
       - 'app/src/main/res/xml/global_preferences.xml'
       - 'buildScript/lib/core/**'
       - 'libcore/**'
@@ -56,6 +61,11 @@ jobs:
         run: bash buildScript/test/root_service_handoff.sh
       - name: Verify selector DNS invalidation ordering
         run: go test -race -count=1 -v libcore/selector_dns.go libcore/selector_dns_test.go
+      - name: Verify native recovery admission and mocked tether cleanup
+        run: |
+          bash buildScript/test/root_recovery_gate.sh
+          sh -n app/src/main/assets/root/tether-crash-watchdog.sh
+          sh buildScript/test/tether_crash_recovery.sh
   api-contract:
     name: Generated AAR and ROOT API contract
     runs-on: ubuntu-latest
