@@ -31,6 +31,10 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteConditionValidation.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteAdvancedConditions.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/SelectorRoutingPolicy.kt")
+            // Standalone chain mapping, counter ownership and polling policies.
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainTrafficMapping.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsConfig.kt")
+            kotlin.include("io/nekohasekai/sagernet/ui/ChainStatisticsPollingPolicy.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
@@ -48,6 +52,11 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteConditionValidationTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteAdvancedConditionsTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/SelectorRoutingPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainTrafficMappingTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsConfigTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsPeerFallbackTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/ChainStatisticsTransportRegressionTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/ui/ChainStatisticsPollingPolicyTest.kt")
         }
     }
 }
@@ -67,6 +76,11 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteConditionValidationTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteAdvancedConditionsTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.SelectorRoutingPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainTrafficMappingTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainStatisticsConfigTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainStatisticsPeerFallbackTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.ChainStatisticsTransportRegressionTest")
+        includeTestsMatching("io.nekohasekai.sagernet.ui.ChainStatisticsPollingPolicyTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

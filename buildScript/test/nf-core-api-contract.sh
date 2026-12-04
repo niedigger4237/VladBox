@@ -23,6 +23,8 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   cd "$NF_CORE_SOURCE/sing-box"
   go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZ(ClashTraffic|RootPower|UnderlayHint|PeerReader)' -v ./experimental/clashapi ./common/trafficcontrol ./common/chainstats ./transport/wireguard
   go test -race -count=1 -tags "$TAGS" -run '^TestNFPatchZZRecoveryActivation|^TestNFPatch0021' -v ./protocol/wireguard ./transport/wireguard ./adapter
+  # Historical chain patches: exercise actual TCP/UDP/flow attribution, registry and native WG ownership.
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFPatch00(23|24|25)|^TestNFPatchZZPeerReader' -v ./common/chainstats ./common/trafficcontrol ./protocol/wireguard ./transport/wireguard ./option
   go test -race -count=1 -tags "$TAGS" -v ./common/androidcli/manageddns ./dns/transport/local/systemconfig
   # Test-only file: never modify the pinned production sources or leave it behind.
   contract=dns/nf_app_client_contract_test.go
