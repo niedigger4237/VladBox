@@ -50,6 +50,7 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootServiceControlCyclePolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/tuic/TuicRelayPolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/hysteria/Hysteria1QuicOptions.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/naive/NaiveMemoryPolicy.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
@@ -83,6 +84,7 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootServiceControlCyclePolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/tuic/TuicRelayPolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/hysteria/Hysteria1QuicOptionsTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/naive/NaiveMemoryPolicyTest.kt")
         }
     }
 }
@@ -118,6 +120,7 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootServiceControlCyclePolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.tuic.TuicRelayPolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.hysteria.Hysteria1QuicOptionsTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.naive.NaiveMemoryPolicyTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

@@ -76,3 +76,43 @@ func TestNFAppQuicOptions(t *testing.T) {
   require.True(t,o.ZeroRTTHandshake)
  })
 }
+
+func TestNFAppNaiveSSHOptions(t *testing.T) {
+ ctx:=context.Background()
+ t.Run("naive",func(t *testing.T){
+  for _,raw:=range []string{
+   `{"server":"example.org","server_port":443,"username":"test","password":"test","stream_receive_window":"16 MB","tls":{"enabled":true,"server_name":"example.org"}}`,
+   `{"server":"example.org","server_port":443,"username":"test","password":"test","quic":true,"stream_receive_window":"2 MB","quic_session_receive_window":"6 MB","udp_over_tcp":{"enabled":true},"extra_headers":{"X-Test":["value"]},"tls":{"enabled":true,"server_name":"example.org"}}`,
+  } {
+   var o NaiveOutboundOptions
+   require.NoError(t,json.UnmarshalContext(ctx,[]byte(raw),&o))
+   require.NotNil(t,o.TLS)
+   require.True(t,o.TLS.Enabled)
+   require.Equal(t,"example.org",o.TLS.ServerName)
+   require.Equal(t,"test",o.Username)
+   if o.QUIC {
+    require.EqualValues(t,2*1024*1024,o.ReceiveWindow.Value())
+    require.EqualValues(t,6*1024*1024,o.QUICSessionReceiveWindow.Value())
+    require.NotNil(t,o.UDPOverTCP)
+    require.True(t,o.UDPOverTCP.Enabled)
+    require.Equal(t,"value",o.ExtraHeaders.Build().Get("X-Test"))
+   } else {
+    require.EqualValues(t,16*1024*1024,o.ReceiveWindow.Value())
+    require.Nil(t,o.UDPOverTCP)
+   }
+  }
+ })
+ t.Run("ssh",func(t *testing.T){
+  var o SSHOutboundOptions
+  require.NoError(t,json.UnmarshalContext(ctx,[]byte(`{"server":"example.org","server_port":22,"user":"test","private_key_path":"/test/key","private_key_passphrase":"test","host_key":["ssh-ed25519 test"],"host_key_algorithms":["ssh-ed25519"],"client_version":"SSH-2.0-Test","cipher":["aes128-ctr"],"mac":["hmac-sha2-256"],"kex_algorithm":["curve25519-sha256"]}`),&o))
+  require.Equal(t,"test",o.User)
+  require.Equal(t,"/test/key",o.PrivateKeyPath)
+  require.Equal(t,"test",o.PrivateKeyPassphrase)
+  require.Len(t,o.HostKey,1)
+  require.Equal(t,"ssh-ed25519",o.HostKeyAlgorithms[0])
+  require.Equal(t,"SSH-2.0-Test",o.ClientVersion)
+  require.Equal(t,"aes128-ctr",o.Cipher[0])
+  require.Equal(t,"hmac-sha2-256",o.MAC[0])
+  require.Equal(t,"curve25519-sha256",o.KexAlgorithm[0])
+ })
+}
