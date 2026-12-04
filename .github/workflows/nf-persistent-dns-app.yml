@@ -1,0 +1,35 @@
+name: Experimental ROOT persistent DNS regression
+on:
+  push:
+    branches: [experiment/nf-core-persistent-dns]
+    paths:
+      - 'app/src/main/java/**'
+      - 'app/src/test/java/**'
+      - 'app/src/main/assets/root/**'
+      - 'buildScript/test/**'
+      - 'buildScript/lib/core/**'
+      - '.github/workflows/nf-persistent-dns-app.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    if: github.ref == 'refs/heads/experiment/nf-core-persistent-dns'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: ROOT and DNS JVM regressions
+        run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
+      - name: Install mksh
+        run: sudo apt-get update && sudo apt-get install -y mksh
+      - name: ROOT cache preparation regression
+        run: |
+          sudo env TEST_SHELL=sh sh buildScript/test/root_dns_cache_prepare.sh
+          sudo env TEST_SHELL=mksh sh buildScript/test/root_dns_cache_prepare.sh

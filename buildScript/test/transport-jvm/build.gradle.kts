@@ -19,6 +19,7 @@ kotlin {
             // Pure Modern DNS policies: no Android SDK or native compilation.
             kotlin.include("io/nekohasekai/sagernet/bg/UpstreamDnsSnapshot.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootSystemDnsPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootNativeDnsCachePolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteDnsChoice.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsClientTuningPolicy.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsHijackPolicy.kt")
@@ -70,6 +71,7 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootUnderlayAdmissionTest.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/UpstreamDnsSnapshotTest.kt")
             kotlin.include("io/nekohasekai/sagernet/bg/root/RootSystemDnsPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/bg/root/RootNativeDnsCachePolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/RouteDnsChoiceTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ProfileJsonNamesTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsClientTuningPolicyTest.kt")
@@ -119,6 +121,7 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootUnderlay*Test")
         includeTestsMatching("io.nekohasekai.sagernet.bg.UpstreamDnsSnapshotTest")
         includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootSystemDnsPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.bg.root.RootNativeDnsCachePolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteDnsChoiceTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.ProfileJsonNamesTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsClientTuningPolicyTest")
