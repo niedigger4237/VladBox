@@ -3,6 +3,8 @@
 #include "nf_sysctl_wal.h"
 #include <assert.h>
 #include <fcntl.h>
+#include <inttypes.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -21,6 +23,24 @@ int main(void) {
     assert(nf_wal_save(fd,&w)==0);
     assert(nf_wal_load(fd,&w.scope,&r)==NF_WAL_OK&&r.count==1&&r.records[0].ifindex==42&&!strcmp(r.records[0].name,"ap0")&&r.records[0].desired==1);
     assert(r.pidns_ino==2&&r.child_count==1&&r.children[0].start_ticks==456);
+    /* Exact line delimiters and overflow must be rejected for both header
+       and child final fields, without modifying the input buffer. */
+    const char *bad_fields[]={"1 ","1 extra","18446744073709551616","-1",""};
+    for(size_t i=0;i<sizeof(bad_fields)/sizeof(bad_fields[0]);i++) {
+        for(int child=0;child<2;child++) {
+            char raw[1024];
+            int n=snprintf(raw,sizeof(raw),
+                "NF_SYSCTL_V2 %s %" PRIu64 " %" PRIu64 " 1 2 %s\n123 456 7 %s\n42 %u 0 1 ap0\n",
+                w.scope.boot_id,w.scope.netns_dev,w.scope.netns_ino,
+                child?"1":bad_fields[i],child?bad_fields[i]:"8",(unsigned)NF_ROUTE_LOCALNET);
+            assert(n>0&&(size_t)n<sizeof(raw));
+            int malformed=openat(fd,NF_WAL_FILE,O_WRONLY|O_TRUNC|O_NOFOLLOW);
+            assert(malformed>=0&&write(malformed,raw,(size_t)n)==n);
+            assert(close(malformed)==0);
+            assert(nf_wal_load(fd,&w.scope,&r)==NF_WAL_ERROR);
+        }
+    }
+    assert(nf_wal_save(fd,&w)==0);
     w.child_count=0;assert(nf_wal_save(fd,&w)!=0);w.child_count=1;
     struct nf_wal_scope other=w.scope;other.boot_id[0]=other.boot_id[0]=='a'?'b':'a';
     assert(nf_wal_load(fd,&other,&r)==NF_WAL_STALE_BOOT&&r.count==0);

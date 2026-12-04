@@ -12,6 +12,8 @@ on:
       - 'buildScript/test/root_service_handoff.c'
       - 'buildScript/test/root_recovery_gate.sh'
       - 'buildScript/test/root_recovery_gate.c'
+      - 'buildScript/test/root_sysctl_wal.sh'
+      - 'buildScript/test/root_sysctl_wal.c'
       - 'buildScript/test/tether_crash_recovery.sh'
       - 'app/src/main/assets/root/tether-crash-recovery.sh'
       - 'app/src/main/assets/root/tether-crash-watchdog.sh'
@@ -63,6 +65,7 @@ jobs:
         run: go test -race -count=1 -v libcore/selector_dns.go libcore/selector_dns_test.go
       - name: Verify native recovery admission and mocked tether cleanup
         run: |
+          bash buildScript/test/root_sysctl_wal.sh
           bash buildScript/test/root_recovery_gate.sh
           sh -n app/src/main/assets/root/tether-crash-watchdog.sh
           sh buildScript/test/tether_crash_recovery.sh

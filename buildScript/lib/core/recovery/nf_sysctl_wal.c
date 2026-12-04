@@ -133,7 +133,7 @@ int nf_wal_save(int dir,const struct nf_wal *w) {
     if(!ok||renameat(dir,NF_WAL_TMP,dir,NF_WAL_FILE)!=0) { unlinkat(dir,NF_WAL_TMP,0);return -1; }
     return fsync(dir)==0?0:-1;
 }
-static int parse_uint(const char **p,uint64_t *out) {
+static int parse_uint_delimited(const char **p,uint64_t *out,char delimiter) {
     const char *s=*p;
     if(*s<'0'||*s>'9') return -1;
     uint64_t n=0;
@@ -142,17 +142,15 @@ static int parse_uint(const char **p,uint64_t *out) {
         if(n>(UINT64_MAX-digit)/10) return -1;
         n=n*10+digit;++s;
     } while(*s>='0'&&*s<='9');
-    if(*s!=' ') return -1;
+    if(*s!=delimiter) return -1;
     *p=s+1;*out=n;return 0;
 }
-/* Parse a final decimal field without accepting trailing tokens. */
+static int parse_uint(const char **p,uint64_t *out) {
+    return parse_uint_delimited(p,out,' ');
+}
+/* Parse the final decimal field directly, without mutating the input. */
 static int parse_final_uint(const char **p,uint64_t *out) {
-    char *line=strchr(*p,'\n');
-    if(!line) return -1;
-    *line=' ';
-    int rc=parse_uint(p,out);
-    *line='\n';
-    return rc||*p!=line+1?-1:0;
+    return parse_uint_delimited(p,out,'\n');
 }
 static int decode(char *bytes,size_t n,struct nf_wal *w) {
     const char tag[]="NF_SYSCTL_V2 ";
