@@ -27,10 +27,16 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   # Test-only file: never modify the pinned production sources or leave it behind.
   contract=dns/nf_app_client_contract_test.go
   test ! -e "$contract"
-  trap 'rm -f "$contract"' EXIT
+  fake_contract=dns/transport/fakeip/nf_app_fakeip_contract_test.go
+  hijack_contract=protocol/dns/nf_app_hijack_contract_test.go
+  test ! -e "$fake_contract" && test ! -e "$hijack_contract"
+  trap 'rm -f "$contract" "$fake_contract" "$hijack_contract"' EXIT
+  cp "$ROOT/buildScript/test/nf_dns_fakeip_contract_test.go" "$fake_contract"
+  cp "$ROOT/buildScript/test/nf_dns_hijack_contract_test.go" "$hijack_contract"
+  gofmt -w "$fake_contract" "$hijack_contract"
   cp "$ROOT/buildScript/test/nf_dns_client_contract_test.go" "$contract"
   gofmt -w "$contract"
   # Exercise the pinned core's real DNS router, option decoder, response
   # filters and managed network cache, not just the Java API signatures.
-  go test -race -count=1 -tags "$TAGS" -run '^Test(DNS|NFPatch0017ManagedDNSCache)' -v ./dns ./option ./route/rule
+  go test -race -count=1 -tags "$TAGS" -run '^Test(DNS|NFPatch0017ManagedDNSCache)' -v ./dns ./option ./route/rule ./dns/transport/fakeip ./protocol/dns
 )
