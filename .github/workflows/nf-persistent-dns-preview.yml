@@ -1,0 +1,25 @@
+name: ROOT Persistent DNS experimental ARM64 APK
+on:
+  push:
+    branches: [experiment/nf-core-persistent-dns]
+    paths:
+      - '.github/workflows/nf-persistent-dns-preview.yml'
+      - 'buildScript/lib/core/nf-preview-request.txt'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nf-persistent-dns-experimental-apk
+  cancel-in-progress: false
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/experiment/nf-core-persistent-dns'
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: true
+      r8_audit: false
+    secrets: inherit
