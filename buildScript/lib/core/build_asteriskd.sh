@@ -649,6 +649,17 @@ for name, old, new in replacements:
 NF_SERVICE_SHUTDOWN_HANDOFF
 
 # Run the host regression against the fully patched, pinned native sources.
+# NDK r25 Binder C headers reference char16_t without including <uchar.h>.
+# Supply the standard C17 type in keyguard.c only, on the temporary source tree.
+python3 - "$SRC/service/keyguard.c" <<'NF_NDK25_BINDER_TYPES'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+source = path.read_text()
+needle = "#ifdef __ANDROID__\n#include <android/binder_ibinder.h>\n"
+assert source.count(needle) == 1, "unexpected pinned keyguard header layout"
+path.write_text(source.replace(needle, "#ifdef __ANDROID__\n#include <uchar.h>\n#include <android/binder_ibinder.h>\n", 1))
+NF_NDK25_BINDER_TYPES
+
 bash "$ROOT/buildScript/test/root_service_handoff.sh" "$SRC"
 
 SOURCES=$(cd "$SRC" && find . -name '*.c' -not -path './.git/*' | LC_ALL=C sort)
