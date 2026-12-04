@@ -26,6 +26,11 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/ModernDnsValidation.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsTargetCatalog.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/LogicalRulePolicy.kt")
+            // Route ordering and standalone condition policies.
+            kotlin.include("io/nekohasekai/sagernet/database/RuleOrderPolicy.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteConditionValidation.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteAdvancedConditions.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SelectorRoutingPolicy.kt")
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
@@ -39,6 +44,10 @@ kotlin {
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsOptimisticPolicyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/DnsRuleStrategyTest.kt")
             kotlin.include("io/nekohasekai/sagernet/fmt/ModernDnsValidationTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/database/RuleOrderPolicyTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteConditionValidationTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/RouteAdvancedConditionsTest.kt")
+            kotlin.include("io/nekohasekai/sagernet/fmt/SelectorRoutingPolicyTest.kt")
         }
     }
 }
@@ -54,6 +63,10 @@ tasks.test {
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsOptimisticPolicyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.DnsRuleStrategyTest")
         includeTestsMatching("io.nekohasekai.sagernet.fmt.ModernDnsValidationTest")
+        includeTestsMatching("io.nekohasekai.sagernet.database.RuleOrderPolicyTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteConditionValidationTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.RouteAdvancedConditionsTest")
+        includeTestsMatching("io.nekohasekai.sagernet.fmt.SelectorRoutingPolicyTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {
