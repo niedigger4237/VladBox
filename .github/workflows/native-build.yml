@@ -149,13 +149,15 @@ jobs:
           cmdline-tools-version: '11076708'
           packages: ''
           log-accepted-android-sdk-licenses: false
-      - name: Install legacy ROOT helper NDK
+      - name: Install pinned ROOT helper NDKs
         run: |
           set -euo pipefail
-          sdkmanager 'ndk;25.0.8775105'
+          sdkmanager 'ndk;25.0.8775105' 'ndk;28.0.13004108'
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -f "$SDK/ndk/25.0.8775105/source.properties"
           echo "ANDROID_NDK_HOME=$SDK/ndk/25.0.8775105" >> "$GITHUB_ENV"
+          test -f "$SDK/ndk/28.0.13004108/source.properties"
+          echo "NF_BPF_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
       - name: Resolve native toolchain fingerprint
         id: toolchain
         shell: bash
@@ -164,6 +166,8 @@ jobs:
           source buildScript/init/env_ndk.sh
           fingerprint=$(sha256sum "$ANDROID_NDK_HOME/source.properties" | cut -d' ' -f1)
           echo "ndk=$fingerprint" >> "$GITHUB_OUTPUT"
+          bpf_fingerprint=$(sha256sum "$NF_BPF_NDK/source.properties" | cut -d' ' -f1)
+          echo "bpf_ndk=$bpf_fingerprint" >> "$GITHUB_OUTPUT"
       - name: Native helpers cache
         id: cache
         uses: actions/cache@v5
@@ -173,7 +177,7 @@ jobs:
             app/src/main/jniLibs/*/libhevtun.so
             app/src/main/jniLibs/*/libbpf2socks.so
             app/src/main/jniLibs/*/libbpf-matcher.so
-          key: native-helpers-v5-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ hashFiles('buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
+          key: native-helpers-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.toolchain.outputs.bpf_ndk }}-${{ hashFiles('buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
       - name: ROOT handoff host regression
         run: bash buildScript/test/root_service_handoff.sh
       - name: Compile ROOT helpers
