@@ -8,6 +8,8 @@ on:
       - 'buildScript/test/transport-jvm/**'
       - 'app/src/main/assets/root/dns-cache-prepare.sh'
       - 'buildScript/test/root_dns_cache_prepare.sh'
+      - 'buildScript/test/root_service_handoff.sh'
+      - 'buildScript/test/root_service_handoff.c'
       - 'app/src/main/res/xml/global_preferences.xml'
       - 'buildScript/lib/core/**'
       - 'libcore/**'
@@ -50,6 +52,10 @@ jobs:
           bash -n buildScript/lib/core/build_root_helpers.sh
           bash -n libcore/build.sh
           bash -n buildScript/test/nf-core-api-contract.sh
+      - name: Verify native Service Control handoff decisions (host harness)
+        run: bash buildScript/test/root_service_handoff.sh
+      - name: Verify selector DNS invalidation ordering
+        run: go test -race -count=1 -v libcore/selector_dns.go libcore/selector_dns_test.go
   api-contract:
     name: Generated AAR and ROOT API contract
     runs-on: ubuntu-latest
