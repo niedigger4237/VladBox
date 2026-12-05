@@ -179,9 +179,58 @@ def verify_launcher_and_service_routes():
     print("Historical launcher aliases, shortcut XML and registered service class routes verified")
 
 
+
+def verify_private_binder_contract():
+    # Compare the original declarations, including method order, one-way flags,
+    # imports, parcel field order and defaults. Only the namespace may differ.
+    old_path = OLD[0].replace(".", "/") + "/aidl/"
+    new_path = PREFIX.replace(".", "/") + "/aidl/"
+    for group, names in (
+        ("aidl", ("ISagerNetService.aidl", "ISagerNetServiceCallback.aidl",
+                  "SpeedDisplayData.aidl", "TrafficData.aidl")),
+        ("java", ("SpeedDisplayData.kt", "TrafficData.kt")),
+    ):
+        directory = "app/src/main/" + group + "/"
+        for name in names:
+            old = git("show", BASELINE + ":" + directory + old_path + name)
+            current = read(directory + new_path + name)
+            require(old.replace(OLD[0], PREFIX) == current,
+                    "Unexpected Binder/parcel contract change: " + name)
+            require(not (ROOT / (directory + old_path + name)).exists(),
+                    "Duplicate historical Binder declaration: " + name)
+
+    manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
+    for name in ("VpnService", "RootService", "ProxyService"):
+        components = [n for n in manifest.iter("service") if
+                      n.get(ANDROID + "name") == OLD[0] + ".bg." + name]
+        require(len(components) == 1 and
+                components[0].get(ANDROID + "exported") == "false" and
+                components[0].get(ANDROID + "process") == ":bg",
+                "Private Binder service exposure/process changed: " + name)
+    source = "app/src/main/java/" + PREFIX.replace(".", "/") + "/"
+    constants = read(source + "Constants.kt")
+    require('const val SERVICE = "' + OLD[0] + '.SERVICE"' in constants,
+            "Historical service action changed")
+    server = read(source + "bg/BaseService.kt")
+    client = read(source + "bg/SagerConnection.kt")
+    for code in (server, client):
+        for interface in ("ISagerNetService", "ISagerNetServiceCallback"):
+            require("import " + PREFIX + ".aidl." + interface in code,
+                    "Client/server Binder import mismatch: " + interface)
+    require("ISagerNetService.Stub()" in server and
+            "if (intent.action == Action.SERVICE) data.binder else null" in server,
+            "Private Binder entry point changed")
+    require("ISagerNetService.Stub.asInterface(binder)" in client and
+            "ISagerNetServiceCallback.Stub()" in client and
+            "Intent(context, serviceClass).setAction(Action.SERVICE)" in client,
+            "Private Binder client/callback routing changed")
+    print("Private Binder contract: 4 AIDL declarations and 2 parcel layouts unchanged except namespace")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
     inventory_components()
     verify_upgrade_bridges()
     verify_launcher_and_service_routes()
+    verify_private_binder_contract()
