@@ -1,3 +1,3 @@
-request=stage-9.4.1-root-persistent-dns-response-isolation
-app-base=df7abe6c95615e3771e269df1b7973584556e547
-core=087241f050cb23c58e23fe7b8ea6c58b3dec33a6
+request=stage-5.7-nf-core-branding-full-preview-regression
+app-base=2088bad0416496131dd6ee939ba2cccf8c6b4743
+core=09b1557ce24c4cb6d7006e82f1505ccac0f2c43e
