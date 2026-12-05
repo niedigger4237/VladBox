@@ -5,6 +5,7 @@ import pathlib
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from rename_application import rename_application
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PREFIX = "com.niefigger.hub"
@@ -135,7 +136,7 @@ def verify_upgrade_bridges():
     require("ComponentName(app, io.nekohasekai.sagernet.BootReceiver::class.java)" in
             read("app/src/main/java/com/niefigger/hub/BootReceiver.kt"), "Boot enabled state uses wrong component")
     require(".setWorkerFactory(com.niefigger.hub.bg.SubscriptionWorkerFactory)" in
-            read("app/src/main/java/com/niefigger/hub/SagerNet.kt"), "Legacy worker factory not registered")
+            read("app/src/main/java/com/niefigger/hub/NieFiggerHub.kt"), "Legacy worker factory not registered")
     factory = read("app/src/main/java/com/niefigger/hub/bg/SubscriptionWorkerFactory.kt")
     require('io.nekohasekai.sagernet.bg.SubscriptionUpdater' + chr(92) + '$UpdateTask' in factory and
             "LEGACY_UPDATE_TASK -> SubscriptionUpdater.UpdateTask(appContext, workerParameters)" in factory and
@@ -236,7 +237,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return content
+        return rename_application(content)
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -307,7 +308,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == previous, "Serialization source changed: " + destination)
+            require(actual == rename_application(previous), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -344,7 +345,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return code
+        return rename_application(code)
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -418,7 +419,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + name) == expected, "External plugin contract changed: " + name)
+        require(read(root + new + name) == rename_application(expected), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -434,6 +435,30 @@ def verify_external_plugin_contract():
     print(f"External plugin contract: {len(files)} source files, package visibility and permissions verified")
 
 
+
+def verify_application_identity():
+    path = "app/src/main/java/com/niefigger/hub/"
+    require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
+    actual = read(path + "NieFiggerHub.kt")
+    previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
+    require(actual == rename_application(previous), "Application behavior changed")
+    manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
+    require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
+            "Manifest Application identity mismatch")
+    require("class NieFiggerHub : Application()" in actual, "Missing renamed Application")
+    # Ensure every historical Application reference was transformed in the
+    # tracked JVM sources. This deliberately retains reviewed string literals.
+    for source in git("ls-files", "-z", "app/src", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", "buildSrc").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts")) or not (ROOT / source).is_file():
+            continue
+        content = read(source)
+        require(rename_application(content) == content, "Unmigrated Application reference: " + source)
+        require(not re.search(r"(?m)^\s*import\s+com\.niefigger\.hub\.SagerNet(?:\s|$)", content),
+                "Old Application import: " + source)
+    print("Application identity and implementation references verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -445,3 +470,4 @@ if __name__ == "__main__":
     verify_serialization_contract()
     verify_backup_contract()
     verify_external_plugin_contract()
+    verify_application_identity()
