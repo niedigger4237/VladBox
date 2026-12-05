@@ -18,3 +18,7 @@ Both embedded VPN and standalone ROOT consume the immutable NF Core source pin i
 The independent HEV and asteriskd helper patches, recovery experiment, embedded bridge, source verification and regression tests remain intact. Historical core import workflows use an immutable pre-migration app reference, not this branch.
 
 The temporary Persistent DNS APK workflow is retained until the updated APK has been verified on Android. Before merging, migrate branch-specific regression triggers and review the old migration-only schema/artifact checks.
+
+## Persistent DNS integration CI (stage 9.8)
+
+The ROOT DNS policy regression runs on both the feature and application integration branches. The integration workflow runs host API/behavior contracts against the current pinned source without downloading the obsolete migration artifact. Generated Java ABI and source provenance are checked by the current Preview build. The historical Room schema baseline remains enforced on `app/schemas/`; current source changes are covered by JVM and Go regressions. No Android compilation is triggered by the host-only integration workflow. The temporary feature APK workflow remains available until device verification and final merge authorization.
