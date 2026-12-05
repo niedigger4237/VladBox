@@ -8,13 +8,13 @@ on:
       - buildScript/lib/core/build_root_core.sh
       - .github/workflows/native-build.yml
       - libcore/**
-      - app/src/main/java/io/nekohasekai/sagernet/bg/proto/RootProxyInstance.kt
-      - app/src/main/java/io/nekohasekai/sagernet/bg/proto/RootRecoveryPower.kt
-      - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootPersistentDnsCache.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootRecoveryPower.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootPersistentDnsCache.kt
       - app/src/main/assets/root/dns-cache-prepare.sh
       - buildScript/test/root_dns_cache_prepare.sh
-      - app/src/main/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
-      - app/src/test/java/io/nekohasekai/sagernet/bg/root/RootUnderlay*.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - .github/workflows/mobile-tunnel-recovery.yml
   workflow_dispatch:
     inputs:

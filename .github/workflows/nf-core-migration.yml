@@ -1,10 +1,16 @@
 name: NF-Core integration regression
 on:
   push:
-    branches: [experiment/nf-core, experiment/nf-core-persistent-dns, material-interface]
+    branches: [experiment/nf-core, experiment/nf-core-persistent-dns, material-interface, refactor/namespace-rebrand]
     paths:
       - 'app/src/main/java/**'
       - 'app/schemas/**'
+      - 'buildScript/test/verify_room_schema_baseline.py'
+      - 'app/src/main/aidl/**'
+      - 'app/src/main/cpp/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
       - 'app/src/test/java/**'
       - 'buildScript/test/transport-jvm/**'
       - 'app/src/main/assets/root/dns-cache-prepare.sh'
@@ -117,8 +123,7 @@ jobs:
           set -euo pipefail
           # Keep the Room schema guard. Source changes are covered by current
           # JVM/Go regressions; intentional schema migrations need a reviewed baseline update.
-          baseline=0e185a963aa0a3723fa1ab9ea8a759292f60caa0
-          git diff --exit-code "$baseline" HEAD -- app/schemas/
+          python3 buildScript/test/verify_room_schema_baseline.py
       - name: Check removal of runtime core replacement
         run: |
           set -euo pipefail
@@ -126,8 +131,8 @@ jobs:
             echo 'Unexpected legacy replacement reference'
             exit 1
           fi
-          grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootCore.kt
-          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/io/nekohasekai/sagernet/bg/root/RootDaemon.kt
+          grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/com/niefigger/hub/bg/root/RootCore.kt
+          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
       - uses: actions/setup-java@v5
         with:
           distribution: temurin

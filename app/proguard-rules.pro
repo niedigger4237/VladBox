@@ -2,7 +2,6 @@
 -allowaccessmodification
 
 -keep class com.niefigger.hub.** { *;}
--keep class com.niefigger.hub.** { *;}
 
 # Clean Kotlin
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
