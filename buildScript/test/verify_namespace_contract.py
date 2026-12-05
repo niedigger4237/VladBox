@@ -227,6 +227,61 @@ def verify_private_binder_contract():
     print("Private Binder contract: 4 AIDL declarations and 2 parcel layouts unchanged except namespace")
 
 
+
+def verify_persistent_storage_contract():
+    source = "app/src/main/java/"
+    old = source + OLD[0].replace(".", "/") + "/"
+    new = source + PREFIX.replace(".", "/") + "/"
+
+    def normalize(content):
+        for namespace in OLD:
+            content = content.replace(namespace, PREFIX)
+        return content
+
+    # Version, entities, converters and supported auto-migrations must not
+    # change during a package move. The only intentional builder change is
+    # removing destructive fallback on the two persistent databases.
+    for name in ("database/SagerDatabase.kt", "database/preference/PublicDatabase.kt"):
+        baseline = normalize(git("show", BASELINE + ":" + old + name))
+        expected = baseline.replace("                .fallbackToDestructiveMigration()\n",
+            "                // Never erase persisted user data when a migration path is unavailable.\n")
+        actual = read(new + name)
+        require(actual == expected, "Persistent database builder contract changed: " + name)
+        require(not re.search(r"\.fallbackToDestructiveMigration\w*\s*\(", actual),
+                "Destructive migration enabled: " + name)
+
+    # Temporary profile editor storage is in-memory only.
+    temporary = "TempDatabase.kt"
+    require(read(new + temporary) == normalize(git("show", BASELINE + ":" +
+            source + OLD[1].replace(".", "/") + "/" + temporary)),
+            "In-memory database contract changed")
+
+    for name in ("database/ProxyEntity.kt", "database/ProxyGroup.kt",
+                 "database/RuleEntity.kt", "database/preference/KeyValuePair.kt",
+                 "database/SubscriptionBean.java", "database/DataStore.kt",
+                 "database/preference/RoomPreferenceDataStore.kt",
+                 "database/RouteProfiles.kt", "bg/root/RootRuntimeLayout.kt"):
+        require(read(new + name) == normalize(git("show", BASELINE + ":" + old + name)),
+                "Stored data contract changed: " + name)
+
+    constants = "Constants.kt"
+    def key_block(content):
+        match = re.search(r"(?ms)^object Key\s*\{.*?^\}", content)
+        require(match is not None, "Missing persistent Key definitions")
+        return match.group(0)
+    require(key_block(read(new + constants)) == key_block(git("show", BASELINE + ":" + old + constants)),
+            "Persistent preference keys or database filenames changed")
+    for name in ("backup_descriptor.xml", "backup_rules.xml", "global_preferences.xml"):
+        path = "app/src/main/res/xml/" + name
+        require(normalize(read(path)) == normalize(git("show", BASELINE + ":" + path)),
+                "Preference/backup XML contract changed: " + name)
+
+    # Compare exact historical schema paths (after mapping) and Git blob IDs.
+    subprocess.check_call(["python3", str(ROOT / "buildScript/test/verify_room_schema_baseline.py")],
+                          cwd=ROOT)
+    print("Persistent Room builders, entities, preference defaults/keys, backup rules and runtime paths verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -234,3 +289,4 @@ if __name__ == "__main__":
     verify_upgrade_bridges()
     verify_launcher_and_service_routes()
     verify_private_binder_contract()
+    verify_persistent_storage_contract()

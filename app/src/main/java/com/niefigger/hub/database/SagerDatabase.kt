@@ -37,7 +37,7 @@ abstract class SagerDatabase : RoomDatabase() {
                 .setJournalMode(JournalMode.TRUNCATE)
                 .allowMainThreadQueries()
                 .enableMultiInstanceInvalidation()
-                .fallbackToDestructiveMigration()
+                // Never erase persisted user data when a migration path is unavailable.
                 .setQueryExecutor { GlobalScope.launch { it.run() } }
                 .build()
         }
