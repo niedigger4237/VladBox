@@ -282,6 +282,46 @@ def verify_persistent_storage_contract():
     print("Persistent Room builders, entities, preference defaults/keys, backup rules and runtime paths verified")
 
 
+
+def verify_serialization_contract():
+    root = "app/src/main/java/"
+    fixed = {
+        "fmt/Serializable.kt", "fmt/KryoConverters.java", "fmt/ProfileJsonNames.kt",
+        "fmt/gson/GsonConverters.java", "ktx/Kryos.kt", "ktx/ParcelableCompat.kt",
+        "database/ProxyEntity.kt", "database/ProxyGroup.kt", "database/RuleEntity.kt",
+        "database/ParcelizeBridge.java", "database/SubscriptionBean.java",
+    }
+    expected = set()
+    for path in git("ls-tree", "-r", "--name-only", BASELINE, "--", root).splitlines():
+        for ns in OLD:
+            old_root = root + ns.replace(".", "/") + "/"
+            if not path.startswith(old_root):
+                continue
+            relative = path[len(old_root):]
+            if relative not in fixed and not (relative.startswith(("fmt/", "proxy/")) and relative.endswith("Bean.java")):
+                continue
+            destination = root + PREFIX.replace(".", "/") + "/" + relative
+            require(destination not in expected, "Serialization path collision: " + destination)
+            expected.add(destination)
+            previous = git("show", BASELINE + ":" + path)
+            for namespace in OLD:
+                previous = previous.replace(namespace, PREFIX)
+            actual = read(destination)
+            require(actual == previous, "Serialization source changed: " + destination)
+            require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
+                    "Review class-name-dependent serialization: " + destination)
+    require(len(expected) >= 30, "Incomplete serialization baseline inventory")
+    print(f"Serialization contract: {len(expected)} source files unchanged apart from namespace")
+    main = read(root + PREFIX.replace(".", "/") + "/ui/MainActivity.kt")
+    for fragment in ('it.getInt("hub_ui_state_schema", 0) == 1',
+                     "val restoredState = compatibleUiState(savedInstanceState)",
+                     "super.onCreate(restoredState)", "if (restoredState == null)",
+                     'outState.putInt("hub_ui_state_schema", 1)',
+                     "compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }"):
+        require(fragment in main, "Missing transient launcher state fence: " + fragment)
+    print("Launcher transient saved-state fence verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -290,3 +330,4 @@ if __name__ == "__main__":
     verify_launcher_and_service_routes()
     verify_private_binder_contract()
     verify_persistent_storage_contract()
+    verify_serialization_contract()

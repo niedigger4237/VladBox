@@ -69,8 +69,18 @@ class MainActivity : ThemedActivity(),
     val drawerSelection get() = drawerModel.selection
     val drawerTrafficVisible get() = drawerModel.trafficVisible
 
+    // Old tasks can contain historical Fragment and Parcelable class names.
+    // Reject only incompatible transient UI state, never persistent data.
+    private fun compatibleUiState(state: Bundle?): Bundle? = try {
+        state?.takeIf { it.getInt("hub_ui_state_schema", 0) == 1 }
+    } catch (e: RuntimeException) {
+        com.niefigger.hub.ktx.Logs.w(e)
+        null
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        val restoredState = compatibleUiState(savedInstanceState)
+        super.onCreate(restoredState)
 
         binding = LayoutMainBinding.inflate(layoutInflater)
         if (!SagerNet.isTv) {
@@ -91,9 +101,9 @@ class MainActivity : ThemedActivity(),
         }
         navigation.setNavigationItemSelectedListener(this)
         }
-        drawerSelection.value = savedInstanceState?.getInt("hub_drawer_selection", R.id.nav_configuration) ?: R.id.nav_configuration
+        drawerSelection.value = restoredState?.getInt("hub_drawer_selection", R.id.nav_configuration) ?: R.id.nav_configuration
 
-        if (savedInstanceState == null) {
+        if (restoredState == null) {
             displayFragmentWithId(R.id.nav_configuration)
         }
         onBackPressedDispatcher.addCallback {
@@ -143,8 +153,14 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
+        outState.putInt("hub_ui_state_schema", 1)
         outState.putInt("hub_drawer_selection", drawerSelection.value)
         super.onSaveInstanceState(outState)
+    }
+
+    override fun onRestoreInstanceState(savedInstanceState: Bundle) {
+        // The framework may deliver the original Bundle again after onStart.
+        compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }
     }
 
     fun refreshNavMenu(clashApi: Boolean) {
