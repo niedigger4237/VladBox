@@ -19,7 +19,7 @@ import com.niefigger.hub.ui.VpnRequestActivity
 import com.niefigger.hub.utils.Subnet
 import android.net.VpnService as BaseVpnService
 
-class VpnService : BaseVpnService(),
+open class VpnService : BaseVpnService(),
     BaseService.Interface {
 
     companion object {

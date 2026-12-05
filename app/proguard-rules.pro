@@ -54,3 +54,6 @@
 # Stable framework component identities for in-place APK upgrades.
 -keep class io.nekohasekai.sagernet.BootReceiver { *; }
 -keep class io.nekohasekai.sagernet.bg.TileService { *; }
+-keep class io.nekohasekai.sagernet.bg.VpnService { *; }
+-keep class io.nekohasekai.sagernet.bg.RootService { *; }
+-keep class io.nekohasekai.sagernet.bg.ProxyService { *; }

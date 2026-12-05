@@ -552,7 +552,7 @@ class MainActivity : ThemedActivity(),
     private var rootRecoveryDialog: androidx.appcompat.app.AlertDialog? = null
 
     private fun checkDetachedRootSession() {
-        if (SagerConnection.serviceClass != com.niefigger.hub.bg.RootService::class.java ||
+        if (SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
             DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             rootRecoveryJob?.isActive == true || rootRecoveryDialog?.isShowing == true) return
@@ -571,7 +571,7 @@ class MainActivity : ThemedActivity(),
             } ?: return@launch
             if (connection.service !== binder ||
                 !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                SagerConnection.serviceClass != com.niefigger.hub.bg.RootService::class.java ||
+                SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
                 DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
                 DataStore.selectedProxy != profileId) return@launch
             if (result.second) {

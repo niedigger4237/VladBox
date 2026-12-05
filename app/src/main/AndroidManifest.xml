@@ -76,8 +76,13 @@
         <activity
             android:name="com.niefigger.hub.ui.MainActivity"
             android:configChanges="uiMode"
+            android:exported="false"
+            android:launchMode="singleTask" />
+        <!-- Preserve the launcher/deep-link component and its shortcut publisher. -->
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:targetActivity="com.niefigger.hub.ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -141,7 +146,7 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
         <activity
             android:name="com.niefigger.hub.ui.VpnRequestActivity"
             android:excludeFromRecents="true"
@@ -217,18 +222,23 @@
             android:name="com.niefigger.hub.ui.AppListActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name=".QuickToggleShortcut"
+            android:name="com.niefigger.hub.QuickToggleShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_toggle"
             android:launchMode="singleTask"
             android:process=":bg"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.QuickToggleShortcut"
+            android:exported="true"
+            android:label="@string/quick_toggle"
+            android:targetActivity="com.niefigger.hub.QuickToggleShortcut">
             <intent-filter>
                 <action android:name="android.intent.action.CREATE_SHORTCUT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <activity
             android:name="com.niefigger.hub.ui.QuickEnableShortcut"
             android:excludeFromRecents="true"
@@ -238,6 +248,11 @@
             android:process=":bg"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
+            android:exported="true"
+            android:label="@string/quick_enable"
+            android:targetActivity="com.niefigger.hub.ui.QuickEnableShortcut" />
         <activity
             android:name="com.niefigger.hub.ui.QuickDisableShortcut"
             android:excludeFromRecents="true"
@@ -247,6 +262,11 @@
             android:process=":bg"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
+            android:exported="true"
+            android:label="@string/quick_disable"
+            android:targetActivity="com.niefigger.hub.ui.QuickDisableShortcut" />
         <activity
             android:name="com.niefigger.hub.ui.ServiceControlActivity"
             android:exported="false"
@@ -266,6 +286,11 @@
             android:label="@string/add_profile_methods_scan_qr_code"
             android:launchMode="singleTask"
             android:parentActivityName="com.niefigger.hub.ui.MainActivity" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
+            android:exported="false"
+            android:label="@string/add_profile_methods_scan_qr_code"
+            android:targetActivity="com.niefigger.hub.ui.ScannerActivity" />
         <activity
             android:name="com.niefigger.hub.ui.ProfileSelectActivity"
             android:configChanges="uiMode"
@@ -286,7 +311,7 @@
             android:theme="@style/Theme.SagerNet.Dialog" />
 
         <service
-            android:name="com.niefigger.hub.bg.ProxyService"
+            android:name="io.nekohasekai.sagernet.bg.ProxyService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":bg">
@@ -296,7 +321,7 @@
         </service>
 
         <service
-            android:name="com.niefigger.hub.bg.RootService"
+            android:name="io.nekohasekai.sagernet.bg.RootService"
             android:exported="false"
             android:foregroundServiceType="specialUse"
             android:process=":bg">
@@ -306,7 +331,7 @@
         </service>
 
         <service
-            android:name="com.niefigger.hub.bg.VpnService"
+            android:name="io.nekohasekai.sagernet.bg.VpnService"
             android:exported="false"
             android:foregroundServiceType="systemExempted"
             android:label="@string/app_name"

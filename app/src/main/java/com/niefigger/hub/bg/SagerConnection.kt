@@ -23,9 +23,9 @@ class SagerConnection(
     companion object {
         val serviceClass
             get() = when (DataStore.serviceMode) {
-                Key.MODE_PROXY -> ProxyService::class
-                Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS -> RootService::class
-                Key.MODE_VPN -> VpnService::class
+                Key.MODE_PROXY -> io.nekohasekai.sagernet.bg.ProxyService::class
+                Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS -> io.nekohasekai.sagernet.bg.RootService::class
+                Key.MODE_VPN -> io.nekohasekai.sagernet.bg.VpnService::class
                 else -> throw UnknownError()
             }.java
 

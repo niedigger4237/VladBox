@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.PowerManager
 import com.niefigger.hub.SagerNet
 
-class ProxyService : Service(), BaseService.Interface {
+open class ProxyService : Service(), BaseService.Interface {
     override val data = BaseService.Data(this)
     override val tag: String get() = "SagerNetProxyService"
     override fun createNotification(profileName: String): ServiceNotification =

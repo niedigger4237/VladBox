@@ -111,6 +111,9 @@ def verify_upgrade_bridges():
     for tag, old_name, new_name in (
         ("receiver", OLD[0] + ".BootReceiver", PREFIX + ".BootReceiver"),
         ("service", OLD[0] + ".bg.TileService", PREFIX + ".bg.TileService"),
+        ("service", OLD[0] + ".bg.VpnService", PREFIX + ".bg.VpnService"),
+        ("service", OLD[0] + ".bg.RootService", PREFIX + ".bg.RootService"),
+        ("service", OLD[0] + ".bg.ProxyService", PREFIX + ".bg.ProxyService"),
     ):
         before = [n for n in baseline.iter(tag) if n.get(ANDROID + "name") in
                   (old_name, "." + old_name[len(OLD[0]) + 1:])]
@@ -140,8 +143,45 @@ def verify_upgrade_bridges():
     print("Stable boot/tile manifest identities and subscription worker mapping verified")
 
 
+
+def verify_launcher_and_service_routes():
+    path = "app/src/main/AndroidManifest.xml"
+    before = ET.fromstring(git("show", BASELINE + ":" + path))
+    after = ET.fromstring(read(path))
+    names = ("ui.MainActivity", "QuickToggleShortcut", "ui.QuickEnableShortcut",
+             "ui.QuickDisableShortcut", "ui.ScannerActivity")
+    for name in names:
+        old_name, new_name = OLD[0] + "." + name, PREFIX + "." + name
+        original = [n for n in before.iter("activity") if n.get(ANDROID + "name") in (old_name, "." + name)]
+        aliases = [n for n in after.iter("activity-alias") if n.get(ANDROID + "name") == old_name]
+        targets = [n for n in after.iter("activity") if n.get(ANDROID + "name") == new_name]
+        require(len(original) == len(aliases) == len(targets) == 1, "Missing/duplicate launcher compatibility target: " + name)
+        alias, target = aliases[0], targets[0]
+        require(alias.get(ANDROID + "targetActivity") == new_name, "Wrong alias target: " + name)
+        original_exported = original[0].get(ANDROID + "exported",
+            "true" if original[0].find("intent-filter") is not None else "false")
+        require(alias.get(ANDROID + "exported") == original_exported, "Changed alias exposure: " + name)
+        def semantic(node):
+            return (node.tag, dict(node.attrib), [semantic(child) for child in node])
+        require([semantic(n) for n in original[0].findall("intent-filter")] ==
+                [semantic(n) for n in alias.findall("intent-filter")], "Changed legacy filters: " + name)
+        require(not target.findall("intent-filter"), "Duplicate launcher/shortcut filters: " + name)
+    shortcuts = "app/src/main/res/xml/shortcuts.xml"
+    require(read(shortcuts) == git("show", BASELINE + ":" + shortcuts), "Historical shortcut XML changed")
+    main = ROOT / "app/src/main/java/com/niefigger/hub"
+    forbidden = re.compile(r"(?<![\w.])(?:com\.niefigger\.hub\.bg\.)?(?:VpnService|RootService|ProxyService)::class")
+    for file in main.rglob("*.kt"):
+        if forbidden.search(file.read_text(encoding="utf-8")):
+            raise SystemExit("Service launch/comparison must use stable registered class: " + str(file.relative_to(ROOT)))
+    for name in ("VpnService", "RootService", "ProxyService"):
+        require(OLD[0] + ".bg." + name + "::class" in read("app/src/main/java/com/niefigger/hub/bg/SagerConnection.kt"),
+                "Missing stable service routing: " + name)
+    print("Historical launcher aliases, shortcut XML and registered service class routes verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
     inventory_components()
     verify_upgrade_bridges()
+    verify_launcher_and_service_routes()

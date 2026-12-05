@@ -292,7 +292,7 @@ class SagerNet : Application(),
         internal fun requestRootBootAdoption(waitForBoot: Boolean = false) {
             if (!com.niefigger.hub.bg.root.RootBoot.adoptionEnabled() ||
                 DataStore.serviceState.started) return
-            val intent = Intent(application, com.niefigger.hub.bg.RootService::class.java).apply {
+            val intent = Intent(application, io.nekohasekai.sagernet.bg.RootService::class.java).apply {
                 action = com.niefigger.hub.bg.RootService.ACTION_ADOPT_BOOT
                 putExtra(com.niefigger.hub.bg.RootService.EXTRA_WAIT_FOR_BOOT, waitForBoot)
             }
@@ -307,7 +307,7 @@ class SagerNet : Application(),
         internal fun requestRootRecoveryStop(pid: Int) {
             if (pid <= 0 || DataStore.serviceState.started ||
                 DataStore.serviceState == com.niefigger.hub.bg.BaseService.State.Stopping) return
-            val intent = Intent(application, com.niefigger.hub.bg.RootService::class.java).apply {
+            val intent = Intent(application, io.nekohasekai.sagernet.bg.RootService::class.java).apply {
                 action = com.niefigger.hub.bg.RootService.ACTION_RECOVER_STOP
                 putExtra(com.niefigger.hub.bg.RootService.EXTRA_SUPERVISOR_PID, pid)
             }
