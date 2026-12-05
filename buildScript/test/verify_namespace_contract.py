@@ -446,17 +446,37 @@ def verify_application_identity():
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
     require("class NieFiggerHub : Application()" in actual, "Missing renamed Application")
-    # Ensure every historical Application reference was transformed in the
-    # tracked JVM sources. This deliberately retains reviewed string literals.
+    # Independently check every retained token against exact lines from the
+    # pre-rebrand source. Do not rely on the transformation's idempotence.
+    allowed = {
+        path + "fmt/SrsSourcePolicy.kt",
+        path + "plugin/Plugins.kt",
+        path + "ui/AssetsActivity.kt",
+        path + "ui/OnlineSrsPicker.kt",
+        "app/src/test/java/com/niefigger/hub/fmt/SrsMetadataTest.kt",
+        "app/src/test/java/com/niefigger/hub/fmt/SrsSourcePolicyTest.kt",
+    }
+    previous_ref = "ddf9a1fe908913c3281f9459446c808b0a09d408"
+    retained_count = 0
+
     for source in git("ls-files", "-z", "app/src", "buildScript/experiments",
                       "buildScript/test/transport-jvm", "buildSrc").split("\0"):
         if not source.endswith((".kt", ".java", ".kts")) or not (ROOT / source).is_file():
             continue
         content = read(source)
         require(rename_application(content) == content, "Unmigrated Application reference: " + source)
+        residual = [line for line in content.splitlines() if re.search(r"\bSagerNet\b", line)]
+        if residual:
+            require(source in allowed, "Unexpected retained Application token: " + source)
+            original_lines = git("show", previous_ref + ":" + source).splitlines()
+            expected_lines = [line for line in original_lines if re.search(r"\bSagerNet\b", line)
+                              and line in residual]
+            require(residual == expected_lines, "Reviewed external label changed: " + source)
+            retained_count += len(residual)
         require(not re.search(r"(?m)^\s*import\s+com\.niefigger\.hub\.SagerNet(?:\s|$)", content),
                 "Old Application import: " + source)
-    print("Application identity and implementation references verified")
+    require(retained_count == 15, f"Unexpected retained external brand inventory: {retained_count}")
+    print(f"Application identity and implementation references verified; {retained_count} reviewed external-label lines retained")
 
 
 if __name__ == "__main__":

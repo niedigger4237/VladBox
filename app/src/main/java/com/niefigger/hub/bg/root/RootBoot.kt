@@ -259,11 +259,11 @@ fi
             }.getOrDefault(false)
             if (!valid) return "Gateway DNS boot requires an empty HEV base, exact downstream template and disabled Service Control"
         }
-        val core = File.createTempFile("boot-core-", ".json", SagerNet.application.noBackupFilesDir)
-        val daemon = File.createTempFile("boot-daemon-", ".json", SagerNet.application.noBackupFilesDir)
-        val policy = File.createTempFile("boot-tether-", ".txt", SagerNet.application.noBackupFilesDir)
-        val tun = File.createTempFile("boot-tun-", ".json", SagerNet.application.noBackupFilesDir)
-        val daemonTun = File.createTempFile("boot-tun-daemon-", ".json", SagerNet.application.noBackupFilesDir)
+        val core = File.createTempFile("boot-core-", ".json", NieFiggerHub.application.noBackupFilesDir)
+        val daemon = File.createTempFile("boot-daemon-", ".json", NieFiggerHub.application.noBackupFilesDir)
+        val policy = File.createTempFile("boot-tether-", ".txt", NieFiggerHub.application.noBackupFilesDir)
+        val tun = File.createTempFile("boot-tun-", ".json", NieFiggerHub.application.noBackupFilesDir)
+        val daemonTun = File.createTempFile("boot-tun-daemon-", ".json", NieFiggerHub.application.noBackupFilesDir)
         return try {
             core.writeText(coreJson)
             daemon.writeText(daemonJson)

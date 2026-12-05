@@ -155,12 +155,12 @@ object RouteProfiles {
         // Android's public OsConstants does not expose O_DIRECTORY.
         // The app-private filesDir is already a known directory; Linux allows
         // opening it read-only and syncing its metadata with fsync.
-        val fd = Os.open(SagerNet.application.filesDir.absolutePath, OsConstants.O_RDONLY, 0)
+        val fd = Os.open(NieFiggerHub.application.filesDir.absolutePath, OsConstants.O_RDONLY, 0)
         try { Os.fsync(fd) } finally { Os.close(fd) }
     }
 
     private val switchJournal by lazy {
-        RouteSwitchJournal(File(SagerNet.application.filesDir, "routing_switch_v1.pending"), ::syncSnapshotDirectory)
+        RouteSwitchJournal(File(NieFiggerHub.application.filesDir, "routing_switch_v1.pending"), ::syncSnapshotDirectory)
     }
 
     private var fenceDepth = 0
@@ -200,7 +200,7 @@ object RouteProfiles {
         }
         // One-time import of the previous preference format. Keep the old
         // preferences untouched; subsequent reads use only the atomic file.
-        val legacy = SagerNet.application.getSharedPreferences("routing_profiles_v1", 0)
+        val legacy = NieFiggerHub.application.getSharedPreferences("routing_profiles_v1", 0)
         val saved = legacy.getString("profiles", null)
         val items = if (saved != null) gson.fromJson<List<Snapshot>>(saved, type)
             else listOf(Snapshot("default", "Default", emptyList(), "proxy", "remote"))

@@ -373,7 +373,7 @@ object TetherVpn {
                 .findAll(addresses.out)
                 .map { Addr(it.groupValues[1], it.groupValues[2], it.groupValues[3].toInt()) }.toList()
             // Resolve the Android VPN network, then confirm its actual interface in the root view.
-            val cm = SagerNet.connectivity
+            val cm = NieFiggerHub.connectivity
             @Suppress("DEPRECATION")
             val vpnNames = cm.allNetworks.mapNotNull { network ->
                 if (cm.getNetworkCapabilities(network)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) != true)

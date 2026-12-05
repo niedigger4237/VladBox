@@ -24,7 +24,9 @@ def rename_application(text):
         parts.append(literal)
         start = match.end()
     parts.append(TOKEN.sub(NEW, text[start:]))
-    return "".join(parts)
+    # The first-pass report exposed 13 member accesses hidden by quotes
+    # in comments. These exact member references are code, not public labels.
+    return re.sub(r"\bSagerNet(?=\.(?:application|connectivity|underlyingNetwork)\b)", NEW, "".join(parts))
 
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args]).decode()

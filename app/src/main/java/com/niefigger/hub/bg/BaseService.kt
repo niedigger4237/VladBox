@@ -789,7 +789,7 @@ class BaseService {
             }
             val main = Handler(Looper.getMainLooper())
             DefaultNetworkListener.start(key) { network ->
-                val link = network?.let { SagerNet.connectivity.getLinkProperties(it) }
+                val link = network?.let { NieFiggerHub.connectivity.getLinkProperties(it) }
                 val dns = link?.let {
                     UpstreamDnsSnapshot(
                         it.dnsServers.mapNotNull { address -> address.hostAddress },
@@ -797,7 +797,7 @@ class BaseService {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.privateDnsServerName else null
                     )
                 }
-                val capabilities = network?.let { SagerNet.connectivity.getNetworkCapabilities(it) }
+                val capabilities = network?.let { NieFiggerHub.connectivity.getNetworkCapabilities(it) }
                 val physical = VpnDnsCacheNetwork.accepts(capabilities)
                 val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                 main.post {
@@ -807,7 +807,7 @@ class BaseService {
                     val name = link?.interfaceName
                     if (network == null || !physical || name.isNullOrBlank()) {
                         previousValidated = null
-                        SagerNet.underlyingNetwork = null
+                        NieFiggerHub.underlyingNetwork = null
                         if (previous != null && !lost) {
                             lost = true
                             refreshRevision++
@@ -825,7 +825,7 @@ class BaseService {
                         }
                         return@post
                     }
-                    SagerNet.underlyingNetwork = network
+                    NieFiggerHub.underlyingNetwork = network
                     val oldName = upstreamInterfaceName
                     val oldNetwork = previous
                     val restored = lost
