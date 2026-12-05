@@ -380,6 +380,60 @@ def verify_backup_contract():
     print(f"Backup V1 contract: {len(selected)} implementation files, {len(tests)} test files and 2 XML rules verified")
 
 
+
+def verify_external_plugin_contract():
+    root = "app/src/main/java/"
+    new = PREFIX.replace(".", "/") + "/"
+    # Normalize source namespaces, but explicitly retain public plugin literals.
+    preserved = (
+        "io.nekohasekai.sagernet.plugin.",
+        "io.nekohasekai.sagernet.plugin.ACTION_NATIVE_PLUGIN",
+        "io.nekohasekai.sagernet.plugin.id",
+        "io.nekohasekai.sagernet.plugin.executable_path",
+        "io.nekohasekai.sagernet.plugin.trojan_go",
+        "io.nekohasekai.sagernet",
+    )
+    files = {
+        "plugin/Plugins.kt": OLD[1],
+        "plugin/PluginManager.kt": OLD[0],
+        "fmt/PluginEntry.kt": OLD[0],
+        "utils/PackageCache.kt": OLD[0],
+        "bg/GuardedProcessPool.kt": OLD[0],
+        "bg/proto/BoxInstance.kt": OLD[0],
+        "bg/proto/ProxyInstance.kt": OLD[0],
+        "bg/proto/RootProxyInstance.kt": OLD[0],
+        "bg/proto/TestInstance.kt": OLD[0],
+        "fmt/ConfigBuilder.kt": OLD[0],
+        "fmt/hysteria/HysteriaFmt.kt": OLD[0],
+        "fmt/trojan_go/TrojanGoNativeFmt.kt": OLD[0],
+        "proxy/neko/NekoBean.java": OLD[1],
+        "proxy/config/ConfigBean.java": OLD[1],
+    }
+    for name, namespace in files.items():
+        old = git("show", BASELINE + ":" + root + namespace.replace(".", "/") + "/" + name)
+        expected = old
+        for ns in OLD:
+            expected = expected.replace(ns, PREFIX)
+        if name in ("plugin/Plugins.kt", "fmt/PluginEntry.kt"):
+            for literal in preserved:
+                if '"' + literal + '"' in old:
+                    expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
+        require(read(root + new + name) == expected, "External plugin contract changed: " + name)
+
+    manifest_path = "app/src/main/AndroidManifest.xml"
+    previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
+    current = ET.fromstring(read(manifest_path))
+    def query_contract(node):
+        queries = node.find("queries")
+        require(queries is not None, "Missing package visibility queries")
+        return ET.tostring(queries)
+    require(query_contract(previous) == query_contract(current), "Plugin package visibility queries changed")
+    def permission_contract(node):
+        return sorted(ET.tostring(n) for n in node.findall("uses-permission"))
+    require(permission_contract(previous) == permission_contract(current), "Manifest permission contract changed")
+    print(f"External plugin contract: {len(files)} source files, package visibility and permissions verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -390,3 +444,4 @@ if __name__ == "__main__":
     verify_persistent_storage_contract()
     verify_serialization_contract()
     verify_backup_contract()
+    verify_external_plugin_contract()
