@@ -205,6 +205,7 @@ class SagerNet : Application(),
     override fun getWorkManagerConfiguration(): WorkConfiguration {
         return WorkConfiguration.Builder()
             .setDefaultProcessName("${BuildConfig.APPLICATION_ID}:bg")
+            .setWorkerFactory(com.niefigger.hub.bg.SubscriptionWorkerFactory)
             .build()
     }
 

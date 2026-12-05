@@ -50,3 +50,7 @@
 -keepclasseswithmembernames class com.niefigger.hub.generator.warp.NativeByeDpi {
     native <methods>;
 }
+
+# Stable framework component identities for in-place APK upgrades.
+-keep class io.nekohasekai.sagernet.BootReceiver { *; }
+-keep class io.nekohasekai.sagernet.bg.TileService { *; }

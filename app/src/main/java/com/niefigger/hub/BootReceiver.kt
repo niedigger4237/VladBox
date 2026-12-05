@@ -11,9 +11,9 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.runOnDefaultDispatcher
 
-class BootReceiver : BroadcastReceiver() {
+open class BootReceiver : BroadcastReceiver() {
     companion object {
-        private val componentName by lazy { ComponentName(app, BootReceiver::class.java) }
+        private val componentName by lazy { ComponentName(app, io.nekohasekai.sagernet.BootReceiver::class.java) }
         var enabled: Boolean
             get() = app.packageManager.getComponentEnabledSetting(componentName) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             set(value) = app.packageManager.setComponentEnabledSetting(

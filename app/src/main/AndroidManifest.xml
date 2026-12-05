@@ -320,7 +320,7 @@
         </service>
 
         <service
-            android:name="com.niefigger.hub.bg.TileService"
+            android:name="io.nekohasekai.sagernet.bg.TileService"
             android:exported="true"
             android:foregroundServiceType="systemExempted"
             android:icon="@drawable/ic_tile_niefiger"
@@ -353,7 +353,7 @@
             tools:node="remove" />
 
         <receiver
-            android:name="com.niefigger.hub.BootReceiver"
+            android:name="io.nekohasekai.sagernet.BootReceiver"
             android:enabled="false"
             android:exported="true"
             android:process=":bg">

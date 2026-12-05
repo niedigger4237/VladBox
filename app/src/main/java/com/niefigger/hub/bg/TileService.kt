@@ -10,7 +10,7 @@ import com.niefigger.hub.database.SagerDatabase
 import android.service.quicksettings.TileService as BaseTileService
 
 @RequiresApi(24)
-class TileService : BaseTileService(), SagerConnection.Callback {
+open class TileService : BaseTileService(), SagerConnection.Callback {
     private val iconIdle by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }
     private val iconBusy by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }
     private val iconConnected by lazy {

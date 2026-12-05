@@ -104,7 +104,44 @@ def inventory_components():
             print("CHANGED exported", *key, before[key], "->", after[key])
 
 
+
+def verify_upgrade_bridges():
+    manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
+    baseline = ET.fromstring(git("show", BASELINE + ":app/src/main/AndroidManifest.xml"))
+    for tag, old_name, new_name in (
+        ("receiver", OLD[0] + ".BootReceiver", PREFIX + ".BootReceiver"),
+        ("service", OLD[0] + ".bg.TileService", PREFIX + ".bg.TileService"),
+    ):
+        before = [n for n in baseline.iter(tag) if n.get(ANDROID + "name") in
+                  (old_name, "." + old_name[len(OLD[0]) + 1:])]
+        after = [n for n in manifest.iter(tag) if n.get(ANDROID + "name") == old_name]
+        require(len(before) == len(after) == 1, "Missing/duplicate stable component: " + old_name)
+        require(not any(n.get(ANDROID + "name") == new_name for n in manifest.iter(tag)),
+                "Duplicate implementation component: " + new_name)
+        def normalized(node):
+            attrs = dict(node.attrib)
+            if node.tag == tag:
+                attrs[ANDROID + "name"] = old_name
+            return node.tag, attrs, [normalized(child) for child in node]
+        require(normalized(before[0]) == normalized(after[0]),
+                "Changed stable component contract: " + old_name)
+        bridge = read("app/src/main/java/" + old_name.replace(".", "/") + ".kt")
+        require(" : " + new_name + "()" in bridge, "Wrong bridge target: " + old_name)
+        require("-keep class " + old_name + " { *; }" in read("app/proguard-rules.pro"),
+                "Missing bridge keep rule: " + old_name)
+    require("ComponentName(app, io.nekohasekai.sagernet.BootReceiver::class.java)" in
+            read("app/src/main/java/com/niefigger/hub/BootReceiver.kt"), "Boot enabled state uses wrong component")
+    require(".setWorkerFactory(com.niefigger.hub.bg.SubscriptionWorkerFactory)" in
+            read("app/src/main/java/com/niefigger/hub/SagerNet.kt"), "Legacy worker factory not registered")
+    factory = read("app/src/main/java/com/niefigger/hub/bg/SubscriptionWorkerFactory.kt")
+    require('io.nekohasekai.sagernet.bg.SubscriptionUpdater' + chr(92) + '$UpdateTask' in factory and
+            "LEGACY_UPDATE_TASK -> SubscriptionUpdater.UpdateTask(appContext, workerParameters)" in factory and
+            "else -> null" in factory, "Legacy subscription worker mapping changed")
+    print("Stable boot/tile manifest identities and subscription worker mapping verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
     inventory_components()
+    verify_upgrade_bridges()
