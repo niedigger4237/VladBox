@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Static namespace contracts; no Android build, no source changes."""
+import collections
+import pathlib
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+PREFIX = "com.niefigger.hub"
+BASELINE = "5a5c0ecdd2234698b1d12f23e1c6693ffbe5ea54"
+OLD = ("io.nekohasekai.sagernet", "moe.matsuri.nb4a")
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+
+
+def read(path):
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args]).decode("utf-8")
+
+
+def require(condition, message):
+    if not condition:
+        raise SystemExit(message)
+
+
+def verify_jni():
+    kt = read("app/src/main/java/com/niefigger/hub/generator/warp/NativeByeDpi.kt")
+    c = read("app/src/main/cpp/warp_dpi/byedpi_jni.c")
+    methods = re.findall(r"@JvmStatic\s+private\s+external\s+fun\s+(\w+)\s*\(([^)]*)\)\s*(?::\s*([^\n]+))?", kt)
+    types = {"Array<String>": "jobjectArray", "String?": "jstring", "Long": "jlong",
+             "Int": "jint", "Boolean": "jboolean", "": "void", "Unit": "void"}
+    expected = {}
+    for name, params, result in methods:
+        args = [types[p.split(":", 1)[1].strip()] for p in params.split(",") if p.strip()]
+        expected[name] = (types[result.strip()], ["JNIEnv *", "jclass"] + args)
+    exports = re.findall(r"JNIEXPORT\s+(\w+)\s+JNICALL\s+Java_com_niefigger_hub_generator_warp_NativeByeDpi_(\w+)\s*\(([^)]*)\)", c)
+    actual = {}
+    for result, name, params in exports:
+        args = [re.sub(r"\s*\w+$", "", p.strip()).strip() for p in params.split(",")]
+        actual[name] = (result, args)
+    require(len(methods) == len(exports) == 5 and expected == actual,
+            f"NativeByeDpi JNI mismatch: Kotlin {expected}, C {actual}")
+    require(not re.search(r"Java_(?:io_nekohasekai_sagernet|moe_matsuri_nb4a)_", c),
+            "Unexpected old NativeByeDpi JNI symbol")
+    r8 = read("app/proguard-rules.pro")
+    require("-keep class com.niefigger.hub.** { *;}" in r8 and
+            re.search(r"-keepclasseswithmembernames class com\.niefigger\.hub\.generator\.warp\.NativeByeDpi\s*\{\s*native <methods>;\s*\}", r8),
+            "NativeByeDpi R8 keep rules missing")
+    print("NativeByeDpi: five static JNI declarations, parameter/return types and keep rules match")
+
+
+def verify_sources():
+    paths = git("ls-files", "-z", "app/src").split("\0")
+    counts = collections.Counter()
+    for path in paths:
+        if not re.match(r"app/src/(main|test)/(java|aidl)/", path) or not path.endswith((".kt", ".java", ".aidl")):
+            continue
+        relative = re.sub(r"^app/src/(main|test)/(java|aidl)/", "", path)
+        if not relative.startswith(PREFIX.replace(".", "/") + "/"):
+            # Legacy compatibility wrappers, if added later, require explicit review.
+            print("REVIEW source outside implementation namespace:", path)
+            continue
+        expected = relative.rsplit("/", 1)[0].replace("/", ".")
+        match = re.search(r"(?m)^\s*package\s+([\w.]+)\s*;?", read(path))
+        require(match and match.group(1) == expected, f"Package/path mismatch: {path}")
+        counts[path.split("/")[2] + "/" + path.split("/")[3]] += 1
+    require(counts["main/java"] and counts["test/java"] and counts["main/aidl"], "Missing implementation source group")
+    require('namespace = "com.niefigger.hub"' in read("app/build.gradle.kts"), "Unexpected Android namespace")
+    require("PACKAGE_NAME=com.niefigger.hub" in read("nb4a.properties").splitlines(), "Unexpected application ID")
+    print("Verified package/path declarations:", dict(counts))
+
+
+def inventory_components():
+    path = "app/src/main/AndroidManifest.xml"
+    tags = {"application", "activity", "activity-alias", "service", "receiver", "provider"}
+
+    def components(xml, namespace):
+        result = {}
+        for node in ET.fromstring(xml).iter():
+            if node.tag not in tags:
+                continue
+            name = node.get(ANDROID + "name", "")
+            if not name:
+                continue
+            if name.startswith("."):
+                name = namespace + name
+            elif "." not in name:
+                name = namespace + "." + name
+            result[(node.tag, name)] = node.get(ANDROID + "exported", "(default)")
+        return result
+
+    before = components(git("show", BASELINE + ":" + path), OLD[0])
+    after = components(read(path), PREFIX)
+    print("\nComponent identity differences (review, not automatic approval):")
+    for key in sorted(before.keys() - after.keys()):
+        print("REMOVED", *key, "exported=" + before[key])
+    for key in sorted(after.keys() - before.keys()):
+        print("ADDED", *key, "exported=" + after[key])
+    for key in sorted(before.keys() & after.keys()):
+        if before[key] != after[key]:
+            print("CHANGED exported", *key, before[key], "->", after[key])
+
+
+if __name__ == "__main__":
+    verify_jni()
+    verify_sources()
+    inventory_components()

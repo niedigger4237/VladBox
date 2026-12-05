@@ -1,51 +1,46 @@
-name: Namespace rebrand candidate
+name: Namespace rebrand static audit
 on:
   push:
     branches: [refactor/namespace-rebrand]
     paths:
       - '.github/workflows/namespace-rebrand.yml'
-      - 'buildScript/test/rebrand_namespace.py'
+      - 'buildScript/test/verify_namespace_contract.py'
+      - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
+  workflow_dispatch:
 permissions:
-  contents: write
-concurrency:
-  group: namespace-rebrand-candidate
-  cancel-in-progress: false
+  contents: read
 jobs:
-  migrate:
+  audit:
     if: github.ref == 'refs/heads/refactor/namespace-rebrand'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-          ref: ${{ github.ref_name }}
-      - name: Fence migration to requested commit
-        run: |
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test -d app/src/main/java/io/nekohasekai/sagernet
-      - name: Inventory and rewrite app namespaces
+          persist-credentials: false
+      - name: Verify namespace and native declarations
         run: |
           set -euo pipefail
-          python3 buildScript/test/rebrand_namespace.py --apply | tee "$RUNNER_TEMP/namespace-rebrand.log"
-          git add -A
-          git diff --cached --check
-          git diff --cached --stat | tail -n 15
-          git diff --cached --name-status > "$RUNNER_TEMP/namespace-rebrand-paths.txt"
-          git grep -nE 'io[./_]nekohasekai[./_]sagernet|moe[./_]matsuri[./_]nb4a' -- .github/workflows ':!.github/workflows/namespace-rebrand.yml' > "$RUNNER_TEMP/namespace-rebrand-ci.txt" || test "$?" = 1
-          cat "$RUNNER_TEMP/namespace-rebrand-ci.txt"
-      - name: Commit isolated mechanical candidate
+          python3 buildScript/test/verify_namespace_contract.py | tee "$RUNNER_TEMP/namespace-contract.txt"
+      - name: Inventory legacy references and runtime class lookups
+        if: always()
         run: |
           set -euo pipefail
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Move Android implementation to com.niefigger.hub (candidate)'
-          git push origin HEAD:refs/heads/refactor/namespace-rebrand
+          report() {
+            local out="$1" pattern="$2"
+            shift 2
+            git grep -nI -E "$pattern" -- "$@" > "$RUNNER_TEMP/$out" || test "$?" = 1
+            wc -l "$RUNNER_TEMP/$out"
+          }
+          report namespace-legacy.txt 'io[./_]nekohasekai[./_]sagernet|moe[./_]matsuri[./_]nb4a' app/src app/proguard-rules.pro app/build.gradle.kts buildSrc libcore buildScript/test/transport-jvm .github/workflows
+          report namespace-reflection.txt 'Class[.]forName|loadClass\(|classLoader|ClassLoader|qualifiedName|canonicalName|[.]java[.]name|javaClass[.]name|FindClass|RegisterNatives|Get(Static)?MethodID|Get(Static)?FieldID|readClassAndObject|writeClassAndObject|readParcelable|writeParcelable|ObjectInputStream|ObjectOutputStream' app/src libcore
+          report namespace-workers.txt 'CoroutineWorker|ListenableWorker|WorkerParameters|WorkerFactory|WorkManager|PeriodicWorkRequest|OneTimeWorkRequest|RemoteWork' app/src/main
+          report namespace-components.txt 'android:(name|targetActivity|targetClass|targetPackage|authorities)|ComponentName\(|setClassName\(|ShortcutInfo|TileService|MY_PACKAGE_REPLACED' app/src/main/AndroidManifest.xml app/src/main/res/xml app/src/main/java
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: namespace-rebrand-inventory
-          path: |
-            ${{ runner.temp }}/namespace-rebrand.log
-            ${{ runner.temp }}/namespace-rebrand-paths.txt
-            ${{ runner.temp }}/namespace-rebrand-ci.txt
-          if-no-files-found: warn
+          name: namespace-static-audit
+          path: ${{ runner.temp }}/namespace-*.txt
+          if-no-files-found: error
