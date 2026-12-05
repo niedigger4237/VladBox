@@ -53,7 +53,7 @@ android {
         compose = true
         aidl = true
     }
-    namespace = "io.nekohasekai.sagernet"
+    namespace = "com.niefigger.hub"
     packaging {
         jniLibs {
             useLegacyPackaging = true

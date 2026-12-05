@@ -1,8 +1,8 @@
 -repackageclasses ''
 -allowaccessmodification
 
--keep class io.nekohasekai.sagernet.** { *;}
--keep class moe.matsuri.nb4a.** { *;}
+-keep class com.niefigger.hub.** { *;}
+-keep class com.niefigger.hub.** { *;}
 
 # Clean Kotlin
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
@@ -48,6 +48,6 @@
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn java.beans.PropertyVetoException
 
--keepclasseswithmembernames class io.nekohasekai.sagernet.generator.warp.NativeByeDpi {
+-keepclasseswithmembernames class com.niefigger.hub.generator.warp.NativeByeDpi {
     native <methods>;
 }

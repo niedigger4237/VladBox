@@ -1,6 +1,6 @@
-import io.nekohasekai.sagernet.bg.root.TetherSnapshotChecks
+import com.niefigger.hub.bg.root.TetherSnapshotChecks
 
-// Compile together with app/src/main/java/io/nekohasekai/sagernet/bg/root/TetherSnapshotChecks.kt.
+// Compile together with app/src/main/java/com/niefigger/hub/bg/root/TetherSnapshotChecks.kt.
 fun main() {
     var cases = 0
     fun verify(lines: List<String>, expected: Boolean, subnet: String = "192.168.50.0/24") {

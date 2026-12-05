@@ -1,7 +1,7 @@
-import io.nekohasekai.sagernet.ktx.LogRedactor
+import com.niefigger.hub.ktx.LogRedactor
 
 // Run from the repository root:
-// kotlinc app/src/main/java/io/nekohasekai/sagernet/ktx/LogRedactor.kt buildScript/experiments/log-redaction/Main.kt -include-runtime -d /tmp/log-redaction.jar
+// kotlinc app/src/main/java/com/niefigger/hub/ktx/LogRedactor.kt buildScript/experiments/log-redaction/Main.kt -include-runtime -d /tmp/log-redaction.jar
 // java -jar /tmp/log-redaction.jar
 fun main() {
     val marker = "dummy7"

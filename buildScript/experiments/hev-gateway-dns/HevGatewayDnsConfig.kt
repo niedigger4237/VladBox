@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.bg.root
+package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement

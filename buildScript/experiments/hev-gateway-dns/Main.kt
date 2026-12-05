@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.bg.root
+package com.niefigger.hub.bg.root
 fun main() {
     var count=0
     fun checkCase(ok:Boolean){check(ok);count++}

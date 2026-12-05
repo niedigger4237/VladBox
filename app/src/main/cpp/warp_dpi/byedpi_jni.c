@@ -56,7 +56,7 @@ static char **copy_tokens(JNIEnv *env, jobjectArray arguments, jsize count, char
 }
 
 JNIEXPORT jstring JNICALL
-Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeValidate(
+Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeValidate(
     JNIEnv *env, jclass clazz, jobjectArray arguments)
 {
     (void)clazz;
@@ -73,7 +73,7 @@ Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeValidate(
 }
 
 JNIEXPORT jlong JNICALL
-Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeStart(
+Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeStart(
     JNIEnv *env, jclass clazz, jobjectArray arguments)
 {
     (void)clazz;
@@ -88,7 +88,7 @@ Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeStart(
 }
 
 JNIEXPORT jint JNICALL
-Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeOpenWarpStream(
+Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeOpenWarpStream(
     JNIEnv *env, jclass clazz, jlong handle)
 {
     (void)env;
@@ -98,7 +98,7 @@ Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeOpenWarpStream(
 }
 
 JNIEXPORT void JNICALL
-Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeStop(
+Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeStop(
     JNIEnv *env, jclass clazz, jlong handle)
 {
     (void)env;
@@ -107,7 +107,7 @@ Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeStop(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_io_nekohasekai_sagernet_generator_warp_NativeByeDpi_nativeSetReadTimeout(
+Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeSetReadTimeout(
     JNIEnv *env, jclass clazz, jint fd, jint timeout_ms)
 {
     (void)env;

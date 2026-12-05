@@ -4,7 +4,7 @@ set -euo pipefail
 test_dir="$(cd "$(dirname "$0")" && pwd)"
 main_dir="$test_dir/../../main"
 native_dir="$main_dir/cpp/warp_dpi"
-catalog="$main_dir/java/io/nekohasekai/sagernet/generator/warp/DpiStrategyCatalog.kt"
+catalog="$main_dir/java/com/niefigger/hub/generator/warp/DpiStrategyCatalog.kt"
 output="$(mktemp -d)"
 trap 'rm -rf "$output"' EXIT
 

@@ -7,7 +7,7 @@
         android:shortcutShortLabel="@string/quick_toggle">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.QuickToggleShortcut"
+            android:targetClass="com.niefigger.hub.QuickToggleShortcut"
             android:targetPackage="com.niefigger.hub" />
     </shortcut>
     <shortcut
@@ -17,7 +17,7 @@
         android:shortcutShortLabel="@string/quick_enable">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
+            android:targetClass="com.niefigger.hub.ui.QuickEnableShortcut"
             android:targetPackage="com.niefigger.hub" />
     </shortcut>
     <shortcut
@@ -27,7 +27,7 @@
         android:shortcutShortLabel="@string/quick_disable">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
+            android:targetClass="com.niefigger.hub.ui.QuickDisableShortcut"
             android:targetPackage="com.niefigger.hub" />
     </shortcut>
     <shortcut
@@ -37,7 +37,7 @@
         android:shortcutShortLabel="@string/add_profile_methods_scan_qr_code">
         <intent
             android:action="android.intent.action.MAIN"
-            android:targetClass="io.nekohasekai.sagernet.ui.ScannerActivity"
+            android:targetClass="com.niefigger.hub.ui.ScannerActivity"
             android:targetPackage="com.niefigger.hub" />
     </shortcut>
 </shortcuts>

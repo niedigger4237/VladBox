@@ -1,4 +1,4 @@
-package io.nekohasekai.sagernet.bg.root
+package com.niefigger.hub.bg.root
 
 /** Staged only: no shell execution, no live integration until lifecycle validation. */
 internal object HevGatewayDnsPlan {
