@@ -322,6 +322,64 @@ def verify_serialization_contract():
     print("Launcher transient saved-state fence verified")
 
 
+
+def verify_backup_contract():
+    # Backup version 1 stores typed raw Parcel payloads, not writeParcelable
+    # class metadata. Keep the existing envelope, graph validation, typed
+    # decoders and rollback implementation unchanged during the rebrand.
+    selected = {
+        "database/BackupAssets.kt", "database/BackupBoundedWriter.kt",
+        "database/BackupImportPlan.kt", "database/BackupProfileGraph.kt",
+        "database/BackupRestore.kt", "database/BackupRoutePolicy.kt",
+        "database/BackupRuntimePolicy.kt", "database/RouteProfiles.kt",
+        "database/ParcelizeBridge.java", "database/preference/KeyValuePair.kt",
+        "ui/BackupFragment.kt", "ui/RouteProfilesActivity.kt", "ktx/ExportDocuments.kt",
+    }
+    tests = {
+        "database/BackupAssetsTest.kt", "database/BackupBoundedWriterTest.kt",
+        "database/BackupImportPlanTest.kt", "database/BackupProfileGraphTest.kt",
+        "database/BackupRoutePolicyTest.kt", "database/BackupRuntimePolicyTest.kt",
+        "database/RouteProfilesBackupTest.kt", "ktx/ExportDocumentsTest.kt",
+    }
+    def normalized(code):
+        for ns in OLD:
+            code = code.replace(ns, PREFIX)
+        return code
+    old = OLD[0].replace(".", "/")
+    new = PREFIX.replace(".", "/")
+    for source_set, paths in (("main", selected), ("test", tests)):
+        root = "app/src/" + source_set + "/java/"
+        for path in sorted(paths):
+            before = git("show", BASELINE + ":" + root + old + "/" + path)
+            after = read(root + new + "/" + path)
+            require(normalized(before) == after, "Backup implementation/test changed: " + path)
+
+    root = "app/src/main/java/" + new + "/"
+    export = read(root + "ui/BackupFragment.kt")
+    importer = read(root + "database/BackupImportPlan.kt")
+    for marker in ('writer.name("version").value(1L)', "writeToParcel(parcel, 0)",
+                   "parcel.marshall()", 'writer.name("profiles")', 'writer.name("groups")',
+                   'writer.name("rules")', 'writer.name("settings")',
+                   'writer.name("routingProfilesV1")', 'writer.name("dnsRulesV1")',
+                   'writer.name("assetsV1")'):
+        require(marker in export, "Backup V1 export marker missing: " + marker)
+    for marker in ("version.toDouble() == 1.0", "parcel.unmarshall(bytes, 0, bytes.size)",
+                   "parcel.dataAvail() == 0", "KryoConverters.deserializeBackup(ProxyEntity()",
+                   "KryoConverters.deserializeBackup(ProxyGroup()", "ParcelizeBridge.createRule(it)",
+                   "KeyValuePair.CREATOR.createFromParcel(it)", "BackupProfileGraph.validate",
+                   "RouteProfiles.decodeBackup", "BackupRuntimePolicy.validate",
+                   "BackupAssets.decode"):
+        require(marker in importer, "Backup V1 import marker missing: " + marker)
+    require(not re.search(r"\b(?:writeParcelable|readParcelable|writeClassAndObject|readClassAndObject|Class\.forName)\s*\(",
+                          export + importer),
+            "Review class-name-dependent backup encoding")
+    for filename in ("backup_descriptor.xml", "backup_rules.xml"):
+        path = "app/src/main/res/xml/" + filename
+        require(read(path) == git("show", BASELINE + ":" + path),
+                "Android backup rules changed: " + filename)
+    print(f"Backup V1 contract: {len(selected)} implementation files, {len(tests)} test files and 2 XML rules verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -331,3 +389,4 @@ if __name__ == "__main__":
     verify_private_binder_contract()
     verify_persistent_storage_contract()
     verify_serialization_contract()
+    verify_backup_contract()
