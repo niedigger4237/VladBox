@@ -4,9 +4,6 @@ on:
     branches:
       - audit/mobile-tunnel-recovery
     paths:
-      - buildScript/lib/core/patches/**
-      - buildScript/lib/core/wireguard-patches/**
-      - buildScript/lib/core/sing-tun-patches/**
       - buildScript/lib/core/get_source*.sh
       - buildScript/lib/core/build_root_core.sh
       - .github/workflows/native-build.yml

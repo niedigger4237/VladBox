@@ -24,6 +24,12 @@ jobs:
         with:
           go-version: '1.26.4'
           cache: false
+      - name: Verify retired core patch queues remain absent
+        run: |
+          test ! -e buildScript/lib/core/patches
+          test ! -e buildScript/lib/core/wireguard-patches
+          test ! -e buildScript/lib/core/sing-tun-patches
+          test -s buildScript/lib/core/hev-patches/0001-flow-metadata.patch
       - name: Verify immutable native ROOT DNS core source
         env:
           NF_HOST_REGRESSION: '1'

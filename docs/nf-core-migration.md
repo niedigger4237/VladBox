@@ -10,3 +10,11 @@ Core branch: niedigger4237/NieFigger-Core:experiment/nf-core; bootstrap commit 5
 - Remove all user-facing ROOT core replacement controls (download, import, rollback, channel, bundled reset) in phone Compose and TV preferences. Remove installer/network backend; always resolve packaged core. Existing external files and consent markers are ignored, not erased, to keep test downgrade possible. No new ROOT execution of user-provided binaries. Reject stale autonomous boot adoption by verifying staged path and installed executable bytes; running image must match too. Existing boot scripts can still run an old snapshot before app launch; stop service and disable Start on Boot before installing first experimental APK; reconnect and re-enable to restage. No profile/database changes.
 - Retain config validation, SHA256 fingerprint, Start on Boot, service control, DNS and handover. No extra full APK automatic build during migration. Final device checkpoint requires full Preview.
 - Initial source migration is not completed until source import workflow succeeds and app points to the resulting commit. No release/merge.
+
+## December migration: retired patch queues (stage 9.7)
+
+Both embedded VPN and standalone ROOT consume the immutable NF Core source pin in `buildScript/lib/core/get_source_env.sh`. The active application no longer carries or reapplies the 38 sing-box, 23 WireGuard-go and 3 sing-tun historical patches. Their exact former contents remain accessible at [application checkpoint a078fa7](https://github.com/niedigger4237/VladBox/tree/a078fa779741a3be4a23693625f40a71eede0749/buildScript/lib/core). The reviewed migration history remains in [NF Core patch review](https://github.com/niedigger4237/NieFigger-Core/blob/087241f050cb23c58e23fe7b8ea6c58b3dec33a6/migration/patch-review.md). The deferred XHTTP series remains in the separate `experiment/nf-core-xhttp` core branch.
+
+The independent HEV and asteriskd helper patches, recovery experiment, embedded bridge, source verification and regression tests remain intact. Historical core import workflows use an immutable pre-migration app reference, not this branch.
+
+The temporary Persistent DNS APK workflow is retained until the updated APK has been verified on Android. Before merging, migrate branch-specific regression triggers and review the old migration-only schema/artifact checks.
