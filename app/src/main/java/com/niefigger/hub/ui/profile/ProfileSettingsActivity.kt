@@ -155,7 +155,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 return
             }
             if (proxyEntity!!.id == DataStore.selectedProxy) {
-                SagerNet.stopService()
+                NieFiggerHub.stopService()
             }
             ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
         }
@@ -229,7 +229,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 }
             } catch (e: Exception) {
                 Toast.makeText(
-                    SagerNet.application,
+                    NieFiggerHub.application,
                     "Error on createPreferences, please try again.",
                     Toast.LENGTH_SHORT
                 ).show()

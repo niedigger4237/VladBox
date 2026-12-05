@@ -4,7 +4,7 @@ import com.google.gson.Gson
 import com.google.gson.JsonParser
 import com.niefigger.hub.fmt.ManagedDnsRules
 import com.google.gson.reflect.TypeToken
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import java.util.UUID
 import java.io.File
 import android.util.AtomicFile
@@ -144,11 +144,11 @@ object RouteProfiles {
 
     private val type = TypeToken.getParameterized(List::class.java, Snapshot::class.java).type
     private val storage by lazy {
-        val directory = SagerNet.application.filesDir.canonicalFile
+        val directory = NieFiggerHub.application.filesDir.canonicalFile
         RouteProfileFence(File(directory, "routing_profiles_v2.lock"))
     }
     private val atomicSnapshot by lazy {
-        AtomicFile(File(SagerNet.application.filesDir, "routing_profiles_v2.json"))
+        AtomicFile(File(NieFiggerHub.application.filesDir, "routing_profiles_v2.json"))
     }
 
     private fun syncSnapshotDirectory() {
@@ -264,7 +264,7 @@ object RouteProfiles {
             true
         }
         // Reload only after publishing the new selection and releasing the fence.
-        if (changed) SagerNet.notifyRoutingChanged()
+        if (changed) NieFiggerHub.notifyRoutingChanged()
     }
 
     internal fun copiedProfile(source: Snapshot, id: String, name: String): Snapshot {
@@ -331,7 +331,7 @@ object RouteProfiles {
             com.niefigger.hub.fmt.ManagedDnsRules.decode(updated)
             DataStore.activeDnsRulesJson = updated
         }
-        SagerNet.notifyRoutingChanged()
+        NieFiggerHub.notifyRoutingChanged()
     }
 
     fun ruleCount(profile: Snapshot): Int =

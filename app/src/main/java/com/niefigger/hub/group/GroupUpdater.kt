@@ -63,7 +63,7 @@ abstract class GroupUpdater {
                         if (index >= pending.size) break
                         val profile = pending[index]
                         try {
-                            val underlying = SagerNet.underlyingNetwork
+                            val underlying = NieFiggerHub.underlyingNetwork
                             val results = if (
                                 underlying != null &&
                                 DataStore.enableFakeDns &&

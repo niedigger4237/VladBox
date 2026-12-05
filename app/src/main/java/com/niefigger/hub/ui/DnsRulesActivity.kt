@@ -16,7 +16,7 @@ import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.SagerDatabase
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import androidx.compose.foundation.lazy.items
 import com.niefigger.hub.fmt.ManagedDnsRules
 import com.niefigger.hub.fmt.ManagedDnsRules.Rule
@@ -68,10 +68,10 @@ class DnsRulesActivity : ThemedActivity() {
                             DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName)
                     }
                     val useBootstrap = bootstrap.getOrNull() != null
-                    val sets = SagerNet.application.externalAssets.listFiles().orEmpty()
+                    val sets = NieFiggerHub.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geosite-[A-Za-z0-9._!-]+[.]srs")) }
                         .map { "geosite:" + it.name.removePrefix("geosite-").removeSuffix(".srs") }.distinct().sorted()
-                    val geoIp = (SagerNet.application.externalAssets.listFiles().orEmpty()
+                    val geoIp = (NieFiggerHub.application.externalAssets.listFiles().orEmpty()
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geoip-[A-Za-z0-9._!-]+[.]srs")) }
                         .map { "geoip:" + it.name.removePrefix("geoip-").removeSuffix(".srs") } + "geoip:private").distinct().sorted()
                     val sources = routing.rules.filter { it.domains.isNotBlank() }

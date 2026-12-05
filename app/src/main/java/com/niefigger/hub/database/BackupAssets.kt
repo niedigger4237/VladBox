@@ -1,6 +1,6 @@
 package com.niefigger.hub.database
 
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.fmt.SrsMetadata
 import com.niefigger.hub.fmt.SrsSourcePolicy
 import org.json.JSONArray
@@ -20,8 +20,8 @@ internal object BackupAssets {
     data class Snapshot(val entries: List<Entry>, val deleted: Set<String>, val provider: Int,
                         val geoipSource: String, val geositeSource: String)
 
-    private val prefs get() = SagerNet.application.getSharedPreferences("deleted_srs", 0)
-    private val directory get() = SagerNet.application.externalAssets
+    private val prefs get() = NieFiggerHub.application.getSharedPreferences("deleted_srs", 0)
+    private val directory get() = NieFiggerHub.application.externalAssets
     private val fence by lazy { RouteProfileFence(File(directory, ".srs-mutation.lock")) }
 
     private fun syncDirectory(dir: File) {

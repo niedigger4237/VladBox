@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import android.net.NetworkCapabilities
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.TunAddressPlan
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs

@@ -15,7 +15,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.getSystemService
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.broadcastReceiver
@@ -60,7 +60,7 @@ class VpnRequestActivity : AppCompatActivity() {
                 cachedIntent = intent
                 return null
             }
-            SagerNet.startService()
+            NieFiggerHub.startService()
             return SynchronousResult(false)
         }
 
@@ -69,7 +69,7 @@ class VpnRequestActivity : AppCompatActivity() {
 
         override fun parseResult(resultCode: Int, intent: Intent?) =
             if (resultCode == Activity.RESULT_OK) {
-                SagerNet.startService()
+                NieFiggerHub.startService()
                 false
             } else {
                 Logs.e("Failed to start VpnService: $intent")

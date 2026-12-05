@@ -2,7 +2,7 @@ package com.niefigger.hub.fmt
 
 import com.niefigger.hub.database.BackupAssets
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runInterruptible
@@ -17,7 +17,7 @@ internal object SrsDownloads {
     suspend fun installCatalog(name: String, source: String, label: String): Boolean {
         require(BackupAssets.validName(name) && !SrsSourcePolicy.protectedLocal(name))
         val url = SrsSourcePolicy.exact(source)
-        val file = File(SagerNet.application.externalAssets, name)
+        val file = File(NieFiggerHub.application.externalAssets, name)
         val admission = BackupAssets.admission(name)
         check(SrsSourcePolicy.mayDownload(admission.exists, admission.source, url)) {
             "Existing SRS has a different or unknown source. Use Assign source in Assets first."

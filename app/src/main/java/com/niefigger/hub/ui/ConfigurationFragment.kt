@@ -48,7 +48,7 @@ import com.niefigger.hub.GroupOrder
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.proto.UrlTest
@@ -128,7 +128,7 @@ import java.util.zip.ZipInputStream
 
 class ConfigurationFragment @JvmOverloads constructor(
     val select: Boolean = false, val selectedItem: ProxyEntity? = null, val titleRes: Int = 0
-) : ToolbarFragment(if (select || SagerNet.isTv) R.layout.layout_group_list else R.layout.layout_group_compose),
+) : ToolbarFragment(if (select || NieFiggerHub.isTv) R.layout.layout_group_list else R.layout.layout_group_compose),
     PopupMenu.OnMenuItemClickListener,
     Toolbar.OnMenuItemClickListener,
     SearchView.OnQueryTextListener,
@@ -190,7 +190,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        if (!select && SagerNet.isTv) {
+        if (!select && NieFiggerHub.isTv) {
             toolbar.inflateMenu(R.menu.add_profile_menu)
             toolbar.setOnMenuItemClickListener(this)
         } else if (select) {
@@ -201,7 +201,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
         }
 
-        if (select || SagerNet.isTv) {
+        if (select || NieFiggerHub.isTv) {
             val foreground = requireContext().getColorAttr(android.R.attr.textColorPrimary)
             toolbar.overflowIcon = toolbar.overflowIcon?.mutate()?.apply { setTint(foreground) }
             for (index in 0 until toolbar.menu.size()) {
@@ -244,7 +244,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         toolbar.setOnClickListener { scrollToSelectedProfile() }
         }
 
-        if (!select && !SagerNet.isTv) {
+        if (!select && !NieFiggerHub.isTv) {
             com.niefigger.hub.ui.compose.installProfileHeader(this, view)
         }
         DataStore.profileCacheStore.registerChangeListener(this)
@@ -418,7 +418,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_import_clipboard -> {
-                val text = SagerNet.getClipboardText()
+                val text = NieFiggerHub.getClipboardText()
                 if (text.isBlank()) {
                     snackbar(getString(R.string.clipboard_empty)).show()
                 } else runOnDefaultDispatcher {
@@ -785,7 +785,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         var address = profile.requireBean().serverAddress
                         if (!address.isIpAddress()) {
                             try {
-                                SagerNet.underlyingNetwork!!.getAllByName(address).apply {
+                                NieFiggerHub.underlyingNetwork!!.getAllByName(address).apply {
                                     if (isNotEmpty()) {
                                         address = this[0].hostAddress
                                     }
@@ -805,7 +805,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 // removed
                             } else {
                                 val socket =
-                                    SagerNet.underlyingNetwork?.socketFactory?.createSocket()
+                                    NieFiggerHub.underlyingNetwork?.socketFactory?.createSocket()
                                         ?: Socket()
                                 try {
                                     socket.soTimeout = 3000
@@ -1199,7 +1199,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         fun checkOrderMenu() {
-            if (select || !SagerNet.isTv) return
+            if (select || !NieFiggerHub.isTv) return
 
             val pf = requireParentFragment() as? ToolbarFragment ?: return
             val menu = pf.toolbar.menu
@@ -1418,7 +1418,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     for ((_, item) in actions) {
                         SagerDatabase.proxyDao.addProxy(item)
                     }
-                    SagerNet.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
+                    NieFiggerHub.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
                     for ((index, item) in actions) {
                         configurationListView.post {
                             configurationList[item.id] = item
@@ -1622,16 +1622,16 @@ class ConfigurationFragment @JvmOverloads constructor(
                         if (lastSelected != proxyEntity.id) {
                             DataStore.selectedProxy = proxyEntity.id
                             if (entity.id == proxyEntity.id) renderSelection(true)
-                            SagerNet.requestProfileSelection()
+                            NieFiggerHub.requestProfileSelection()
                             runOnDefaultDispatcher {
                                 ProfileManager.postUpdate(lastSelected, true)
                                 ProfileManager.postUpdate(proxyEntity.id, true)
                             }
-                        } else if (SagerNet.isTv) {
+                        } else if (NieFiggerHub.isTv) {
                             if (DataStore.serviceState.started) {
-                                SagerNet.stopService()
+                                NieFiggerHub.stopService()
                             } else {
-                                SagerNet.startService()
+                                NieFiggerHub.startService()
                             }
                         }
 
@@ -1740,7 +1740,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun export(link: String) {
-                val success = SagerNet.trySetPrimaryClip(link)
+                val success = NieFiggerHub.trySetPrimaryClip(link)
                 (activity as MainActivity).snackbar(if (success) R.string.action_export_msg else R.string.action_export_err)
                     .show()
             }

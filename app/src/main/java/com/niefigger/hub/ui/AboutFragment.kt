@@ -31,7 +31,7 @@ import libcore.Libcore
 import com.niefigger.hub.plugin.Plugins
 import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.utils.Util
 import org.json.JSONObject
@@ -45,7 +45,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_about)
-        if (!SagerNet.isTv) {
+        if (!NieFiggerHub.isTv) {
             val oldBar = view.findViewById<View>(R.id.appbar)
             val parent = oldBar.parent as android.widget.LinearLayout
             val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -98,7 +98,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                             MaterialAboutActionItem.Builder()
                                 .icon(R.drawable.ic_baseline_update_24)
                                 .text(R.string.app_version)
-                                .subText(SagerNet.appVersionNameForDisplay)
+                                .subText(NieFiggerHub.appVersionNameForDisplay)
                                 .setOnClickAction {
                                     requireContext().launchCustomTab(
                                         "https://github.com/niedigger4237/VladBox/releases"
@@ -242,7 +242,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                 .setMessage(
                                     context.getString(
                                         R.string.update_dialog_message,
-                                        SagerNet.appVersionNameForDisplay,
+                                        NieFiggerHub.appVersionNameForDisplay,
                                         releaseName
                                     )
                                 )

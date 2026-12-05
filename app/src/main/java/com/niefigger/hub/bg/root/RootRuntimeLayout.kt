@@ -3,13 +3,13 @@ package com.niefigger.hub.bg.root
 import android.os.Process
 import android.system.Os
 import android.system.OsConstants
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import java.io.File
 
 /** All live ROOT and VPN recovery files are in private app storage.
  * Only the service.d entry point remains outside. */
 internal object RootRuntimeLayout {
-    private val app get() = SagerNet.application
+    private val app get() = NieFiggerHub.application
     val base: File get() = File(app.filesDir.canonicalFile, "niefiggerhub")
     val assets: File get() = File(base, "assets")
     val logs: File get() = File(base, "logs")

@@ -2,7 +2,7 @@ package com.niefigger.hub.group
 
 import android.annotation.SuppressLint
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.ProfileJsonNames
@@ -210,7 +210,7 @@ object RawUpdater : GroupUpdater() {
         if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
             // A remote group rename may affect the service notification title.
             // Keep the conservative group-change path for that rare case.
-            SagerNet.notifySelectorChanged(listOf(proxyGroup.id), changedIds,
+            NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), changedIds,
                 subscriptionRefresh = previousGroupName == proxyGroup.name)
         // Reporting is not part of the committed transaction. A dismissed
         // activity must not turn a successful refresh into a second failure.

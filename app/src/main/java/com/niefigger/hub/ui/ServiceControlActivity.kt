@@ -25,7 +25,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.niefigger.hub.R
 import com.niefigger.hub.Key
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.root.ServiceControl
 import com.niefigger.hub.bg.root.ServiceCronParseResult
@@ -185,7 +185,7 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
                     onClick = {
                         if (serviceState in listOf(BaseService.State.Connected, BaseService.State.Waiting) &&
                             isRootServiceControlMode(DataStore.serviceMode)) {
-                            SagerNet.reloadService()
+                            NieFiggerHub.reloadService()
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

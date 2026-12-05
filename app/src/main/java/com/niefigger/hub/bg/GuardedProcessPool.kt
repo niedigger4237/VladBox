@@ -6,7 +6,7 @@ import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
 import androidx.annotation.MainThread
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.LogRedactor
 import kotlinx.coroutines.*
@@ -40,7 +40,7 @@ class GuardedProcessPool(private val onFatal: suspend (IOException) -> Unit) : C
         }    // ignore
 
         fun start() {
-            process = ProcessBuilder(cmd).directory(SagerNet.application.noBackupFilesDir).apply {
+            process = ProcessBuilder(cmd).directory(NieFiggerHub.application.noBackupFilesDir).apply {
                 environment().putAll(env)
             }.start()
         }

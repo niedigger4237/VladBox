@@ -4,13 +4,13 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import java.io.File
 import java.security.MessageDigest
 
 /** Hash effective DNS and static egress configuration, never write credentials to metadata. */
 internal object PersistentDnsPolicy {
-    fun directory(): File = File(SagerNet.application.noBackupFilesDir, "nf-dns-cache-v1")
+    fun directory(): File = File(NieFiggerHub.application.noBackupFilesDir, "nf-dns-cache-v1")
 
     private val staticTypes = setOf("direct", "socks", "http", "vless", "vmess", "trojan",
         "shadowsocks", "shadowtls", "hysteria", "hysteria2", "tuic", "wireguard", "ssh", "anytls")

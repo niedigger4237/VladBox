@@ -10,7 +10,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 
 /**
@@ -18,8 +18,8 @@ import com.niefigger.hub.ktx.Logs
  * routing decisions always use a fresh, verified root snapshot, never broadcast extras.
  */
 internal class TetherNetworkMonitor(private val changed: (String) -> Unit) {
-    private val context = SagerNet.application.applicationContext
-    private val cm = SagerNet.connectivity
+    private val context = NieFiggerHub.application.applicationContext
+    private val cm = NieFiggerHub.connectivity
     private var callbackRegistered = false
     private var receiverRegistered = false
     @Volatile private var closed = false

@@ -97,7 +97,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
     val data = com.niefigger.hub.database.DataStore
     if (edit && pref.key == "rootTunBypassRuleSets") {
         val available = remember {
-            com.niefigger.hub.SagerNet.application.externalAssets.listFiles().orEmpty()
+            com.niefigger.hub.NieFiggerHub.application.externalAssets.listFiles().orEmpty()
                 .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geoip-[A-Za-z0-9._!-]+\\.srs")) }
                 .map { "geoip:" + it.name.removePrefix("geoip-").removeSuffix(".srs") }.sorted()
         }

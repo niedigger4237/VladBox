@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
 import java.io.File
@@ -22,7 +22,7 @@ object RootBoot {
     internal val runtimeBootCorePath get() = "$BOOT/runtime-config.json"
     private val ready get() = "$BOOT/ready"
     private val monitorLock get() = "$BOOT/monitor.lock"
-    private val libDir get() = SagerNet.application.applicationInfo.nativeLibraryDir
+    private val libDir get() = NieFiggerHub.application.applicationInfo.nativeLibraryDir
 
     internal fun adoptionEnabled(): Boolean =
         DataStore.configurationStore.getBoolean("startOnBoot", false) &&
@@ -189,9 +189,9 @@ fi
 """
 
     private fun installMonitor(): String? {
-        val tmp = File.createTempFile("boot-monitor-", ".sh", SagerNet.application.noBackupFilesDir)
+        val tmp = File.createTempFile("boot-monitor-", ".sh", NieFiggerHub.application.noBackupFilesDir)
         return try {
-            SagerNet.application.assets.open("root/boot-tether-monitor.sh").use { input ->
+            NieFiggerHub.application.assets.open("root/boot-tether-monitor.sh").use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
             }
             val target = "$BIN/boot-tether-monitor.sh"
@@ -206,7 +206,7 @@ fi
     }
 
     private fun installScript(): String? {
-        val tmp = File.createTempFile("niefigger-boot-", ".sh", SagerNet.application.noBackupFilesDir)
+        val tmp = File.createTempFile("niefigger-boot-", ".sh", NieFiggerHub.application.noBackupFilesDir)
         return try {
             tmp.writeText(script())
             val r = RootShell.run(

@@ -1,7 +1,7 @@
 package com.niefigger.hub.fmt
 
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 
 enum class PluginEntry(
     val pluginId: String,
@@ -11,12 +11,12 @@ enum class PluginEntry(
 ) {
     TrojanGo(
         "trojan-go-plugin",
-        SagerNet.application.getString(R.string.action_trojan_go),
+        NieFiggerHub.application.getString(R.string.action_trojan_go),
         "io.nekohasekai.sagernet.plugin.trojan_go"
     ),
     Hysteria(
         "hysteria-plugin",
-        SagerNet.application.getString(R.string.action_hysteria),
+        NieFiggerHub.application.getString(R.string.action_hysteria),
         "moe.matsuri.exe.hysteria",
         DownloadSource(
             playStore = false,

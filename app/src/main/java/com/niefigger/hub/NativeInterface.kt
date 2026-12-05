@@ -7,7 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.net.NetworkCapabilities
 import java.io.IOException
 import androidx.annotation.RequiresApi
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
@@ -28,14 +28,14 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     // Duplicate the fd: ParcelFileDescriptor owns its copy, not the native socket.
     override fun bindAndroidWireGuardSocket(fd: Int) {
         val vpn = DataStore.vpnService ?: return
-        val network = SagerNet.underlyingNetwork
+        val network = NieFiggerHub.underlyingNetwork
         if (network == null) {
             // Initial startup may precede the first physical network callback.
             if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
             Logs.w("VPN WireGuard socket: physical network not known; protected only")
             return
         }
-        val caps = SagerNet.connectivity.getNetworkCapabilities(network)
+        val caps = NieFiggerHub.connectivity.getNetworkCapabilities(network)
         if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) {
             throw IOException("WG socket cannot bind to a VPN network")
         }
@@ -43,7 +43,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
             network.bindSocket(copy.fileDescriptor)
         }
         if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
-        if (SagerNet.underlyingNetwork != network || DataStore.vpnService !== vpn) {
+        if (NieFiggerHub.underlyingNetwork != network || DataStore.vpnService !== vpn) {
             throw IOException("WG socket network changed during bind")
         }
         Logs.i("VPN WireGuard socket: bound and protected on network=$network")
@@ -64,7 +64,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
     override fun findConnectionOwner(
         ipProto: Int, srcIp: String, srcPort: Int, destIp: String, destPort: Int
     ): Int {
-        return SagerNet.connectivity.getConnectionOwnerUid(
+        return NieFiggerHub.connectivity.getConnectionOwnerUid(
             ipProto, InetSocketAddress(srcIp, srcPort), InetSocketAddress(destIp, destPort)
         )
     }

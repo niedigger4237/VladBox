@@ -5,7 +5,7 @@ import com.google.gson.GsonBuilder
 import com.google.gson.JsonArray
 import com.google.gson.JsonNull
 import com.google.gson.JsonObject
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
 import libcore.Libcore
@@ -23,7 +23,7 @@ object RootDaemon {
     private const val OWNER = "asteriskbox"
     private const val SCHEMA = 7
 
-    private val libDir get() = SagerNet.application.applicationInfo.nativeLibraryDir
+    private val libDir get() = NieFiggerHub.application.applicationInfo.nativeLibraryDir
     val binary: File get() = RootBoot.exec(File(libDir, "libasteriskd.so"))
     val runDir get() = "${RootCore.BASE}/run"
     val configPath get() = "$runDir/config.json"
@@ -87,7 +87,7 @@ object RootDaemon {
 
     /** uids of the apps selected in "per-app proxy" (empty = no restriction) */
     fun appUids(): List<Int> {
-        val pm = SagerNet.application.packageManager
+        val pm = NieFiggerHub.application.packageManager
         val keys = DataStore.individual.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
         val priv = Regex("u(\\d+):(.+)")
         val uids = HashSet<Int>()
@@ -998,7 +998,7 @@ object RootDaemon {
         // Use the same resolved executable for the installed config and its check.
         val stagedCorePath = RootBoot.exec(File(core.path)).absolutePath
         if (!RootRuntimeLayout.resetLogs()) return "Cannot prepare app-private ROOT logs"
-        val stage = File(SagerNet.application.noBackupFilesDir, "root-stage").apply { mkdirs() }
+        val stage = File(NieFiggerHub.application.noBackupFilesDir, "root-stage").apply { mkdirs() }
         try {
             val cfg = File(stage, "config.json").apply { writeText(withLogFile(effectiveConfig)) }
             val dnsCaptureRequested = false // Ignore previously saved experimental settings.

@@ -4,17 +4,17 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.drawable.Drawable
 import androidx.appcompat.content.res.AppCompatResources
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import java.io.File
 
-// SagerNet Class
+// NieFiggerHub Class
 
 const val KB = 1024L
 const val MB = KB * 1024
 const val GB = MB * 1024
 
-fun SagerNet.cleanWebview() {
+fun NieFiggerHub.cleanWebview() {
     var pathToClean = "app_webview"
     if (isBgProcess) pathToClean += "_$process"
     try {

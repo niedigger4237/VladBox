@@ -4,7 +4,7 @@ import android.os.Build
 import android.os.SystemClock
 import com.google.gson.JsonObject
 import com.google.gson.JsonArray
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.root.RootCore
 import java.io.File
 
@@ -17,7 +17,7 @@ internal object SrsCoreValidation {
             file.inputStream().buffered().use { SrsIntegrity.valid(it) }) { "Invalid or unsupported SRS file" }
         val executable = RootCore.bundled
         check(executable.isFile && executable.canExecute()) { "Bundled SRS validator unavailable" }
-        val cache = SagerNet.application.cacheDir
+        val cache = NieFiggerHub.application.cacheDir
         val config = File.createTempFile("srs-check-", ".json", cache)
         try {
             config.writeText(JsonObject().apply {

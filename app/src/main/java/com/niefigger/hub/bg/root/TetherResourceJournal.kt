@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.root
 
 import android.util.AtomicFile
 import com.google.gson.Gson
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import java.io.File
 import java.net.InetAddress
@@ -11,7 +11,7 @@ import java.net.InetAddress
  * reads/writes these files. Never replay stored shell commands. */
 internal class TetherResourceJournal<T : Any>(name: String, private val type: Class<T>) {
     private val file by lazy {
-        AtomicFile(File(SagerNet.application.noBackupFilesDir, "tether-resource-v1-$name.json"))
+        AtomicFile(File(NieFiggerHub.application.noBackupFilesDir, "tether-resource-v1-$name.json"))
     }
     fun exists(): Boolean = file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()
 

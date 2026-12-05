@@ -6,7 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import androidx.core.content.ContextCompat
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -45,13 +45,13 @@ class DashboardFragment : ToolbarFragment() {
     private var screenReceiverRegistered = false
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            screenInteractive = SagerNet.power.isInteractive
+            screenInteractive = NieFiggerHub.power.isInteractive
         }
     }
 
     override fun onStart() {
         super.onStart()
-        screenInteractive = SagerNet.power.isInteractive
+        screenInteractive = NieFiggerHub.power.isInteractive
         if (!screenReceiverRegistered) {
             ContextCompat.registerReceiver(requireContext(), screenReceiver, IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
@@ -73,7 +73,7 @@ class DashboardFragment : ToolbarFragment() {
 
     override fun onResume() {
         super.onResume()
-        screenInteractive = SagerNet.power.isInteractive
+        screenInteractive = NieFiggerHub.power.isInteractive
         dashboardVisible = !isHidden
     }
 

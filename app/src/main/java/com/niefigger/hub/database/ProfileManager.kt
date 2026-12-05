@@ -4,7 +4,7 @@ import android.database.sqlite.SQLiteCantOpenDatabaseException
 import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.ktx.Logs
@@ -84,7 +84,7 @@ object ProfileManager {
             userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
         }
         profile.id = SagerDatabase.proxyDao.addProxy(profile)
-        SagerNet.notifySelectorChanged(listOf(groupId), listOf(profile.id))
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), listOf(profile.id))
         iterator { onAdd(profile) }
         return profile
     }
@@ -125,7 +125,7 @@ object ProfileManager {
                 }
             }
         }
-        SagerNet.notifySelectorChanged(listOf(groupId), created.map { it.id })
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), created.map { it.id })
         for (entity in created) iterator { onAdd(entity) }
     }
 
@@ -137,7 +137,7 @@ object ProfileManager {
         val old = SagerDatabase.proxyDao.getById(profile.id)
         SagerDatabase.proxyDao.updateProxy(profile)
         if (configurationChanged(old, profile))
-            SagerNet.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
+            NieFiggerHub.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
         iterator { onUpdated(profile, false) }
     }
 
@@ -146,7 +146,7 @@ object ProfileManager {
         val old = SagerDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
         val changed = profiles.filter { configurationChanged(old[it.id], it) }
         SagerDatabase.proxyDao.updateProxy(profiles)
-        SagerNet.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
+        NieFiggerHub.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
             changed.map { it.id })
         profiles.forEach {
             iterator { onUpdated(it, false) }
@@ -171,7 +171,7 @@ object ProfileManager {
             existing
         }
         if (removed.isEmpty()) return removed
-        SagerNet.notifySelectorChanged(removed.map { it.groupId }.distinct(), removed.map { it.id })
+        NieFiggerHub.notifySelectorChanged(removed.map { it.groupId }.distinct(), removed.map { it.id })
         if (notifyListeners) {
             for (profile in removed) iterator { onRemoved(profile.groupId, profile.id) }
             for (groupId in removed.map { it.groupId }.distinct()) {
@@ -240,7 +240,7 @@ object ProfileManager {
                 }
             }
         }
-        SagerNet.notifyRoutingChanged()
+        NieFiggerHub.notifyRoutingChanged()
         if (post) {
             ruleIterator { onAdd(rule) }
         }
@@ -271,7 +271,7 @@ object ProfileManager {
             }
             SagerDatabase.rulesDao.updateRule(rule)
         }
-        SagerNet.notifyRoutingChanged()
+        NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onUpdated(rule) }
     }
 
@@ -281,13 +281,13 @@ object ProfileManager {
             check(expectedRule == null || SagerDatabase.rulesDao.getById(ruleId) == expectedRule) { "Routing rule changed. Reopen the editor." }
             SagerDatabase.rulesDao.deleteById(ruleId)
         }
-        SagerNet.notifyRoutingChanged()
+        NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onRemoved(ruleId) }
     }
 
     suspend fun deleteRules(rules: List<RuleEntity>) {
         RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteRules(rules) }
-        SagerNet.notifyRoutingChanged()
+        NieFiggerHub.notifyRoutingChanged()
         ruleIterator {
             rules.forEach {
                 onRemoved(it.id)

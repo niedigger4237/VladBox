@@ -30,7 +30,7 @@ import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
@@ -83,7 +83,7 @@ class MainActivity : ThemedActivity(),
         super.onCreate(restoredState)
 
         binding = LayoutMainBinding.inflate(layoutInflater)
-        if (!SagerNet.isTv) {
+        if (!NieFiggerHub.isTv) {
             val params = binding.navView.layoutParams as androidx.drawerlayout.widget.DrawerLayout.LayoutParams
             binding.drawerLayout.removeView(binding.navView)
             binding.drawerLayout.removeView(binding.navViewBlack)
@@ -115,7 +115,7 @@ class MainActivity : ThemedActivity(),
         }
 
         binding.stats.onPowerClick = {
-            if (DataStore.serviceState.canStop) SagerNet.stopService() else connect.launch(null)
+            if (DataStore.serviceState.canStop) NieFiggerHub.stopService() else connect.launch(null)
         }
         binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
 
@@ -557,7 +557,7 @@ class MainActivity : ThemedActivity(),
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
                 if (DataStore.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
-                        SagerNet.reloadService()
+                        NieFiggerHub.reloadService()
                     }.show()
                 }
             }
@@ -591,13 +591,13 @@ class MainActivity : ThemedActivity(),
                 DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
                 DataStore.selectedProxy != profileId) return@launch
             if (result.second) {
-                SagerNet.requestRootBootAdoption()
+                NieFiggerHub.requestRootBootAdoption()
             } else {
                 rootRecoveryDialog = MaterialAlertDialogBuilder(this@MainActivity)
                     .setTitle(R.string.root_recovery_title)
                     .setMessage(R.string.root_recovery_message)
                     .setPositiveButton(R.string.stop) { _, _ ->
-                        SagerNet.requestRootRecoveryStop(result.first)
+                        NieFiggerHub.requestRootRecoveryStop(result.first)
                     }
                     .setNegativeButton(android.R.string.cancel, null)
                     .show()

@@ -6,7 +6,7 @@ import android.os.Build
 import android.util.Log
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.niefigger.hub.BuildConfig
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.LogRedactor
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
@@ -48,7 +48,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         val allowRebirth = runCatching {
             val marker = java.io.File(app.noBackupFilesDir,
                 "crash-rebirth-" + android.os.Process.myUid() + "-" +
-                    SagerNet.application.process.hashCode())
+                    NieFiggerHub.application.process.hashCode())
             val now = System.currentTimeMillis()
             val previous = marker.takeIf { it.isFile }?.readText()?.trim()?.toLongOrNull()
             if (!CrashRebirthPolicy.allow(now, previous)) false
@@ -89,7 +89,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
 
     fun buildReportHeader(): String {
         var report = ""
-        report += "NieFigger Hub ${SagerNet.appVersionNameForDisplay} (${BuildConfig.VERSION_CODE})\n"
+        report += "NieFigger Hub ${NieFiggerHub.appVersionNameForDisplay} (${BuildConfig.VERSION_CODE})\n"
         report += "Date: ${getCurrentMilliSecondUTCTimeStamp()}\n\n"
         report += "OS_VERSION: ${getSystemPropertyWithAndroidAPI("os.version")}\n"
         report += "SDK_INT: ${Build.VERSION.SDK_INT}\n"

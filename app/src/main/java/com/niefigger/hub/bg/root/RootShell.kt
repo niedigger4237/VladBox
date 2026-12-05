@@ -28,7 +28,7 @@ object RootShell {
             if (!acquired || remainingMs() == 0L) return Result(-1, "", "root command queue timeout")
             // ProcessBuilder opens private app files before exec. Separate stdout
             // and stderr preserve JSON/control protocols and avoid pipe deadlocks.
-            val dir = com.niefigger.hub.SagerNet.application.cacheDir
+            val dir = com.niefigger.hub.NieFiggerHub.application.cacheDir
             val outFile = File.createTempFile("root-command-", ".out", dir).also { stdout = it }
             val errFile = File.createTempFile("root-command-", ".err", dir).also { stderr = it }
             val p = ProcessBuilder("su", "-c", script.joinToString("\n"))

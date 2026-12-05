@@ -4,7 +4,7 @@ import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.database.SagerDatabase
 import android.service.quicksettings.TileService as BaseTileService
@@ -91,8 +91,8 @@ open class TileService : BaseTileService(), SagerConnection.Callback {
         if (service == null) tapPending =
             true else BaseService.State.values()[service.state].let { state ->
             when {
-                state.canStop -> SagerNet.stopService()
-                state == BaseService.State.Stopped -> SagerNet.startService()
+                state.canStop -> NieFiggerHub.stopService()
+                state == BaseService.State.Stopped -> NieFiggerHub.startService()
             }
         }
     }

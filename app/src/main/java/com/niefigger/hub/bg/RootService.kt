@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
 import android.os.PowerManager
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.R
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.runOnMainDispatcher
@@ -51,7 +51,7 @@ open class RootService : Service(), BaseService.Interface {
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:root")
+        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:root")
             .apply { acquire() }
     }
 

@@ -46,7 +46,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.databinding.LayoutAssetItemBinding
 import com.niefigger.hub.databinding.LayoutAssetsBinding
 import com.niefigger.hub.ktx.*
@@ -75,7 +75,7 @@ class AssetsActivity : ThemedActivity() {
             setDisplayHomeAsUpEnabled(true)
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
-        if (!SagerNet.isTv) {
+        if (!NieFiggerHub.isTv) {
             val oldBar = findViewById<View>(R.id.appbar)
             val barParent = oldBar.parent as LinearLayout
             val host = ComposeView(this)
@@ -182,7 +182,7 @@ class AssetsActivity : ThemedActivity() {
             lifecycleScope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        val target = File(SagerNet.application.externalAssets, name)
+                        val target = File(NieFiggerHub.application.externalAssets, name)
                         val admission = BackupAssets.admission(name)
                         val temp = File.createTempFile("import-", ".tmp", target.parentFile)
                         try {
@@ -272,7 +272,7 @@ class AssetsActivity : ThemedActivity() {
             try {
                 val installed = withContext(Dispatchers.IO) {
                     BackupAssets.withStableAssets {
-                        SagerNet.application.externalAssets.listFiles().orEmpty()
+                        NieFiggerHub.application.externalAssets.listFiles().orEmpty()
                             .filter { it.isFile && BackupAssets.validName(it.name) }
                             .map { it.name }.toSet()
                     }
@@ -297,7 +297,7 @@ class AssetsActivity : ThemedActivity() {
      * installed files belong to Update all or the per-file Update action. */
     private fun installMissingRunetSets() {
         runSourceOperation {
-            val dir = SagerNet.application.externalAssets
+            val dir = NieFiggerHub.application.externalAssets
             val admissions = BackupAssets.withLock {
                 SrsSourcePolicy.runetNames.map { name ->
                     File(dir, name) to runCatching { BackupAssets.admission(name) }
@@ -352,7 +352,7 @@ class AssetsActivity : ThemedActivity() {
                         }
                     }
                     admissions.forEach { (name, source, admission) ->
-                        if (SrsDownloads.install(File(SagerNet.application.externalAssets, name),
+                        if (SrsDownloads.install(File(NieFiggerHub.application.externalAssets, name),
                                 source, "Custom", admission)) updated++ else unchanged++
                     }
                 }
@@ -451,7 +451,7 @@ class AssetsActivity : ThemedActivity() {
     private suspend fun missingSourceTargets(): List<BackupAssets.SourceTarget> =
         withContext(Dispatchers.IO) {
             BackupAssets.withLock {
-                val dir = SagerNet.application.externalAssets
+                val dir = NieFiggerHub.application.externalAssets
                 requireNotNull(dir.listFiles()) { "Cannot list SRS files" }
                     .filter { it.isFile && BackupAssets.validName(it.name) && SrsSourcePolicy.candidates(it.name).isNotEmpty() }
                     .sortedBy { it.name }
@@ -523,7 +523,7 @@ class AssetsActivity : ThemedActivity() {
                         currentCoroutineContext().ensureActive()
                         try {
                             BackupAssets.requireCurrent(target.admission.ticket)
-                            val file = File(SagerNet.application.externalAssets, target.admission.ticket.name)
+                            val file = File(NieFiggerHub.application.externalAssets, target.admission.ticket.name)
                             val matches = mutableListOf<String>()
                             var uncertain = false
                             for (url in SrsSourcePolicy.candidates(file.name)) {
@@ -569,7 +569,7 @@ class AssetsActivity : ThemedActivity() {
             try {
                 withContext(Dispatchers.IO) {
                     val admissions = BackupAssets.withLock {
-                        requireNotNull(SagerNet.application.externalAssets.listFiles()) { "Cannot list SRS files" }
+                        requireNotNull(NieFiggerHub.application.externalAssets.listFiles()) { "Cannot list SRS files" }
                             .filter { it.isFile && BackupAssets.validName(it.name) }
                             .map { it to runCatching { BackupAssets.admission(it.name) } }
                     }

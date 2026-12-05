@@ -65,15 +65,15 @@ class QuickToggleShortcut : Activity(), SagerConnection.Callback {
         when {
             state.canStop -> {
                 if (profileId == DataStore.selectedProxy || profileId == -1L) {
-                    SagerNet.stopService()
+                    NieFiggerHub.stopService()
                 } else {
                     DataStore.selectedProxy = profileId
-                    SagerNet.reloadService()
+                    NieFiggerHub.reloadService()
                 }
             }
             state == BaseService.State.Stopped -> {
                 if (profileId >= 0L) DataStore.selectedProxy = profileId
-                SagerNet.startService()
+                NieFiggerHub.startService()
             }
         }
         finish()

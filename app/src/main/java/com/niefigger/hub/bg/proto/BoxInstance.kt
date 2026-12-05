@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.AbstractInstance
 import com.niefigger.hub.bg.GuardedProcessPool
 import com.niefigger.hub.database.DataStore
@@ -35,7 +35,7 @@ abstract class BoxInstance(
     private val cacheFiles = ArrayList<File>()
 
     private fun newPluginFile(prefix: String, suffix: String): File {
-        val directory = File(SagerNet.application.cacheDir, "tmpcfg")
+        val directory = File(NieFiggerHub.application.cacheDir, "tmpcfg")
         check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) {
             "Cannot create plugin configuration directory"
         }

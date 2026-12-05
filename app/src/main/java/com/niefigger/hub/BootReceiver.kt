@@ -29,13 +29,13 @@ open class BootReceiver : BroadcastReceiver() {
 
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        val unlocked = Build.VERSION.SDK_INT < 24 || SagerNet.user.isUserUnlocked
+        val unlocked = Build.VERSION.SDK_INT < 24 || NieFiggerHub.user.isUserUnlocked
         val nativeRootBoot = com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()
         if (nativeRootBoot) {
             // Native service.d is the only authority for starting the core.
             // The Android service may only attach to an existing session.
             if (unlocked && DataStore.selectedProxy > 0) {
-                SagerNet.requestRootBootAdoption(waitForBoot = intent.action == Intent.ACTION_BOOT_COMPLETED)
+                NieFiggerHub.requestRootBootAdoption(waitForBoot = intent.action == Intent.ACTION_BOOT_COMPLETED)
             }
             return
         }
@@ -43,6 +43,6 @@ open class BootReceiver : BroadcastReceiver() {
             enabled = false
             return
         }
-        if (unlocked && DataStore.selectedProxy > 0) SagerNet.startService()
+        if (unlocked && DataStore.selectedProxy > 0) NieFiggerHub.startService()
     }
 }

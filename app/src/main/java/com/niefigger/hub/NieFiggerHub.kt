@@ -37,7 +37,7 @@ import com.niefigger.hub.utils.cleanWebview
 import java.io.File
 import androidx.work.Configuration as WorkConfiguration
 
-class SagerNet : Application(),
+class NieFiggerHub : Application(),
     WorkConfiguration.Provider {
 
     override fun attachBaseContext(base: Context) {
@@ -218,7 +218,7 @@ class SagerNet : Application(),
     @SuppressLint("InlinedApi")
     companion object {
 
-        lateinit var application: SagerNet
+        lateinit var application: NieFiggerHub
 
         val isTv by lazy {
             uiMode.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION

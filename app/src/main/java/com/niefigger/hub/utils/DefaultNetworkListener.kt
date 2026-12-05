@@ -9,7 +9,7 @@ import android.net.NetworkRequest
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +65,7 @@ object DefaultNetworkListener {
                             message.response.completeExceptionally(IllegalStateException("Getting network without any listeners is not supported"))
                         } else if (fallback) {
                             try {
-                                val current = SagerNet.connectivity.activeNetwork ?: throw UnknownHostException()
+                                val current = NieFiggerHub.connectivity.activeNetwork ?: throw UnknownHostException()
                                 message.response.complete(current)
                             } catch (e: Exception) { message.response.completeExceptionally(e) }
                         } else {
@@ -171,21 +171,21 @@ object DefaultNetworkListener {
             registeredCallback = callback
             when (Build.VERSION.SDK_INT) {
                 in 31..Int.MAX_VALUE -> @TargetApi(31) {
-                    SagerNet.connectivity.registerBestMatchingNetworkCallback(
+                    NieFiggerHub.connectivity.registerBestMatchingNetworkCallback(
                         request, callback, mainHandler
                     )
                 }
                 in 28 until 31 -> @TargetApi(28) {  // we want REQUEST here instead of LISTEN
-                    SagerNet.connectivity.requestNetwork(request, callback, mainHandler)
+                    NieFiggerHub.connectivity.requestNetwork(request, callback, mainHandler)
                 }
                 in 26 until 28 -> @TargetApi(26) {
-                    SagerNet.connectivity.registerDefaultNetworkCallback(callback, mainHandler)
+                    NieFiggerHub.connectivity.registerDefaultNetworkCallback(callback, mainHandler)
                 }
                 in 24 until 26 -> @TargetApi(24) {
-                    SagerNet.connectivity.registerDefaultNetworkCallback(callback)
+                    NieFiggerHub.connectivity.registerDefaultNetworkCallback(callback)
                 }
                 else -> {
-                    SagerNet.connectivity.requestNetwork(request, callback)
+                    NieFiggerHub.connectivity.requestNetwork(request, callback)
                     // known bug on API 23: https://stackoverflow.com/a/33509180/2245107
                 }
             }
@@ -199,6 +199,6 @@ object DefaultNetworkListener {
     private fun unregister() {
         val callback = registeredCallback ?: return
         registeredCallback = null
-        runCatching { SagerNet.connectivity.unregisterNetworkCallback(callback) }.onFailure { Logs.w(it) }
+        runCatching { NieFiggerHub.connectivity.unregisterNetworkCallback(callback) }.onFailure { Logs.w(it) }
     }
 }

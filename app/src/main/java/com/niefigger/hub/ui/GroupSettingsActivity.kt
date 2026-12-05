@@ -20,7 +20,7 @@ import com.github.shadowsocks.plugin.fragment.AlertDialogFragment
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.ktx.Logs
@@ -39,7 +39,7 @@ class GroupSettingsActivity(
     OnPreferenceDataStoreChangeListener {
 
     val editorRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
-    private val nativeEditor get() = !SagerNet.isTv
+    private val nativeEditor get() = !NieFiggerHub.isTv
     fun refreshEditor() { editorRevision.value++ }
     fun editorSave() { runOnDefaultDispatcher { saveAndExit() } }
     fun editorDelete() {
@@ -333,7 +333,7 @@ class GroupSettingsActivity(
                 }
             } catch (e: Exception) {
                 Toast.makeText(
-                    SagerNet.application,
+                    NieFiggerHub.application,
                     "Error on createPreferences, please try again.",
                     Toast.LENGTH_SHORT
                 ).show()

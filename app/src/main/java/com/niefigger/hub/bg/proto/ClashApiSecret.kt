@@ -1,13 +1,13 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.SecureRandom
 
 internal object ClashApiSecret {
     val value: String by lazy {
-        val dir = SagerNet.application.noBackupFilesDir
+        val dir = NieFiggerHub.application.noBackupFilesDir
         val file = File(dir, "clash-api.secret")
         RandomAccessFile(File(dir, "clash-api.lock"), "rw").use { lockFile ->
             lockFile.channel.lock().use {

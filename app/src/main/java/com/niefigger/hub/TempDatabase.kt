@@ -3,7 +3,7 @@ package com.niefigger.hub
 import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.preference.KeyValuePair
 import com.niefigger.hub.ktx.processCoroutineScope
 import kotlinx.coroutines.launch
@@ -14,7 +14,7 @@ abstract class TempDatabase : RoomDatabase() {
     companion object {
         @Suppress("EXPERIMENTAL_API_USAGE")
         private val instance by lazy {
-            Room.inMemoryDatabaseBuilder(SagerNet.application, TempDatabase::class.java)
+            Room.inMemoryDatabaseBuilder(NieFiggerHub.application, TempDatabase::class.java)
                 .allowMainThreadQueries()
                 .fallbackToDestructiveMigration()
                 .setQueryExecutor { processCoroutineScope.launch { it.run() } }

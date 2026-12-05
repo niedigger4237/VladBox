@@ -230,7 +230,7 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
     }
 
     @Synchronized
-    fun reconcileScreen(interactive: Boolean = com.niefigger.hub.SagerNet.power.isInteractive) {
+    fun reconcileScreen(interactive: Boolean = com.niefigger.hub.NieFiggerHub.power.isInteractive) {
         screen = screen.changed(interactive)
         val shouldStream = RootTrafficSamplingPolicy.shouldStream(
             cycleActive && data.state == BaseService.State.Connected, interactive, totalsAvailable)
@@ -340,7 +340,7 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
             // If a legacy core lacks absolute counters, never suspend its
             // stream: doing so would silently lose traffic while asleep.
             totalsAvailable = hasTotals
-            val interactive = com.niefigger.hub.SagerNet.power.isInteractive
+            val interactive = com.niefigger.hub.NieFiggerHub.power.isInteractive
             if (!interactive) {
                 reconcileScreen()
                 // Legacy cores still collect deltas but do not publish

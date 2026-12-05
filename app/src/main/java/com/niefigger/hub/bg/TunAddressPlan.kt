@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg
 
 import android.net.NetworkCapabilities
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import java.net.InetAddress
 import java.net.NetworkInterface
 
@@ -96,7 +96,7 @@ data class TunAddressPlan(
         @Suppress("DEPRECATION")
         private fun occupiedPrefixes(): List<Prefix> {
             val occupied = mutableListOf<Prefix>()
-            val cm = SagerNet.connectivity
+            val cm = NieFiggerHub.connectivity
             for (network in cm.allNetworks) {
                 val caps = cm.getNetworkCapabilities(network)
                 if (caps?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true) continue

@@ -49,7 +49,7 @@
     </queries>
 
     <application
-        android:name="com.niefigger.hub.SagerNet"
+        android:name="com.niefigger.hub.NieFiggerHub"
         android:allowBackup="true"
         android:autoRevokePermissions="allowed"
         android:banner="@mipmap/ic_launcher"

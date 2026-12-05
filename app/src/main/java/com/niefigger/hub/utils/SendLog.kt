@@ -5,7 +5,7 @@ import android.content.Intent
 import androidx.core.content.FileProvider
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.LogRedactor
@@ -71,7 +71,7 @@ object SendLog {
     fun getNekoLog(max: Long): ByteArray {
         return try {
             val file = File(
-                SagerNet.application.cacheDir,
+                NieFiggerHub.application.cacheDir,
                 "niefigger.log"
             )
             // Process the available log from its beginning. Starting at an

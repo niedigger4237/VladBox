@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonParser
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 
 /** Called only after the ROOT boot monitor has been quiesced and cleanup verified.
@@ -21,7 +21,7 @@ internal object RootPersistentDnsCache {
             }
             val retain = scope == null && storageScope != null
             val expected = if (retain) "retained" else if (scope == null) "memory" else "persistent"
-            val script = SagerNet.application.assets.open("root/dns-cache-prepare.sh")
+            val script = NieFiggerHub.application.assets.open("root/dns-cache-prepare.sh")
                 .bufferedReader().use { it.readText() }
             val result = RootShell.run(
                 "sh -c ${RootShell.q(script)} sh ${RootShell.q(directory)} ${RootShell.q((scope ?: storageScope).orEmpty())} ${android.os.Process.myUid()} ${if (retain) "retain" else "prepare"}",

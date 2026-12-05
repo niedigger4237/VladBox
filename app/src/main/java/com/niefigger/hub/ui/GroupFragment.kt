@@ -17,7 +17,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
 import com.niefigger.hub.databinding.LayoutGroupItemBinding
 import com.niefigger.hub.fmt.toUniversalLink
@@ -50,7 +50,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         toolbar.setTitle(R.string.menu_group)
         toolbar.inflateMenu(R.menu.add_group_menu)
         toolbar.setOnMenuItemClickListener(this)
-        if (!SagerNet.isTv) {
+        if (!NieFiggerHub.isTv) {
             val oldBar = view.findViewById<View>(R.id.appbar)
             val parent = oldBar.parent as ViewGroup
             val index = parent.indexOfChild(oldBar)
@@ -366,7 +366,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         private fun onCardAction(actionId: Int): Boolean {
 
             fun export(link: String) {
-                val success = SagerNet.trySetPrimaryClip(link)
+                val success = NieFiggerHub.trySetPrimaryClip(link)
                 activity.snackbar(if (success) R.string.action_export_msg else R.string.action_export_err)
                     .show()
             }
@@ -387,7 +387,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                         try {
                             val links = exportGroupProfiles(proxyGroup)
                             onMainDispatcher {
-                                val success = SagerNet.trySetPrimaryClip(links)
+                                val success = NieFiggerHub.trySetPrimaryClip(links)
                                 snackbar(getString(if (success) R.string.copy_toast_msg else R.string.action_export_err)).show()
                             }
                         } catch (e: Exception) {

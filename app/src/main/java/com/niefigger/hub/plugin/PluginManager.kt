@@ -3,7 +3,7 @@ package com.niefigger.hub.plugin
 import android.content.pm.ComponentInfo
 import android.content.pm.ProviderInfo
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.plugin.Plugins
@@ -15,7 +15,7 @@ object PluginManager {
     class PluginNotFoundException(val plugin: String) : FileNotFoundException(plugin),
         BaseService.ExpectedException {
         override fun getLocalizedMessage() =
-            SagerNet.application.getString(R.string.plugin_unknown, plugin)
+            NieFiggerHub.application.getString(R.string.plugin_unknown, plugin)
     }
 
     data class InitResult(
@@ -64,7 +64,7 @@ object PluginManager {
 
     private fun initNativeInternal(pluginId: String): String? {
         fun soIfExist(soName: String): String? {
-            val f = File(SagerNet.application.applicationInfo.nativeLibraryDir, soName)
+            val f = File(NieFiggerHub.application.applicationInfo.nativeLibraryDir, soName)
             if (f.canExecute()) {
                 return f.absolutePath
             }
@@ -87,7 +87,7 @@ object PluginManager {
 
     fun ComponentInfo.loadString(key: String) = when (val value = metaData.get(key)) {
         is String -> value
-        is Int -> SagerNet.application.packageManager.getResourcesForApplication(applicationInfo)
+        is Int -> NieFiggerHub.application.packageManager.getResourcesForApplication(applicationInfo)
             .getString(value)
 
         null -> null

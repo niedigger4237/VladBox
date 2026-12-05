@@ -31,7 +31,7 @@ import androidx.recyclerview.widget.RecyclerView
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.SagerConnection
@@ -203,7 +203,7 @@ fun RecyclerView.scrollTo(index: Int, force: Boolean = false) {
     }, 300L)
 }
 
-val app get() = SagerNet.application
+val app get() = NieFiggerHub.application
 
 val shortAnimTime by lazy {
     app.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()
@@ -252,7 +252,7 @@ fun Fragment.startFilesForResult(
 fun Fragment.needReload() {
     if (DataStore.serviceState.started) {
         snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
-            SagerNet.reloadService()
+            NieFiggerHub.reloadService()
         }.show()
     }
 }
@@ -265,7 +265,7 @@ fun Fragment.needRestart() {
 
 fun triggerFullRestart(ctx: Context) {
     runOnDefaultDispatcher {
-        SagerNet.stopService()
+        NieFiggerHub.stopService()
         delay(500)
         SagerConnection.restartingApp = true
         val connection = SagerConnection(SagerConnection.CONNECTION_ID_RESTART_BG)

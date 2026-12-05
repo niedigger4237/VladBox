@@ -1,7 +1,7 @@
 package com.niefigger.hub.database
 
 import com.niefigger.hub.GroupType
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.SubscriptionUpdater
 import com.niefigger.hub.ktx.applyDefaultValues
 
@@ -63,7 +63,7 @@ object GroupManager {
                 if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
         }
-        SagerNet.notifySelectorChanged(listOf(groupId), removed)
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupUpdated(groupId) }
     }
 
@@ -102,7 +102,7 @@ object GroupManager {
         SagerDatabase.groupDao.updateGroup(group)
         if (old == null || old.isSelector != group.isSelector || old.frontProxy != group.frontProxy ||
             old.landingProxy != group.landingProxy || old.name != group.name)
-            SagerNet.notifySelectorChanged(listOf(group.id))
+            NieFiggerHub.notifySelectorChanged(listOf(group.id))
         iterator { groupUpdated(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()
@@ -123,7 +123,7 @@ object GroupManager {
                 if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
         }
-        SagerNet.notifySelectorChanged(listOf(groupId), removed)
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupRemoved(groupId) }
         SubscriptionUpdater.reconfigureUpdater()
     }
@@ -143,7 +143,7 @@ object GroupManager {
                 if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
         }
-        SagerNet.notifySelectorChanged(groupIds, removed)
+        NieFiggerHub.notifySelectorChanged(groupIds, removed)
         for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
         SubscriptionUpdater.reconfigureUpdater()
     }

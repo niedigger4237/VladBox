@@ -48,7 +48,7 @@ open class VpnService : BaseVpnService(),
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:vpn")
+        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:vpn")
             .apply { acquire() }
     }
 
@@ -107,7 +107,7 @@ open class VpnService : BaseVpnService(),
 //        val tunOptions = JSONObject(tunOptionsJson)
 
         // address & route & MTU ...... use NB4A GUI config
-        val builder = Builder().setConfigureIntent(SagerNet.configureIntent(this))
+        val builder = Builder().setConfigureIntent(NieFiggerHub.configureIntent(this))
             .setSession(getString(R.string.app_name))
             .setMtu(DataStore.mtu)
 
@@ -225,7 +225,7 @@ open class VpnService : BaseVpnService(),
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            val network = SagerNet.underlyingNetwork
+            val network = NieFiggerHub.underlyingNetwork
             if (builder != null) {
                 // Before discovery, leave the builder's default underlying-network policy intact.
                 if (network != null) builder.setUnderlyingNetworks(arrayOf(network))

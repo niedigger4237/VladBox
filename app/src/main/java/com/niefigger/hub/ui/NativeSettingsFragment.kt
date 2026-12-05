@@ -10,7 +10,7 @@ import androidx.preference.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.preference.EditTextPreferenceModifiers
@@ -154,7 +154,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                 checkRootAccess()
                 false
             } else {
-                if (DataStore.serviceState.started) SagerNet.stopService()
+                if (DataStore.serviceState.started) NieFiggerHub.stopService()
                 true
             }
         }
@@ -273,7 +273,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                             getString(R.string.need_reload), android.widget.Toast.LENGTH_LONG).show()
                     }
                     if (err == null && enable && DataStore.serviceState.canStop &&
-                        DataStore.serviceMode.startsWith("root_")) SagerNet.reloadService()
+                        DataStore.serviceMode.startsWith("root_")) NieFiggerHub.reloadService()
                 }
             }
             // RootBoot.apply owns persistence. Do not persist before its result.

@@ -14,7 +14,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.VpnService
 
 class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) {
@@ -73,7 +73,7 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
     fun start() {
         if (job != null || updater == null) return
         if (preparedOwner?.service is VpnService) {
-            onScreenInteractiveChanged(SagerNet.power.isInteractive)
+            onScreenInteractiveChanged(NieFiggerHub.power.isInteractive)
         }
         job = sc.launch { loop() }
     }

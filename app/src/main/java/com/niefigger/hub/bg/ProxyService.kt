@@ -4,7 +4,7 @@ import android.annotation.SuppressLint
 import android.app.Service
 import android.content.Intent
 import android.os.PowerManager
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 
 open class ProxyService : Service(), BaseService.Interface {
     override val data = BaseService.Data(this)
@@ -17,7 +17,7 @@ open class ProxyService : Service(), BaseService.Interface {
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = SagerNet.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:proxy")
+        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:proxy")
             .apply { acquire() }
     }
 

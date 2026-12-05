@@ -15,7 +15,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.niefigger.hub.Action
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
@@ -57,7 +57,7 @@ class ServiceNotification(
 
     @Volatile private var destroyed = false
     private val lifecycleLock = Any()
-    @Volatile var listenPostSpeed = SagerNet.power.isInteractive
+    @Volatile var listenPostSpeed = NieFiggerHub.power.isInteractive
 
     suspend fun postNotificationSpeedUpdate(stats: SpeedDisplayData) {
         useBuilder {
@@ -141,7 +141,7 @@ class ServiceNotification(
         .setContentTitle(title)
         .setOnlyAlertOnce(true)
         .setOngoing(true)
-        .setContentIntent(SagerNet.configureIntent(service))
+        .setContentIntent(NieFiggerHub.configureIntent(service))
         .setSmallIcon(R.drawable.ic_service_active)
         .setCategory(NotificationCompat.CATEGORY_SERVICE)
         .setPriority(if (visible) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MIN)
@@ -240,7 +240,7 @@ class ServiceNotification(
             } catch (e: Exception) {
                 Logs.w("Foreground service promotion failed", e)
                 Toast.makeText(
-                    SagerNet.application,
+                    NieFiggerHub.application,
                     "startForeground: $e",
                     Toast.LENGTH_LONG
                 ).show()

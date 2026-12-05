@@ -224,7 +224,7 @@ fun buildConfig(
             clash_api = ClashAPIOptions().apply {
                 external_controller = "127.0.0.1:9090"
                 if (!forExport) secret = com.niefigger.hub.bg.proto.ClashApiSecret.value
-                if (DataStore.enableClashAPI) external_ui = SagerNet.application.filesDir.resolve("yacd").absolutePath
+                if (DataStore.enableClashAPI) external_ui = NieFiggerHub.application.filesDir.resolve("yacd").absolutePath
             }
         }
 
@@ -685,8 +685,8 @@ fun buildConfig(
             val uidList = rule.packages.map {
                 if (!isVPN) {
                     Toast.makeText(
-                        SagerNet.application,
-                        SagerNet.application.getString(R.string.route_need_vpn, rule.displayName()),
+                        NieFiggerHub.application,
+                        NieFiggerHub.application.getString(R.string.route_need_vpn, rule.displayName()),
                         Toast.LENGTH_SHORT
                     ).show()
                 }
@@ -1010,7 +1010,7 @@ fun buildConfig(
         ModernDnsValidation.check(merged)
         if (!forTest && !forExport) {
             com.niefigger.hub.database.BackupAssets.withStableAssets {
-                ManagedSrsReferences.check(merged, SagerNet.application.externalAssets)
+                ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
             }
         }
         if (tunPlan != null) {

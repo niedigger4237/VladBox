@@ -15,7 +15,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.jakewharton.processphoenix.ProcessPhoenix
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
 import com.niefigger.hub.database.preference.KeyValuePair
 import com.niefigger.hub.database.preference.PublicDatabase
@@ -371,7 +371,7 @@ class BackupFragment : NamedFragment() {
     private suspend fun stopBeforeRestore() {
         val activity = requireActivity() as MainActivity
         val binder = activity.connection.service ?: error("Cannot verify VPN service state")
-        SagerNet.stopService()
+        NieFiggerHub.stopService()
         // Finite, operation-scoped wait only. No persistent observer or timer.
         // A binder failure or timeout aborts before any database changes.
         kotlinx.coroutines.withTimeout(120_000L) {

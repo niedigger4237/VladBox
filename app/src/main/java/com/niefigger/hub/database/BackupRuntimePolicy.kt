@@ -1,7 +1,7 @@
 package com.niefigger.hub.database
 
 import com.niefigger.hub.Key
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.preference.KeyValuePair
 import com.niefigger.hub.group.SubscriptionRefreshLease
 import java.io.File
@@ -46,7 +46,7 @@ internal object BackupRuntimePolicy {
  * it through stop verification and all writes. OS releases on process death. */
 internal object BackupRestoreGate {
     fun tryAcquire(): SubscriptionRefreshLease? {
-        val directory = File(SagerNet.application.noBackupFilesDir.canonicalFile, "backup-restore-lock")
+        val directory = File(NieFiggerHub.application.noBackupFilesDir.canonicalFile, "backup-restore-lock")
         check(directory.isDirectory || directory.mkdir() || directory.isDirectory)
         return SubscriptionRefreshLease.tryAcquire(directory, 1L)
     }

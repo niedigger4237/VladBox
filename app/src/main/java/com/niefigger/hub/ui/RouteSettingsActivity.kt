@@ -35,7 +35,7 @@ import com.github.shadowsocks.plugin.fragment.AlertDialogFragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RuleEntity
@@ -245,7 +245,7 @@ class RouteSettingsActivity(
     }
 
     val editorRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
-    private val nativeEditor get() = !SagerNet.isTv
+    private val nativeEditor get() = !NieFiggerHub.isTv
     fun refreshEditor() { editorRevision.value++ }
     fun editorSave() { runOnDefaultDispatcher { saveAndExit() } }
     fun editorDelete() {
@@ -261,7 +261,7 @@ class RouteSettingsActivity(
         com.niefigger.hub.ui.compose.installRouteEditor(this, host)
     }
     fun showInstalledSrs() {
-            val files = SagerNet.application.externalAssets.listFiles()
+            val files = NieFiggerHub.application.externalAssets.listFiles()
                 ?.filter { it.isFile && it.name.endsWith(".srs") &&
                     (it.name.startsWith("geosite-") || it.name.startsWith("geoip-")) }
                 ?.sortedBy { it.name }.orEmpty()
@@ -439,7 +439,7 @@ class RouteSettingsActivity(
     }
 
     private fun missingRouteSrs(tags: List<String>): List<String> {
-        val assets = SagerNet.application.externalAssets
+        val assets = NieFiggerHub.application.externalAssets
         return tags.map { it.replaceFirst(':', '-') + ".srs" }.filter { filename ->
             val file = File(assets, filename)
             !file.isFile || file.length() == 0L
@@ -652,7 +652,7 @@ class RouteSettingsActivity(
                 }
             } catch (e: Exception) {
                 Toast.makeText(
-                    SagerNet.application,
+                    NieFiggerHub.application,
                     "Error on createPreferences, please try again.",
                     Toast.LENGTH_SHORT
                 ).show()

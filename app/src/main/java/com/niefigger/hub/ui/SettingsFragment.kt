@@ -13,7 +13,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.settings)
-        if (!com.niefigger.hub.SagerNet.isTv) {
+        if (!com.niefigger.hub.NieFiggerHub.isTv) {
             val oldBar = view.findViewById<View>(R.id.appbar)
             val parent = oldBar.parent as android.view.ViewGroup
             val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -31,7 +31,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
         }
 
         parentFragmentManager.beginTransaction()
-            .replace(R.id.settings, if (com.niefigger.hub.SagerNet.isTv) SettingsPreferenceFragment() else NativeSettingsFragment())
+            .replace(R.id.settings, if (com.niefigger.hub.NieFiggerHub.isTv) SettingsPreferenceFragment() else NativeSettingsFragment())
             .commitAllowingStateLoss()
     }
 

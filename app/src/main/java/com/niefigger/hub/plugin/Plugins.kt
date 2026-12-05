@@ -7,7 +7,7 @@ import android.content.pm.ProviderInfo
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.plugin.PluginManager.loadString
 import com.niefigger.hub.utils.PackageCache
 
@@ -80,7 +80,7 @@ object Plugins {
         if (providers.size > 1) {
             val message =
                 "Conflicting plugins found from: ${providers.joinToString { it.packageName }}"
-            Toast.makeText(SagerNet.application, message, Toast.LENGTH_LONG).show()
+            Toast.makeText(NieFiggerHub.application, message, Toast.LENGTH_LONG).show()
         }
 
         return providers[0]
@@ -106,10 +106,10 @@ object Plugins {
             flags =
                 flags or PackageManager.MATCH_DIRECT_BOOT_UNAWARE or PackageManager.MATCH_DIRECT_BOOT_AWARE
         }
-        val list1 = SagerNet.application.packageManager.queryIntentContentProviders(
+        val list1 = NieFiggerHub.application.packageManager.queryIntentContentProviders(
             Intent(ACTION_NATIVE_PLUGIN, buildUri(pluginId, "io.nekohasekai.sagernet")), flags
         )
-        val list2 = SagerNet.application.packageManager.queryIntentContentProviders(
+        val list2 = NieFiggerHub.application.packageManager.queryIntentContentProviders(
             Intent(ACTION_NATIVE_PLUGIN, buildUri(pluginId, "moe.matsuri.lite")), flags
         )
         return (list1 + list2).mapNotNull {

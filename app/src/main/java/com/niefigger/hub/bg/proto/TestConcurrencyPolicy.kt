@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.proto
 
 import android.app.ActivityManager
 import android.content.Context
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 
@@ -26,7 +26,7 @@ internal object TestConcurrencyPolicy {
 
 internal object TestCoreAdmission {
     val lowRamDevice: Boolean by lazy {
-        (SagerNet.application.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
+        (NieFiggerHub.application.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)
             ?.isLowRamDevice == true
     }
     private val all by lazy { Semaphore(TestConcurrencyPolicy.limit(lowRamDevice)) }

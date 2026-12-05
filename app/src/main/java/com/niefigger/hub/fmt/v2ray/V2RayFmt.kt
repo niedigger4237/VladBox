@@ -399,7 +399,7 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
     }
 }
 
-// SagerNet's
+// NieFiggerHub's
 // Do not support some format and then throw exception
 fun parseV2RayN(link: String): VMessBean {
     val result = decodeVmessPayload(link)

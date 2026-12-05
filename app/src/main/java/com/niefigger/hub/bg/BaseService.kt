@@ -11,7 +11,7 @@ import android.widget.Toast
 import com.niefigger.hub.Action
 import com.niefigger.hub.BootReceiver
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.aidl.ISagerNetServiceCallback
 import com.niefigger.hub.bg.proto.ProxyInstance
@@ -78,7 +78,7 @@ class BaseService {
                 // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        val idle = SagerNet.power.isDeviceIdleMode
+                        val idle = NieFiggerHub.power.isDeviceIdleMode
                         val owner = proxy
                         val transitioned = lastDeviceIdle != idle
                         lastDeviceIdle = idle
@@ -98,7 +98,7 @@ class BaseService {
                                 val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox
                                 if (embedded != null) binder.launch {
                                     if (proxy !== owner || destroyed || state != State.Connected ||
-                                        SagerNet.power.isDeviceIdleMode) return@launch
+                                        NieFiggerHub.power.isDeviceIdleMode) return@launch
                                     try {
                                         withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
                                     } catch (e: CancellationException) {
@@ -124,7 +124,7 @@ class BaseService {
                 else -> service.stopRunner()
             }
         }
-        private var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && SagerNet.power.isDeviceIdleMode
+        private var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode
         var closeReceiverRegistered = false
 
         val binder = Binder(this)

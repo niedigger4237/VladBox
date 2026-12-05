@@ -84,7 +84,7 @@ fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) 
         }
 
         val fileName = "$source-$code.srs"
-        val localFile = com.niefigger.hub.SagerNet.application.externalAssets.resolve(fileName)
+        val localFile = com.niefigger.hub.NieFiggerHub.application.externalAssets.resolve(fileName)
         if (!localFile.isFile || localFile.length() == 0L) libcore.Libcore.ensureRuleSets()
         check(localFile.isFile && localFile.length() > 0L) {
             "Required SRS Rule Set is missing or empty: $fileName"

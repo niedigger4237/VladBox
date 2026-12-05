@@ -25,7 +25,7 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RouteProfiles
@@ -77,7 +77,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         toolbar.inflateMenu(R.menu.add_route_menu)
         toolbar.setOnMenuItemClickListener(this)
         syncComposeBar()
-        if (!com.niefigger.hub.SagerNet.isTv) {
+        if (!com.niefigger.hub.NieFiggerHub.isTv) {
             val oldBar = view.findViewById<View>(R.id.appbar)
             val parent = oldBar.parent as ViewGroup
             val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -142,7 +142,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 if (deleted > 0) {
                     ruleAdapter.remove(index)
                     undoManager.remove(index to rule)
-                    SagerNet.notifyRoutingChanged()
+                    NieFiggerHub.notifyRoutingChanged()
                 } else {
                     ruleAdapter.notifyItemChanged(index)
                 }
@@ -319,7 +319,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             runOnDefaultDispatcher {
                 try {
                     RouteProfiles.editActive(profile, block)
-                    SagerNet.notifyRoutingChanged()
+                    NieFiggerHub.notifyRoutingChanged()
                 } catch (e: Exception) {
                     onMainDispatcher {
                         if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
@@ -404,7 +404,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 onMainDispatcher {
                     committing = false
                     if (isAdded && view != null) {
-                        if (result.isSuccess) SagerNet.notifyRoutingChanged()
+                        if (result.isSuccess) NieFiggerHub.notifyRoutingChanged()
                         else MaterialAlertDialogBuilder(requireContext())
                             .setMessage(result.exceptionOrNull()?.message ?: "Unable to reorder rules")
                             .setPositiveButton(android.R.string.ok, null).show()

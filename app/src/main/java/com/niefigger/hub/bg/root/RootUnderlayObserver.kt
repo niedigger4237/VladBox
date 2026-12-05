@@ -5,7 +5,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.VpnDnsCacheNetwork
 import com.niefigger.hub.ktx.Logs
 import kotlinx.coroutines.CancellationException
@@ -32,7 +32,7 @@ internal object RootUnderlayObserver {
 
     @android.annotation.TargetApi(24)
     private suspend fun observeApi24(onChange: suspend (RootUnderlayIdentity.Change) -> Unit) {
-        val connectivity = SagerNet.connectivity
+        val connectivity = NieFiggerHub.connectivity
         val updates = Channel<Unit>(Channel.CONFLATED)
         val identity = RootUnderlayIdentity()
         val callback = object : ConnectivityManager.NetworkCallback() {

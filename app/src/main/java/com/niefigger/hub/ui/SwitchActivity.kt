@@ -2,7 +2,7 @@ package com.niefigger.hub.ui
 
 import android.os.Bundle
 import com.niefigger.hub.R
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.ktx.runOnMainDispatcher
@@ -30,7 +30,7 @@ class SwitchActivity : ThemedActivity(R.layout.layout_empty),
             ProfileManager.postUpdate(old, true)
             ProfileManager.postUpdate(profileId, true)
         }
-        if (old != profileId) SagerNet.requestProfileSelection()
+        if (old != profileId) NieFiggerHub.requestProfileSelection()
         finish()
     }
 }

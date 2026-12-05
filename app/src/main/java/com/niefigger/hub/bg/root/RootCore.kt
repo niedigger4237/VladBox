@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.root
 
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import org.json.JSONObject
 import java.io.File
@@ -12,7 +12,7 @@ import java.io.File
 object RootCore {
     val BASE get() = RootRuntimeLayout.base.absolutePath
     val bundled: File
-        get() = File(SagerNet.application.applicationInfo.nativeLibraryDir, "libsingbox.so")
+        get() = File(NieFiggerHub.application.applicationInfo.nativeLibraryDir, "libsingbox.so")
 
     data class Active(val path: String, val label: String, val bundled: Boolean, val patched: Boolean = bundled)
 
@@ -54,14 +54,14 @@ object RootCore {
     private var bundledFingerprint: BundledFingerprint? = null
     private val validFingerprint = Regex("[0-9a-fA-F]{64}")
     private val fingerprintCacheFile: File
-        get() = File(SagerNet.application.noBackupFilesDir, "root-core-fingerprint-v1.json")
+        get() = File(NieFiggerHub.application.noBackupFilesDir, "root-core-fingerprint-v1.json")
 
     private fun bundledIdentity(file: File): BundledIdentity? {
         if (file.absolutePath != bundled.absolutePath) return null
         return runCatching {
             val stat = android.system.Os.stat(file.absolutePath)
             if (!android.system.OsConstants.S_ISREG(stat.st_mode) || stat.st_size <= 0) return null
-            val app = SagerNet.application
+            val app = NieFiggerHub.application
             val updated = app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
             BundledIdentity(file.absolutePath, stat.st_size, file.lastModified(),
                 stat.st_dev, stat.st_ino, stat.st_ctime, updated)

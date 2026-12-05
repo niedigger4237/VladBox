@@ -25,7 +25,7 @@ class FixedLinearLayoutManager(val recyclerView: RecyclerView) :
         // Matsuri style
         if (!DataStore.showBottomBar) return super.scrollVerticallyBy(dx, recycler, state)
 
-        // SagerNet Style
+        // NieFiggerHub Style
         val scrollRange = super.scrollVerticallyBy(dx, recycler, state)
         if (listenerDisabled) return scrollRange
         val activity = recyclerView.context as? MainActivity

@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import android.os.Process
-import com.niefigger.hub.SagerNet
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import java.io.File
 import java.util.UUID
@@ -51,9 +51,9 @@ internal object TetherCrashWatchdog {
     }
 
     private fun install(asset: String): Boolean {
-        val tmp = File.createTempFile("tether-watch-", ".sh", SagerNet.application.noBackupFilesDir)
+        val tmp = File.createTempFile("tether-watch-", ".sh", NieFiggerHub.application.noBackupFilesDir)
         return try {
-            SagerNet.application.assets.open("root/$asset").use { input ->
+            NieFiggerHub.application.assets.open("root/$asset").use { input ->
                 tmp.outputStream().use { input.copyTo(it) }
             }
             val target = "$DIR/$asset"
