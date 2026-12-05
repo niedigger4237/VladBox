@@ -1,7 +1,7 @@
 name: NF-Core integration regression
 on:
   push:
-    branches: [experiment/nf-core, experiment/nf-core-persistent-dns]
+    branches: [experiment/nf-core, experiment/nf-core-persistent-dns, material-interface]
     paths:
       - 'app/src/main/java/**'
       - 'app/schemas/**'
@@ -32,6 +32,10 @@ on:
       - 'buildScript/test/nf_route_logical_contract_test.go'
       - 'buildScript/test/nf_proxy_options_contract_test.go'
       - 'buildScript/test/NfCoreApiContract.java'
+      - 'buildScript/test/verify_nf_build_inputs.sh'
+      - 'buildScript/test/verify_nf_payload.py'
+      - '.github/workflows/preview.yml'
+      - '.github/workflows/release.yml'
       - '.github/workflows/native-build.yml'
       - '.github/workflows/native-naive-check.yml'
       - '.github/workflows/nf-core-migration.yml'
@@ -62,6 +66,10 @@ jobs:
           bash -n buildScript/lib/core/build_root_helpers.sh
           bash -n libcore/build.sh
           bash -n buildScript/test/nf-core-api-contract.sh
+      - name: Verify package validation regressions
+        run: |
+          bash -n buildScript/test/verify_nf_build_inputs.sh
+          python3 buildScript/test/verify_nf_payload.py --self-test
       - name: Verify native Service Control handoff decisions (host harness)
         run: bash buildScript/test/root_service_handoff.sh
       - name: Verify selector DNS invalidation ordering

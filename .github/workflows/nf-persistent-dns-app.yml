@@ -1,7 +1,7 @@
 name: ROOT persistent DNS regression
 on:
   push:
-    branches: [experiment/nf-core-persistent-dns, experiment/nf-core]
+    branches: [experiment/nf-core-persistent-dns, experiment/nf-core, material-interface]
     paths:
       - 'app/src/main/java/**'
       - 'app/src/test/java/**'
@@ -16,7 +16,7 @@ permissions:
   contents: read
 jobs:
   policy:
-    if: github.ref == 'refs/heads/experiment/nf-core-persistent-dns' || github.ref == 'refs/heads/experiment/nf-core'
+    if: github.ref == 'refs/heads/experiment/nf-core-persistent-dns' || github.ref == 'refs/heads/experiment/nf-core' || github.ref == 'refs/heads/material-interface'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5

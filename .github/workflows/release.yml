@@ -73,6 +73,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Bootstrap Android SDK for APK
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned app toolchain
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - name: Check bundled NF-Core provenance and Java ABI
+        run: bash buildScript/test/verify_nf_build_inputs.sh
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
@@ -114,10 +126,12 @@ jobs:
           ./gradlew --build-cache -PnativeNaive=true app:assembleOssRelease \
             -PappVersionName="${TAG#v}" \
             -PappVersionCode="$((1000 + ${{ github.run_number }}))"
-          APK_DIR=app/build/outputs/apk
+          APK_DIR=app/build/outputs/apk/oss/release
           test -d "$APK_DIR"
           test "$(find "$APK_DIR" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK_DIR" >> "$GITHUB_ENV"
+      - name: Verify signed NF-Core APK payloads
+        run: python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis arm64-v8a armeabi-v7a x86_64
       - uses: actions/upload-artifact@v6
         with:
           name: APKs
@@ -181,6 +195,18 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Bootstrap Android SDK for APK
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned app toolchain
+        run: |
+          set -euo pipefail
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - name: Check bundled NF-Core provenance and Java ABI
+        run: bash buildScript/test/verify_nf_build_inputs.sh
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
@@ -201,7 +227,15 @@ jobs:
         run: |
           git submodule update --init 'app/*'
       - name: Restore keystore
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASS" && test -n "$ALIAS_PASS" || { echo "Missing signing secrets" >&2; exit 1; }
+          printf %s "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          test -s release.keystore
       - name: Gradle Build
         env:
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
@@ -216,6 +250,8 @@ jobs:
           ./gradlew --build-cache -PnativeNaive=true -PnativeBundle=true app:bundlePlayRelease \
             -PappVersionName="${TAG#v}" \
             -PappVersionCode="$((1000 + ${{ github.run_number }}))"
+      - name: Verify signed NF-Core AAB payload
+        run: python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
       - uses: actions/upload-artifact@v6
         with:
           name: AAB

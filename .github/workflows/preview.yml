@@ -81,13 +81,7 @@ jobs:
           set -euo pipefail
           sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
       - name: Check bundled NF-Core provenance and Java ABI
-        run: |
-          set -euo pipefail
-          source buildScript/lib/core/get_source_env.sh
-          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
-          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
-          unzip -p app/libs/libcore.aar classes.jar > "$RUNNER_TEMP/nf-classes.jar"
-          javac -classpath "$RUNNER_TEMP/nf-classes.jar" -d "$RUNNER_TEMP/nf-api-classes" buildScript/test/NfCoreApiContract.java
+        run: bash buildScript/test/verify_nf_build_inputs.sh
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v5
         with:
@@ -113,7 +107,15 @@ jobs:
           key: srs-compiler-v2-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('buildScript/lib/assets.sh') }}
       - name: Restore keystore
         if: ${{ !inputs.compile_only }}
-        run: echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
+          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASS" && test -n "$ALIAS_PASS" || { echo "Missing signing secrets" >&2; exit 1; }
+          printf %s "$KEYSTORE_BASE64" | base64 -d > release.keystore
+          test -s release.keystore
       - name: Android Compile Check
         if: ${{ inputs.compile_only }}
         env:
@@ -157,33 +159,9 @@ jobs:
           test -d "$APK"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK" >> "$GITHUB_ENV"
-      - name: Verify signed NF-Core APK payload
-        if: ${{ !inputs.compile_only && inputs.fast }}
-        run: |
-          set -euo pipefail
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          python3 - "$APK" <<'PY'
-          import pathlib, sys, zipfile, hashlib
-          apks=list(pathlib.Path(sys.argv[1]).rglob("*.apk"))
-          assert apks, "no APKs produced"
-          for apk in apks:
-              with zipfile.ZipFile(apk) as z:
-                  names=set(z.namelist())
-                  for lib in ("libsingbox.so","libgojni.so","libasteriskd.so","libhevtun.so","libbpf2socks.so","libbpf-matcher.so"):
-                      assert "lib/arm64-v8a/"+lib in names, (apk,lib)
-                  assert not any(n.startswith("lib/") and not n.startswith("lib/arm64-v8a/") for n in names), apk
-                  root=pathlib.Path("app/src/main/jniLibs/arm64-v8a/libsingbox.so").read_bytes()
-                  packaged=z.read("lib/arm64-v8a/libsingbox.so")
-                  assert packaged==root, (str(apk), "ROOT binary mismatch", hashlib.sha256(packaged).hexdigest(), hashlib.sha256(root).hexdigest())
-                  with zipfile.ZipFile("app/libs/libcore.aar") as aar:
-                      packaged= z.read("lib/arm64-v8a/libgojni.so")
-                      source=aar.read("jni/arm64-v8a/libgojni.so")
-                      assert packaged==source, (str(apk), "VPN JNI binary mismatch", hashlib.sha256(packaged).hexdigest(), hashlib.sha256(source).hexdigest())
-              print("Verified NF-Core APK payload:",apk)
-          PY
-          while IFS= read -r -d '' apk; do
-            "$SDK/build-tools/35.0.1/apksigner" verify "$apk"
-          done < <(find "$APK" -type f -name '*.apk' -print0)
+      - name: Verify signed NF-Core APK payloads
+        if: ${{ !inputs.compile_only }}
+        run: python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis ${{ inputs.fast && 'arm64-v8a' || 'arm64-v8a armeabi-v7a x86_64' }}
       - name: Collect R8 and APK baseline
         if: ${{ !inputs.compile_only && inputs.r8_audit }}
         run: |
