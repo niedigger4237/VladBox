@@ -1,0 +1,51 @@
+name: Namespace rebrand candidate
+on:
+  push:
+    branches: [refactor/namespace-rebrand]
+    paths:
+      - '.github/workflows/namespace-rebrand.yml'
+      - 'buildScript/test/rebrand_namespace.py'
+permissions:
+  contents: write
+concurrency:
+  group: namespace-rebrand-candidate
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.ref == 'refs/heads/refactor/namespace-rebrand'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          ref: ${{ github.ref_name }}
+      - name: Fence migration to requested commit
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -d app/src/main/java/io/nekohasekai/sagernet
+      - name: Inventory and rewrite app namespaces
+        run: |
+          set -euo pipefail
+          python3 buildScript/test/rebrand_namespace.py --apply | tee "$RUNNER_TEMP/namespace-rebrand.log"
+          git add -A
+          git diff --cached --check
+          git diff --cached --stat | tail -n 15
+          git diff --cached --name-status > "$RUNNER_TEMP/namespace-rebrand-paths.txt"
+          git grep -nE 'io[./_]nekohasekai[./_]sagernet|moe[./_]matsuri[./_]nb4a' -- .github/workflows ':!.github/workflows/namespace-rebrand.yml' > "$RUNNER_TEMP/namespace-rebrand-ci.txt" || test "$?" = 1
+          cat "$RUNNER_TEMP/namespace-rebrand-ci.txt"
+      - name: Commit isolated mechanical candidate
+        run: |
+          set -euo pipefail
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Move Android implementation to com.niefigger.hub (candidate)'
+          git push origin HEAD:refs/heads/refactor/namespace-rebrand
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: namespace-rebrand-inventory
+          path: |
+            ${{ runner.temp }}/namespace-rebrand.log
+            ${{ runner.temp }}/namespace-rebrand-paths.txt
+            ${{ runner.temp }}/namespace-rebrand-ci.txt
+          if-no-files-found: warn
