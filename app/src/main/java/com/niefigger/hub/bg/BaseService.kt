@@ -3,7 +3,6 @@ package com.niefigger.hub.bg
 import android.app.Service
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.*
@@ -29,7 +28,6 @@ import com.niefigger.hub.utils.DefaultNetworkListener
 import kotlinx.coroutines.*
 import libcore.Libcore
 import com.niefigger.hub.Protocols
-import com.niefigger.hub.utils.Util
 import java.net.UnknownHostException
 
 class BaseService {
@@ -56,73 +54,9 @@ class BaseService {
         var notification: ServiceNotification? = null
 
         val receiver = broadcastReceiver { ctx, intent ->
-            when (intent.action) {
-                Intent.ACTION_SHUTDOWN -> service.persistStats()
-                Action.CLOSE -> {
-                    // User Stop must also fence a boot session not yet adopted.
-                    if (adoptionInProgress) cancelPendingBoot = true
-                    service.stopRunner()
-                }
-                Action.RELOAD -> service.reload()
-                Action.ROUTING_CHANGED -> {
-                    if (!destroyed && state.canStop) service.reload(routingChanged = true)
-                }
-                Action.SELECT_PROFILE -> applyProfileSelection()
-                Action.SELECTOR_CHANGED -> selectorConfigurationChanged(
-                    intent.getLongArrayExtra("groups") ?: longArrayOf(),
-                    intent.getLongArrayExtra("profiles") ?: longArrayOf(),
-                    intent.getBooleanExtra("subscriptionRefresh", false)
-                )
-                // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
-                PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        val idle = NieFiggerHub.power.isDeviceIdleMode
-                        val owner = proxy
-                        val transitioned = lastDeviceIdle != idle
-                        lastDeviceIdle = idle
-                        if (transitioned && owner is com.niefigger.hub.bg.proto.RootProxyInstance) {
-                            owner.onRecoveryPowerChanged(refill = !idle)
-                        }
-                        if (idle) {
-                            if (owner?.isInitialized() == true) owner.box.sleep()
-                        } else {
-                            if (owner?.isInitialized() == true) owner.box.wake()
-                            if (DataStore.wakeResetConnections) {
-                                resetCoreConnections()
-                            }
-                            // A real Doze exit refills only the current embedded
-                            // WireGuard recovery episode. Do not gate on screen state.
-                            if (transitioned && service is VpnService && owner?.isBoxInitialized() == true) {
-                                val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox
-                                if (embedded != null) binder.launch {
-                                    if (proxy !== owner || destroyed || state != State.Connected ||
-                                        NieFiggerHub.power.isDeviceIdleMode) return@launch
-                                    try {
-                                        withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
-                                    } catch (e: CancellationException) {
-                                        throw e
-                                    } catch (e: Exception) {
-                                        Logs.w("VPN recovery: Doze exit notification failed", e)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Action.RESET_UPSTREAM_CONNECTIONS -> runOnDefaultDispatcher {
-                    resetCoreConnections()
-                    runOnMainDispatcher {
-                        Util.collapseStatusBar(ctx)
-                        Toast.makeText(ctx, "Reset upstream connections done", Toast.LENGTH_SHORT)
-                            .show()
-                    }
-                }
-
-                else -> service.stopRunner()
-            }
+            dispatchServiceEvent(service, ctx, intent)
         }
-        private var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode
+        internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode
         var closeReceiverRegistered = false
 
         val binder = Binder(this)
@@ -138,10 +72,6 @@ class BaseService {
         internal var cancelPendingBoot = false
         @Volatile var selectorSessionId: Long = 0L
         internal val trafficHistory = com.niefigger.hub.bg.proto.SessionTrafficBuffer()
-
-        private fun applyProfileSelection() = applySelectedProfile(service)
-
-        private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean) = handleSelectorConfigurationChange(service, groups, profiles, subscriptionRefresh)
 
         fun getDashboardProfiles(sessionId: Long): String = readDashboardProfiles(sessionId)
 
@@ -446,13 +376,7 @@ class BaseService {
             try { notification?.destroy() } catch (e: Exception) { Logs.w(e) }
         }
 
-        fun releaseServiceReceiver() {
-            if (data.closeReceiverRegistered) {
-                data.closeReceiverRegistered = false
-                try { (this as Context).unregisterReceiver(data.receiver) }
-                catch (_: IllegalArgumentException) {}
-            }
-        }
+        fun releaseServiceReceiver() = unregisterServiceEvents()
 
         fun cleanupOnDestroy(deferProcessCleanup: Boolean = false) {
             data.selectorSessionId = 0L
@@ -727,38 +651,7 @@ class BaseService {
             data.selectorSessionId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
             BootReceiver.enabled = DataStore.persistAcrossReboot ||
                 com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()
-            if (!data.closeReceiverRegistered) {
-                val filter = IntentFilter().apply {
-                    addAction(Action.RELOAD)
-                    addAction(Action.ROUTING_CHANGED)
-                    addAction(Action.SELECTOR_CHANGED)
-                    addAction(Action.SELECT_PROFILE)
-                    addAction(Intent.ACTION_SHUTDOWN)
-                    addAction(Action.CLOSE)
-                    // addAction(Action.SWITCH_WAKE_LOCK)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                        addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
-                    }
-                    addAction(Action.RESET_UPSTREAM_CONNECTIONS)
-                }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    registerReceiver(
-                        data.receiver,
-                        filter,
-                        "$packageName.SERVICE",
-                        null,
-                        Context.RECEIVER_EXPORTED
-                    )
-                } else {
-                    registerReceiver(
-                        data.receiver,
-                        filter,
-                        "$packageName.SERVICE",
-                        null
-                    )
-                }
-                data.closeReceiverRegistered = true
-            }
+            registerServiceEvents(data)
 
             val rootStartup = proxy is com.niefigger.hub.bg.proto.RootProxyInstance
             val rootStartedAt = android.os.SystemClock.elapsedRealtime()

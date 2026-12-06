@@ -332,7 +332,11 @@ def verify_selector_boundary(sources):
         moved = moved.replace(signature, moved_signature, 1)
         if moved + "\n" not in sources.get(SOURCE + "bg/" + filename, ""):
             raise SystemExit("Selector extraction changed behavior: " + signature)
-        if "        " + signature + " = " + call + "\n" not in service:
+        if signature.startswith("private fun "):
+            if "        " + signature + " = " + call + "\n" in service:
+                raise SystemExit("Obsolete private selector forwarder: " + signature)
+            # The two receiver-only callers are now verified by the receiver boundary.
+        elif "        " + signature + " = " + call + "\n" not in service:
             raise SystemExit("Selector forwarding changed: " + signature)
     for name in ("getSelectorProbeTag", "selectManagedOutbound"):
         pattern = r"(?ms)^        override fun " + name + r"\(.*?^            \}\n"
@@ -384,6 +388,39 @@ def verify_binder_callback_boundary(sources):
     print("Binder boundary verified: registry protocol, read queries, event dispatch, scope and close order")
 
 
+
+def verify_receiver_boundary(sources):
+    """Preserve event dispatch, idle state, and receiver registration and release."""
+    path = SOURCE + "bg/BaseService.kt"
+    before = git("show", "0bca9ecfe074009f9634a4bf4a831a4de668e7af:" + path)
+    service = sources[path]
+    events = sources.get(SOURCE + "bg/ServiceEvents.kt", "")
+    receiver = re.search(r"(?ms)^        val receiver = broadcastReceiver \{ ctx, intent ->\n(.*?)^        \}\n", before)
+    registration = re.search(r"(?ms)^            if \(!data.closeReceiverRegistered\) \{\n.*?^            \}\n", before)
+    release = re.search(r"(?ms)^        fun releaseServiceReceiver\(\) \{\n.*?^        \}\n", before)
+    if not (receiver and registration and release):
+        raise SystemExit("Receiver checkpoint boundary not found")
+    def dedent(block, count):
+        return "\n".join(line[count:] for line in block.rstrip().splitlines())
+    body = dedent(receiver.group(1), 8)
+    body = body.replace("Action.SELECT_PROFILE -> applyProfileSelection()", "Action.SELECT_PROFILE -> applySelectedProfile(service)")
+    body = body.replace("Action.SELECTOR_CHANGED -> selectorConfigurationChanged(", "Action.SELECTOR_CHANGED -> handleSelectorConfigurationChange(\n            service,")
+    expected = "package com.niefigger.hub.bg\n\nimport android.content.Context\nimport android.content.Intent\nimport android.content.IntentFilter\nimport android.os.Build\nimport android.os.PowerManager\nimport android.widget.Toast\nimport com.niefigger.hub.Action\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.utils.Util\nimport kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext\n" + "\n/** Event dispatch retains the current Data owner and the existing Binder scope. */\n"
+    expected += "internal fun BaseService.Data.dispatchServiceEvent(service: BaseService.Interface, ctx: Context, intent: Intent) {\n" + body + "\n}\n\n"
+    expected += "internal fun Context.registerServiceEvents(data: BaseService.Data) {\n" + dedent(registration.group(0), 8) + "\n}\n\n"
+    expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
+    if events != expected:
+        raise SystemExit("Extracted service event protocol changed")
+    if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
+        raise SystemExit("Service receiver forwarding changed")
+    if "internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode\n        var closeReceiverRegistered = false" not in service:
+        raise SystemExit("Receiver state ownership/default changed")
+    if "com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()\n            registerServiceEvents(data)\n" not in service:
+        raise SystemExit("Service receiver registration moved relative to boot policy")
+    if "        fun releaseServiceReceiver() = unregisterServiceEvents()\n" not in service:
+        raise SystemExit("Receiver release forwarding changed")
+    print("Receiver boundary verified: event protocol, idle state, registration and release")
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -398,6 +435,7 @@ def main():
     verify_dashboard_query_boundary(sources)
     verify_selector_boundary(sources)
     verify_binder_callback_boundary(sources)
+    verify_receiver_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
