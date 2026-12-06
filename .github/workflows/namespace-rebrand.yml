@@ -10,6 +10,15 @@ on:
       - 'buildScript/test/NfCoreApiContract.java'
       - 'app/build.gradle.kts'
       - 'app/proguard-rules.pro'
+      - 'buildScript/lib/**'
+      - 'buildScript/init/**'
+      - 'buildSrc/**'
+      - 'hub.properties'
+      - 'settings.gradle.kts'
+      - 'README.md'
+      - '.github/workflows/preview.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/native-build.yml'
   workflow_dispatch:
 permissions:
   contents: read
@@ -38,6 +47,7 @@ jobs:
           }
           report namespace-legacy.txt 'io[./_]nekohasekai[./_]sagernet|moe[./_]matsuri[./_]nb4a' app/src app/proguard-rules.pro app/build.gradle.kts buildSrc libcore buildScript/test/transport-jvm .github/workflows
           report namespace-reflection.txt 'Class[.]forName|loadClass\(|classLoader|ClassLoader|qualifiedName|canonicalName|[.]java[.]name|javaClass[.]name|FindClass|RegisterNatives|Get(Static)?MethodID|Get(Static)?FieldID|readClassAndObject|writeClassAndObject|readParcelable|writeParcelable|ObjectInputStream|ObjectOutputStream' app/src libcore
+          report namespace-branding.txt 'VladBox|vladbox|NB4A|nb4a|SagerNet|sagernet|NekoBox|nekobox|Matsuri|matsuri|libneko|nekoLog|NekoLog' .github/workflows buildScript buildSrc libcore README.md hub.properties settings.gradle.kts
           report namespace-workers.txt 'CoroutineWorker|ListenableWorker|WorkerParameters|WorkerFactory|WorkManager|PeriodicWorkRequest|OneTimeWorkRequest|RemoteWork' app/src/main
           report namespace-components.txt 'android:(name|targetActivity|targetClass|targetPackage|authorities)|ComponentName\(|setClassName\(|ShortcutInfo|TileService|MY_PACKAGE_REPLACED' app/src/main/AndroidManifest.xml app/src/main/res/xml app/src/main/java
       - uses: actions/upload-artifact@v6

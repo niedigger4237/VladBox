@@ -77,3 +77,7 @@ Review the default and 16 localized strings.xml files. Replace the old SagerNet 
 ## Phase 11.5.4: native host bridge identity
 
 Rename the app-owned Go source nb4a.go to hub.go, NB4AInterface to HubPlatformInterface, intfNB4A to intfHub and the two NekoLog methods to HubLog methods, updating Kotlin/Java callers. Preserve Go package libcore, InitCore arguments and logic, upstream neko_common/neko_log/nekoutils imports, upstream RunMode constant, native build tool names, source pin and dependency graph. The Java ABI changes deliberately; a new AAR must be generated with the app. The existing libcore/** native cache key invalidates the old artifact. Extend the actual generated Java contract with InitCore and the logging methods, and keep automatic static checks for Go changes. The one-shot static audit checks exact source substitutions, not generated AAR compilation. Do not reuse an older AAR with this branch.
+
+## Phase 11.5.5: build infrastructure branding
+
+Retain the three ALIAS_NAME: vladbox entries in Preview/Release because they select the existing signing keystore entry. Do not rename repository URLs, third-party Go modules, gomobile-matsuri/gobind-matsuri tools, SagerNet SRS provenance or historical baseline checks. Update the stale VladBox asset compiler comment and document the current private ROOT staging directory and service.d entry point in README, without moving any runtime files. Extend the read-only CI trigger paths and produce a broad build branding inventory for review. No native build or Android compilation in this step.

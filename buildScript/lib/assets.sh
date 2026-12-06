@@ -130,7 +130,7 @@ fetch_default_route_sets() {
   done
 }
 
-# Compile VladBox's mandatory Russian TLD rule set into a genuine sing-box SRS.
+# Compile NieFigger Hub's mandatory Russian TLD rule set into a genuine sing-box SRS.
 # The JSON source is kept in git; the binary is built for each APK.
 compile_ru_suffixes() {
   local source="$ROOT/buildScript/rules/geosite-ru-suffixes.json"
