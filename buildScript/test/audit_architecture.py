@@ -188,21 +188,24 @@ def verify_ui_boundary(sources, back_edges):
 
 
 def verify_runtime_state_boundary(sources):
-    """Transitional bridge: no persisted setting or delegate may change."""
+    """DataStore must match the persisted-settings baseline minus runtime fields."""
     path = SOURCE + "database/DataStore.kt"
     before = git("show", BASELINE + ":" + path)
-    old_state = "    // share service state in main & bg process\n    @Volatile\n    var serviceState = BaseService.State.Idle\n"
-    old_refs = "    // only in bg process\n    var vpnService: VpnService? = null\n    var baseService: BaseService.Interface? = null\n\n    // main\n\n    var runningTest = false\n"
-    bridge_state = "    // Compatibility accessors during runtime-state migration.\n    var serviceState: BaseService.State\n        get() = ProcessRuntimeState.serviceState\n        set(value) { ProcessRuntimeState.serviceState = value }\n"
-    bridge_refs = "    var vpnService: VpnService?\n        get() = ProcessRuntimeState.vpnService\n        set(value) { ProcessRuntimeState.vpnService = value }\n\n    var baseService: BaseService.Interface?\n        get() = ProcessRuntimeState.baseService\n        set(value) { ProcessRuntimeState.baseService = value }\n\n    var runningTest: Boolean\n        get() = ProcessRuntimeState.runningTest\n        set(value) { ProcessRuntimeState.runningTest = value }\n"
-    base_import = "import " + PREFIX + ".bg.BaseService\n"
-    runtime_import = "import " + PREFIX + ".bg.ProcessRuntimeState\n"
-    if before.count(old_state) != 1 or before.count(old_refs) != 1 or before.count(base_import) != 1:
-        raise SystemExit("Unexpected baseline DataStore runtime fields")
-    expected = before.replace(base_import, base_import + runtime_import)
-    expected = expected.replace(old_state, bridge_state).replace(old_refs, bridge_refs)
+    removed = (
+        "import " + PREFIX + ".bg.BaseService\n",
+        "import " + PREFIX + ".bg.VpnService\n",
+        "    // share service state in main & bg process\n    @Volatile\n    var serviceState = BaseService.State.Idle\n\n",
+        "    // only in bg process\n    var vpnService: VpnService? = null\n    var baseService: BaseService.Interface? = null\n\n    // main\n\n    var runningTest = false\n\n",
+    )
+    expected = before
+    for fragment in removed:
+        if expected.count(fragment) != 1:
+            raise SystemExit("Unexpected baseline DataStore runtime declaration")
+        expected = expected.replace(fragment, "")
     if sources[path] != expected:
-        raise SystemExit("DataStore changed outside the reviewed runtime-state bridge")
+        raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
+    if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
+        raise SystemExit("Runtime dependency in DataStore")
     runtime_path = SOURCE + "bg/ProcessRuntimeState.kt"
     runtime = sources.get(runtime_path, "")
     if PACKAGE.search(runtime) is None or PACKAGE.search(runtime).group(1) != PREFIX + ".bg":
@@ -243,12 +246,12 @@ def report_runtime_state_references(sources):
 
 
 def verify_migrated_runtime_consumers(sources):
-    """No tracked app source should use the temporary DataStore runtime API."""
+    """No tracked app source may use the removed DataStore runtime API."""
     fields = r"(?:serviceState|vpnService|baseService|runningTest)"
     methods = r"(?:get|set)(?:ServiceState|VpnService|BaseService|RunningTest)"
     member = r"(?:" + fields + "|" + methods + r")"
     for path in git("ls-files", "--", "app/src/").splitlines():
-        if not path.endswith((".kt", ".java")) or path == SOURCE + "database/DataStore.kt":
+        if not path.endswith((".kt", ".java")):
             continue
         source = sources.get(path)
         if source is None:

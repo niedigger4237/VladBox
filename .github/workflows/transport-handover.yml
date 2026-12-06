@@ -10,6 +10,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
       - app/src/main/java/com/niefigger/hub/NativeInterface.kt
       - app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt
+      - app/src/main/java/com/niefigger/hub/database/DataStore.kt
       - app/src/main/java/com/niefigger/hub/bg/HubConnection.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnService.kt
       - app/src/main/java/com/niefigger/hub/bg/RootService.kt
