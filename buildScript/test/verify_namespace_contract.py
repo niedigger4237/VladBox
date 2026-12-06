@@ -90,7 +90,7 @@ def verify_sources():
         counts[path.split("/")[2] + "/" + path.split("/")[3]] += 1
     require(counts["main/java"] and counts["test/java"] and counts["main/aidl"], "Missing implementation source group")
     require('namespace = "com.niefigger.hub"' in read("app/build.gradle.kts"), "Unexpected Android namespace")
-    require("PACKAGE_NAME=com.niefigger.hub" in read("nb4a.properties").splitlines(), "Unexpected application ID")
+    require("PACKAGE_NAME=com.niefigger.hub" in read("hub.properties").splitlines(), "Unexpected application ID")
     print("Verified package/path declarations:", dict(counts))
 
 
@@ -610,6 +610,27 @@ def verify_top_bar_identity():
     print("HubTopAppBar: exact original implementation and all historical callers verified")
 
 
+
+def verify_build_metadata_identity():
+    previous = "65a40130b1769df2dfa40629d0f4b7b0e953763f"
+    require(not (ROOT / "nb4a.properties").exists(), "Old build metadata file remains")
+    require(read("hub.properties") == git("show", previous + ":nb4a.properties"),
+            "Build metadata values changed during filename rename")
+    require(read("settings.gradle.kts") == git("show", previous + ":settings.gradle.kts").replace(
+            'rootProject.name = "NB4A"', 'rootProject.name = "NieFiggerHub"'),
+            "Gradle project settings changed beyond name")
+    for path in ("buildSrc/src/main/kotlin/Helpers.kt", "app/build.gradle.kts"):
+        require(read(path) == git("show", previous + ":" + path).replace("nb4a.properties", "hub.properties"),
+                "Build/version/signing configuration changed: " + path)
+    for path in git("ls-files", "-z", "app", "buildSrc", ".github/workflows", "buildScript").split("\0"):
+        if not path.endswith((".kt", ".kts", ".gradle", ".yml", ".yaml", ".sh", ".py", ".xml", ".properties")):
+            continue
+        if path == "buildScript/test/verify_namespace_contract.py":
+            continue
+        require("nb4a.properties" not in read(path), "Stale metadata filename: " + path)
+    print("Build metadata: identical values, signing setup and version policy; renamed project and file verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -627,3 +648,4 @@ if __name__ == "__main__":
     verify_binder_identity()
     verify_legacy_plugin_identity()
     verify_top_bar_identity()
+    verify_build_metadata_identity()

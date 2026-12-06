@@ -61,3 +61,7 @@ NekoBean is a non-runnable legacy plugin profile decoder, not a supported transp
 ## Phase 11.4.6: Compose top bar
 
 Rename VladTopAppBar to HubTopAppBar and update all callers. No visual, layout, navigation, menu or theme logic is changed. The guard compares the original component and every previous caller after exact identifier substitution. Remaining branding and resource names are inventoried for phase 11.5. Android compile and UI checks remain pending.
+
+## Phase 11.5.1: build metadata identity
+
+Rename nb4a.properties to hub.properties without modifying its bytes; update tracked consumers and set the Gradle root project name to NieFiggerHub. Application ID, versions and signing setup remain exactly the same. Historical documentation is not rewritten. The guard verifies original metadata and exact Gradle/Helpers content with the reviewed filename/project substitutions. Native host ABI, libcore and theme/resource names are reviewed separately. Compilation is still pending.

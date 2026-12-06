@@ -31,7 +31,7 @@ android {
             }
         }
         // Версия переопределяется только если переданы -PappVersionName / -PappVersionCode
-        // (release workflow). Иначе остаются значения из nb4a.properties (задаются в setupApp()).
+        // (release workflow). Иначе остаются значения из hub.properties (задаются в setupApp()).
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
         providers.gradleProperty("appVersionCode").orNull?.let { versionCode = it.toInt() }
     }

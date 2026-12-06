@@ -126,7 +126,7 @@ def main():
         if src.startswith("app/schemas/"):
             assert (ROOT / dest).read_bytes() == git("show", "HEAD:" + src), src
     # Keep the app identity unchanged.
-    assert "PACKAGE_NAME=com.niefigger.hub" in (ROOT / "nb4a.properties").read_text()
+    assert "PACKAGE_NAME=com.niefigger.hub" in (ROOT / "hub.properties").read_text()
     assert 'namespace = "com.niefigger.hub"' in (ROOT / "app/build.gradle.kts").read_text()
     for src, dest in moves:
         assert (ROOT / dest).is_file() and not (ROOT / src).exists(), src
