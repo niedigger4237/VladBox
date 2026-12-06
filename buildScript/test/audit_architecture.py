@@ -806,6 +806,28 @@ def verify_root_diagnostics_checkpoint(sources):
     print("Root diagnostics checkpoint verified: unchanged reader, wakeup, idle polling and redaction")
 
 
+
+def verify_root_downstream_discovery(sources):
+    """Preserve read-only discovery, reliable/empty results and original state owner."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "784ad968c030cc3c21e17b27c5b2b3760319622a:" + path)
+    match = re.search(r"(?ms)^    internal fun resolveDownstreams\(\n.*?^    \}\n", baseline)
+    if match is None:
+        raise SystemExit("Missing downstream discovery checkpoint")
+    moved = "\n".join(line[4:] for line in match.group(0).rstrip().splitlines())
+    moved = moved.replace("internal fun resolveDownstreams(\n    mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,\n    allowIdleFastPath: Boolean = false,\n    allowStartupEmptyFastPath: Boolean = false,\n): DownstreamSnapshot?", "internal fun RootDaemon.discoverRootDownstreams(\n    mode: Mode, requireReliable: Boolean, ipv6: Boolean,\n    allowIdleFastPath: Boolean, allowStartupEmptyFastPath: Boolean,\n    internalInterfaces: Set<String>, ignoredInterfaces: () -> List<String>,\n): DownstreamSnapshot?", 1)
+    if sources.get(SOURCE + "bg/root/RootDownstreamDiscovery.kt", "") != "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\n\n/** Read-only downstream discovery. Applied state and refresh transactions remain in RootDaemon. */\n" + moved + "\n":
+        raise SystemExit("ROOT downstream discovery changed beyond reviewed extraction")
+    expected = baseline.replace(match.group(0), "    internal fun resolveDownstreams(\n        mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,\n        allowIdleFastPath: Boolean = false,\n        allowStartupEmptyFastPath: Boolean = false,\n    ): DownstreamSnapshot? =\n        discoverRootDownstreams(mode, requireReliable, ipv6, allowIdleFastPath, allowStartupEmptyFastPath,\n            internalInterfaces, ::ignoredInterfaces)\n", 1)
+    def discovery_region(source):
+        start = source.index("    internal data class DownstreamSnapshot(")
+        end = source.index("    // The native mailbox", start)
+        return source[start:end]
+    if discovery_region(sources[path]) != discovery_region(expected):
+        raise SystemExit("ROOT downstream snapshot or discovery facade changed")
+    print("Root downstream discovery verified: original route/link/IPv6 reads, reliability semantics and unchanged owner")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -835,6 +857,7 @@ def main():
     verify_root_native_queries(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
+    verify_root_downstream_discovery(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
