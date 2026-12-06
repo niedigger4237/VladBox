@@ -8,6 +8,9 @@ import com.google.gson.JsonObject
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.bg.root.RootInterfacePolicy.exactInterface
+import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceItems
+import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceSelector
 import libcore.Libcore
 import java.io.File
 
@@ -124,20 +127,11 @@ object RootDaemon {
         return l.filter { Regex("[A-Za-z0-9_.\\-]+\\+?").matches(it) && it != "lo" }.take(32)
     }
 
-    private val exactInterface = Regex("[A-Za-z0-9_.-]{1,15}")
-    private val interfaceSelector = Regex("[A-Za-z0-9_.-]{1,15}\\+?")
     private val internalInterfaces = setOf("lo", TUN_DEVICE, HEV_TUN_DEVICE)
 
-    private fun interfaceItems(value: String) =
-        value.split(Regex("[,;\\s]+")).filter { it.isNotBlank() }.distinct()
+    fun validTunInterfaces(value: String): Boolean = RootInterfacePolicy.validTunInterfaces(value, internalInterfaces)
 
-    fun validTunInterfaces(value: String): Boolean = interfaceItems(value).let { items ->
-        items.size <= 16 && items.all { exactInterface.matches(it) && it !in internalInterfaces }
-    }
-
-    fun validIgnoredInterfaces(value: String): Boolean = interfaceItems(value).let { items ->
-        items.size <= 16 && items.all { interfaceSelector.matches(it) && it.removeSuffix("+") !in internalInterfaces }
-    }
+    fun validIgnoredInterfaces(value: String): Boolean = RootInterfacePolicy.validIgnoredInterfaces(value, internalInterfaces)
 
     fun configuredTunInterfaces(): List<String> {
         val value = DataStore.rootTunInterfaces

@@ -567,6 +567,27 @@ def verify_root_daemon_contract(sources):
     print("RootDaemon contract verified: native identities, four wire modes and", len(locks), "synchronized entry points")
 
 
+
+def verify_root_interface_policy(sources):
+    """Preserve interface parsing, reserved identities, validation and daemon forwarding."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "7ef709778fd50fc307dc31ed74d34757c11cce12:" + path)
+    old = baseline[baseline.index("    private val exactInterface"):baseline.index("    fun configuredTunInterfaces()")]
+    reserved = re.search(r"(?m)^    private val internalInterfaces = .+\n", old).group(0)
+    body = old.replace(reserved, "").replace("private val exactInterface", "val exactInterface")
+    body = body.replace("private val interfaceSelector", "val interfaceSelector").replace("private fun interfaceItems", "fun interfaceItems")
+    body = body.replace("Interfaces(value: String): Boolean", "Interfaces(value: String, internalInterfaces: Set<String>): Boolean").rstrip()
+    expected = "package com.niefigger.hub.bg.root\n\n/** Pure interface validation, shared by ROOT configuration and host regression tests. */\ninternal object RootInterfacePolicy {\n" + body + "\n}\n"
+    if sources.get(SOURCE + "bg/root/RootInterfacePolicy.kt", "") != expected:
+        raise SystemExit("ROOT interface validation differs from baseline")
+    daemon = sources[path]
+    if "    private val internalInterfaces = setOf(\"lo\", TUN_DEVICE, HEV_TUN_DEVICE)\n\n    fun validTunInterfaces(value: String): Boolean = RootInterfacePolicy.validTunInterfaces(value, internalInterfaces)\n\n    fun validIgnoredInterfaces(value: String): Boolean = RootInterfacePolicy.validIgnoredInterfaces(value, internalInterfaces)\n\n" not in daemon:
+        raise SystemExit("ROOT interface validation forwarding/reserved names changed")
+    if "import com.niefigger.hub.bg.root.RootInterfacePolicy.exactInterface\nimport com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceItems\nimport com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceSelector\n" not in daemon:
+        raise SystemExit("ROOT interface helper imports changed")
+    print("Root interface policy verified: original rules, reserved set and public forwarding")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -587,6 +608,7 @@ def main():
     verify_session_lifecycle_boundary(sources)
     verify_base_service_owner_contract(sources)
     verify_root_daemon_contract(sources)
+    verify_root_interface_policy(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

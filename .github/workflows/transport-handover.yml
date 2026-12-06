@@ -29,6 +29,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/core/**
       - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootInterfacePolicy.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootInterfacePolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**

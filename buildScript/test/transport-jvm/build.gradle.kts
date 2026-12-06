@@ -64,6 +64,7 @@ kotlin {
             // ROOT tether identity, DNS admission and service lifecycle policy.
             kotlin.include("com/niefigger/hub/bg/root/RootTetherDnsPolicy.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootTetherIdentity.kt")
+            kotlin.include("com/niefigger/hub/bg/root/RootInterfacePolicy.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootIdlePolling.kt")
             kotlin.include("com/niefigger/hub/bg/root/TetherSnapshotChecks.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootServiceControlCyclePolicy.kt")
@@ -122,6 +123,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/database/SrsFileTransactionTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootTetherDnsPolicyTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootTetherIdentityTest.kt")
+            kotlin.include("com/niefigger/hub/bg/root/RootInterfacePolicyTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootIdlePollingTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/TetherSnapshotChecksTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/TetherDnsRedirectTest.kt")
@@ -172,6 +174,7 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.database.SrsFileTransactionTest")
         includeTestsMatching("com.niefigger.hub.bg.root.RootTetherDnsPolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.root.RootTetherIdentityTest")
+        includeTestsMatching("com.niefigger.hub.bg.root.RootInterfacePolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.root.RootIdlePollingTest")
         includeTestsMatching("com.niefigger.hub.bg.root.TetherSnapshotChecksTest")
         includeTestsMatching("com.niefigger.hub.bg.root.TetherDnsRedirectTest")
