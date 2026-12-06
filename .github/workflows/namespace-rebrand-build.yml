@@ -1,0 +1,21 @@
+name: Namespace rebrand full APK verification
+# Explicit verification gate; ordinary source commits do not trigger APK builds.
+on:
+  push:
+    branches: [refactor/namespace-rebrand]
+    paths:
+      - '.github/workflows/namespace-rebrand-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/refactor/namespace-rebrand'
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: false
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: true
+      r8_audit: true
+    secrets: inherit
