@@ -23,7 +23,8 @@ def main():
     occurrences = 0
     for path in paths:
         if not path or path in ("buildScript/test/rename_connection_once.py",
-                               "buildScript/test/verify_namespace_contract.py"):
+                               "buildScript/test/verify_namespace_contract.py",
+                               ".github/workflows/connection-rebrand-once.yml"):
             continue
         file = ROOT / path
         if not file.is_file():

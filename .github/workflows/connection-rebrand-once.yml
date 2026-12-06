@@ -24,7 +24,7 @@ jobs:
           git add -A
           git diff --cached --check
           git diff --cached --stat | tee "$RUNNER_TEMP/connection-rebrand-stat.txt"
-          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Rename private SagerConnection to HubConnection'
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Rename private connection class to HubConnection'
           python3 buildScript/test/verify_namespace_contract.py | tee "$RUNNER_TEMP/connection-rebrand-contract.txt"
           git push origin HEAD:refs/heads/refactor/namespace-rebrand
       - uses: actions/upload-artifact@v6
