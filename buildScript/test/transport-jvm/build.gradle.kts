@@ -14,6 +14,12 @@ kotlin {
     sourceSets {
         main {
             kotlin.srcDir("../../../app/src/main/java")
+            // Storage and subscription coordination; real JVM filesystem and transaction tests.
+            kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLease.kt")
+            kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicy.kt")
+            kotlin.include("com/niefigger/hub/database/RouteProfileFence.kt")
+            kotlin.include("com/niefigger/hub/database/RouteSwitchJournal.kt")
+            kotlin.include("com/niefigger/hub/database/RouteSwitchTransaction.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayIdentity.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayAdmission.kt")
             // Pure Modern DNS policies: no Android SDK or native compilation.
@@ -70,6 +76,10 @@ kotlin {
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
+            kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt")
+            kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt")
+            kotlin.include("com/niefigger/hub/database/RouteProfileFenceTest.kt")
+            kotlin.include("com/niefigger/hub/database/RouteSwitchTransactionTest.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/RootTrafficSamplingPolicyTest.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/VpnTrafficScreenStateTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayIdentityTest.kt")
@@ -169,6 +179,10 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.fmt.naive.NaiveMemoryPolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.traffic.RootTrafficSamplingPolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.traffic.VpnTrafficScreenStateTest")
+        includeTestsMatching("com.niefigger.hub.group.SubscriptionRefreshLeaseTest")
+        includeTestsMatching("com.niefigger.hub.group.SubscriptionSchedulePolicyTest")
+        includeTestsMatching("com.niefigger.hub.database.RouteProfileFenceTest")
+        includeTestsMatching("com.niefigger.hub.database.RouteSwitchTransactionTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

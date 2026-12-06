@@ -10,6 +10,15 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshLease.kt
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
+      - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
+      - app/src/main/java/com/niefigger/hub/database/RouteSwitchJournal.kt
+      - app/src/main/java/com/niefigger/hub/database/RouteSwitchTransaction.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/database/RouteProfileFenceTest.kt
+      - app/src/test/java/com/niefigger/hub/database/RouteSwitchTransactionTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**
