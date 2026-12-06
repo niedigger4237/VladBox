@@ -437,9 +437,9 @@ def verify_network_observation_boundary(sources):
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
         raise SystemExit("Network observer forwarding changed")
-    # Keep the original virtual preInit call, session ownership, cancellation and
-    # cleanup ordering. These checks are scoped until lifecycle extraction.
-    for name in ("killProcesses", "stopRunner", "cleanupOnDestroy", "startSessionUnlocked"):
+    # Cleanup bodies and their forwarding methods are now checked by the cleanup boundary.
+    # Keep the original virtual preInit call and stop orchestration until session extraction.
+    for name in ("stopRunner", "startSessionUnlocked"):
         pattern = r"(?ms)^        (?:private )?fun " + name + r"\(.*?\n.*?^        \}\n"
         original = re.search(pattern, before)
         if original is None or original.group(0) not in service:
@@ -448,6 +448,41 @@ def verify_network_observation_boundary(sources):
         if service.count(field) != 1:
             raise SystemExit("Network field ownership changed: " + field)
     print("Network observation boundary verified: exact observer, session ownership and lifecycle cleanup")
+
+
+
+def verify_resource_cleanup_boundary(sources):
+    """Preserve teardown ordering and dispatch through the original service hooks."""
+    path = SOURCE + "bg/BaseService.kt"
+    before = git("show", "49446ebaf5708ff2a743ab01c9819adb956df774:" + path)
+    service = sources[path]
+    bodies = []
+    for signature, moved_signature, call in (
+        ("fun killProcesses()", "internal fun BaseService.Interface.releaseSessionProcesses()", "releaseSessionProcesses()"),
+        ("fun removeServiceNotification()", "internal fun BaseService.Interface.releaseSessionNotification()", "releaseSessionNotification()"),
+        ("fun cleanupOnDestroy(deferProcessCleanup: Boolean = false)", "internal fun BaseService.Interface.releaseDestroyedSession(deferProcessCleanup: Boolean)", "releaseDestroyedSession(deferProcessCleanup)"),
+    ):
+        pattern = r"(?ms)^        " + re.escape(signature) + r" \{\n.*?^        \}\n"
+        original = re.search(pattern, before)
+        if original is None:
+            raise SystemExit("Missing cleanup checkpoint: " + signature)
+        moved = "\n".join(line[8:] for line in original.group(0).rstrip().splitlines())
+        bodies.append(moved.replace(signature, moved_signature, 1))
+        if "        " + signature + " = " + call + "\n" not in service:
+            raise SystemExit("Cleanup forwarding changed: " + signature)
+    expected = "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.ktx.runOnDefaultDispatcher\nimport com.niefigger.hub.utils.DefaultNetworkListener\n\n/** Release the existing service's resources without changing its virtual lifecycle hooks. */\n" + "\n\n".join(bodies) + "\n"
+    if sources.get(SOURCE + "bg/ServiceResourceCleanup.kt", "") != expected:
+        raise SystemExit("Resource cleanup differs from reviewed extraction")
+    # Check the concrete destruction paths, including VPN's super.killProcesses
+    # and ROOT's deferred serialized native teardown.
+    for filename in ("VpnService.kt", "RootService.kt", "ProxyService.kt"):
+        path = SOURCE + "bg/" + filename
+        original = git("show", "49446ebaf5708ff2a743ab01c9819adb956df774:" + path)
+        for name in ("onDestroy", "killProcesses"):
+            block = re.search(r"(?ms)^    override fun " + name + r"\(\) \{\n.*?^    \}\n", original)
+            if block is not None and block.group(0) not in sources[path]:
+                raise SystemExit("Concrete cleanup hook changed: " + filename + ":" + name)
+    print("Resource cleanup boundary verified: teardown order, virtual hooks and deferred ROOT destruction")
 
 
 def main():
@@ -466,6 +501,7 @@ def main():
     verify_binder_callback_boundary(sources)
     verify_receiver_boundary(sources)
     verify_network_observation_boundary(sources)
+    verify_resource_cleanup_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

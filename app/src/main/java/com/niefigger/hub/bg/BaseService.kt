@@ -21,7 +21,6 @@ import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.ktx.*
 import com.niefigger.hub.plugin.PluginManager
-import com.niefigger.hub.utils.DefaultNetworkListener
 import kotlinx.coroutines.*
 import libcore.Libcore
 import com.niefigger.hub.Protocols
@@ -259,22 +258,7 @@ class BaseService {
 
         suspend fun beforeStopProcesses() {}
 
-        fun killProcesses() {
-            data.networkReconnectJob?.cancel()
-            data.networkReconnectJob = null
-            val listener = data.networkListenerKey
-            data.networkListenerKey = null
-            if (listener != null) runOnDefaultDispatcher {
-                DefaultNetworkListener.stop(listener)
-            }
-            try {
-                data.proxy?.close()
-            } finally {
-                val lock = wakeLock
-                wakeLock = null
-                if (lock?.isHeld == true) lock.release()
-            }
-        }
+        fun killProcesses() = releaseSessionProcesses()
 
         fun stopRunner(restart: Boolean = false, msg: String? = null) {
             if (this is RootService && Looper.myLooper() != Looper.getMainLooper()) {
@@ -367,34 +351,11 @@ class BaseService {
             }
         }
 
-        fun removeServiceNotification() {
-            val notification = data.notification
-            data.notification = null
-            try { notification?.destroy() } catch (e: Exception) { Logs.w(e) }
-        }
+        fun removeServiceNotification() = releaseSessionNotification()
 
         fun releaseServiceReceiver() = unregisterServiceEvents()
 
-        fun cleanupOnDestroy(deferProcessCleanup: Boolean = false) {
-            data.selectorSessionId = 0L
-            data.trafficHistory.setSession(0L)
-            data.restartAfterStop = false
-            data.nextRootStartWaiting = null
-            data.nextRootPolicyHandoff = null
-            data.networkReconnectJob?.cancel()
-            data.networkReconnectJob = null
-            data.connectingJob?.cancel()
-            removeServiceNotification()
-            releaseServiceReceiver()
-            if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
-            if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
-            if (!deferProcessCleanup && data.proxy != null) {
-                try { killProcesses() } catch (e: Exception) { Logs.w(e) }
-                data.proxy = null
-            }
-            data.changeState(State.Stopped)
-            data.binder.close()
-        }
+        fun cleanupOnDestroy(deferProcessCleanup: Boolean = false) = releaseDestroyedSession(deferProcessCleanup)
 
         fun persistStats() {
             // TODO NEW save app stats?
