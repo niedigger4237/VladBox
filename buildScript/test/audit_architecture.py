@@ -725,6 +725,44 @@ def verify_root_native_control(sources):
     print("Root native control verified: protocol envelope, request matching, shell path and exit codes")
 
 
+
+def verify_root_native_queries(sources):
+    """Preserve native health, PID ownership and cleanup evidence reads."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "f51914580201d444ff43c47ca0116f78c3377a38:" + path)
+    bodies = []
+    patterns = {
+        "line": r" = .+\n",
+        "catch": r" = runCatching \{\n.*?^    \}\.getOrNull\(\)\n",
+        "multi": r" =\n.*?(?=\n\n)",
+        "block": r" \{\n.*?^    \}\n",
+    }
+    for signature, moved_signature, forwarding, kind in (
+        ("internal fun health(): RootHealth", "internal fun readRootHealth(owner: String, control: (String, Long, Boolean) -> JsonObject?): RootHealth", "    internal fun health(): RootHealth = readRootHealth(OWNER, ::control)\n", "line"),
+        ("internal fun recoveryCorePid(pid: Int, mode: String): Int?", "internal fun readRootRecoveryCorePid(pid: Int, mode: String, owner: String, control: (String, Long, Boolean) -> JsonObject?): Int?", "    internal fun recoveryCorePid(pid: Int, mode: String): Int? = readRootRecoveryCorePid(pid, mode, OWNER, ::control)\n", "catch"),
+        ("internal fun sessionHealth(pid: Int, mode: String): RootHealth", "internal fun readRootSessionHealth(pid: Int, mode: String, owner: String, control: (String, Long, Boolean) -> JsonObject?): RootHealth", "    internal fun sessionHealth(pid: Int, mode: String): RootHealth = readRootSessionHealth(pid, mode, OWNER, ::control)\n", "multi"),
+        ("internal fun memoryCoreProcess(): RootMemoryPolicy.Process?", "internal fun readRootMemoryCoreProcess(owner: String, control: (String, Long, Boolean) -> JsonObject?): RootMemoryPolicy.Process?", "    internal fun memoryCoreProcess(): RootMemoryPolicy.Process? = readRootMemoryCoreProcess(OWNER, ::control)\n", "multi"),
+        ("fun phase(): String?", "internal fun readRootPhase(owner: String, control: (String, Long, Boolean) -> JsonObject?): String?", "    fun phase(): String? = readRootPhase(OWNER, ::control)\n", "catch"),
+        ("internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence", "internal fun readRootCleanupEvidence(file: String, owner: String): RootCleanupEvidence", "    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence = readRootCleanupEvidence(file, OWNER)\n", "block"),
+        ("internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int?", "internal fun RootDaemon.readOwnedSupervisorPid(bootOnly: Boolean, owner: String, control: (String, Long, Boolean) -> JsonObject?): Int?", "    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = readOwnedSupervisorPid(bootOnly, OWNER, ::control)\n", "catch"),
+    ):
+        # DOTALL only for multi-line bodies; single-line expression must not eat following methods.
+        flags = re.M if kind == "line" else re.M | re.S
+        match = re.search(r"^    " + re.escape(signature) + patterns[kind], baseline, flags)
+        if match is None:
+            raise SystemExit("Missing ROOT native query checkpoint: " + signature)
+        moved = "\n".join(line[4:] for line in match.group(0).rstrip().splitlines()).replace(signature, moved_signature, 1)
+        for old, new in (("OWNER", "owner"), ("telemetry = true", "true"), ("control(\"status\", 5000)", "control(\"status\", 5000, false)")):
+            moved = moved.replace(old, new)
+        bodies.append(moved)
+        if forwarding not in sources[path]:
+            raise SystemExit("ROOT native query forwarding changed: " + signature)
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\n\n/** Native read-only queries; the existing RootDaemon owns all lifecycle transitions and locks. */\n" + "\n\n".join(bodies) + "\n"
+    if sources.get(SOURCE + "bg/root/RootNativeQueries.kt", "") != expected:
+        raise SystemExit("ROOT native query semantics changed")
+    print("Root native queries verified: health, phase, recovery PID, memory, ownership and cleanup evidence")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -751,6 +789,7 @@ def main():
     verify_root_config_transforms(sources)
     verify_root_supervisor_config(sources)
     verify_root_native_control(sources)
+    verify_root_native_queries(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

@@ -277,20 +277,12 @@ object RootDaemon {
 
     // Never treat an inaccessible control socket, su timeout, or malformed
     // response as a confirmed crash. Paused service-control sessions are not failures.
-    internal fun health(): RootHealth = RootHealth.parse(control("status", 5000, telemetry = true), OWNER)
+    internal fun health(): RootHealth = readRootHealth(OWNER, ::control)
 
     /** A power hint may target only the currently running owned native cycle. */
-    internal fun recoveryCorePid(pid: Int, mode: String): Int? = runCatching {
-        if (pid <= 0) return@runCatching null
-        val result = control("status", 3000, telemetry = true) ?: return@runCatching null
-        if (RootHealth.parse(result, OWNER, pid, mode) != RootHealth.RUNNING) return@runCatching null
-        RootHealth.snapshot(result)?.get("corePid")?.takeUnless { it.isJsonNull }
-            ?.asInt?.takeIf { it > 0 }
-    }.getOrNull()
+    internal fun recoveryCorePid(pid: Int, mode: String): Int? = readRootRecoveryCorePid(pid, mode, OWNER, ::control)
 
-    internal fun sessionHealth(pid: Int, mode: String): RootHealth =
-        RootHealth.parse(control("status", 5000, telemetry = true), OWNER,
-            expectedPid = pid.takeIf { it > 0 }, expectedMode = mode)
+    internal fun sessionHealth(pid: Int, mode: String): RootHealth = readRootSessionHealth(pid, mode, OWNER, ::control)
 
     internal data class BootSession(
         val pid: Int, val mode: Mode, val waiting: Boolean,
@@ -425,8 +417,7 @@ object RootDaemon {
     }
 
     // Read-only PID hint from the pinned asteriskd control snapshot.
-    internal fun memoryCoreProcess(): RootMemoryPolicy.Process? =
-        RootMemoryPolicy.process(control("status", 3000, telemetry = true), OWNER)
+    internal fun memoryCoreProcess(): RootMemoryPolicy.Process? = readRootMemoryCoreProcess(OWNER, ::control)
 
     // Use the same lock as shutdown so a late watchdog cannot reinstall rules
     // after the session has been invalidated. Identity distinguishes restarts
@@ -999,14 +990,7 @@ object RootDaemon {
     private val controlBinary get() = File(libDir, "libasteriskd.so")
     fun status(): String = rootNativeStatus(controlBinary)
 
-    fun phase(): String? = runCatching {
-        val result = control("status", 5000, telemetry = true) ?: return null
-        if (result.get("code")?.asString != "ok") return null
-        val snapshot = RootHealth.snapshot(result) ?: return null
-        if (snapshot.get("owner")?.asString != OWNER ||
-            (snapshot.get("supervisorPid")?.asInt ?: 0) <= 0) return null
-        snapshot.get("phase")?.asString
-    }.getOrNull()
+    fun phase(): String? = readRootPhase(OWNER, ::control)
 
     private fun alive(): Boolean =
         RootShell.run("pgrep -x libasteriskd.so >/dev/null", timeoutMs = 3_000).ok
@@ -1023,14 +1007,7 @@ object RootDaemon {
      */
     // State is telemetry, not an ownership token. Never use its child PIDs
     // to kill processes or infer that an arbitrary kernel object is ours.
-    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence {
-        val path = RootShell.q(file)
-        val result = RootShell.run(
-            "if [ -L $path ]; then exit 1; elif [ -f $path ]; then cat $path; elif [ -e $path ]; then exit 1; else echo NF_STATE_ABSENT; fi",
-            timeoutMs = 5000,
-        )
-        return RootCleanupEvidence.parse(result.ok, result.out, OWNER)
-    }
+    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence = readRootCleanupEvidence(file, OWNER)
 
     private fun clearAppTetherRules(): Boolean {
         // Both families/guards must be attempted even when one fails.
@@ -1123,20 +1100,7 @@ object RootDaemon {
 
     /** Read-only discovery of a live process independent of profile/snapshot freshness.
      * A recovery Stop still verifies the identity again in the service process. */
-    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = runCatching {
-        val status = control("status", 5000) ?: return null
-        if (status.get("code")?.asString != "ok") return null
-        val snapshot = RootHealth.snapshot(status) ?: return null
-        val pid = snapshot.get("supervisorPid")?.asInt ?: return null
-        if (pid <= 0 || snapshot.get("owner")?.asString != OWNER ||
-            Mode.values().none { it.wire == snapshot.get("mode")?.asString }) return null
-        val bootPaths = listOf(RootBoot.bootConfigPath, RootBoot.runtimeBootConfigPath)
-        val paths = if (bootOnly) bootPaths else listOf(daemonConfigPath) + bootPaths
-        val owned = RootShell.read(
-            "tr '\\000' '\\n' </proc/$pid/cmdline | grep -Fx " +
-                paths.joinToString(" ") { "-e " + RootShell.q(it) }, timeoutMs = 3000)
-        pid.takeIf { owned.ok && owned.out.trim() in paths }
-    }.getOrNull()
+    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = readOwnedSupervisorPid(bootOnly, OWNER, ::control)
 
     /** A single bounded retry; never act on a replacement supervisor. */
     @Synchronized
