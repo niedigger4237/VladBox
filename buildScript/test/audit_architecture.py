@@ -681,8 +681,15 @@ def verify_root_config_transforms(sources):
     apk_start = expected_start.index("        // Validate APK files, not copies under /data/adb which the app UID cannot stat.\n")
     apk_end = expected_start.index("\n        preparePrivateRuntime()?.let { return it }", apk_start)
     expected_start = expected_start[:apk_start] + "        validateRootApkLibraries(mode) { libDir }?.let { return it }\n" + expected_start[apk_end:]
+    stage_start = expected_start.index("        val stage = File(NieFiggerHub.application.noBackupFilesDir, \"root-stage\").apply { mkdirs() }\n")
+    stage_end = expected_start.index("\n        mark(\"install and validate configs\")", stage_start)
+    stage_body = expected_start[stage_start:stage_end]
+    expected_stage = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\nimport java.io.File\n\n/** Stage and validate the live configuration only after prior-supervisor cleanup. */\ninternal fun RootDaemon.stageRootConfiguration(\n    mode: Mode, core: RootCore.Active, managed: Boolean, ipv6: Boolean,\n    stagedCorePath: String, tproxyPort: Int, effectiveConfig: String, baseConfig: String,\n    flowToken: String?, useMatcher: Boolean, daemonDownstreams: List<String>?,\n    dynamicDownstreams: DownstreamSnapshot?, serviceControl: JsonObject, gatewayDnsPort: Int?,\n    withLogFile: (String) -> String, mark: (String) -> Unit,\n): String? {\n" + "\n".join(line[4:] if line else line for line in stage_body.split("\n")) + "    return null\n}\n"
+    if sources.get(SOURCE + "bg/root/RootConfigurationStaging.kt", "") != expected_stage:
+        raise SystemExit("ROOT configuration staging changed beyond reviewed extraction")
+    expected_start = expected_start[:stage_start] + "        stageRootConfiguration(mode, core, managed, ipv6, stagedCorePath, tproxyPort,\n            effectiveConfig, baseConfig, flowToken, useMatcher, daemonDownstreams,\n            dynamicDownstreams, serviceControl, gatewayDnsPort, ::withLogFile, ::mark)?.let { return it }\n" + expected_start[stage_end:]
     if expected_start not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot and admission preparation")
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission and staging preparation")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
     if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
         raise SystemExit("ROOT boot publication/monitor transaction changed")
