@@ -192,25 +192,15 @@ class BaseService {
 
         override fun getSelectorSessionId(): Long =
             runBlocking(Dispatchers.Main.immediate) {
-                data?.takeIf { it.state == State.Connected && !it.destroyed }?.selectorSessionId ?: 0L
+                readSelectorSessionId(data)
             }
 
         override fun getDashboardSessionState(): LongArray =
             runBlocking(Dispatchers.Main.immediate) {
-                val owner = data
-                val state = owner?.state ?: State.Idle
-                val id = owner?.takeIf { state.connected && !it.destroyed }?.selectorSessionId ?: 0L
-                longArrayOf(state.ordinal.toLong(), id, android.os.SystemClock.elapsedRealtimeNanos())
+                readDashboardSessionState(data)
             }
 
-        private fun serviceControlSnapshot(): LongArray {
-            val owner = data?.takeUnless { it.destroyed }
-            return longArrayOf(
-                (owner?.state ?: State.Idle).ordinal.toLong(),
-                (owner?.rootHealth ?: RootHealth.UNKNOWN).ordinal.toLong(),
-                android.os.SystemClock.elapsedRealtimeNanos()
-            )
-        }
+        private fun serviceControlSnapshot(): LongArray = readServiceControlSnapshot(data)
 
         override fun getServiceControlSnapshot(): LongArray =
             runBlocking(Dispatchers.Main.immediate) { serviceControlSnapshot() }
@@ -227,22 +217,10 @@ class BaseService {
 
         override fun getDashboardTrafficHistory(sessionId: Long): LongArray =
             runBlocking(Dispatchers.Main.immediate) {
-                val current = data?.takeIf { it.state == State.Connected && !it.destroyed &&
-                    it.selectorSessionId == sessionId && sessionId != 0L }
-                current?.trafficHistory?.snapshot(sessionId, android.os.SystemClock.elapsedRealtime())
-                    ?: LongArray(0)
+                readDashboardTrafficHistory(data, sessionId)
             }
 
-        override fun getServicePssBytes(): Long {
-            // Measure the service's own address space on the Binder thread.
-            // Android throttles ActivityManager queries for other processes.
-            if (android.os.Binder.getCallingPid() == android.os.Process.myPid()) return -1L
-            return runCatching {
-                val info = android.os.Debug.MemoryInfo()
-                android.os.Debug.getMemoryInfo(info)
-                info.totalPss.toLong().takeIf { it > 0 }?.times(1024) ?: -1L
-            }.getOrDefault(-1L)
-        }
+        override fun getServicePssBytes(): Long = readServicePssBytes()
 
         override fun getDashboardProfiles(sessionId: Long): String =
             runBlocking(Dispatchers.Main.immediate) {
