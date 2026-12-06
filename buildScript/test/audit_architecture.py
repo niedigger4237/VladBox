@@ -852,6 +852,40 @@ def verify_root_tether_mailbox(sources):
     print("Root tether mailbox verified: unchanged admission, nonce-bound ACK, cleanup and state publication")
 
 
+
+def verify_root_tether_reconciliation(sources):
+    """Preserve app-owned rule repair and cleanup under existing session admission."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "99cf9dbce0cbdafde729af041fcb9699218bef45:" + path)
+    method = baseline.index("    internal fun reconcileTetherRules(")
+    start = baseline.index("        if (applied.blockIpv6) {", method)
+    end = baseline.index("\n    }\n", start)
+    original = baseline[start:end]
+    clear = re.search(r"(?ms)^    private fun clearAppTetherRules\(\): Boolean \{\n.*?^    \}\n", baseline)
+    if clear is None:
+        raise SystemExit("Missing app tether cleanup checkpoint")
+    def dedent(value):
+        return "\n".join(line[4:] for line in value.rstrip().splitlines())
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.ktx.Logs\n\n/** App-owned tether rules. Caller retains the original session monitor and ownership checks. */\ninternal fun reconcileRootTetherRules(applied: DownstreamSnapshot, observed: DownstreamSnapshot?, repairForward: Boolean) {\n" + dedent(original) + "\n}\n\n"
+    expected += dedent(clear.group(0)).replace("private fun clearAppTetherRules()", "internal fun clearRootTetherRules()", 1) + "\n"
+    if sources.get(SOURCE + "bg/root/RootTetherReconciliation.kt", "") != expected:
+        raise SystemExit("ROOT tether reconciliation or dual cleanup changed")
+    expected_owner = baseline.replace(original, "        reconcileRootTetherRules(applied, observed, repairForward)", 1)
+    def reconciliation_region(source):
+        start = source.index("    // Use the same lock as shutdown")
+        end = source.index("    private fun managedTunInbound", start)
+        return source[start:end]
+    if reconciliation_region(sources[path]) != reconciliation_region(expected_owner):
+        raise SystemExit("ROOT tether repair admission or monitor changed")
+    if "    private fun clearAppTetherRules(): Boolean = clearRootTetherRules()\n" not in sources[path]:
+        raise SystemExit("ROOT tether cleanup forwarding changed")
+    for name in ("RootTunForwarding.kt", "RootTetherIpv6Guard.kt"):
+        dependency = SOURCE + "bg/root/" + name
+        if sources.get(dependency) != git("show", "99cf9dbce0cbdafde729af041fcb9699218bef45:" + dependency):
+            raise SystemExit("ROOT tether rule implementation changed: " + name)
+    print("Root tether reconciliation verified: fresh owned-session admission, original repair order and both cleanup attempts")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -883,6 +917,7 @@ def main():
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)
     verify_root_tether_mailbox(sources)
+    verify_root_tether_reconciliation(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

@@ -332,12 +332,7 @@ object RootDaemon {
         // One fresh health check under the shutdown lock, not a cached result.
         if (expectedPid <= 0 || startedSupervisorPid != expectedPid || appliedDownstreams !== applied ||
             sessionHealth(expectedPid, mode.wire) != RootHealth.RUNNING) return
-        if (applied.blockIpv6) {
-            val names = (applied.names + observed?.names.orEmpty()).distinct()
-            if (!RootTetherIpv6Guard.ensure(names)) Logs.w("ROOT tether IPv6 guard: reconciliation failed")
-        }
-        if (repairForward && !RootTunForwarding.ensure(applied.names, applied.ipv6Enabled))
-            Logs.w("ROOT TUN forwarding: reconciliation pending")
+        reconcileRootTetherRules(applied, observed, repairForward)
     }
 
     private fun managedTunInbound(root: JsonObject): JsonObject? = findManagedRootTunInbound(root, TUN_DEVICE)
@@ -774,12 +769,7 @@ object RootDaemon {
     // to kill processes or infer that an arbitrary kernel object is ours.
     internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence = readRootCleanupEvidence(file, OWNER)
 
-    private fun clearAppTetherRules(): Boolean {
-        // Both families/guards must be attempted even when one fails.
-        val forwarding = RootTunForwarding.clear()
-        val ipv6 = RootTetherIpv6Guard.clear()
-        return forwarding && ipv6
-    }
+    private fun clearAppTetherRules(): Boolean = clearRootTetherRules()
 
     /** Prepare private directories without reading or importing legacy files. */
     internal fun preparePrivateRuntime(): String? =
