@@ -87,3 +87,7 @@ Follow-up inventory: rename eight private nekoboxAndroid registry/context helper
 ## Phase 11.6.1: historical decoder package
 
 Move LegacyPluginBean from com.niefigger.hub.proxy.neko to com.niefigger.hub.proxy.legacy and update the three known consumers (ProxyEntity, KryoConverters and UniversalFmt). Replace the ProxyEntity wildcard import with the explicit class import. Keep the stored Room column nekoBean, type 999, decoder method and historical plugin sentinel unchanged. No schema content or runtime behavior changes. Compatibility checks normalize the reviewed package relocation and compare the exact prior decoder and consumers. Keep old Android service/receiver bridges outside the new namespace; these are intentional upgrade contracts. No Android compile in this step.
+
+## Phase 11.6.2: protocol model and format layout
+
+Move AnyTLSBean/AnyTLSFmt, ShadowTLSBean/ShadowTLSFmt and ConfigBean from proxy subpackages to the corresponding fmt subpackages. Retain AnyTLSSettingsActivity, ShadowTLSSettingsActivity and ConfigSettingActivity with their existing fully qualified Android component names and explicit bean imports. Update production and test callers together. Leave the separate proxy.legacy decoder and preference binding layer intact. Verify exact source changes, manifest identity, serialization, Room schema hashes and all previous contracts. No protocol implementation, database column, type ID or serialized format changes. Android compilation remains pending.

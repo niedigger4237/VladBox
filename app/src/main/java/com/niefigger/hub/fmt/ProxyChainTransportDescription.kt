@@ -12,8 +12,8 @@ import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.ProxyChainTransportPolicy.Network
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
 
 internal fun describeChainTransport(profile: ProxyEntity): ProxyChainTransportPolicy.Hop =
     describeChainTransport(profile.requireBean(), "${profile.displayType()} (${profile.id})", profile.needExternal())

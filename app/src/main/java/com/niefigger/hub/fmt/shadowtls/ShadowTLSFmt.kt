@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy.shadowtls
+package com.niefigger.hub.fmt.shadowtls
 
 import com.niefigger.hub.fmt.v2ray.buildSingBoxOutboundTLS
 import com.niefigger.hub.SingBoxOptions

@@ -40,11 +40,11 @@ import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.*
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.anytls.buildSingBoxOutboundAnyTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
-import com.niefigger.hub.proxy.shadowtls.buildSingBoxOutboundShadowTLSBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.anytls.buildSingBoxOutboundAnyTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 import com.niefigger.hub.utils.JavaUtil.gson
 import com.niefigger.hub.utils.Util
 import com.niefigger.hub.utils.listByLineOrComma

@@ -1,5 +1,7 @@
 package com.niefigger.hub.proxy.config
 
+import com.niefigger.hub.fmt.config.ConfigBean
+
 import android.os.Bundle
 import androidx.preference.PreferenceDataStore
 import androidx.preference.PreferenceFragmentCompat

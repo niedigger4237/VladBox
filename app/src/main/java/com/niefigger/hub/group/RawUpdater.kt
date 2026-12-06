@@ -25,8 +25,8 @@ import com.niefigger.hub.fmt.v2ray.setTLS
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.ktx.*
 import libcore.Libcore
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.utils.Util
 import org.json.JSONArray
 import org.json.JSONObject

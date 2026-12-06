@@ -25,9 +25,9 @@ import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonExport
 import org.json.JSONObject
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
 import org.junit.Assert.*
 import org.junit.Test
 

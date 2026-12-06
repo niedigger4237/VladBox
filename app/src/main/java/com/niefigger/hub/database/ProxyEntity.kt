@@ -16,7 +16,7 @@ import com.niefigger.hub.fmt.mieru.toUri
 import com.niefigger.hub.fmt.naive.NaiveBean
 import com.niefigger.hub.fmt.naive.toUri
 import com.niefigger.hub.fmt.shadowsocks.*
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.socks.toUri
 import com.niefigger.hub.fmt.ssh.SSHBean
@@ -34,10 +34,10 @@ import com.niefigger.hub.ui.profile.*
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.SingBoxOptions.MultiplexOptions
 import com.niefigger.hub.SingBoxOptions.OutboundBrutalOptions
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity
-import com.niefigger.hub.proxy.anytls.toUri
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.anytls.toUri
+import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.proxy.config.ConfigSettingActivity
 import com.niefigger.hub.proxy.legacy.LegacyPluginBean
 import com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity

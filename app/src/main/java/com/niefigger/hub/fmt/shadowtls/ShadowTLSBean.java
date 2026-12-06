@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy.shadowtls;
+package com.niefigger.hub.fmt.shadowtls;
 
 import androidx.annotation.NonNull;
 

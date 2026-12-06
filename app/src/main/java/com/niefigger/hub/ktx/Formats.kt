@@ -15,7 +15,7 @@ import com.niefigger.hub.fmt.trojan.parseTrojan
 import com.niefigger.hub.fmt.tuic.parseTuic
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
-import com.niefigger.hub.proxy.anytls.parseAnytls
+import com.niefigger.hub.fmt.anytls.parseAnytls
 import com.niefigger.hub.utils.JavaUtil.gson
 import com.niefigger.hub.utils.Util
 import okhttp3.HttpUrl

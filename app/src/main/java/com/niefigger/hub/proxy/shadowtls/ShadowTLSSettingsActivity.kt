@@ -1,5 +1,7 @@
 package com.niefigger.hub.proxy.shadowtls
 
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
+
 import android.os.Bundle
 import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R

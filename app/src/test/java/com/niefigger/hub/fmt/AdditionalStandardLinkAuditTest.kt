@@ -4,8 +4,8 @@ import com.niefigger.hub.fmt.mieru.parseMieruSimple
 import com.niefigger.hub.fmt.mieru.toUri
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.trojan_go.toUri
-import com.niefigger.hub.proxy.anytls.parseAnytls
-import com.niefigger.hub.proxy.anytls.toUri
+import com.niefigger.hub.fmt.anytls.parseAnytls
+import com.niefigger.hub.fmt.anytls.toUri
 import java.util.Base64
 import org.junit.Assert.*
 import org.junit.Test

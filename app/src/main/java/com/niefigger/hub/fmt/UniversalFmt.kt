@@ -15,10 +15,10 @@ import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.proxy.legacy.LegacyPluginBean
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import java.io.ByteArrayOutputStream
 import java.util.Base64
 import java.util.zip.Deflater

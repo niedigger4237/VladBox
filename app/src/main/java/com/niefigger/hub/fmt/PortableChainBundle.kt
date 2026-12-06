@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
-import com.niefigger.hub.proxy.config.ConfigBean
+import com.niefigger.hub.fmt.config.ConfigBean
 
 /** Versioned, self-contained graph. Node indexes are package-local, never Room IDs.
  * Chain entries appear after their dependencies; order is ingress -> exit.

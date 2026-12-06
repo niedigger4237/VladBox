@@ -13,8 +13,8 @@ import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.XhttpExtra
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.anytls.validateAnyTlsShareExtras
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.anytls.validateAnyTlsShareExtras
 import com.niefigger.hub.fmt.trojan_go.validTrojanGoEncryption
 import com.niefigger.hub.fmt.socks.decodeLegacySocksBase64
 import org.json.JSONObject

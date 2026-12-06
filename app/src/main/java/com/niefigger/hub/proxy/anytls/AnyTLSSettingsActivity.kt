@@ -1,5 +1,7 @@
 package com.niefigger.hub.proxy.anytls
 
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+
 import android.os.Bundle
 import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R

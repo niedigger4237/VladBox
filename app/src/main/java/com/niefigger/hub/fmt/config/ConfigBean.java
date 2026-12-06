@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy.config;
+package com.niefigger.hub.fmt.config;
 
 import androidx.annotation.NonNull;
 

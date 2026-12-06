@@ -18,9 +18,9 @@ import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.widget.ProfileQrPayload
 import com.niefigger.hub.widget.QrRoundTripFixture
 import kotlinx.coroutines.runBlocking
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
-import com.niefigger.hub.proxy.config.ConfigBean
-import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import java.util.Base64
 import org.junit.Assert.*
 import org.junit.Test

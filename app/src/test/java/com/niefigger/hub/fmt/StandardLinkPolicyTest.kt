@@ -9,7 +9,7 @@ import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.proxy.anytls.AnyTLSBean
+import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import org.junit.Assert.*
 import org.junit.Test
 

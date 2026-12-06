@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy.anytls;
+package com.niefigger.hub.fmt.anytls;
 
 import androidx.annotation.NonNull;
 

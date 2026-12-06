@@ -6,6 +6,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 from rename_application import rename_application
+from protocol_layout_rebrand import MOVES, PROTOCOLS, ACTIVITIES, relocate_protocol_formats
 
 
 THEME_RENAMES = (('Theme.SagerNet', 'Theme.NieFiggerHub'), ('Theme_SagerNet', 'Theme_NieFiggerHub'), ('ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet', 'ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub'), ('ThemeOverlay_MaterialComponents_MaterialAlertDialog_SagerNet', 'ThemeOverlay_MaterialComponents_MaterialAlertDialog_NieFiggerHub'), ('Widget.MaterialComponents.Chip.Choice.SagerNet', 'Widget.MaterialComponents.Chip.Choice.NieFiggerHub'), ('Widget_MaterialComponents_Chip_Choice_SagerNet', 'Widget_MaterialComponents_Chip_Choice_NieFiggerHub'))
@@ -32,10 +33,11 @@ def rename_top_bar(content):
 
 def rename_legacy_bean(content):
     content = re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
-    return content.replace("com.niefigger.hub.proxy.neko.*",
+    content = content.replace("com.niefigger.hub.proxy.neko.*",
                            "com.niefigger.hub.proxy.legacy.LegacyPluginBean").replace(
         "com.niefigger.hub.proxy.neko", "com.niefigger.hub.proxy.legacy").replace(
         "proxy/neko/", "proxy/legacy/")
+    return relocate_protocol_formats(content)
 
 
 def rename_binder(content):
@@ -570,7 +572,7 @@ def verify_binder_identity():
             require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
     java = "app/src/main/java/com/niefigger/hub/"
     for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
-        require(read(java + name) == rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))),
+        require(read(java + name) == relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name)))),
                 "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -621,7 +623,7 @@ def verify_top_bar_identity():
     output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
     for entry in output.splitlines():
         path = entry.split(":", 1)[1]
-        require(read(rename_top_bar(path)) == rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path)))),
+        require(read(rename_top_bar(path)) == relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))),
                 "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -665,13 +667,13 @@ def verify_theme_identity():
         before = git("show", previous_ref + ":" + path)
         after = rename_themes(before)
         if before != after:
-            require(read(path) == rename_native_bridge(after), "Theme consumer changed beyond resource rename: " + path)
+            require(read(path) == relocate_protocol_formats(rename_native_bridge(after)), "Theme consumer changed beyond resource rename: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
                  "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
                  "app/src/main/java/com/niefigger/hub/Constants.kt"):
-        require(read(path) == rename_themes(git("show", previous_ref + ":" + path)),
+        require(read(path) == relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path))),
                 "Theme application or persisted settings changed: " + path)
     themes = ET.fromstring(read("app/src/main/res/values/themes.xml"))
     names = {style.get("name") for style in themes.findall("style")}
@@ -741,7 +743,7 @@ def verify_native_bridge_identity():
         before = git("show", previous + ":" + path)
         after = rename_native_bridge(before)
         if before != after or path == "libcore/nb4a.go":
-            require(read(rename_native_bridge(path)) == after,
+            require(read(rename_native_bridge(path)) == relocate_protocol_formats(after),
                     "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
     require(count >= 4, "Incomplete native bridge inventory")
@@ -831,6 +833,41 @@ def verify_legacy_package_identity():
     print("Legacy plugin package: exact decoder and three consumers verified; no old internal package references")
 
 
+
+def verify_protocol_format_layout():
+    previous = "8e73665c64bc11b2666ae66c41ca70cebacb0311"
+    root = "app/src/main/java/com/niefigger/hub/"
+    count = 0
+    for path in git("ls-tree", "-r", "--name-only", previous, "--", "app/src", "buildScript", "buildSrc", ".github/workflows").splitlines():
+        if path == "buildScript/test/verify_namespace_contract.py" or not path.endswith(
+                (".kt", ".java", ".kts", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".pro", ".gradle")):
+            continue
+        before = git("show", previous + ":" + path)
+        after = relocate_protocol_formats(before)
+        destination = relocate_protocol_formats(path)
+        if before != after or destination != path:
+            require(read(destination) == after, "Protocol model/format consumer changed beyond relocation: " + path)
+            count += 1
+    for old, new in MOVES.items():
+        require(not (ROOT / (root + old)).exists() and (ROOT / (root + new)).is_file(),
+                "Missing or duplicated relocated protocol format: " + old)
+    for name, (activity, bean) in ACTIVITIES.items():
+        path = root + "proxy/" + name + "/" + activity + ".kt"
+        require(read(path).startswith("package com.niefigger.hub.proxy." + name + "\n"),
+                "Android Activity identity changed: " + path)
+        require("import com.niefigger.hub.fmt." + name + "." + bean in read(path),
+                "Activity model import missing: " + path)
+    manifest = "app/src/main/AndroidManifest.xml"
+    require(read(manifest) == git("show", previous + ":" + manifest), "Activity manifest changed")
+    for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                    "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".yml", ".yaml", ".sh")):
+            continue
+        content = read(path)
+        require(relocate_protocol_formats(content) == content, "Stale protocol format reference: " + path)
+    print(f"Protocol format layout: five source moves, {count} files verified; three Activity identities unchanged")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -855,3 +892,4 @@ if __name__ == "__main__":
     verify_build_branding()
     verify_private_native_registry_names()
     verify_legacy_package_identity()
+    verify_protocol_format_layout()
