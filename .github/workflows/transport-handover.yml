@@ -10,6 +10,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ServiceCallbackRegistry.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceBinderQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt
+      - app/src/main/java/com/niefigger/hub/bg/ServiceNetworkMonitor.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceDashboardQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceSelectorQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceProfileSelection.kt

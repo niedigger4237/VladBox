@@ -421,6 +421,35 @@ def verify_receiver_boundary(sources):
         raise SystemExit("Receiver release forwarding changed")
     print("Receiver boundary verified: event protocol, idle state, registration and release")
 
+
+def verify_network_observation_boundary(sources):
+    """Preserve the session-scoped observer and all existing teardown paths."""
+    path = SOURCE + "bg/BaseService.kt"
+    before = git("show", "b2591af997037a582f80663481f9a95cbe704934:" + path)
+    service = sources[path]
+    match = re.search(r"(?ms)^        suspend fun preInit\(\) \{\n.*?^        \}\n", before)
+    if match is None:
+        raise SystemExit("Missing network observer baseline")
+    moved = "\n".join(line[8:] for line in match.group(0).rstrip().splitlines())
+    moved = moved.replace("suspend fun preInit()", "internal suspend fun BaseService.Interface.startNetworkObservation()", 1)
+    expected = "package com.niefigger.hub.bg\n\nimport android.net.Network\nimport android.net.NetworkCapabilities\nimport android.os.Build\nimport android.os.Handler\nimport android.os.Looper\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.proto.isRawCoreConfig\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.utils.DefaultNetworkListener\nimport kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext\n\n/** Observe the upstream for the current service session; lifecycle ownership stays in BaseService. */\n" + moved + "\n"
+    if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
+        raise SystemExit("Network observer differs from reviewed extraction")
+    if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
+        raise SystemExit("Network observer forwarding changed")
+    # Keep the original virtual preInit call, session ownership, cancellation and
+    # cleanup ordering. These checks are scoped until lifecycle extraction.
+    for name in ("killProcesses", "stopRunner", "cleanupOnDestroy", "startSessionUnlocked"):
+        pattern = r"(?ms)^        (?:private )?fun " + name + r"\(.*?\n.*?^        \}\n"
+        original = re.search(pattern, before)
+        if original is None or original.group(0) not in service:
+            raise SystemExit("Network lifecycle call/cleanup changed: " + name)
+    for field in ("var networkListenerKey: Any? = null", "var networkReconnectJob: Job? = null", "var upstreamInterfaceName: String?"):
+        if service.count(field) != 1:
+            raise SystemExit("Network field ownership changed: " + field)
+    print("Network observation boundary verified: exact observer, session ownership and lifecycle cleanup")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -436,6 +465,7 @@ def main():
     verify_selector_boundary(sources)
     verify_binder_callback_boundary(sources)
     verify_receiver_boundary(sources)
+    verify_network_observation_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
