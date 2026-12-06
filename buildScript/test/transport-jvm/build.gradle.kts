@@ -14,6 +14,11 @@ kotlin {
     sourceSets {
         main {
             kotlin.srcDir("../../../app/src/main/java")
+            // Pure Dashboard presentation and chain reorder policies.
+            kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicy.kt")
+            kotlin.include("com/niefigger/hub/ui/DashboardRulePolicy.kt")
+            kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTarget.kt")
+            kotlin.include("com/niefigger/hub/ui/compose/DashboardTrafficHistory.kt")
             // Storage and subscription coordination; real JVM filesystem and transaction tests.
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLease.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicy.kt")
@@ -76,6 +81,10 @@ kotlin {
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
+            kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicyTest.kt")
+            kotlin.include("com/niefigger/hub/ui/DashboardRulePolicyTest.kt")
+            kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt")
+            kotlin.include("com/niefigger/hub/ui/compose/DashboardTrafficHistoryTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt")
             kotlin.include("com/niefigger/hub/database/RouteProfileFenceTest.kt")
@@ -183,6 +192,10 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.group.SubscriptionSchedulePolicyTest")
         includeTestsMatching("com.niefigger.hub.database.RouteProfileFenceTest")
         includeTestsMatching("com.niefigger.hub.database.RouteSwitchTransactionTest")
+        includeTestsMatching("com.niefigger.hub.ui.DashboardConnectionPolicyTest")
+        includeTestsMatching("com.niefigger.hub.ui.DashboardRulePolicyTest")
+        includeTestsMatching("com.niefigger.hub.ui.compose.ChainReorderTargetTest")
+        includeTestsMatching("com.niefigger.hub.ui.compose.DashboardTrafficHistoryTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

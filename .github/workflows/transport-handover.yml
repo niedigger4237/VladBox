@@ -19,6 +19,14 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteProfileFenceTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteSwitchTransactionTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/DashboardConnectionPolicy.kt
+      - app/src/main/java/com/niefigger/hub/ui/DashboardRulePolicy.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ChainReorderTarget.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/DashboardTrafficHistory.kt
+      - app/src/test/java/com/niefigger/hub/ui/DashboardConnectionPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/DashboardRulePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/compose/DashboardTrafficHistoryTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**
