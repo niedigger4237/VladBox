@@ -33,7 +33,7 @@ import com.niefigger.hub.ktx.CreateExportDocument
 import com.niefigger.hub.ktx.ensureExportExtension
 import com.niefigger.hub.ktx.exportMimeType
 import com.niefigger.hub.ui.compose.HubTheme
-import com.niefigger.hub.ui.compose.VladTopAppBar
+import com.niefigger.hub.ui.compose.HubTopAppBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -131,7 +131,7 @@ open class NativeProtonFragment : ToolbarFragment() {
             setContent {
                 HubTheme {
                     Column(Modifier.fillMaxSize()) {
-                        VladTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
+                        HubTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
                         })
                         Box(Modifier.weight(1f).fillMaxWidth()) {

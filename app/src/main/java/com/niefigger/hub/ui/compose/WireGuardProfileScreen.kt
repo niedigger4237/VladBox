@@ -66,7 +66,7 @@ fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: (
     var section by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     androidx.activity.compose.BackHandler(enabled = section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        VladTopAppBar(
+        HubTopAppBar(
             title = section.ifEmpty { if (awg) "AmneziaWG" else "WireGuard" },
             onNavigation = onClose,
             onBack = { if (section.isNotEmpty()) section = "" else onClose() },

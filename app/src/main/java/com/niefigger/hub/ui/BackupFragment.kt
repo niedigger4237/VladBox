@@ -34,7 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.niefigger.hub.ui.compose.HubTheme
-import com.niefigger.hub.ui.compose.VladTopAppBar
+import com.niefigger.hub.ui.compose.HubTopAppBar
 import com.niefigger.hub.databinding.LayoutImportBinding
 import com.niefigger.hub.databinding.LayoutProgressBinding
 import com.niefigger.hub.ktx.*
@@ -96,7 +96,7 @@ class BackupFragment : NamedFragment() {
                 var busy by remember { mutableStateOf(false) }
                 var reset by rememberSaveable { mutableStateOf(false) }
                 Column(Modifier.fillMaxSize()) {
-                    VladTopAppBar(title = stringResource(R.string.backup), onNavigation = {
+                    HubTopAppBar(title = stringResource(R.string.backup), onNavigation = {
                         (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START)
                     })
                     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),

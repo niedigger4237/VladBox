@@ -39,7 +39,7 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
 import com.niefigger.hub.ui.compose.HubTheme
-import com.niefigger.hub.ui.compose.VladTopAppBar
+import com.niefigger.hub.ui.compose.HubTopAppBar
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.isInvisible
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -84,7 +84,7 @@ class AssetsActivity : ThemedActivity() {
             barParent.addView(host, barParent.indexOfChild(oldBar), LinearLayout.LayoutParams(-1, -2))
             host.setContent {
                 HubTheme {
-                    VladTopAppBar(
+                    HubTopAppBar(
                         title = getString(R.string.route_assets),
                         onNavigation = { finish() },
                         onBack = { finish() },

@@ -21,7 +21,7 @@ fun TrojanGoProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: Li
     }
     androidx.activity.compose.BackHandler(section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        VladTopAppBar(title = section.ifEmpty { "Trojan-Go" }, onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+        HubTopAppBar(title = section.ifEmpty { "Trojan-Go" }, onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
             var expanded by remember { mutableStateOf(false) }
             TextButton(onClick = onSave, enabled = valid) { Text("Save") }
             Box {

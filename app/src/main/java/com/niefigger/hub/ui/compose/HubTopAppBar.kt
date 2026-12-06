@@ -11,7 +11,7 @@ import com.niefigger.hub.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun VladTopAppBar(
+fun HubTopAppBar(
     title: String,
     subtitle: String? = null,
     onNavigation: () -> Unit,

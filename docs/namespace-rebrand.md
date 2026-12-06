@@ -57,3 +57,7 @@ Rename ISagerNetService and ISagerNetServiceCallback to IHubService and IHubServ
 ## Phase 11.4.5: historical plugin decoder
 
 NekoBean is a non-runnable legacy plugin profile decoder, not a supported transport. Rename the Java class to LegacyPluginBean, preserving TYPE_NEKO=999, the persisted Room column nekoBean, nekoDeserialize, serialized version/field order, plugin sentinel moe.matsuri.plugin.donotexist, old UI diagnostics and rejection of the type in runtime config and chains. Retain the old package segment for later package-structure review. The guard compares decoder, entity, converter, runtime rejection and presentation against the exact preceding source. All schema JSON blobs must remain identical. Historical backup/device runtime tests remain pending.
+
+## Phase 11.4.6: Compose top bar
+
+Rename VladTopAppBar to HubTopAppBar and update all callers. No visual, layout, navigation, menu or theme logic is changed. The guard compares the original component and every previous caller after exact identifier substitution. Remaining branding and resource names are inventoried for phase 11.5. Android compile and UI checks remain pending.

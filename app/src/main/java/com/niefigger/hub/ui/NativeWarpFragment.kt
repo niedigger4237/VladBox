@@ -25,7 +25,7 @@ import com.niefigger.hub.generator.warp.WarpScreen
 import com.niefigger.hub.generator.warp.WarpViewModel
 import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.compose.HubTheme
-import com.niefigger.hub.ui.compose.VladTopAppBar
+import com.niefigger.hub.ui.compose.HubTopAppBar
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -59,7 +59,7 @@ open class NativeWarpFragment : ToolbarFragment() {
             setContent {
                 HubTheme {
                     Column(Modifier.fillMaxSize()) {
-                        VladTopAppBar(title = getString(R.string.menu_warp), onNavigation = {
+                        HubTopAppBar(title = getString(R.string.menu_warp), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
                         })
                         Box(Modifier.weight(1f).fillMaxWidth()) {

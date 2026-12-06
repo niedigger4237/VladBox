@@ -15,7 +15,7 @@ fun installGroupHeader(fragment: GroupFragment, host: ComposeView) {
     host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     host.setContent {
         HubTheme {
-            VladTopAppBar(
+            HubTopAppBar(
                 title = stringResource(R.string.menu_group),
                 onNavigation = { fragment.activity.binding.drawerLayout.openDrawer(GravityCompat.START) },
                 extraActions = {

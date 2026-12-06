@@ -54,7 +54,7 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             parent.addView(host, parent.indexOfChild(oldBar), android.widget.LinearLayout.LayoutParams(-1, -2))
             host.setContent {
                 com.niefigger.hub.ui.compose.HubTheme {
-                    com.niefigger.hub.ui.compose.VladTopAppBar(
+                    com.niefigger.hub.ui.compose.HubTopAppBar(
                         title = getString(R.string.menu_about),
                         onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START)

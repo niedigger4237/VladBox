@@ -111,7 +111,7 @@ fun ChainProfileScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        VladTopAppBar(title = "Chain", onNavigation = onClose, onBack = onClose, extraActions = {
+        HubTopAppBar(title = "Chain", onNavigation = onClose, onBack = onClose, extraActions = {
             TextButton(onClick = onSave, enabled = valid) { Text("Save") }
             var expanded by remember { mutableStateOf(false) }
             Box {

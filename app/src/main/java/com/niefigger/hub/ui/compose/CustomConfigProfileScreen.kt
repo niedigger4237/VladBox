@@ -53,7 +53,7 @@ fun CustomConfigProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems
         }
     }
     Column(Modifier.fillMaxSize()) {
-        VladTopAppBar(title = "Custom Config",onNavigation = onClose,onBack = onClose,extraActions = {
+        HubTopAppBar(title = "Custom Config",onNavigation = onClose,onBack = onClose,extraActions = {
             TextButton(onClick = onSave,enabled = error == null) { Text("Save") }
             var expanded by remember { mutableStateOf(false) }
             Box {

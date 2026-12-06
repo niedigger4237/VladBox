@@ -27,7 +27,7 @@ import kotlinx.coroutines.withContext
 import com.niefigger.hub.R
 import com.niefigger.hub.ktx.*
 import com.niefigger.hub.ui.compose.HubTheme
-import com.niefigger.hub.ui.compose.VladTopAppBar
+import com.niefigger.hub.ui.compose.HubTopAppBar
 import libcore.Libcore
 import com.niefigger.hub.utils.SendLog
 
@@ -94,7 +94,7 @@ class LogcatFragment : ToolbarFragment() {
                 }
                 LaunchedEffect(logs.value) { scroll.scrollTo(scroll.maxValue) }
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {
-                    VladTopAppBar(title = getString(R.string.menu_log),
+                    HubTopAppBar(title = getString(R.string.menu_log),
                         onNavigation = { (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) },
                         extraActions = {
                             IconButton(onClick = { reloadSession() }, enabled = !busy.value) { Icon(painterResource(R.drawable.ic_baseline_refresh_24), getString(R.string.group_update)) }

@@ -22,7 +22,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
             parent.addView(host, parent.indexOfChild(oldBar), android.view.ViewGroup.LayoutParams(-1, -2))
             host.setContent {
                 com.niefigger.hub.ui.compose.HubTheme {
-                    com.niefigger.hub.ui.compose.VladTopAppBar(
+                    com.niefigger.hub.ui.compose.HubTopAppBar(
                         title = getString(R.string.settings),
                         onNavigation = { (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) }
                     )

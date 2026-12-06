@@ -8,6 +8,10 @@ import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
 
+def rename_top_bar(content):
+    return re.sub(r"\bVladTopAppBar\b", "HubTopAppBar", content)
+
+
 def rename_legacy_bean(content):
     return re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
 
@@ -253,7 +257,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content)))))
+        return rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -324,7 +328,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))), "Serialization source changed: " + destination)
+            require(actual == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -361,7 +365,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code)))))
+        return rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code))))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -435,7 +439,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + rename_legacy_bean(name)) == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))), "External plugin contract changed: " + name)
+        require(read(root + new + rename_legacy_bean(name)) == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected)))))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -457,7 +461,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))), "Application behavior changed")
+    require(actual == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -562,7 +566,7 @@ def verify_legacy_plugin_identity():
     for old in ("proxy/neko/NekoBean.java", "database/ProxyEntity.kt", "fmt/KryoConverters.java",
                 "fmt/ConfigBuilder.kt", "ui/ConfigurationFragment.kt", "database/BackupProfileGraph.kt"):
         require(read(root + rename_legacy_bean(old)) ==
-                rename_legacy_bean(git("show", previous_ref + ":" + root + old)),
+                rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old))),
                 "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
@@ -585,6 +589,27 @@ def verify_legacy_plugin_identity():
     print("LegacyPluginBean: original decoder, type 999, Room column and runtime rejection verified")
 
 
+
+def verify_top_bar_identity():
+    previous_ref = "7dde98906d4375369e3993cc9168a195c608117f"
+    root = "app/src/main/java/com/niefigger/hub/"
+    old = root + "ui/compose/VladTopAppBar.kt"
+    require(not (ROOT / old).exists(), "Old Compose top bar file remains")
+    # Verify every historical caller as well as the component definition.
+    output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
+    for entry in output.splitlines():
+        path = entry.split(":", 1)[1]
+        require(read(rename_top_bar(path)) == rename_top_bar(git("show", previous_ref + ":" + path)),
+                "Compose top bar or caller changed beyond rename: " + path)
+    for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
+            continue
+        require(not re.search(r"\bVladTopAppBar\b", read(source)),
+                "Unmigrated Compose top bar identifier: " + source)
+    print("HubTopAppBar: exact original implementation and all historical callers verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -601,3 +626,4 @@ if __name__ == "__main__":
     verify_database_identity()
     verify_binder_identity()
     verify_legacy_plugin_identity()
+    verify_top_bar_identity()

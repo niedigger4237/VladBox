@@ -87,7 +87,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             syncComposeBar()
             host.setContent {
                 com.niefigger.hub.ui.compose.HubTheme {
-                    com.niefigger.hub.ui.compose.VladTopAppBar(
+                    com.niefigger.hub.ui.compose.HubTopAppBar(
                         title = barTitle.value,
                         subtitle = barSubtitle.value,
                         onNavigation = { activity.binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) },
