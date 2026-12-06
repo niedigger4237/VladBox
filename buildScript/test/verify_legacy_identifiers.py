@@ -14,9 +14,10 @@ def grep(pattern, ref=None, scope=(), ignore_case=False):
     args = ["git", "-C", str(ROOT), "grep", "-I", "-E"]
     if ignore_case:
         args.append("-i")
+    args.extend(["-e", pattern])
     if ref:
         args.append(ref)
-    args.extend([pattern, "--", *scope])
+    args.extend(["--", *scope])
     result = subprocess.run(args, stdout=subprocess.PIPE, check=False, text=True, encoding="utf-8", errors="replace")
     if result.returncode not in (0, 1):
         raise SystemExit("git grep failed")
