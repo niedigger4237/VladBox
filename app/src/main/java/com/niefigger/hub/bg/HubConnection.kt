@@ -94,7 +94,7 @@ class HubConnection(
                 if (serviceCallback !== source || this@HubConnection.callback !== callback ||
                     eventAt <= lastStateEventAt) return@runOnMainDispatcher
                 lastStateEventAt = eventAt
-                DataStore.serviceState = s
+                ProcessRuntimeState.serviceState = s
                 callback.stateChangedWithSession(s, profileName, msg, sessionId)
             }
         }

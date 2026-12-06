@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.bg.root.RootDaemon
-import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.bg.proto.ProxyInstance
 import com.niefigger.hub.bg.proto.RootProxyInstance
 import com.niefigger.hub.database.ProxyEntity
@@ -79,7 +78,7 @@ open class RootService : Service(), BaseService.Interface {
             try {
                 awaitPreviousCleanup()
                 val cleaned = withContext(Dispatchers.IO + NonCancellable) {
-                    pid > 0 && DataStore.baseService == null && RootDaemon.recoverStop(pid)
+                    pid > 0 && ProcessRuntimeState.baseService == null && RootDaemon.recoverStop(pid)
                 }
                 if (!cleaned) error = getString(R.string.root_cleanup_unconfirmed)
             } catch (e: Exception) {

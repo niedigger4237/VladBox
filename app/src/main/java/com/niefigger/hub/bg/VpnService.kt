@@ -40,7 +40,7 @@ open class VpnService : BaseVpnService(),
     override var upstreamInterfaceName: String? = null
 
     override suspend fun startProcesses() {
-        DataStore.vpnService = this
+        ProcessRuntimeState.vpnService = this
         super.startProcesses() // launch proxy instance
     }
 

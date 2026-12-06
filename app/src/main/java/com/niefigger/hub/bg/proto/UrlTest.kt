@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg.proto
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.database.DataStore
 import kotlinx.coroutines.CancellationException
@@ -13,7 +14,7 @@ class UrlTest(private val service: IHubService? = null) {
     private val timeout = LATENCY_TEST_TIMEOUT_MS
 
     suspend fun doTest(profile: ProxyEntity): Int {
-        if (DataStore.serviceState.connected && service != null) {
+        if (ProcessRuntimeState.serviceState.connected && service != null) {
             val session = readService { service.selectorSessionId } ?: 0L
             if (session != 0L) {
                 val tag = readService { service.getSelectorProbeTag(session, profile.id) }.orEmpty()
@@ -41,7 +42,7 @@ class UrlTest(private val service: IHubService? = null) {
                 }
             }
         }
-        if (DataStore.serviceState.connected && profile.id == DataStore.currentProfile && !profile.isRawCoreConfig()) {
+        if (ProcessRuntimeState.serviceState.connected && profile.id == DataStore.currentProfile && !profile.isRawCoreConfig()) {
             // Even the same profile ID can reconnect while a probe is running.
             val binder = service
             val session = if (binder != null) readService { binder.selectorSessionId } else null

@@ -8,6 +8,14 @@ on:
     paths:
       - app/src/main/java/com/niefigger/hub/bg/BaseService.kt
       - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
+      - app/src/main/java/com/niefigger/hub/NativeInterface.kt
+      - app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt
+      - app/src/main/java/com/niefigger/hub/bg/HubConnection.kt
+      - app/src/main/java/com/niefigger/hub/bg/VpnService.kt
+      - app/src/main/java/com/niefigger/hub/bg/RootService.kt
+      - app/src/main/java/com/niefigger/hub/bg/SubscriptionUpdater.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/ClashLatency.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/UrlTest.kt
       - app/src/main/java/com/niefigger/hub/bg/core/**
       - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt

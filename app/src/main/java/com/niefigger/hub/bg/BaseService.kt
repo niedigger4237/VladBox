@@ -302,7 +302,7 @@ class BaseService {
             trafficHistory.setSession(if (s.connected) selectorSessionId else 0L)
             if (s == State.Connecting || s == State.Stopped || s == State.Idle) rootHealth = RootHealth.UNKNOWN
             state = s
-            DataStore.serviceState = s
+            ProcessRuntimeState.serviceState = s
             binder.stateChanged(s, msg)
         }
     }
@@ -658,8 +658,8 @@ class BaseService {
             if (this is VpnService) Logs.i("VPN service stop: state=${data.state}, restart=$restart, error=${msg != null}")
             data.networkReconnectJob?.cancel()
             data.networkReconnectJob = null
-            if (DataStore.baseService === this) DataStore.baseService = null
-            if (DataStore.vpnService === this) DataStore.vpnService = null
+            if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
+            if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
             this as Service
             data.changeState(State.Stopping)
             // Keep ROOT foreground until native cleanup completes. Other service
@@ -745,8 +745,8 @@ class BaseService {
             data.connectingJob?.cancel()
             removeServiceNotification()
             releaseServiceReceiver()
-            if (DataStore.baseService === this) DataStore.baseService = null
-            if (DataStore.vpnService === this) DataStore.vpnService = null
+            if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
+            if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
             if (!deferProcessCleanup && data.proxy != null) {
                 try { killProcesses() } catch (e: Exception) { Logs.w(e) }
                 data.proxy = null
@@ -978,7 +978,7 @@ class BaseService {
         private fun startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int {
             val data = data
             if (data.destroyed || data.state != State.Stopped) return Service.START_NOT_STICKY
-            DataStore.baseService = this
+            ProcessRuntimeState.baseService = this
             data.restartAfterStop = false
             data.adoptionInProgress = adoptOnly
             data.cancelPendingBoot = false

@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg.proto
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.net.Uri
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.TAG_PROXY
@@ -143,7 +144,7 @@ internal suspend fun activeProfileDelay(
     sameSession: suspend () -> Boolean = { true }
 ): Int {
     suspend fun verify() {
-        if (!DataStore.serviceState.connected || expectedProfile <= 0 ||
+        if (!ProcessRuntimeState.serviceState.connected || expectedProfile <= 0 ||
             DataStore.currentProfile != expectedProfile || !sameSession())
             throw ActiveProfileChangedException()
     }

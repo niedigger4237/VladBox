@@ -9,7 +9,6 @@ import androidx.work.PeriodicWorkRequest
 import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteWorkManager
 import com.niefigger.hub.R
-import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.group.SubscriptionSchedulePolicy
@@ -71,7 +70,7 @@ object SubscriptionUpdater {
                     val subscription = profile.subscription ?: continue
                     if (profile.type != com.niefigger.hub.GroupType.SUBSCRIPTION ||
                         subscription.autoUpdate != true ||
-                        (subscription.updateWhenConnectedOnly == true && !DataStore.serviceState.connected) ||
+                        (subscription.updateWhenConnectedOnly == true && !ProcessRuntimeState.serviceState.connected) ||
                         !SubscriptionSchedulePolicy.isDue(
                             SubscriptionSchedulePolicy.Entry(subscription.autoUpdateDelay, subscription.lastUpdated.toLong()),
                             System.currentTimeMillis() / 1000L

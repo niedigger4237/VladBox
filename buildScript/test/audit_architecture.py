@@ -241,12 +241,24 @@ def report_runtime_state_references(sources):
     print("Runtime inventory is lexical, not a semantic read/write or thread analysis.")
 
 
+
+def verify_migrated_runtime_consumers(sources):
+    """Background and JNI consumers no longer use the compatibility bridge."""
+    pattern = re.compile(r"\bDataStore\s*\.\s*(?:serviceState|vpnService|baseService|runningTest)\b")
+    for path, source in sorted(sources.items()):
+        if path.startswith(SOURCE + "bg/") or path == SOURCE + "NativeInterface.kt":
+            if pattern.search(source):
+                raise SystemExit("Stale runtime access through DataStore: " + path)
+    print("Runtime consumers verified: bg and native bridge bypass DataStore runtime accessors")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
     verify_traffic_boundary(sources)
     verify_core_boundary(sources)
     verify_runtime_state_boundary(sources)
+    verify_migrated_runtime_consumers(sources)
     report_runtime_state_references(sources)
     verify_profile_editor_boundary(sources)
     verify_private_binder_contract()

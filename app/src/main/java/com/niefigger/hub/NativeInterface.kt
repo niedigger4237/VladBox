@@ -1,5 +1,6 @@
 package com.niefigger.hub
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.Build
@@ -21,13 +22,13 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
     //  libbox interface
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        DataStore.vpnService?.protect(fd)
+        ProcessRuntimeState.vpnService?.protect(fd)
     }
 
     // Called only for direct WG/AWG UDP listener sockets in the embedded core.
     // Duplicate the fd: ParcelFileDescriptor owns its copy, not the native socket.
     override fun bindAndroidWireGuardSocket(fd: Int) {
-        val vpn = DataStore.vpnService ?: return
+        val vpn = ProcessRuntimeState.vpnService ?: return
         val network = NieFiggerHub.underlyingNetwork
         if (network == null) {
             // Initial startup may precede the first physical network callback.
@@ -43,17 +44,17 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
             network.bindSocket(copy.fileDescriptor)
         }
         if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
-        if (NieFiggerHub.underlyingNetwork != network || DataStore.vpnService !== vpn) {
+        if (NieFiggerHub.underlyingNetwork != network || ProcessRuntimeState.vpnService !== vpn) {
             throw IOException("WG socket network changed during bind")
         }
         Logs.i("VPN WireGuard socket: bound and protected on network=$network")
     }
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
-        if (DataStore.vpnService == null) {
+        if (ProcessRuntimeState.vpnService == null) {
             throw Exception("no VpnService")
         }
-        return DataStore.vpnService!!.startVpn(singTunOptionsJson, tunPlatformOptionsJson).toLong()
+        return ProcessRuntimeState.vpnService!!.startVpn(singTunOptionsJson, tunPlatformOptionsJson).toLong()
     }
 
     override fun useProcFS(): Boolean {
