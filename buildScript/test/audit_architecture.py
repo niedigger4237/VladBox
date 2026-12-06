@@ -415,7 +415,7 @@ def verify_receiver_boundary(sources):
         raise SystemExit("Service receiver forwarding changed")
     if "internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode\n        var closeReceiverRegistered = false" not in service:
         raise SystemExit("Receiver state ownership/default changed")
-    if "com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()\n            registerServiceEvents(data)\n" not in service:
+    if "com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()\n    registerServiceEvents(data)\n" not in sources.get(SOURCE + "bg/ServiceSessionLifecycle.kt", ""):
         raise SystemExit("Service receiver registration moved relative to boot policy")
     if "        fun releaseServiceReceiver() = unregisterServiceEvents()\n" not in service:
         raise SystemExit("Receiver release forwarding changed")
@@ -437,13 +437,7 @@ def verify_network_observation_boundary(sources):
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
         raise SystemExit("Network observer forwarding changed")
-    # Cleanup bodies and their forwarding methods are now checked by the cleanup boundary.
-    # Keep the original virtual preInit call and stop orchestration until session extraction.
-    for name in ("stopRunner", "startSessionUnlocked"):
-        pattern = r"(?ms)^        (?:private )?fun " + name + r"\(.*?\n.*?^        \}\n"
-        original = re.search(pattern, before)
-        if original is None or original.group(0) not in service:
-            raise SystemExit("Network lifecycle call/cleanup changed: " + name)
+    # Start/stop call sites and cleanup ordering are checked by the session and cleanup boundaries.
     for field in ("var networkListenerKey: Any? = null", "var networkReconnectJob: Job? = null", "var upstreamInterfaceName: String?"):
         if service.count(field) != 1:
             raise SystemExit("Network field ownership changed: " + field)
@@ -485,6 +479,47 @@ def verify_resource_cleanup_boundary(sources):
     print("Resource cleanup boundary verified: teardown order, virtual hooks and deferred ROOT destruction")
 
 
+
+def verify_session_lifecycle_boundary(sources):
+    """Keep the original start/stop orchestration, private gate and virtual hooks."""
+    path = SOURCE + "bg/BaseService.kt"
+    before = git("show", "d94fb5981999aa420e61df6f94bc1a518d31f133:" + path)
+    service = sources[path]
+    def block(signature):
+        match = re.search(r"(?ms)^        " + re.escape(signature) + r" \{\n.*?^        \}\n", before)
+        if match is None:
+            raise SystemExit("Missing lifecycle baseline: " + signature)
+        return match.group(0)
+    def dedent(value):
+        return "\n".join(line[8:] for line in value.rstrip().splitlines())
+    stop = block("fun stopRunner(restart: Boolean = false, msg: String? = null)")
+    start = block("private fun startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int")
+    unlocked = block("private fun startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int")
+    entry = re.search(r"(?ms)^        "+re.escape("fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int")+r" =\n.*?^            \)\n", before)
+    if entry is None:
+        raise SystemExit("Missing start entry baseline")
+    parts = (
+        dedent(stop).replace("fun stopRunner(restart: Boolean = false, msg: String? = null)", "internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: String?)", 1).replace("this@Interface", "this@stopServiceSession"),
+        dedent(entry.group(0)).replace("fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int", "internal fun BaseService.Interface.startServiceSession(intent: Intent?): Int", 1),
+        dedent("        // Called only on service Main, by Android or by a verified ROOT reload.\n" + start).replace("private fun startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int", "private fun BaseService.Interface.startSession(adoptOnly: Boolean = false, waitForBoot: Boolean = false): Int", 1),
+        dedent(unlocked).replace("private fun startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int", "private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int", 1).replace("this@Interface", "this@startSessionUnlocked"),
+    )
+    expected = "package com.niefigger.hub.bg\n\nimport android.app.Service\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Looper\nimport android.widget.Toast\nimport com.niefigger.hub.BootReceiver\nimport com.niefigger.hub.R\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.root.RootHealth\nimport com.niefigger.hub.bg.root.RootLifecyclePolicy\nimport com.niefigger.hub.bg.root.ServiceControl\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.HubDatabase\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.plugin.PluginManager\nimport kotlinx.coroutines.*\nimport java.net.UnknownHostException\n\n/** Start/stop orchestration for the existing Android service and its single session owner. */\n" + "\n\n".join(parts) + "\n"
+    if sources.get(SOURCE + "bg/ServiceSessionLifecycle.kt", "") != expected:
+        raise SystemExit("Session lifecycle differs from reviewed extraction")
+    for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
+        if forwarding not in service:
+            raise SystemExit("Session lifecycle forwarding changed")
+    if "private fun startSession" in service:
+        raise SystemExit("Duplicate session start gate")
+    for name in ("VpnService.kt", "RootService.kt", "ProxyService.kt"):
+        path = SOURCE + "bg/" + name
+        original = git("show", "d94fb5981999aa420e61df6f94bc1a518d31f133:" + path)
+        if sources[path] != original:
+            raise SystemExit("Concrete service changed during lifecycle extraction: " + name)
+    print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -502,6 +537,7 @@ def main():
     verify_receiver_boundary(sources)
     verify_network_observation_boundary(sources)
     verify_resource_cleanup_boundary(sources)
+    verify_session_lifecycle_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
