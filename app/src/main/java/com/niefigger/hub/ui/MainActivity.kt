@@ -90,7 +90,7 @@ class MainActivity : ThemedActivity(),
             com.niefigger.hub.ui.compose.installHubDrawer(this, params)
         } else {
         if (themeResId !in intArrayOf(
-                R.style.Theme_SagerNet_Black
+                R.style.Theme_NieFiggerHub_Black
             )
         ) {
             navigation = binding.navView

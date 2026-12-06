@@ -51,54 +51,54 @@ object Theme {
 
     fun getTheme(theme: Int): Int {
         return when (theme) {
-            RED -> R.style.Theme_SagerNet_Red
-            PINK -> R.style.Theme_SagerNet
-            PINK_SSR -> R.style.Theme_SagerNet_Pink_SSR
-            PURPLE -> R.style.Theme_SagerNet_Purple
-            DEEP_PURPLE -> R.style.Theme_SagerNet_DeepPurple
-            INDIGO -> R.style.Theme_SagerNet_Indigo
-            BLUE -> R.style.Theme_SagerNet_Blue
-            LIGHT_BLUE -> R.style.Theme_SagerNet_LightBlue
-            CYAN -> R.style.Theme_SagerNet_Cyan
-            TEAL -> R.style.Theme_SagerNet_Teal
-            GREEN -> R.style.Theme_SagerNet_Green
-            LIGHT_GREEN -> R.style.Theme_SagerNet_LightGreen
-            LIME -> R.style.Theme_SagerNet_Lime
-            YELLOW -> R.style.Theme_SagerNet_Yellow
-            AMBER -> R.style.Theme_SagerNet_Amber
-            ORANGE -> R.style.Theme_SagerNet_Orange
-            DEEP_ORANGE -> R.style.Theme_SagerNet_DeepOrange
-            BROWN -> R.style.Theme_SagerNet_Brown
-            GREY -> R.style.Theme_SagerNet_Grey
-            BLUE_GREY -> R.style.Theme_SagerNet_BlueGrey
-            BLACK -> R.style.Theme_SagerNet_Black
+            RED -> R.style.Theme_NieFiggerHub_Red
+            PINK -> R.style.Theme_NieFiggerHub
+            PINK_SSR -> R.style.Theme_NieFiggerHub_Pink_SSR
+            PURPLE -> R.style.Theme_NieFiggerHub_Purple
+            DEEP_PURPLE -> R.style.Theme_NieFiggerHub_DeepPurple
+            INDIGO -> R.style.Theme_NieFiggerHub_Indigo
+            BLUE -> R.style.Theme_NieFiggerHub_Blue
+            LIGHT_BLUE -> R.style.Theme_NieFiggerHub_LightBlue
+            CYAN -> R.style.Theme_NieFiggerHub_Cyan
+            TEAL -> R.style.Theme_NieFiggerHub_Teal
+            GREEN -> R.style.Theme_NieFiggerHub_Green
+            LIGHT_GREEN -> R.style.Theme_NieFiggerHub_LightGreen
+            LIME -> R.style.Theme_NieFiggerHub_Lime
+            YELLOW -> R.style.Theme_NieFiggerHub_Yellow
+            AMBER -> R.style.Theme_NieFiggerHub_Amber
+            ORANGE -> R.style.Theme_NieFiggerHub_Orange
+            DEEP_ORANGE -> R.style.Theme_NieFiggerHub_DeepOrange
+            BROWN -> R.style.Theme_NieFiggerHub_Brown
+            GREY -> R.style.Theme_NieFiggerHub_Grey
+            BLUE_GREY -> R.style.Theme_NieFiggerHub_BlueGrey
+            BLACK -> R.style.Theme_NieFiggerHub_Black
             else -> getTheme(defaultTheme())
         }
     }
 
     fun getDialogTheme(theme: Int): Int {
         return when (theme) {
-            RED -> R.style.Theme_SagerNet_Dialog_Red
-            PINK -> R.style.Theme_SagerNet_Dialog
-            PINK_SSR -> R.style.Theme_SagerNet_Dialog_Pink_SSR
-            PURPLE -> R.style.Theme_SagerNet_Dialog_Purple
-            DEEP_PURPLE -> R.style.Theme_SagerNet_Dialog_DeepPurple
-            INDIGO -> R.style.Theme_SagerNet_Dialog_Indigo
-            BLUE -> R.style.Theme_SagerNet_Dialog_Blue
-            LIGHT_BLUE -> R.style.Theme_SagerNet_Dialog_LightBlue
-            CYAN -> R.style.Theme_SagerNet_Dialog_Cyan
-            TEAL -> R.style.Theme_SagerNet_Dialog_Teal
-            GREEN -> R.style.Theme_SagerNet_Dialog_Green
-            LIGHT_GREEN -> R.style.Theme_SagerNet_Dialog_LightGreen
-            LIME -> R.style.Theme_SagerNet_Dialog_Lime
-            YELLOW -> R.style.Theme_SagerNet_Dialog_Yellow
-            AMBER -> R.style.Theme_SagerNet_Dialog_Amber
-            ORANGE -> R.style.Theme_SagerNet_Dialog_Orange
-            DEEP_ORANGE -> R.style.Theme_SagerNet_Dialog_DeepOrange
-            BROWN -> R.style.Theme_SagerNet_Dialog_Brown
-            GREY -> R.style.Theme_SagerNet_Dialog_Grey
-            BLUE_GREY -> R.style.Theme_SagerNet_Dialog_BlueGrey
-            BLACK -> R.style.Theme_SagerNet_Dialog_Black
+            RED -> R.style.Theme_NieFiggerHub_Dialog_Red
+            PINK -> R.style.Theme_NieFiggerHub_Dialog
+            PINK_SSR -> R.style.Theme_NieFiggerHub_Dialog_Pink_SSR
+            PURPLE -> R.style.Theme_NieFiggerHub_Dialog_Purple
+            DEEP_PURPLE -> R.style.Theme_NieFiggerHub_Dialog_DeepPurple
+            INDIGO -> R.style.Theme_NieFiggerHub_Dialog_Indigo
+            BLUE -> R.style.Theme_NieFiggerHub_Dialog_Blue
+            LIGHT_BLUE -> R.style.Theme_NieFiggerHub_Dialog_LightBlue
+            CYAN -> R.style.Theme_NieFiggerHub_Dialog_Cyan
+            TEAL -> R.style.Theme_NieFiggerHub_Dialog_Teal
+            GREEN -> R.style.Theme_NieFiggerHub_Dialog_Green
+            LIGHT_GREEN -> R.style.Theme_NieFiggerHub_Dialog_LightGreen
+            LIME -> R.style.Theme_NieFiggerHub_Dialog_Lime
+            YELLOW -> R.style.Theme_NieFiggerHub_Dialog_Yellow
+            AMBER -> R.style.Theme_NieFiggerHub_Dialog_Amber
+            ORANGE -> R.style.Theme_NieFiggerHub_Dialog_Orange
+            DEEP_ORANGE -> R.style.Theme_NieFiggerHub_Dialog_DeepOrange
+            BROWN -> R.style.Theme_NieFiggerHub_Dialog_Brown
+            GREY -> R.style.Theme_NieFiggerHub_Dialog_Grey
+            BLUE_GREY -> R.style.Theme_NieFiggerHub_Dialog_BlueGrey
+            BLACK -> R.style.Theme_NieFiggerHub_Dialog_Black
             else -> getDialogTheme(defaultTheme())
         }
     }

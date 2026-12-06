@@ -1,6 +1,6 @@
 <resources>
     <!-- Base application theme. -->
-    <style name="Theme.SagerNet" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.NieFiggerHub" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/niefiger_background</item>
         <item name="android:colorBackground">@color/niefiger_background</item>
         <item name="colorSurface">@color/niefiger_surface</item>
@@ -38,7 +38,7 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
 
-        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.SagerNet</item>
+        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.NieFiggerHub</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.NieFigger.Small</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.NieFigger.Medium</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.NieFigger.Large</item>
@@ -48,16 +48,16 @@
         </item>
 
         <item name="alertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub
         </item>
 
         <item name="materialAlertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub
         </item>
 
     </style>
 
-    <style name="Theme.SagerNet.Dialog" parent="Theme.Material3.DayNight.Dialog.Alert">
+    <style name="Theme.NieFiggerHub.Dialog" parent="Theme.Material3.DayNight.Dialog.Alert">
         <item name="colorSurface">@color/niefiger_surface</item>
         <item name="colorSecondary">?attr/colorPrimary</item>
         <item name="colorControlActivated">?attr/colorPrimary</item>
@@ -92,18 +92,18 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
 
-        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.SagerNet</item>
+        <item name="chipStyle">@style/Widget.MaterialComponents.Chip.Choice.NieFiggerHub</item>
 
         <item name="itemShapeAppearance">
             @style/ShapeAppearance.MaterialComponents.MediumComponent
         </item>
 
         <item name="alertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub
         </item>
 
         <item name="materialAlertDialogTheme">
-            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet
+            @style/ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub
         </item>
 
         <item name="windowFixedHeightMajor" type="dimen">95%</item>
@@ -128,7 +128,7 @@
         <item name="android:textStyle">bold</item>
     </style>
 
-    <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <style name="ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub" parent="ThemeOverlay.Material3.MaterialAlertDialog">
         <item name="buttonBarPositiveButtonStyle">
             @style/Widget.MaterialComponents.Button.TextButton.Dialog.Primary
         </item>
@@ -148,7 +148,7 @@
         <item name="android:textColor">?primaryOrTextPrimary</item>
     </style>
 
-    <style name="Widget.MaterialComponents.Chip.Choice.SagerNet" parent="Widget.Material3.Chip.Filter">
+    <style name="Widget.MaterialComponents.Chip.Choice.NieFiggerHub" parent="Widget.Material3.Chip.Filter">
         <item name="textStartPadding">30dp</item>
         <item name="textEndPadding">30dp</item>
         <item name="chipBackgroundColor">@color/chip_background</item>
@@ -157,7 +157,7 @@
         <item name="rippleColor">@color/chip_ripple_color</item>
     </style>
 
-    <style name="Theme.SagerNet.Pink_SSR">
+    <style name="Theme.NieFiggerHub.Pink_SSR">
         <item name="colorPrimary">@color/color_pink_ssr</item>
         <item name="colorPrimaryDark">@color/color_pink_ssr</item>
         <item name="colorAccent">@color/material_pink_accent_200</item>
@@ -165,7 +165,7 @@
         <item name="colorMaterial300">@color/color_pink_ssr</item>
     </style>
 
-    <style name="Theme.SagerNet.Amber">
+    <style name="Theme.NieFiggerHub.Amber">
         <item name="colorPrimary">@color/material_amber_500</item>
         <item name="colorPrimaryDark">@color/material_amber_700</item>
         <item name="colorAccent">@color/material_amber_accent_200</item>
@@ -173,7 +173,7 @@
         <item name="colorMaterial300">@color/material_amber_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Blue">
+    <style name="Theme.NieFiggerHub.Blue">
         <item name="colorPrimary">@color/material_blue_500</item>
         <item name="colorPrimaryDark">@color/material_blue_700</item>
         <item name="colorAccent">@color/material_blue_accent_200</item>
@@ -181,7 +181,7 @@
         <item name="colorMaterial300">@color/material_blue_300</item>
     </style>
 
-    <style name="Theme.SagerNet.BlueGrey">
+    <style name="Theme.NieFiggerHub.BlueGrey">
         <item name="colorPrimary">@color/material_blue_grey_500</item>
         <item name="colorPrimaryDark">@color/material_blue_grey_700</item>
         <item name="colorAccent">@color/material_blue_grey_200</item>
@@ -189,7 +189,7 @@
         <item name="colorMaterial300">@color/material_blue_grey_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Brown">
+    <style name="Theme.NieFiggerHub.Brown">
         <item name="colorPrimary">@color/material_brown_500</item>
         <item name="colorPrimaryDark">@color/material_brown_700</item>
         <item name="colorAccent">@color/material_brown_200</item>
@@ -197,7 +197,7 @@
         <item name="colorMaterial300">@color/material_brown_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Cyan">
+    <style name="Theme.NieFiggerHub.Cyan">
         <item name="colorPrimary">@color/material_cyan_500</item>
         <item name="colorPrimaryDark">@color/material_cyan_700</item>
         <item name="colorAccent">@color/material_cyan_accent_200</item>
@@ -205,7 +205,7 @@
         <item name="colorMaterial300">@color/material_cyan_300</item>
     </style>
 
-    <style name="Theme.SagerNet.DeepOrange">
+    <style name="Theme.NieFiggerHub.DeepOrange">
         <item name="colorPrimary">@color/material_deep_orange_500</item>
         <item name="colorPrimaryDark">@color/material_deep_orange_700</item>
         <item name="colorAccent">@color/material_deep_orange_accent_200</item>
@@ -213,7 +213,7 @@
         <item name="colorMaterial300">@color/material_deep_orange_300</item>
     </style>
 
-    <style name="Theme.SagerNet.DeepPurple">
+    <style name="Theme.NieFiggerHub.DeepPurple">
         <item name="colorPrimary">@color/material_deep_purple_500</item>
         <item name="colorPrimaryDark">@color/material_deep_purple_700</item>
         <item name="colorAccent">@color/material_deep_purple_accent_200</item>
@@ -221,7 +221,7 @@
         <item name="colorMaterial300">@color/material_deep_purple_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Green">
+    <style name="Theme.NieFiggerHub.Green">
         <item name="colorPrimary">@color/material_green_500</item>
         <item name="colorPrimaryDark">@color/material_green_700</item>
         <item name="colorAccent">@color/material_green_accent_200</item>
@@ -229,7 +229,7 @@
         <item name="colorMaterial300">@color/material_green_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Grey">
+    <style name="Theme.NieFiggerHub.Grey">
         <item name="colorPrimary">@color/material_grey_500</item>
         <item name="colorPrimaryDark">@color/material_grey_700</item>
         <item name="colorAccent">@color/material_grey_200</item>
@@ -237,7 +237,7 @@
         <item name="colorMaterial300">@color/material_grey_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Indigo">
+    <style name="Theme.NieFiggerHub.Indigo">
         <item name="colorPrimary">@color/material_indigo_500</item>
         <item name="colorPrimaryDark">@color/material_indigo_700</item>
         <item name="colorAccent">@color/material_indigo_accent_200</item>
@@ -245,7 +245,7 @@
         <item name="colorMaterial300">@color/material_indigo_300</item>
     </style>
 
-    <style name="Theme.SagerNet.LightBlue">
+    <style name="Theme.NieFiggerHub.LightBlue">
         <item name="colorPrimary">@color/material_light_blue_500</item>
         <item name="colorPrimaryDark">@color/material_light_blue_700</item>
         <item name="colorAccent">@color/material_light_blue_accent_200</item>
@@ -253,7 +253,7 @@
         <item name="colorMaterial300">@color/material_light_blue_300</item>
     </style>
 
-    <style name="Theme.SagerNet.LightGreen">
+    <style name="Theme.NieFiggerHub.LightGreen">
         <item name="colorPrimary">@color/material_light_green_500</item>
         <item name="colorPrimaryDark">@color/material_light_green_700</item>
         <item name="colorAccent">@color/material_light_green_accent_200</item>
@@ -261,7 +261,7 @@
         <item name="colorMaterial300">@color/material_light_green_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Lime">
+    <style name="Theme.NieFiggerHub.Lime">
         <item name="colorPrimary">@color/material_lime_500</item>
         <item name="colorPrimaryDark">@color/material_lime_700</item>
         <item name="colorAccent">@color/material_lime_accent_200</item>
@@ -269,7 +269,7 @@
         <item name="colorMaterial300">@color/material_lime_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Orange">
+    <style name="Theme.NieFiggerHub.Orange">
         <item name="colorPrimary">@color/material_orange_500</item>
         <item name="colorPrimaryDark">@color/material_orange_700</item>
         <item name="colorAccent">@color/material_orange_accent_200</item>
@@ -277,7 +277,7 @@
         <item name="colorMaterial300">@color/material_orange_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Purple">
+    <style name="Theme.NieFiggerHub.Purple">
         <item name="colorPrimary">@color/material_purple_500</item>
         <item name="colorPrimaryDark">@color/material_purple_700</item>
         <item name="colorAccent">@color/material_purple_accent_200</item>
@@ -285,7 +285,7 @@
         <item name="colorMaterial300">@color/material_purple_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Red">
+    <style name="Theme.NieFiggerHub.Red">
         <item name="colorPrimary">@color/material_red_500</item>
         <item name="colorPrimaryDark">@color/material_red_700</item>
         <item name="colorAccent">@color/material_red_accent_200</item>
@@ -293,7 +293,7 @@
         <item name="colorMaterial300">@color/material_red_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Teal">
+    <style name="Theme.NieFiggerHub.Teal">
         <item name="colorPrimary">@color/material_teal_500</item>
         <item name="colorPrimaryDark">@color/material_teal_700</item>
         <item name="colorAccent">@color/material_teal_accent_200</item>
@@ -301,7 +301,7 @@
         <item name="colorMaterial300">@color/material_teal_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Yellow">
+    <style name="Theme.NieFiggerHub.Yellow">
         <item name="colorPrimary">@color/material_yellow_500</item>
         <item name="colorPrimaryDark">@color/material_yellow_700</item>
         <item name="colorAccent">@color/material_yellow_accent_200</item>
@@ -310,7 +310,7 @@
         <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Amber">
+    <style name="Theme.NieFiggerHub.Dialog.Amber">
         <item name="colorPrimary">@color/material_amber_500</item>
         <item name="colorPrimaryDark">@color/material_amber_700</item>
         <item name="colorAccent">@color/material_amber_accent_200</item>
@@ -318,7 +318,7 @@
         <item name="colorMaterial300">@color/material_amber_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Blue">
+    <style name="Theme.NieFiggerHub.Dialog.Blue">
         <item name="colorPrimary">@color/material_blue_500</item>
         <item name="colorPrimaryDark">@color/material_blue_700</item>
         <item name="colorAccent">@color/material_blue_accent_200</item>
@@ -326,7 +326,7 @@
         <item name="colorMaterial300">@color/material_blue_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.BlueGrey">
+    <style name="Theme.NieFiggerHub.Dialog.BlueGrey">
         <item name="colorPrimary">@color/material_blue_grey_500</item>
         <item name="colorPrimaryDark">@color/material_blue_grey_700</item>
         <item name="colorAccent">@color/material_blue_grey_200</item>
@@ -334,7 +334,7 @@
         <item name="colorMaterial300">@color/material_blue_grey_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Brown">
+    <style name="Theme.NieFiggerHub.Dialog.Brown">
         <item name="colorPrimary">@color/material_brown_500</item>
         <item name="colorPrimaryDark">@color/material_brown_700</item>
         <item name="colorAccent">@color/material_brown_200</item>
@@ -342,7 +342,7 @@
         <item name="colorMaterial300">@color/material_brown_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Cyan">
+    <style name="Theme.NieFiggerHub.Dialog.Cyan">
         <item name="colorPrimary">@color/material_cyan_500</item>
         <item name="colorPrimaryDark">@color/material_cyan_700</item>
         <item name="colorAccent">@color/material_cyan_accent_200</item>
@@ -350,7 +350,7 @@
         <item name="colorMaterial300">@color/material_cyan_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.DeepOrange">
+    <style name="Theme.NieFiggerHub.Dialog.DeepOrange">
         <item name="colorPrimary">@color/material_deep_orange_500</item>
         <item name="colorPrimaryDark">@color/material_deep_orange_700</item>
         <item name="colorAccent">@color/material_deep_orange_accent_200</item>
@@ -358,7 +358,7 @@
         <item name="colorMaterial300">@color/material_deep_orange_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.DeepPurple">
+    <style name="Theme.NieFiggerHub.Dialog.DeepPurple">
         <item name="colorPrimary">@color/material_deep_purple_500</item>
         <item name="colorPrimaryDark">@color/material_deep_purple_700</item>
         <item name="colorAccent">@color/material_deep_purple_accent_200</item>
@@ -366,7 +366,7 @@
         <item name="colorMaterial300">@color/material_deep_purple_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Green">
+    <style name="Theme.NieFiggerHub.Dialog.Green">
         <item name="colorPrimary">@color/material_green_500</item>
         <item name="colorPrimaryDark">@color/material_green_700</item>
         <item name="colorAccent">@color/material_green_accent_200</item>
@@ -374,7 +374,7 @@
         <item name="colorMaterial300">@color/material_green_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Grey">
+    <style name="Theme.NieFiggerHub.Dialog.Grey">
         <item name="colorPrimary">@color/material_grey_500</item>
         <item name="colorPrimaryDark">@color/material_grey_700</item>
         <item name="colorAccent">@color/material_grey_200</item>
@@ -382,7 +382,7 @@
         <item name="colorMaterial300">@color/material_grey_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Indigo">
+    <style name="Theme.NieFiggerHub.Dialog.Indigo">
         <item name="colorPrimary">@color/material_indigo_500</item>
         <item name="colorPrimaryDark">@color/material_indigo_700</item>
         <item name="colorAccent">@color/material_indigo_accent_200</item>
@@ -390,7 +390,7 @@
         <item name="colorMaterial300">@color/material_indigo_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.LightBlue">
+    <style name="Theme.NieFiggerHub.Dialog.LightBlue">
         <item name="colorPrimary">@color/material_light_blue_500</item>
         <item name="colorPrimaryDark">@color/material_light_blue_700</item>
         <item name="colorAccent">@color/material_light_blue_accent_200</item>
@@ -398,7 +398,7 @@
         <item name="colorMaterial300">@color/material_light_blue_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.LightGreen">
+    <style name="Theme.NieFiggerHub.Dialog.LightGreen">
         <item name="colorPrimary">@color/material_light_green_500</item>
         <item name="colorPrimaryDark">@color/material_light_green_700</item>
         <item name="colorAccent">@color/material_light_green_accent_200</item>
@@ -406,7 +406,7 @@
         <item name="colorMaterial300">@color/material_light_green_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Lime">
+    <style name="Theme.NieFiggerHub.Dialog.Lime">
         <item name="colorPrimary">@color/material_lime_500</item>
         <item name="colorPrimaryDark">@color/material_lime_700</item>
         <item name="colorAccent">@color/material_lime_accent_200</item>
@@ -414,7 +414,7 @@
         <item name="colorMaterial300">@color/material_lime_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Orange">
+    <style name="Theme.NieFiggerHub.Dialog.Orange">
         <item name="colorPrimary">@color/material_orange_500</item>
         <item name="colorPrimaryDark">@color/material_orange_700</item>
         <item name="colorAccent">@color/material_orange_accent_200</item>
@@ -422,7 +422,7 @@
         <item name="colorMaterial300">@color/material_orange_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Purple">
+    <style name="Theme.NieFiggerHub.Dialog.Purple">
         <item name="colorPrimary">@color/material_purple_500</item>
         <item name="colorPrimaryDark">@color/material_purple_700</item>
         <item name="colorAccent">@color/material_purple_accent_200</item>
@@ -430,7 +430,7 @@
         <item name="colorMaterial300">@color/material_purple_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Red">
+    <style name="Theme.NieFiggerHub.Dialog.Red">
         <item name="colorPrimary">@color/material_red_500</item>
         <item name="colorPrimaryDark">@color/material_red_700</item>
         <item name="colorAccent">@color/material_red_accent_200</item>
@@ -438,7 +438,7 @@
         <item name="colorMaterial300">@color/material_red_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Pink_SSR">
+    <style name="Theme.NieFiggerHub.Dialog.Pink_SSR">
         <item name="colorPrimary">@color/color_pink_ssr</item>
         <item name="colorPrimaryDark">@color/color_pink_ssr</item>
         <item name="colorAccent">@color/material_pink_accent_200</item>
@@ -446,7 +446,7 @@
         <item name="colorMaterial300">@color/color_pink_ssr</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Teal">
+    <style name="Theme.NieFiggerHub.Dialog.Teal">
         <item name="colorPrimary">@color/material_teal_500</item>
         <item name="colorPrimaryDark">@color/material_teal_700</item>
         <item name="colorAccent">@color/material_teal_accent_200</item>
@@ -454,7 +454,7 @@
         <item name="colorMaterial300">@color/material_teal_300</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Yellow">
+    <style name="Theme.NieFiggerHub.Dialog.Yellow">
         <item name="colorPrimary">@color/material_yellow_500</item>
         <item name="colorPrimaryDark">@color/material_yellow_700</item>
         <item name="colorAccent">@color/material_yellow_accent_200</item>
@@ -463,7 +463,7 @@
         <item name="colorOnPrimarySurface">@color/black</item>
     </style>
 
-    <style name="Theme.SagerNet.Black">
+    <style name="Theme.NieFiggerHub.Black">
         <item name="colorPrimary">@color/color_ng_black_primary</item>
         <item name="colorPrimaryDark">@color/color_ng_black_primary</item>
         <item name="colorAccent">@color/color_ng_black_accent</item>
@@ -480,7 +480,7 @@
         <item name="primaryOrTextPrimary">?android:textColorPrimary</item>
     </style>
 
-    <style name="Theme.SagerNet.Dialog.Black">
+    <style name="Theme.NieFiggerHub.Dialog.Black">
         <item name="colorPrimary">@color/color_ng_black_primary</item>
         <item name="colorPrimaryDark">@color/color_ng_black_primary</item>
         <item name="colorAccent">@color/color_ng_black_accent</item>

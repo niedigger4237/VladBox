@@ -8,6 +8,15 @@ import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
 
+THEME_RENAMES = (('Theme.SagerNet', 'Theme.NieFiggerHub'), ('Theme_SagerNet', 'Theme_NieFiggerHub'), ('ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet', 'ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub'), ('ThemeOverlay_MaterialComponents_MaterialAlertDialog_SagerNet', 'ThemeOverlay_MaterialComponents_MaterialAlertDialog_NieFiggerHub'), ('Widget.MaterialComponents.Chip.Choice.SagerNet', 'Widget.MaterialComponents.Chip.Choice.NieFiggerHub'), ('Widget_MaterialComponents_Chip_Choice_SagerNet', 'Widget_MaterialComponents_Chip_Choice_NieFiggerHub'))
+
+
+def rename_themes(content):
+    for old, new in THEME_RENAMES:
+        content = content.replace(old, new)
+    return content
+
+
 def rename_top_bar(content):
     return re.sub(r"\bVladTopAppBar\b", "HubTopAppBar", content)
 
@@ -143,7 +152,7 @@ def verify_upgrade_bridges():
         require(not any(n.get(ANDROID + "name") == new_name for n in manifest.iter(tag)),
                 "Duplicate implementation component: " + new_name)
         def normalized(node):
-            attrs = dict(node.attrib)
+            attrs = {key: rename_themes(value) for key, value in node.attrib.items()}
             if node.tag == tag:
                 attrs[ANDROID + "name"] = old_name
             return node.tag, attrs, [normalized(child) for child in node]
@@ -257,7 +266,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))
+        return rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content)))))))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -328,7 +337,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))), "Serialization source changed: " + destination)
+            require(actual == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -365,7 +374,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code))))))
+        return rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code)))))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -439,7 +448,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + rename_legacy_bean(name)) == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected)))))), "External plugin contract changed: " + name)
+        require(read(root + new + rename_legacy_bean(name)) == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -461,7 +470,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))), "Application behavior changed")
+    require(actual == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -566,7 +575,7 @@ def verify_legacy_plugin_identity():
     for old in ("proxy/neko/NekoBean.java", "database/ProxyEntity.kt", "fmt/KryoConverters.java",
                 "fmt/ConfigBuilder.kt", "ui/ConfigurationFragment.kt", "database/BackupProfileGraph.kt"):
         require(read(root + rename_legacy_bean(old)) ==
-                rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old))),
+                rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old)))),
                 "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
@@ -599,7 +608,7 @@ def verify_top_bar_identity():
     output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
     for entry in output.splitlines():
         path = entry.split(":", 1)[1]
-        require(read(rename_top_bar(path)) == rename_top_bar(git("show", previous_ref + ":" + path)),
+        require(read(rename_top_bar(path)) == rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))),
                 "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -631,6 +640,44 @@ def verify_build_metadata_identity():
     print("Build metadata: identical values, signing setup and version policy; renamed project and file verified")
 
 
+
+def verify_theme_identity():
+    previous_ref = "97b04e2b122572fdddeed97bb97adb3e408c2903"
+    # Enumerate every previously referenced internal style, including XML and
+    # generated Kotlin R.style names; compare complete sources, not just counts.
+    count = 0
+    for path in git("ls-tree", "-r", "--name-only", previous_ref, "--", "app/src").splitlines():
+        if not path.endswith((".xml", ".kt", ".java")):
+            continue
+        before = git("show", previous_ref + ":" + path)
+        after = rename_themes(before)
+        if before != after:
+            require(read(path) == after, "Theme consumer changed beyond resource rename: " + path)
+            count += 1
+    for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
+                 "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
+                 "app/src/main/java/com/niefigger/hub/Constants.kt"):
+        require(read(path) == rename_themes(git("show", previous_ref + ":" + path)),
+                "Theme application or persisted settings changed: " + path)
+    themes = ET.fromstring(read("app/src/main/res/values/themes.xml"))
+    names = {style.get("name") for style in themes.findall("style")}
+    require(len([name for name in names if name.startswith("Theme.NieFiggerHub")]) == 42,
+            "Activity/dialog color palette count changed")
+    require("ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub" in names and
+            "Widget.MaterialComponents.Chip.Choice.NieFiggerHub" in names,
+            "Missing renamed Material overlay/widget")
+    theme = read("app/src/main/java/com/niefigger/hub/utils/Theme.kt")
+    require(len(re.findall(r"R\.style\.Theme_NieFiggerHub\b|R\.style\.Theme_NieFiggerHub_", theme)) == 42,
+            "Theme resource mapping count changed")
+    for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                    ".github/workflows").split("\0"):
+        if not path.endswith((".xml", ".kt", ".java", ".kts", ".pro", ".yml", ".yaml", ".sh")):
+            continue
+        require(rename_themes(read(path)) == read(path), "Stale theme resource identifier: " + path)
+    print(f"Theme resource identity: {count} source files, 42 activity/dialog palettes and 2 overlays/widgets verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -649,3 +696,4 @@ if __name__ == "__main__":
     verify_legacy_plugin_identity()
     verify_top_bar_identity()
     verify_build_metadata_identity()
+    verify_theme_identity()

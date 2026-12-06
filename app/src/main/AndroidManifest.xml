@@ -308,7 +308,7 @@
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
-            android:theme="@style/Theme.SagerNet.Dialog" />
+            android:theme="@style/Theme.NieFiggerHub.Dialog" />
 
         <service
             android:name="io.nekohasekai.sagernet.bg.ProxyService"

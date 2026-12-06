@@ -65,3 +65,7 @@ Rename VladTopAppBar to HubTopAppBar and update all callers. No visual, layout, 
 ## Phase 11.5.1: build metadata identity
 
 Rename nb4a.properties to hub.properties without modifying its bytes; update tracked consumers and set the Gradle root project name to NieFiggerHub. Application ID, versions and signing setup remain exactly the same. Historical documentation is not rewritten. The guard verifies original metadata and exact Gradle/Helpers content with the reviewed filename/project substitutions. Native host ABI, libcore and theme/resource names are reviewed separately. Compilation is still pending.
+
+## Phase 11.5.2: XML theme resource identity
+
+Rename internal Theme.SagerNet and associated Material overlay/widget names to NieFiggerHub, including generated R.style references. Retain all 42 activity/dialog style declarations, inheritance, colors, dimensions and resource contents; keep Theme.kt numeric palette IDs, default PINK_SSR, night mode, persisted appTheme/nightTheme keys, Compose HubTheme and DynamicColors behavior. No functional change to the existing theme selection logic. Guard compares complete historical resource consumers and manifest references after the exact resource rename. Resource compilation and device appearance validation remain pending.
