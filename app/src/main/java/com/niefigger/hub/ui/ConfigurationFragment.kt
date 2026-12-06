@@ -88,6 +88,7 @@ import com.niefigger.hub.ktx.startFilesForResult
 import com.niefigger.hub.ktx.tryToShow
 import com.niefigger.hub.plugin.PluginManager
 import com.niefigger.hub.ui.profile.ChainSettingsActivity
+import com.niefigger.hub.ui.profile.settingIntent
 import com.niefigger.hub.ui.profile.HttpSettingsActivity
 import com.niefigger.hub.ui.profile.HysteriaSettingsActivity
 import com.niefigger.hub.ui.profile.MieruSettingsActivity

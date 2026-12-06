@@ -105,11 +105,65 @@ def verify_core_boundary(sources):
     print("Core boundary verified: active-service lookup is outside core adapters")
 
 
+
+def verify_profile_editor_boundary(sources):
+    """Preserve the tested entity and editor mapping except for the UI extraction."""
+    entity_path = SOURCE + "database/ProxyEntity.kt"
+    editor_path = SOURCE + "ui/profile/ProfileEditorIntent.kt"
+    before = git("show", BASELINE + ":" + entity_path)
+    method = re.search(r"(?ms)^    fun settingIntent\(ctx: Context, isSubscription: Boolean\): Intent \{\n.*?^    }\n\n", before)
+    if method is None:
+        raise SystemExit("Missing baseline profile editor route")
+    old_imports = (
+        "android.content.Context", "android.content.Intent", PREFIX + ".ui.profile.*",
+        PREFIX + ".proxy.anytls.AnyTLSSettingsActivity",
+        PREFIX + ".proxy.config.ConfigSettingActivity",
+        PREFIX + ".proxy.shadowtls.ShadowTLSSettingsActivity",
+    )
+    expected = before[:method.start()] + before[method.end():]
+    for name in old_imports:
+        line = "import " + name + "\n"
+        if expected.count(line) != 1:
+            raise SystemExit("Unexpected baseline editor import: " + name)
+        expected = expected.replace(line, "")
+    entity = sources[entity_path]
+    if entity != expected:
+        raise SystemExit("ProxyEntity changed beyond reviewed editor extraction")
+    if any(target.startswith(PREFIX + ".ui.") or target.endswith("Activity")
+           for target in IMPORT.findall(entity)):
+        raise SystemExit("ProxyEntity must not depend on UI editors")
+    editor = sources.get(editor_path, "")
+    moved = "\n".join(line[4:] for line in method.group(0).rstrip().splitlines())
+    moved = moved.replace("fun settingIntent(", "internal fun ProxyEntity.settingIntent(")
+    moved = re.sub(r"\b(TYPE_[A-Z_]+)(?= ->)", r"ProxyEntity.\1", moved)
+    if not editor.endswith(moved + "\n"):
+        raise SystemExit("Profile editor Activity mapping or Intent extras changed")
+    if len(re.findall(r"ProxyEntity\.TYPE_\w+ ->", moved)) != 16:
+        raise SystemExit("Incomplete profile editor route inventory")
+    owner = PREFIX + ".ui.profile"
+    for path, source in sources.items():
+        if path == editor_path or not re.search(r"\bsettingIntent\s*\(", source):
+            continue
+        if PACKAGE.search(source).group(1) != owner and not (
+                owner + ".settingIntent" in IMPORT.findall(source) or owner + ".*" in IMPORT.findall(source)):
+            raise SystemExit("Missing UI profile editor route import: " + path)
+    # Component identities and extra keys are external contracts, not navigation implementation.
+    manifest_path = "app/src/main/AndroidManifest.xml"
+    if (ROOT / manifest_path).read_text(encoding="utf-8") != git("show", BASELINE + ":" + manifest_path):
+        raise SystemExit("Android component manifest changed")
+    settings = sources[SOURCE + "ui/profile/ProfileSettingsActivity.kt"]
+    for contract in ('const val EXTRA_PROFILE_ID = "id"', 'const val EXTRA_IS_SUBSCRIPTION = "sub"'):
+        if contract not in settings:
+            raise SystemExit("Profile editor extra key changed: " + contract)
+    print("Profile editor boundary verified: exact entity minus navigation; 16 routes and Intent extras unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
     verify_traffic_boundary(sources)
     verify_core_boundary(sources)
+    verify_profile_editor_boundary(sources)
     verify_private_binder_contract()
     current = measure(sources)
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
