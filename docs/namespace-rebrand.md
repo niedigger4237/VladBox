@@ -53,3 +53,7 @@ Rename SagerDatabase to HubDatabase, including the generated migration class ref
 ## Phase 11.4.4: private Binder interface identities
 
 Rename ISagerNetService and ISagerNetServiceCallback to IHubService and IHubServiceCallback in one atomic change. Preserve ordered method declarations, oneway flags, callback registration, numeric connection IDs, data types and both parcel layouts. The private Binder descriptors intentionally change with the interface names; both endpoints belong to the same APK and all registered VPN/ROOT/proxy services are non-exported. Historical service actions and manifest components remain stable. Existing checks now normalize the reviewed interface rename, and the dedicated guard compares both endpoints with the exact preceding implementation. Generated AIDL code and live Binder behavior still need Android compilation and device testing.
+
+## Phase 11.4.5: historical plugin decoder
+
+NekoBean is a non-runnable legacy plugin profile decoder, not a supported transport. Rename the Java class to LegacyPluginBean, preserving TYPE_NEKO=999, the persisted Room column nekoBean, nekoDeserialize, serialized version/field order, plugin sentinel moe.matsuri.plugin.donotexist, old UI diagnostics and rejection of the type in runtime config and chains. Retain the old package segment for later package-structure review. The guard compares decoder, entity, converter, runtime rejection and presentation against the exact preceding source. All schema JSON blobs must remain identical. Historical backup/device runtime tests remain pending.

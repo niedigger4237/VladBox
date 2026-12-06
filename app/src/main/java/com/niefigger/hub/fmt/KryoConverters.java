@@ -28,7 +28,7 @@ import com.niefigger.hub.fmt.wireguard.WireGuardBean;
 import com.niefigger.hub.ktx.KryosKt;
 import com.niefigger.hub.ktx.Logs;
 import com.niefigger.hub.proxy.config.ConfigBean;
-import com.niefigger.hub.proxy.neko.NekoBean;
+import com.niefigger.hub.proxy.neko.LegacyPluginBean;
 import com.niefigger.hub.utils.JavaUtil;
 
 public class KryoConverters {
@@ -225,9 +225,9 @@ public class KryoConverters {
     }
 
     @TypeConverter
-    public static NekoBean nekoDeserialize(byte[] bytes) {
+    public static LegacyPluginBean nekoDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;
-        return deserialize(new NekoBean(), bytes);
+        return deserialize(new LegacyPluginBean(), bytes);
     }
 
     @TypeConverter

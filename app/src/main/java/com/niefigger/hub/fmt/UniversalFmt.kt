@@ -17,7 +17,7 @@ import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.proxy.anytls.AnyTLSBean
 import com.niefigger.hub.proxy.config.ConfigBean
-import com.niefigger.hub.proxy.neko.NekoBean
+import com.niefigger.hub.proxy.neko.LegacyPluginBean
 import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
 import java.io.ByteArrayOutputStream
 import java.util.Base64
@@ -99,7 +99,7 @@ internal object SnProfileSchema {
         "tuic" to Entry(4, ::TuicBean),
         "anytls" to Entry(3, ::AnyTLSBean),
         "shadowtls" to Entry(0, ::ShadowTLSBean),
-        "neko" to Entry(0, ::NekoBean),
+        "neko" to Entry(0, ::LegacyPluginBean),
         "config" to Entry(0, ::ConfigBean)
     )
 }

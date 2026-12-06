@@ -12,7 +12,7 @@ import com.niefigger.hub.fmt.AbstractBean;
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.ktx.Logs;
 
-public class NekoBean extends AbstractBean {
+public class LegacyPluginBean extends AbstractBean {
 
     public String plgId;
     public String protocolId;
@@ -76,20 +76,20 @@ public class NekoBean extends AbstractBean {
 
     @NotNull
     @Override
-    public NekoBean clone() {
-        return KryoConverters.deserialize(new NekoBean(), KryoConverters.serialize(this));
+    public LegacyPluginBean clone() {
+        return KryoConverters.deserialize(new LegacyPluginBean(), KryoConverters.serialize(this));
     }
 
-    public static final Creator<NekoBean> CREATOR = new CREATOR<NekoBean>() {
+    public static final Creator<LegacyPluginBean> CREATOR = new CREATOR<LegacyPluginBean>() {
         @NonNull
         @Override
-        public NekoBean newInstance() {
-            return new NekoBean();
+        public LegacyPluginBean newInstance() {
+            return new LegacyPluginBean();
         }
 
         @Override
-        public NekoBean[] newArray(int size) {
-            return new NekoBean[size];
+        public LegacyPluginBean[] newArray(int size) {
+            return new LegacyPluginBean[size];
         }
     };
 }

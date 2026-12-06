@@ -8,6 +8,10 @@ import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
 
+def rename_legacy_bean(content):
+    return re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
+
+
 def rename_binder(content):
     return re.sub(r"\bISagerNetService(Callback)?\b", lambda match: "IHubService" + (match.group(1) or ""), content)
 
@@ -249,7 +253,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_binder(rename_database(rename_connection(rename_application(content))))
+        return rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content)))))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -313,14 +317,14 @@ def verify_serialization_contract():
             relative = path[len(old_root):]
             if relative not in fixed and not (relative.startswith(("fmt/", "proxy/")) and relative.endswith("Bean.java")):
                 continue
-            destination = root + PREFIX.replace(".", "/") + "/" + relative
+            destination = root + PREFIX.replace(".", "/") + "/" + rename_legacy_bean(relative)
             require(destination not in expected, "Serialization path collision: " + destination)
             expected.add(destination)
             previous = git("show", BASELINE + ":" + path)
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_binder(rename_database(rename_connection(rename_application(previous)))), "Serialization source changed: " + destination)
+            require(actual == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -357,7 +361,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_binder(rename_database(rename_connection(rename_application(code))))
+        return rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code)))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -431,7 +435,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + name) == rename_binder(rename_database(rename_connection(rename_application(expected)))), "External plugin contract changed: " + name)
+        require(read(root + new + rename_legacy_bean(name)) == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -453,7 +457,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_binder(rename_database(rename_connection(rename_application(previous)))), "Application behavior changed")
+    require(actual == rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -551,6 +555,36 @@ def verify_binder_identity():
     print("IHubService and IHubServiceCallback: exact declarations, endpoints and parcel layouts verified")
 
 
+
+def verify_legacy_plugin_identity():
+    previous_ref = "8c5f9bd5e74772f1b2f1328643e03a25a058a026"
+    root = "app/src/main/java/com/niefigger/hub/"
+    for old in ("proxy/neko/NekoBean.java", "database/ProxyEntity.kt", "fmt/KryoConverters.java",
+                "fmt/ConfigBuilder.kt", "ui/ConfigurationFragment.kt", "database/BackupProfileGraph.kt"):
+        require(read(root + rename_legacy_bean(old)) ==
+                rename_legacy_bean(git("show", previous_ref + ":" + root + old)),
+                "Legacy plugin compatibility changed: " + old)
+    require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
+    entity = read(root + "database/ProxyEntity.kt")
+    require("const val TYPE_NEKO = 999" in entity and "var nekoBean: LegacyPluginBean? = null" in entity,
+            "Legacy plugin numeric type or Room column changed")
+    bean = read(root + "proxy/neko/LegacyPluginBean.java")
+    require('"moe.matsuri.plugin.donotexist"' in bean and 'return "invalid";' in bean,
+            "Legacy plugin sentinel or unsupported classification changed")
+    config = read(root + "fmt/ConfigBuilder.kt")
+    require("require(proxy.type != ProxyEntity.TYPE_NEKO)" in config and
+            "profileList.none { it.type == ProxyEntity.TYPE_NEKO }" in config and
+            "hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }" in config,
+            "Non-runnable legacy plugin rejection changed")
+    for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
+            continue
+        require(not re.search(r"\bNekoBean\b", read(source)),
+                "Unmigrated legacy plugin class: " + source)
+    print("LegacyPluginBean: original decoder, type 999, Room column and runtime rejection verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -566,3 +600,4 @@ if __name__ == "__main__":
     verify_connection_identity()
     verify_database_identity()
     verify_binder_identity()
+    verify_legacy_plugin_identity()

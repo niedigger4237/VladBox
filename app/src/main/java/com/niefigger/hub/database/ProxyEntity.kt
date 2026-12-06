@@ -71,7 +71,7 @@ data class ProxyEntity(
     var shadowTLSBean: ShadowTLSBean? = null,
     var anyTLSBean: AnyTLSBean? = null,
     var chainBean: ChainBean? = null,
-    var nekoBean: NekoBean? = null,
+    var nekoBean: LegacyPluginBean? = null,
     var configBean: ConfigBean? = null,
 ) : Serializable() {
 
@@ -285,7 +285,7 @@ data class ProxyEntity(
             is HysteriaBean -> toUri()
             is TuicBean -> toUri()
             is AnyTLSBean -> toUri()
-            is NekoBean -> ""
+            is LegacyPluginBean -> ""
             else -> toUniversalLink()
         }
     }
@@ -469,7 +469,7 @@ data class ProxyEntity(
                 chainBean = bean
             }
 
-            is NekoBean -> {
+            is LegacyPluginBean -> {
                 type = TYPE_NEKO
                 nekoBean = bean
             }
