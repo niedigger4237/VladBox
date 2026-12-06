@@ -794,6 +794,18 @@ def verify_root_diagnostic_workers(sources):
     print("Root diagnostic workers verified: original worker bodies, volatile handles and synchronized lifetime")
 
 
+
+def verify_root_diagnostics_checkpoint(sources):
+    """Reader, event wakeup and redaction must stay unchanged at the worker checkpoint."""
+    for filename in ("bg/root/RootLogReader.kt", "bg/root/RootLogWakeup.kt",
+                     "bg/root/RootIdlePolling.kt", "ktx/LogRedactor.kt"):
+        path = SOURCE + filename
+        baseline = git("show", "f09e5c04ca02a502ed2951072e71498d71a95ea9:" + path)
+        if sources.get(path) != baseline:
+            raise SystemExit("ROOT diagnostics dependency changed; review reader/wakeup/redaction contract: " + filename)
+    print("Root diagnostics checkpoint verified: unchanged reader, wakeup, idle polling and redaction")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -822,6 +834,7 @@ def main():
     verify_root_native_control(sources)
     verify_root_native_queries(sources)
     verify_root_diagnostic_workers(sources)
+    verify_root_diagnostics_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
