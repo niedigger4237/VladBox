@@ -342,6 +342,34 @@ def verify_selector_boundary(sources):
     print("Selector boundary verified: six extracted bodies and original Binder dispatch")
 
 
+
+def verify_binder_callback_boundary(sources):
+    """Preserve the Binder facade and exact callback protocol during extraction."""
+    path = SOURCE + "bg/BaseService.kt"
+    baseline = git("show", "ca5deb256922b553f0cbdafab150bc9fcf898f1a:" + path)
+    def binder_block(source):
+        return source[source.index("    class Binder("):source.index("    interface Interface {")]
+    expected = binder_block(baseline)
+    replacements = (
+        ("        private val callbacks = object : RemoteCallbackList<IHubServiceCallback>() {\n            override fun onCallbackDied(callback: IHubServiceCallback?, cookie: Any?) {\n                if (callback != null) callbackIdMap.remove(callback)\n                super.onCallbackDied(callback, cookie)\n            }\n        }\n\n        val callbackIdMap: MutableMap<IHubServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()\n\n", "        private val callbackRegistry = ServiceCallbackRegistry()\n        val callbackIdMap: MutableMap<IHubServiceCallback, Int> = callbackRegistry.callbackIdMap\n\n"),
+        ("        override fun registerCallback(cb: IHubServiceCallback, id: Int) {\n            if (id == HubConnection.CONNECTION_ID_RESTART_BG) {\n                Runtime.getRuntime().exit(0)\n                return\n            }\n            if (!callbackIdMap.containsKey(cb)) {\n                callbacks.register(cb)\n            }\n            callbackIdMap[cb] = id\n        }\n\n", "        override fun registerCallback(cb: IHubServiceCallback, id: Int) {\n            if (id == HubConnection.CONNECTION_ID_RESTART_BG) {\n                Runtime.getRuntime().exit(0)\n                return\n            }\n            callbackRegistry.registerCallback(cb, id)\n        }\n\n"),
+        ("        private val broadcastMutex = Mutex()\n\n        suspend fun broadcast(work: (IHubServiceCallback) -> Unit) {\n            broadcastMutex.withLock {\n                val count = callbacks.beginBroadcast()\n                try {\n                    repeat(count) {\n                        try {\n                            work(callbacks.getBroadcastItem(it))\n                        } catch (_: RemoteException) {\n                        } catch (_: Exception) {\n                        }\n                    }\n                } finally {\n                    callbacks.finishBroadcast()\n                }\n            }\n        }\n\n", "        suspend fun broadcast(work: (IHubServiceCallback) -> Unit) = callbackRegistry.broadcast(work)\n\n"),
+        ("        override fun unregisterCallback(cb: IHubServiceCallback) {\n            callbackIdMap.remove(cb)\n            callbacks.unregister(cb)\n        }\n\n", "        override fun unregisterCallback(cb: IHubServiceCallback) = callbackRegistry.unregisterCallback(cb)\n\n"),
+        ("            callbacks.kill()\n", "            callbackRegistry.kill()\n"),
+    )
+    for before, after in replacements:
+        if expected.count(before) != 1:
+            raise SystemExit("Unexpected Binder callback baseline")
+        expected = expected.replace(before, after, 1)
+    if binder_block(sources[path]) != expected:
+        raise SystemExit("Binder facade changed beyond reviewed callback delegation")
+    registry = sources.get(SOURCE + "bg/ServiceCallbackRegistry.kt", "")
+    expected_registry = "package com.niefigger.hub.bg\n\nimport android.os.RemoteCallbackList\nimport android.os.RemoteException\nimport com.niefigger.hub.aidl.IHubServiceCallback\nimport kotlinx.coroutines.sync.Mutex\nimport kotlinx.coroutines.sync.withLock\n\n/** One callback registry per Binder; preserves the original registration and broadcast protocol. */\ninternal class ServiceCallbackRegistry {\n    private val callbacks = object : RemoteCallbackList<IHubServiceCallback>() {\n        override fun onCallbackDied(callback: IHubServiceCallback?, cookie: Any?) {\n            if (callback != null) callbackIdMap.remove(callback)\n            super.onCallbackDied(callback, cookie)\n        }\n    }\n\n    val callbackIdMap: MutableMap<IHubServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()\n\n    fun registerCallback(cb: IHubServiceCallback, id: Int) {\n        if (!callbackIdMap.containsKey(cb)) {\n            callbacks.register(cb)\n        }\n        callbackIdMap[cb] = id\n    }\n\n    private val broadcastMutex = Mutex()\n\n    suspend fun broadcast(work: (IHubServiceCallback) -> Unit) {\n        broadcastMutex.withLock {\n            val count = callbacks.beginBroadcast()\n            try {\n                repeat(count) {\n                    try {\n                        work(callbacks.getBroadcastItem(it))\n                    } catch (_: RemoteException) {\n                    } catch (_: Exception) {\n                    }\n                }\n            } finally {\n                callbacks.finishBroadcast()\n            }\n        }\n    }\n\n    fun unregisterCallback(cb: IHubServiceCallback) {\n        callbackIdMap.remove(cb)\n        callbacks.unregister(cb)\n    }\n\n    fun kill() {\n        callbacks.kill()\n    }\n}\n"
+    if registry != expected_registry:
+        raise SystemExit("Callback registry changed beyond reviewed extraction")
+    print("Binder callback boundary verified: registry protocol, event dispatch, scope and close order")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -354,6 +382,8 @@ def main():
     verify_private_binder_contract()
     verify_service_state_abi(sources)
     verify_dashboard_query_boundary(sources)
+    verify_selector_boundary(sources)
+    verify_binder_callback_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

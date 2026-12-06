@@ -27,8 +27,6 @@ import com.niefigger.hub.ktx.*
 import com.niefigger.hub.plugin.PluginManager
 import com.niefigger.hub.utils.DefaultNetworkListener
 import kotlinx.coroutines.*
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import libcore.Libcore
 import com.niefigger.hub.Protocols
 import com.niefigger.hub.utils.Util
@@ -172,14 +170,8 @@ class BaseService {
 
     class Binder(private var data: Data? = null) : IHubService.Stub(), CoroutineScope,
         AutoCloseable {
-        private val callbacks = object : RemoteCallbackList<IHubServiceCallback>() {
-            override fun onCallbackDied(callback: IHubServiceCallback?, cookie: Any?) {
-                if (callback != null) callbackIdMap.remove(callback)
-                super.onCallbackDied(callback, cookie)
-            }
-        }
-
-        val callbackIdMap: MutableMap<IHubServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()
+        private val callbackRegistry = ServiceCallbackRegistry()
+        val callbackIdMap: MutableMap<IHubServiceCallback, Int> = callbackRegistry.callbackIdMap
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
@@ -191,35 +183,12 @@ class BaseService {
                 Runtime.getRuntime().exit(0)
                 return
             }
-            if (!callbackIdMap.containsKey(cb)) {
-                callbacks.register(cb)
-            }
-            callbackIdMap[cb] = id
+            callbackRegistry.registerCallback(cb, id)
         }
 
-        private val broadcastMutex = Mutex()
+        suspend fun broadcast(work: (IHubServiceCallback) -> Unit) = callbackRegistry.broadcast(work)
 
-        suspend fun broadcast(work: (IHubServiceCallback) -> Unit) {
-            broadcastMutex.withLock {
-                val count = callbacks.beginBroadcast()
-                try {
-                    repeat(count) {
-                        try {
-                            work(callbacks.getBroadcastItem(it))
-                        } catch (_: RemoteException) {
-                        } catch (_: Exception) {
-                        }
-                    }
-                } finally {
-                    callbacks.finishBroadcast()
-                }
-            }
-        }
-
-        override fun unregisterCallback(cb: IHubServiceCallback) {
-            callbackIdMap.remove(cb)
-            callbacks.unregister(cb)
-        }
+        override fun unregisterCallback(cb: IHubServiceCallback) = callbackRegistry.unregisterCallback(cb)
 
         override fun getSelectorSessionId(): Long =
             runBlocking(Dispatchers.Main.immediate) {
@@ -353,7 +322,7 @@ class BaseService {
         }
 
         override fun close() {
-            callbacks.kill()
+            callbackRegistry.kill()
             cancel()
             data = null
         }
