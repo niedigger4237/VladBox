@@ -33,6 +33,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootAppSelection.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherSelectorPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootConfigJson.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootConfigTransforms.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootConfigTransformsTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootConfigJsonTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootTetherSelectorPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootInterfacePolicyTest.kt

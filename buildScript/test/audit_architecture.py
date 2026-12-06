@@ -639,6 +639,35 @@ def verify_root_config_json(sources):
     print("Root config JSON verified: TUN reads, original serializer and log fallback")
 
 
+
+def verify_root_config_transforms(sources):
+    """Keep downstream route and private SOCKS JSON transforms equivalent."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "066ca8f82d8addb71a514c1bf11e2bc0250909ae:" + path)
+    bodies = []
+    for signature, moved_signature, replacements, forwarding in (
+        ("private fun withFlowMetadata(json: String, token: String): String", "internal fun withRootFlowMetadata(json: String, token: String, gson: Gson, username: String, socksPort: () -> Int): String", (("DataStore.socksPort", "socksPort()"), ("FLOW_USERNAME", "username"),), "    private fun withFlowMetadata(json: String, token: String): String =\n        withRootFlowMetadata(json, token, gson, FLOW_USERNAME) { DataStore.socksPort }\n"),
+        ("private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String", "internal fun withRootTunDownstreams(json: String, tunDevice: String, names: List<String>, identity: List<String>, ipv6Prefixes: List<String>, gson: Gson, onExclusions: (List<String>) -> Unit): String", (("managedTunInbound(root)", "findManagedRootTunInbound(root, tunDevice)"), ("    val names = snapshot?.names.orEmpty()\n", ""), ("snapshot?.identity.orEmpty().mapNotNull", "identity.mapNotNull"), ("snapshot?.ipv6Prefixes.orEmpty().map { it.subnet }", "ipv6Prefixes"), ("Logs.i(\"ROOT TUN: local tether route exclusions=${added.distinct()}\")", "onExclusions(added.distinct())"),), "    private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String =\n        withRootTunDownstreams(json, TUN_DEVICE, snapshot?.names.orEmpty(), snapshot?.identity.orEmpty(),\n            snapshot?.ipv6Prefixes.orEmpty().map { it.subnet }, gson) { added ->\n            Logs.i(\"ROOT TUN: local tether route exclusions=$added\")\n        }\n"),
+    ):
+        match = re.search(r"(?ms)^    " + re.escape(signature) + r" \{\n.*?^    \}\n", baseline)
+        if match is None:
+            raise SystemExit("Missing ROOT transform baseline: " + signature)
+        moved = "\n".join(line[4:] for line in match.group(0).rstrip().splitlines()).replace(signature, moved_signature, 1)
+        for old, new in replacements:
+            moved = moved.replace(old, new, 1)
+        bodies.append(moved)
+        if forwarding not in sources[path]:
+            raise SystemExit("ROOT transform forwarding changed: " + signature)
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.Gson\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonObject\n\n/** Core JSON transformations; activation and runtime ownership remain with RootDaemon. */\n" + "\n\n".join(bodies) + "\n\n" + "private fun strings(list: List<String>) = JsonArray().also { a -> list.forEach { a.add(it) } }\n"
+    if sources.get(SOURCE + "bg/root/RootConfigTransforms.kt", "") != expected:
+        raise SystemExit("ROOT config transforms changed beyond reviewed extraction")
+    # Activation, token generation, config publication and readiness stay in the original start body.
+    start = re.search(r"(?ms)^    fun start\(mode: Mode,.*?^    \}\n", baseline)
+    if start is None or start.group(0) not in sources[path]:
+        raise SystemExit("ROOT transform activation/startup changed")
+    print("Root config transforms verified: local route exclusions, private SOCKS admission and unchanged startup")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -662,6 +691,7 @@ def main():
     verify_root_interface_policy(sources)
     verify_root_selection_inputs(sources)
     verify_root_config_json(sources)
+    verify_root_config_transforms(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

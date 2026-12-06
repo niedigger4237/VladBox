@@ -62,22 +62,8 @@ object RootDaemon {
     }
 
     // Only managed, bundled helper sessions opt in. Raw/external cores retain normal SOCKS5.
-    private fun withFlowMetadata(json: String, token: String): String {
-        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
-        val inbound = root.getAsJsonArray("inbounds").firstOrNull {
-            it.isJsonObject && it.asJsonObject.get("tag")?.asString == "socks-in"
-        }?.asJsonObject ?: error("Managed SOCKS helper inbound is missing")
-        require(inbound.get("type")?.asString == "socks" &&
-            inbound.get("listen")?.asString == "127.0.0.1" &&
-            inbound.get("listen_port")?.asInt == DataStore.socksPort) { "Invalid private SOCKS helper inbound" }
-        inbound.add("users", JsonArray().apply {
-            add(JsonObject().apply {
-                addProperty("username", FLOW_USERNAME)
-                addProperty("password", token)
-            })
-        })
-        return gson.toJson(root)
-    }
+    private fun withFlowMetadata(json: String, token: String): String =
+        withRootFlowMetadata(json, token, gson, FLOW_USERNAME) { DataStore.socksPort }
 
     private fun newFlowToken(): String = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
         .joinToString("") { "%02x".format(it.toInt() and 255) }
@@ -475,29 +461,11 @@ object RootDaemon {
 
     private fun managedTunInbound(root: JsonObject): JsonObject? = findManagedRootTunInbound(root, TUN_DEVICE)
 
-    private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String {
-        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
-        val inbound = managedTunInbound(root) ?: return json
-        val names = snapshot?.names.orEmpty()
-        inbound.add("include_interface", strings(listOf("lo") + names))
-        if (names.isNotEmpty()) {
-            // Keep DHCP broadcast and the actual local downstream subnet out of the
-            // native TUN route table. Do not bypass all private ranges or replace SRS.
-            val existing = inbound.get("route_exclude_address")?.let { field ->
-                if (field.isJsonArray) field.asJsonArray.map { it.asString } else listOf(field.asString)
-            }.orEmpty()
-            val local = snapshot?.identity.orEmpty().mapNotNull {
-                RootTetherIdentity.ipv4Network(it.substringAfter(':').substringAfter(':'))
-            }
-            val ipv6 = inbound.getAsJsonArray("address")?.any { ':' in it.asString } == true
-            val added = listOf("255.255.255.255/32", "169.254.0.0/16", "224.0.0.0/24") +
-                local + if (ipv6) listOf("fe80::/10", "ff02::/16") +
-                    snapshot?.ipv6Prefixes.orEmpty().map { it.subnet } else emptyList()
-            inbound.add("route_exclude_address", strings((existing + added).distinct()))
-            Logs.i("ROOT TUN: local tether route exclusions=${added.distinct()}")
+    private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String =
+        withRootTunDownstreams(json, TUN_DEVICE, snapshot?.names.orEmpty(), snapshot?.identity.orEmpty(),
+            snapshot?.ipv6Prefixes.orEmpty().map { it.subnet }, gson) { added ->
+            Logs.i("ROOT TUN: local tether route exclusions=$added")
         }
-        return gson.toJson(root)
-    }
 
     private fun ignoredInterfaces(): List<String> {
         val value = DataStore.rootIgnoredInterfaces
