@@ -41,6 +41,12 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootDownstreamDiscovery.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherMailbox.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherReconciliation.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootTunNetworkMonitor.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootTetherHealthGate.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootTetherIdentity.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootTetherHealthGateTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootTetherIdentityTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootTetherRestartTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunForwarding.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherIpv6Guard.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunDiagnosticsWorker.kt

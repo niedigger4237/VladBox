@@ -25,6 +25,17 @@ class RootTetherHealthGateTest {
         }
     }
 
+    @Test fun failedServiceControlCycleInvalidatesPendingDownstreamWork() {
+        val gate = RootTetherHealthGate(RootHealth.RUNNING)
+        val old = checkNotNull(gate.runningEpoch())
+        assertTrue(gate.update(RootHealth.CYCLE_FAILED))
+        assertNull(gate.runningEpoch())
+        assertFalse(gate.permits(old))
+        assertTrue(gate.update(RootHealth.RUNNING))
+        assertFalse(gate.permits(old))
+        assertTrue(gate.permits(checkNotNull(gate.runningEpoch())))
+    }
+
     @Test fun duplicateRunningDoesNotInvalidateWork() {
         val gate = RootTetherHealthGate(RootHealth.RUNNING)
         val epoch = checkNotNull(gate.runningEpoch())

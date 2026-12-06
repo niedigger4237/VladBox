@@ -53,6 +53,21 @@ class RootTetherRestartTest {
         assertFalse(wifi.canRefreshNames(RootDaemon.Mode.BPF2SOCKS, wifi.copy(identity = listOf("19:ap0:"))))
     }
 
+    @Test fun serviceIpv6AndGuardPolicyChangesCannotUseHotRefresh() {
+        val changedNames = initial.copy(names = listOf("ap0", "rndis0"))
+        val changedPolicies = listOf(
+            changedNames.copy(ipv6Enabled = false),
+            changedNames.copy(serviceIpv6 = false),
+            changedNames.copy(blockIpv6 = true),
+        )
+        for (mode in RootDaemon.Mode.values()) {
+            for (changed in changedPolicies) {
+                assertFalse(initial.canRefreshNames(mode, changed))
+                assertTrue(initial.requiresRestart(mode, changed))
+            }
+        }
+    }
+
     @Test fun actualPublishedConfigChangesRequireRestartInEveryMode() {
         val added = initial.copy(names = listOf("ap0", "rndis0"))
         val removed = initial.copy(names = emptyList(), identity = emptyList(), ipv6Prefixes = emptyList())
