@@ -960,6 +960,24 @@ def verify_root_boot_lifecycle_checkpoint(sources):
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
 
 
+def verify_root_daemon_lifecycle_checkpoint(sources):
+    """Keep the unextracted lifecycle boundaries exact until each reviewed move."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    checkpoint = git("show", "59d3e3a7c6cba4d5b68d4559c333707430218c19:" + path)
+    def region(source, begin, end=None):
+        start = source.index(begin)
+        return source[start:source.index(end, start)] if end is not None else source[start:]
+    for label, begin, end in (
+        ("startup port admission", "    private fun portConflict(", "    private val controlBinary"),
+        ("native absence probe", "    private fun alive()", "    private fun control("),
+        ("private runtime preparation", "    internal fun preparePrivateRuntime()", "    @Synchronized\n    private fun shutdownVerified("),
+        ("verified stop, retry, recovery, restore and handoff", "    @Synchronized\n    private fun shutdownVerified(", None),
+    ):
+        if region(sources[path], begin, end) != region(checkpoint, begin, end):
+            raise SystemExit("ROOT lifecycle checkpoint changed: " + label)
+    print("Root daemon lifecycle checkpoint verified: port admission, runtime preparation and full shutdown/recovery boundary")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -994,6 +1012,7 @@ def main():
     verify_root_tether_reconciliation(sources)
     verify_root_boot_read_boundary(sources)
     verify_root_boot_lifecycle_checkpoint(sources)
+    verify_root_daemon_lifecycle_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
