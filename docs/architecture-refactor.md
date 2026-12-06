@@ -1,0 +1,36 @@
+# Architecture refactor — phase 12
+
+## 12.1 Baseline
+
+Branch: refactor/architecture. Starting commit e858a4f3a7edb567890f97e43ab68259ec99d8de. Full three-ABI signed preview build 47593371422 passed; user reports main functions work on device. Upgrade-in-place compatibility has not been separately confirmed. Namespace branch and material-interface are not changed.
+
+Current Gradle layout: one app module (plus buildSrc). Namespace audit found 44 implementation packages and 297 explicit import edges across main Kotlin/Java/AIDL; broad strongly connected component. This is not a semantic dependency graph.
+
+### Source inspection
+| Source | Approximate lines | Responsibility / coupling |
+|---|---:|---|
+| bg/root/RootDaemon.kt | 1516 | Config generation, native supervision, boot adoption, diagnostics, tethering, verified shutdown |
+| ui/ConfigurationFragment.kt | 1848 | Profile/group screen, import/export, tests, menus, nested Fragment |
+| bg/BaseService.kt | 1193 | State, ownership, Binder, lifecycle, notifications, recovery dispatch |
+| fmt/ConfigBuilder.kt | 1045 | Configuration generation, chain and selector resolution, DNS/routing, database and runtime inputs |
+| group/RawUpdater.kt | 808 | Subscription I/O, import parsing and persistence |
+| database/DataStore.kt | 308 | Persistent preferences mixed with process-local service references, profile/group queries and UI flags |
+| bg/proto/RootProxyInstance.kt | 460 | Root session, observer, recovery, shutdown and service integration |
+
+Concrete inversions: SessionTrafficBuffer imports DashboardTrafficHistory and DashboardTrafficSample from ui.compose although those shared computations have no Compose dependency. DataStore holds BaseService.Interface/VpnService references and service state. CoreBox.kt resetCoreConnections reaches back into DataStore. ConfigBuilder imports VpnService and Room and reads global settings. ProxyEntity also depends on UI profile editors. Extract contracts and pure logic incrementally; do not invent new modules merely to match a diagram.
+
+## Sequence
+1. Establish baseline metrics, test gates, stable contracts (this change).
+2. Move shared traffic history/sample policy out of UI ownership into the neutral traffic package; retain exact samples, timing, packed Binder triples, session boundaries, and tests. Verify every consumer and host test.
+3. Identify session state vs persisted settings; introduce a process-local runtime owner with compatibility accessors before reducing DataStore dependencies. Do not merge main/bg process state.
+4. Split Binder adapters and service lifecycle coordinators only after ownership/stop/reload behavior is covered. Retain existing Android component IDs, IPC ordering, coroutine scopes, native teardown, self-healing, root modes and boot adoption.
+5. Separate configuration inputs and pure generation from platform/Room reads. Preserve exact routing, DNS, proxy chain, selector and protocol behavior.
+6. Separate subscription parsing and persistence; add repositories and dependency injection only where they remove real coupling.
+7. Decouple presentation and profile editor selection from persisted entities; preserve saved-state and formats.
+8. Evaluate Gradle modules after dependency directions are demonstrably clean. No framework or module migration by default.
+9. Measure performance and validate on device, including network switches, sleep, restore, and upgrade.
+
+## Verification
+Run lexical architecture inventory and schema baseline on refactor/architecture. Host regressions on relevant changes; full APK builds at explicit checkpoints. Historical namespace exact-body proofs are archival evidence of rebrand, not a permanent architectural freeze. Before changing protected code, replace whole-file historical assertions with scoped contracts as appropriate; do not weaken persisted identifiers, schema, JNI or external compatibility. Keep NF Core pinned and unchanged. No merge without approval.
+
+Metrics are diagnostic only: package import counts omit fully qualified references, implicit references, generated types and reflection. No claims of measured runtime improvement until measured.

@@ -1,0 +1,33 @@
+name: Architecture baseline audit
+on:
+  push:
+    branches: [refactor/architecture]
+    paths:
+      - 'app/src/**'
+      - 'buildScript/test/audit_architecture.py'
+      - 'buildScript/test/audit_package_structure.py'
+      - 'buildScript/test/verify_room_schema_baseline.py'
+      - '.github/workflows/architecture-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/refactor/architecture'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Measure architecture and preserve Room schema baseline
+        run: |
+          set -euo pipefail
+          python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/architecture-packages.txt"
+          python3 -B buildScript/test/audit_architecture.py | tee "$RUNNER_TEMP/architecture-metrics.txt"
+          python3 -B buildScript/test/verify_room_schema_baseline.py | tee "$RUNNER_TEMP/architecture-room.txt"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: architecture-audit
+          path: ${{ runner.temp }}/architecture-*.txt

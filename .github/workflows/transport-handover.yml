@@ -4,6 +4,7 @@ on:
     branches:
       - audit/transport-handover
       - refactor/namespace-rebrand
+      - refactor/architecture
     paths:
       - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt

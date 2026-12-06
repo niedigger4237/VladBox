@@ -1,0 +1,80 @@
+#!/usr/bin/env python3
+"""Architecture baseline inventory, intentionally lexical rather than semantic."""
+import collections
+import pathlib
+import re
+import subprocess
+
+from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
+
+GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
+BASELINE = "e858a4f3a7edb567890f97e43ab68259ec99d8de"
+SOURCE = "app/src/main/java/com/niefigger/hub/"
+TOKEN = re.compile(r"\b(" + "|".join(GLOBALS) + r")\b")
+LAYERS = ("bg", "database", "fmt", "group", "ui", "ktx", "utils", "net", "plugin", "proxy", "generator", "widget")
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args]).decode("utf-8")
+
+def read_sources(ref=None):
+    if ref:
+        paths = git("ls-tree", "-r", "--name-only", ref, "--", SOURCE).splitlines()
+    else:
+        paths = git("ls-files", "--", SOURCE).splitlines()
+    return {p: git("show", ref + ":" + p) if ref else (ROOT / p).read_text(encoding="utf-8")
+            for p in paths if p.endswith((".kt", ".java"))}
+
+def measure(sources):
+    packages = {PACKAGE.search(s).group(1) for s in sources.values() if PACKAGE.search(s)}
+    graph = {p: set() for p in packages}
+    files = []
+    reversed_edges = []
+    globals_by_layer = collections.Counter()
+    for path, source in sorted(sources.items()):
+        package = PACKAGE.search(source).group(1)
+        layer = package[len(PREFIX)+1:].split(".")[0] if package != PREFIX else "(root)"
+        refs = collections.Counter(TOKEN.findall(source))
+        files.append((len(source.splitlines()), path, refs))
+        for token, count in refs.items():
+            globals_by_layer[layer, token] += count
+        for target in IMPORT.findall(source):
+            if not target.startswith(PREFIX + "."):
+                continue
+            candidate = target.removesuffix(".*")
+            if not target.endswith(".*"):
+                candidate = candidate.rsplit(".", 1)[0]
+            while candidate not in packages and candidate.startswith(PREFIX + "."):
+                candidate = candidate.rsplit(".", 1)[0]
+            if candidate in packages and candidate != package:
+                graph[package].add(candidate)
+            if layer in ("bg", "database", "fmt", "group", "net") and target.startswith(PREFIX + ".ui."):
+                reversed_edges.append((path, target))
+    return files, graph, globals_by_layer, reversed_edges
+
+def main():
+    baseline = measure(read_sources(BASELINE))
+    current = measure(read_sources())
+    for label, result in (("BASELINE", baseline), ("CURRENT", current)):
+        files, graph, references, back_edges = result
+        print(label, "source files", len(files), "lines", sum(x[0] for x in files),
+              "packages", len(graph), "explicit edges", sum(map(len, graph.values())),
+              "largest SCC", max(map(len, cycles(graph)), default=0))
+        print("LARGEST SOURCES (line count, lexical global token counts)")
+        for length, path, counts in sorted(files, key=lambda x: (-x[0], x[1]))[:25]:
+            print(length, path.removeprefix(SOURCE), dict(sorted(counts.items())))
+        print("GLOBAL TOKEN COUNTS BY PACKAGE")
+        for (layer, name), count in sorted(references.items()):
+            print(layer, name, count)
+        print("IMPLEMENTATION-TO-UI EXPLICIT IMPORTS", len(back_edges))
+        for path, target in back_edges:
+            print("BACK_EDGE", path.removeprefix(SOURCE), target)
+    old = set(baseline[3])
+    new = set(current[3])
+    print("NEW BACK_EDGE CANDIDATES", len(new-old))
+    for path, target in sorted(new-old):
+        print("NEW_BACK_EDGE", path, target)
+    print("REMOVED BACK_EDGE CANDIDATES", len(old-new))
+    print("LIMITS: lexical counts include comments/strings and imports; no FQN, same-package, generated, reflection or call-graph resolution. Metrics are diagnostic, not quality scores.")
+
+if __name__ == "__main__":
+    main()
