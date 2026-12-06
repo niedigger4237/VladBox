@@ -473,10 +473,7 @@ object RootDaemon {
             Logs.w("ROOT TUN forwarding: reconciliation pending")
     }
 
-    private fun managedTunInbound(root: JsonObject): JsonObject? = root.getAsJsonArray("inbounds")?.firstOrNull {
-            it.isJsonObject && it.asJsonObject.get("type")?.asString == "tun" &&
-                it.asJsonObject.get("interface_name")?.asString == TUN_DEVICE
-        }?.asJsonObject
+    private fun managedTunInbound(root: JsonObject): JsonObject? = findManagedRootTunInbound(root, TUN_DEVICE)
 
     private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String {
         val root = com.google.gson.JsonParser.parseString(json).asJsonObject
@@ -510,17 +507,7 @@ object RootDaemon {
 
     // The effective config (including raw/custom profiles) is the single source of truth
     // for offload preparation. Do not re-scan network addresses at startup.
-    private fun tunInterfacesFromConfig(json: String): List<String> {
-        val root = com.google.gson.JsonParser.parseString(json).asJsonObject
-        val inbound = root.getAsJsonArray("inbounds")?.firstOrNull {
-            it.isJsonObject && it.asJsonObject.get("type")?.asString == "tun" &&
-                it.asJsonObject.get("interface_name")?.asString == TUN_DEVICE
-        }?.asJsonObject ?: return emptyList()
-        val field = inbound.get("include_interface") ?: return emptyList()
-        val names = if (field.isJsonArray) field.asJsonArray.map { it.asString }
-            else if (field.isJsonPrimitive) listOf(field.asString) else emptyList()
-        return names.filter { exactInterface.matches(it) && it !in internalInterfaces }.distinct()
-    }
+    private fun tunInterfacesFromConfig(json: String): List<String> = readRootTunInterfaces(json, TUN_DEVICE, internalInterfaces)
 
     fun buildConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String? = null, matcher: Boolean = false, downstreams: List<String>? = null, downstreamIpv6: List<String> = emptyList(), serviceControl: JsonObject = ServiceControl.toJson(), tetherDnsHijack: Boolean = false, gatewayDnsPort: Int? = null): String {
         require(gatewayDnsPort == null || (mode == Mode.TUN2SOCKS && tetherDnsHijack && downstreams != null &&
@@ -641,13 +628,7 @@ object RootDaemon {
     val coreLogPath get() = "$logDir/sing-box.log"
 
     /** makes the root core write its log to a file the app can forward into its log screen */
-    private fun withLogFile(json: String): String = try {
-        val o = com.google.gson.JsonParser.parseString(json).asJsonObject
-        val log = if (o.has("log") && o.get("log").isJsonObject) o.getAsJsonObject("log") else JsonObject().also { o.add("log", it) }
-        log.addProperty("output", coreLogPath)
-        log.addProperty("timestamp", true)
-        gson.toJson(o)
-    } catch (e: Exception) { json }
+    private fun withLogFile(json: String): String = withRootLogFile(json, gson) { coreLogPath }
 
     @Volatile private var tailer: Thread? = null
     private var logWakeup: RootLogWakeup? = null

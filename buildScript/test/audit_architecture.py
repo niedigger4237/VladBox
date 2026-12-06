@@ -612,6 +612,33 @@ def verify_root_selection_inputs(sources):
     print("Root selection inputs verified: UID resolver, tether selectors and forwarding")
 
 
+
+def verify_root_config_json(sources):
+    """Compare JSON readers and logging rewrite with the original native configuration path."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "6bceae1bb1e86dada35e308fc6792dd85c2c268f:" + path)
+    daemon = sources[path]
+    bodies = []
+    for signature, end, moved_signature, replacements, forwarding in (
+        ("private fun managedTunInbound(root: JsonObject): JsonObject?", "    private fun withTunDownstreams", "internal fun findManagedRootTunInbound(root: JsonObject, tunDevice: String): JsonObject?", (("== TUN_DEVICE", "== tunDevice"),), "    private fun managedTunInbound(root: JsonObject): JsonObject? = findManagedRootTunInbound(root, TUN_DEVICE)\n\n"),
+        ("private fun tunInterfacesFromConfig(json: String): List<String>", "    fun buildConfig(", "internal fun readRootTunInterfaces(json: String, tunDevice: String, internalInterfaces: Set<String>): List<String>", (("== TUN_DEVICE", "== tunDevice"), ("exactInterface.matches(it)", "RootInterfacePolicy.exactInterface.matches(it)"),), "    private fun tunInterfacesFromConfig(json: String): List<String> = readRootTunInterfaces(json, TUN_DEVICE, internalInterfaces)\n\n"),
+        ("private fun withLogFile(json: String): String", "    @Volatile private var tailer", "internal fun withRootLogFile(json: String, gson: Gson, coreLogPath: () -> String): String", (("addProperty(\"output\", coreLogPath)", "addProperty(\"output\", coreLogPath())"),), "    private fun withLogFile(json: String): String = withRootLogFile(json, gson) { coreLogPath }\n\n"),
+    ):
+        start = baseline.index("    " + signature)
+        stop = baseline.index(end, start)
+        moved = "\n".join(line[4:] for line in baseline[start:stop].rstrip().splitlines())
+        moved = moved.replace(signature, moved_signature, 1)
+        for old, new in replacements:
+            moved = moved.replace(old, new, 1)
+        bodies.append(moved)
+        if forwarding not in daemon:
+            raise SystemExit("ROOT JSON forwarding changed: " + signature)
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.Gson\nimport com.google.gson.JsonObject\n\n/** Pure JSON reads and log transformation; retain the caller's serializer and native identities. */\n" + "\n\n".join(bodies) + "\n"
+    if sources.get(SOURCE + "bg/root/RootConfigJson.kt", "") != expected:
+        raise SystemExit("ROOT JSON helper changed beyond reviewed extraction")
+    print("Root config JSON verified: TUN reads, original serializer and log fallback")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -634,6 +661,7 @@ def main():
     verify_root_daemon_contract(sources)
     verify_root_interface_policy(sources)
     verify_root_selection_inputs(sources)
+    verify_root_config_json(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
