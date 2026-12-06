@@ -31,7 +31,11 @@ def rename_top_bar(content):
 
 
 def rename_legacy_bean(content):
-    return re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
+    content = re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
+    return content.replace("com.niefigger.hub.proxy.neko.*",
+                           "com.niefigger.hub.proxy.legacy.LegacyPluginBean").replace(
+        "com.niefigger.hub.proxy.neko", "com.niefigger.hub.proxy.legacy").replace(
+        "proxy/neko/", "proxy/legacy/")
 
 
 def rename_binder(content):
@@ -590,7 +594,7 @@ def verify_legacy_plugin_identity():
     entity = read(root + "database/ProxyEntity.kt")
     require("const val TYPE_NEKO = 999" in entity and "var nekoBean: LegacyPluginBean? = null" in entity,
             "Legacy plugin numeric type or Room column changed")
-    bean = read(root + "proxy/neko/LegacyPluginBean.java")
+    bean = read(root + "proxy/legacy/LegacyPluginBean.java")
     require('"moe.matsuri.plugin.donotexist"' in bean and 'return "invalid";' in bean,
             "Legacy plugin sentinel or unsupported classification changed")
     config = read(root + "fmt/ConfigBuilder.kt")
@@ -807,6 +811,26 @@ def verify_private_native_registry_names():
     print("Private native registry names: eight helpers and their callers renamed; dead Gradle download comments removed")
 
 
+
+def verify_legacy_package_identity():
+    previous = "c9bcba8b578e50449eed30b2b6a0d250f2833657"
+    root = "app/src/main/java/com/niefigger/hub/"
+    for relative in ("proxy/neko/LegacyPluginBean.java", "database/ProxyEntity.kt",
+                     "fmt/KryoConverters.java", "fmt/UniversalFmt.kt"):
+        require(read(root + rename_legacy_bean(relative)) ==
+                rename_legacy_bean(git("show", previous + ":" + root + relative)),
+                "Legacy decoder move changed implementation or consumer: " + relative)
+    require(not (ROOT / (root + "proxy/neko")).exists(),
+            "Old internal plugin package remains")
+    for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                    "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".yml", ".yaml", ".sh")):
+            require("com.niefigger.hub.proxy.neko" not in read(path) and
+                    "com/niefigger/hub/proxy/neko/" not in read(path),
+                    "Stale legacy package reference: " + path)
+    print("Legacy plugin package: exact decoder and three consumers verified; no old internal package references")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -830,3 +854,4 @@ if __name__ == "__main__":
     verify_native_bridge_identity()
     verify_build_branding()
     verify_private_native_registry_names()
+    verify_legacy_package_identity()

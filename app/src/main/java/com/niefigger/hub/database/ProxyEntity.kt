@@ -39,7 +39,7 @@ import com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity
 import com.niefigger.hub.proxy.anytls.toUri
 import com.niefigger.hub.proxy.config.ConfigBean
 import com.niefigger.hub.proxy.config.ConfigSettingActivity
-import com.niefigger.hub.proxy.neko.*
+import com.niefigger.hub.proxy.legacy.LegacyPluginBean
 import com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity
 
 @Entity(

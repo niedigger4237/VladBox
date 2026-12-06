@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy.neko;
+package com.niefigger.hub.proxy.legacy;
 
 import androidx.annotation.NonNull;
 

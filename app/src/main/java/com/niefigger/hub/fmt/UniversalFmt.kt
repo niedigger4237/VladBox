@@ -17,7 +17,7 @@ import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.proxy.anytls.AnyTLSBean
 import com.niefigger.hub.proxy.config.ConfigBean
-import com.niefigger.hub.proxy.neko.LegacyPluginBean
+import com.niefigger.hub.proxy.legacy.LegacyPluginBean
 import com.niefigger.hub.proxy.shadowtls.ShadowTLSBean
 import java.io.ByteArrayOutputStream
 import java.util.Base64
