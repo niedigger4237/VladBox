@@ -46,7 +46,6 @@ import com.niefigger.hub.databinding.LayoutMainBinding
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.PluginEntry
-import com.niefigger.hub.group.GroupInterfaceAdapter
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.ktx.alert
 import com.niefigger.hub.ktx.isPlay

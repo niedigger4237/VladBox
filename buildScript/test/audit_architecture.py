@@ -158,6 +158,34 @@ def verify_profile_editor_boundary(sources):
     print("Profile editor boundary verified: exact entity minus navigation; 16 routes and Intent extras unchanged")
 
 
+
+def verify_ui_boundary(sources, back_edges):
+    """Keep actual platform entry points, reject new implementation-to-UI imports."""
+    old = PREFIX + ".group.GroupInterfaceAdapter"
+    owner = PREFIX + ".ui"
+    adapter_path = SOURCE + "ui/GroupInterfaceAdapter.kt"
+    adapter = sources.get(adapter_path, "")
+    if not adapter or PACKAGE.search(adapter).group(1) != owner:
+        raise SystemExit("Subscription UI adapter must belong to UI")
+    for path, source in sources.items():
+        if old in source or path == SOURCE + "group/GroupInterfaceAdapter.kt":
+            raise SystemExit("Stale subscription UI adapter reference: " + path)
+        if path != adapter_path and re.search(r"\bGroupInterfaceAdapter\b", source):
+            if PACKAGE.search(source).group(1) != owner and not (
+                    owner + ".GroupInterfaceAdapter" in IMPORT.findall(source)
+                    or owner + ".*" in IMPORT.findall(source)
+                    or owner + ".GroupInterfaceAdapter" in source):
+                raise SystemExit("Missing subscription UI adapter import: " + path)
+    allowed = {
+        (SOURCE + "bg/ServiceNotification.kt", PREFIX + ".ui.SwitchActivity"),
+        (SOURCE + "bg/VpnService.kt", PREFIX + ".ui.VpnRequestActivity"),
+    }
+    unexpected = set(back_edges) - allowed
+    if unexpected:
+        raise SystemExit("Unexpected implementation-to-UI imports: " + repr(sorted(unexpected)))
+    print("UI boundary verified: only reviewed Android notification/permission entry points allowed")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -166,6 +194,7 @@ def main():
     verify_profile_editor_boundary(sources)
     verify_private_binder_contract()
     current = measure(sources)
+    verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result
         print(label, "source files", len(files), "lines", sum(x[0] for x in files),

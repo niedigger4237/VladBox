@@ -1,4 +1,4 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.ui
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.R
@@ -6,7 +6,6 @@ import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.ktx.onMainDispatcher
 import com.niefigger.hub.ktx.runOnMainDispatcher
-import com.niefigger.hub.ui.ThemedActivity
 import kotlinx.coroutines.delay
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
