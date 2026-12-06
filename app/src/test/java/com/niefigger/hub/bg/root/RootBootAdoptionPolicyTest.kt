@@ -35,6 +35,39 @@ class RootBootAdoptionPolicyTest {
         }
     }
 
+    @Test fun protocolStatusMustMatchOwnedSessionBeforeAdoption() {
+        val raw = """{"protocolVersion":2,"requestId":"status","result":{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"mode":"tun","phase":"running"}}}"""
+        val result = parseRootControlResult(raw, "status")
+        assertNotNull(result)
+        assertEquals(false, RootBootAdoptionPolicy.waiting(
+            RootHealth.parse(result, "asteriskbox", 123, "tun"), false))
+        for (health in listOf(
+            RootHealth.parse(result, "other", 123, "tun"),
+            RootHealth.parse(result, "asteriskbox", 124, "tun"),
+            RootHealth.parse(result, "asteriskbox", 123, "bpf2socks"),
+            RootHealth.parse(parseRootControlResult(raw, "shutdown"), "asteriskbox", 123, "tun")
+        )) {
+            assertEquals(RootHealth.UNKNOWN, health)
+            assertNull(RootBootAdoptionPolicy.waiting(health, true))
+            assertNull(RootBootAdoptionPolicy.waiting(health, false))
+        }
+    }
+
+    @Test fun verifiedNativePolicyStatesAreRequiredForWaitingAdoption() {
+        val error = ""","error":{"code":"child-exited","component":"core","message":"required core exited"}"""
+        for ((phase, failure) in listOf("paused" to "", "stopped" to "", "stopped" to error)) {
+            val raw = """{"protocolVersion":2,"requestId":"status","result":{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"mode":"tun","phase":"$phase"$failure}}}"""
+            val result = parseRootControlResult(raw, "status")
+            assertNotNull(result)
+            val health = RootHealth.parse(result, "asteriskbox", 123, "tun")
+            assertEquals(if (failure.isEmpty()) RootHealth.INACTIVE else RootHealth.CYCLE_FAILED, health)
+            assertEquals(true, RootBootAdoptionPolicy.waiting(health, true))
+            assertNull(RootBootAdoptionPolicy.waiting(health, false))
+            assertNull(RootBootAdoptionPolicy.restartWaiting(false, true,
+                RootBootAdoptionPolicy.waiting(health, true)))
+        }
+    }
+
     @Test fun failedCycleRequiresArmedPolicyForAdoption() {
         assertEquals(true, RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, true))
         assertNull(RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, false))
