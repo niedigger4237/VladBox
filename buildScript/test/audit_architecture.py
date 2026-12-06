@@ -886,6 +886,38 @@ def verify_root_tether_reconciliation(sources):
     print("Root tether reconciliation verified: fresh owned-session admission, original repair order and both cleanup attempts")
 
 
+
+def verify_root_boot_read_boundary(sources):
+    """Keep autonomous-session proofs and adoption publication equivalent."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "9a1848a5996b70be65e19bbf0ac73b8b97312f37:" + path)
+    expected_owner = baseline
+    bodies = []
+    for signature, moved_signature, forwarding, replacements in (
+        ("internal fun bootSnapshotRevision(profileId: Long): String?", "internal fun readRootBootSnapshotRevision(profileId: Long): String?", "    internal fun bootSnapshotRevision(profileId: Long): String? = readRootBootSnapshotRevision(profileId)\n", ()),
+        ("internal fun bootSession(profileId: Long): BootSession?", "internal fun RootDaemon.readRootBootSession(profileId: Long, owner: String, control: (String, Long, Boolean) -> JsonObject?): BootSession?", "    internal fun bootSession(profileId: Long): BootSession? = readRootBootSession(profileId, OWNER, ::control)\n", (("OWNER", "owner"), ("control(\"status\", 5000, telemetry = true)", "control(\"status\", 5000, true)"),)),
+        ("private fun adoptedGeneralUnderlay(live: BootSession, daemon: com.google.gson.JsonObject): Boolean", "internal fun RootDaemon.readAdoptedGeneralUnderlay(live: BootSession, daemon: com.google.gson.JsonObject): Boolean", "    private fun adoptedGeneralUnderlay(live: BootSession, daemon: com.google.gson.JsonObject): Boolean = readAdoptedGeneralUnderlay(live, daemon)\n", ()),
+    ):
+        match = re.search(r"(?ms)^    " + re.escape(signature) + r" = runCatching \{\n.*?^    \}\.getOr(?:Null\(\)|Default\(false\))\n", baseline)
+        if match is None:
+            raise SystemExit("Missing ROOT boot read checkpoint: " + signature)
+        moved = "\n".join(line[4:] for line in match.group(0).rstrip().splitlines()).replace(signature, moved_signature, 1)
+        for old, new in replacements:
+            moved = moved.replace(old, new)
+        bodies.append(moved)
+        expected_owner = expected_owner.replace(match.group(0), forwarding, 1)
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.BootSession\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.database.DataStore\nimport java.io.File\n\n/** Read-only autonomous boot verification; adoption and state publication remain in RootDaemon. */\n" + "\n\n".join(bodies) + "\n"
+    if sources.get(SOURCE + "bg/root/RootBootSessionQueries.kt", "") != expected:
+        raise SystemExit("ROOT boot session verification changed")
+    def boot_region(source):
+        start = source.index("    internal data class BootSession(")
+        end = source.index("    // Read-only PID hint", start)
+        return source[start:end]
+    if boot_region(sources[path]) != boot_region(expected_owner):
+        raise SystemExit("ROOT boot adoption or query facade changed")
+    print("Root boot reads verified: revision, owner/cmdline, bundled executable and unchanged adoption")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -918,6 +950,7 @@ def main():
     verify_root_downstream_discovery(sources)
     verify_root_tether_mailbox(sources)
     verify_root_tether_reconciliation(sources)
+    verify_root_boot_read_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
