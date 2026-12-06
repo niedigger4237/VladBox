@@ -71,11 +71,6 @@ def main():
 
 """)
     contract.write_text(code)
-    # Keep static audit auto-triggered for subsequent native bridge changes.
-    static = ROOT / ".github/workflows/namespace-rebrand.yml"
-    static.write_text(anchor(static.read_text(), "      - 'app/src/**'\n",
-        "      - 'app/src/**'\n      - 'libcore/**'\n      - 'buildScript/test/NfCoreApiContract.java'\n"))
-
     guard = ROOT / GUARD
     code = guard.read_text()
     code = anchor(code, "def rename_themes(content):\n",

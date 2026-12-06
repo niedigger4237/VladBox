@@ -1,4 +1,4 @@
-name: One-shot native host bridge rebrand
+name: One-shot native host bridge rebrand (retry)
 on:
   push:
     branches: [refactor/namespace-rebrand]

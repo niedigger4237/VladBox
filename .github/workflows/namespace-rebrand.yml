@@ -6,6 +6,8 @@ on:
       - '.github/workflows/namespace-rebrand.yml'
       - 'buildScript/test/verify_namespace_contract.py'
       - 'app/src/**'
+      - 'libcore/**'
+      - 'buildScript/test/NfCoreApiContract.java'
       - 'app/build.gradle.kts'
       - 'app/proguard-rules.pro'
   workflow_dispatch:
