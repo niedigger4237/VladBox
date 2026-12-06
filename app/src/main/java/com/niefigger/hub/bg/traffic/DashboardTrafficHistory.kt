@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui.compose
+package com.niefigger.hub.bg.traffic
 
 data class DashboardTrafficSample(val elapsedMs: Long, val rx: Long, val tx: Long)
 

@@ -34,3 +34,7 @@ Concrete inversions: SessionTrafficBuffer imports DashboardTrafficHistory and Da
 Run lexical architecture inventory and schema baseline on refactor/architecture. Host regressions on relevant changes; full APK builds at explicit checkpoints. Historical namespace exact-body proofs are archival evidence of rebrand, not a permanent architectural freeze. Before changing protected code, replace whole-file historical assertions with scoped contracts as appropriate; do not weaken persisted identifiers, schema, JNI or external compatibility. Keep NF Core pinned and unchanged. No merge without approval.
 
 Metrics are diagnostic only: package import counts omit fully qualified references, implicit references, generated types and reflection. No claims of measured runtime improvement until measured.
+
+## 12.2.1 Shared traffic history
+
+Move DashboardTrafficHistory and DashboardTrafficSample to the existing bg.traffic package, alongside their pure policy test. SessionTrafficBuffer, ConnectionViewModel and DashboardFragment consume the same policy; ConnectionTrafficResumeTest imports it explicitly. Keep all algorithms and packed Binder triples unchanged. Add SessionTrafficBuffer and its existing tests to the isolated JVM test source set and test filter, and update workflow path filters. Architecture CI now checks the shared history owner and rejects stale UI references and UI imports in the buffer. No Android component, stored data, native core or lifecycle changes. Host CI and a later full Android checkpoint are required for validation.

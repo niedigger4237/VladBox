@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.bg.traffic.DashboardTrafficHistory
+import com.niefigger.hub.bg.traffic.DashboardTrafficSample
 import com.niefigger.hub.bg.BaseService
 import org.junit.Assert.*
 import org.junit.Test

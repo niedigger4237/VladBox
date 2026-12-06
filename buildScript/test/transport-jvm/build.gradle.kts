@@ -18,7 +18,6 @@ kotlin {
             kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicy.kt")
             kotlin.include("com/niefigger/hub/ui/DashboardRulePolicy.kt")
             kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTarget.kt")
-            kotlin.include("com/niefigger/hub/ui/compose/DashboardTrafficHistory.kt")
             // Storage and subscription coordination; real JVM filesystem and transaction tests.
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLease.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicy.kt")
@@ -46,6 +45,8 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/RouteAdvancedConditions.kt")
             kotlin.include("com/niefigger/hub/fmt/SelectorRoutingPolicy.kt")
             // Traffic sampling policies shared by VPN and ROOT.
+            kotlin.include("com/niefigger/hub/bg/traffic/DashboardTrafficHistory.kt")
+            kotlin.include("com/niefigger/hub/bg/proto/SessionTrafficBuffer.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/RootTrafficSamplingPolicy.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/VpnTrafficScreenState.kt")
             // Standalone chain mapping, counter ownership and polling policies.
@@ -84,7 +85,8 @@ kotlin {
             kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicyTest.kt")
             kotlin.include("com/niefigger/hub/ui/DashboardRulePolicyTest.kt")
             kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt")
-            kotlin.include("com/niefigger/hub/ui/compose/DashboardTrafficHistoryTest.kt")
+            kotlin.include("com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt")
+            kotlin.include("com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt")
             kotlin.include("com/niefigger/hub/database/RouteProfileFenceTest.kt")
@@ -195,7 +197,8 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.ui.DashboardConnectionPolicyTest")
         includeTestsMatching("com.niefigger.hub.ui.DashboardRulePolicyTest")
         includeTestsMatching("com.niefigger.hub.ui.compose.ChainReorderTargetTest")
-        includeTestsMatching("com.niefigger.hub.ui.compose.DashboardTrafficHistoryTest")
+        includeTestsMatching("com.niefigger.hub.bg.traffic.DashboardTrafficHistoryTest")
+        includeTestsMatching("com.niefigger.hub.bg.proto.SessionTrafficBufferTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

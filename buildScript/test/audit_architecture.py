@@ -51,9 +51,38 @@ def measure(sources):
                 reversed_edges.append((path, target))
     return files, graph, globals_by_layer, reversed_edges
 
+
+def verify_traffic_boundary(sources):
+    """Shared history is owned by traffic, never by the presentation layer."""
+    owner = PREFIX + ".bg.traffic"
+    old = PREFIX + ".ui.compose"
+    names = ("DashboardTrafficHistory", "DashboardTrafficSample")
+    history_path = SOURCE + "bg/traffic/DashboardTrafficHistory.kt"
+    history = sources.get(history_path, "")
+    if not history or PACKAGE.search(history).group(1) != owner:
+        raise SystemExit("Missing shared traffic history owner")
+    for target in IMPORT.findall(history):
+        if not target.startswith(("kotlin.", "java.")):
+            raise SystemExit("Non-platform-neutral traffic history import: " + target)
+    for path, source in sources.items():
+        for name in names:
+            if old + "." + name in source:
+                raise SystemExit("Stale UI traffic history reference: " + path)
+            if re.search(r"\b" + name + r"\b", source):
+                package = PACKAGE.search(source).group(1)
+                if package != owner and owner + "." + name not in source and owner + ".*" not in IMPORT.findall(source):
+                    raise SystemExit("Missing shared traffic history import: " + path + ": " + name)
+    buffer = sources[SOURCE + "bg/proto/SessionTrafficBuffer.kt"]
+    if any(t.startswith((PREFIX + ".ui.", "androidx.compose.")) for t in IMPORT.findall(buffer)):
+        raise SystemExit("SessionTrafficBuffer must not depend on UI")
+    print("Traffic boundary verified: shared history owned by bg.traffic; service buffer independent of UI")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
-    current = measure(read_sources())
+    sources = read_sources()
+    verify_traffic_boundary(sources)
+    current = measure(sources)
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result
         print(label, "source files", len(files), "lines", sum(x[0] for x in files),
