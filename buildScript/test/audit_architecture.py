@@ -663,9 +663,27 @@ def verify_root_config_transforms(sources):
         raise SystemExit("ROOT config transforms changed beyond reviewed extraction")
     # Activation, token generation, config publication and readiness stay in the original start body.
     start = re.search(r"(?ms)^    fun start\(mode: Mode,.*?^    \}\n", baseline)
-    if start is None or start.group(0) not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed")
-    print("Root config transforms verified: local route exclusions, private SOCKS admission and unchanged startup")
+    if start is None:
+        raise SystemExit("Missing ROOT startup baseline")
+    expected_start = start.group(0)
+    boot_start = expected_start.index("                    val bootPolicy = if (managed) buildString {\n")
+    boot_end = expected_start.index("                    val bootError = runCatching {\n", boot_start)
+    boot_block = expected_start[boot_start:boot_end]
+    marker = boot_block.index("                    // Marker strings are inserted structurally")
+    def boot_dedent(value):
+        return "\n".join(line[16:] if line else line for line in value.split("\n"))
+    policy = boot_dedent(boot_block[:marker]).replace("    val bootPolicy = if (managed) buildString {", "    return if (managed) buildString {", 1)
+    templates = boot_dedent(boot_block[marker:]).replace("core.bundled", "bundled", 1)
+    expected_boot = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.Gson\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceSelector\nimport com.niefigger.hub.database.DataStore\n\n/** Prepare boot-only policy and templates without publishing files or changing runtime state. */\ninternal fun RootDaemon.prepareRootBootPolicy(\n    managed: Boolean, mode: Mode, ipv6: Boolean,\n    internalInterfaces: Set<String>, ignoredInterfaces: () -> List<String>,\n): String? {\n" + policy + "}\n\ninternal data class RootBootTemplates(val core: String?, val daemon: JsonObject?)\n\ninternal fun prepareRootBootTemplates(\n    managed: Boolean, mode: Mode, bundled: Boolean, bootCore: String,\n    bootDaemon: JsonObject, gatewayDnsPort: Int?, gson: Gson,\n    withLogFile: (String) -> String, managedTunInbound: (JsonObject) -> JsonObject?,\n): RootBootTemplates {\n" + templates + "    return RootBootTemplates(templateCore, templateDaemon)\n}\n\nprivate fun strings(list: List<String>) = JsonArray().also { a -> list.forEach { a.add(it) } }\n"
+    if sources.get(SOURCE + "bg/root/RootBootSnapshotPreparation.kt", "") != expected_boot:
+        raise SystemExit("ROOT boot policy or template preparation changed")
+    expected_start = expected_start[:boot_start] + "                    val bootPolicy = prepareRootBootPolicy(managed, mode, ipv6, internalInterfaces, ::ignoredInterfaces)\n                    val templates = prepareRootBootTemplates(managed, mode, core.bundled, bootCore,\n                        bootDaemon, gatewayDnsPort, gson, ::withLogFile, ::managedTunInbound)\n                    val templateCore = templates.core\n                    val templateDaemon = templates.daemon\n" + expected_start[boot_end:]
+    if expected_start not in sources[path]:
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot preparation")
+    boot_path = SOURCE + "bg/root/RootBoot.kt"
+    if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
+        raise SystemExit("ROOT boot publication/monitor transaction changed")
+    print("Root config transforms verified: local route exclusions, private SOCKS admission, exact boot preparation and startup/publication")
 
 
 

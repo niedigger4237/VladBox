@@ -43,6 +43,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherReconciliation.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootSessionQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootAdoptionPreparation.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootBootSnapshotPreparation.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootInputs.kt
       - app/src/main/java/com/niefigger/hub/bg/root/BootInputRevision.kt

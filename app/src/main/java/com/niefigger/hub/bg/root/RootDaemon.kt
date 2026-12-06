@@ -571,33 +571,11 @@ object RootDaemon {
                     ).asJsonObject.apply {
                         addProperty("coreConfigPath", RootBoot.bootCoreConfigPath)
                     }
-                    val bootPolicy = if (managed) buildString {
-                        appendLine("mode ${mode.wire}")
-                        appendLine("ipv6 ${if (ipv6) 1 else 0}")
-                        appendLine("block6 ${if (!ipv6 && DataStore.rootDisableSystemIpv6) 1 else 0}")
-                        val selectors = tetherSelectors() + if (DataStore.tetherWifi) listOf("swlan+", "wifi+") else emptyList()
-                        (selectors + if (mode == Mode.TUN) configuredTunInterfaces() else emptyList())
-                            .filter { interfaceSelector.matches(it) && it.removeSuffix("+") !in internalInterfaces }
-                            .distinct().forEach { appendLine("select $it") }
-                        ignoredInterfaces().forEach { appendLine("ignore $it") }
-                    } else null
-                    // Marker strings are inserted structurally and replaced only by
-                    // validated kernel-derived values by the boot monitor.
-                    val templateCore = if (managed && mode == Mode.TUN && core.bundled) {
-                        val json = com.google.gson.JsonParser.parseString(withLogFile(bootCore)).asJsonObject
-                        managedTunInbound(json)?.let { inbound ->
-                            inbound.add("include_interface", strings(listOf("lo", "__NF_BOOT_IFACES__")))
-                            val old = inbound.get("route_exclude_address")?.let {
-                                if (it.isJsonArray) it.asJsonArray.map { item -> item.asString } else listOf(it.asString)
-                            }.orEmpty()
-                            inbound.add("route_exclude_address", strings(old + "__NF_BOOT_LOCAL__"))
-                            gson.toJson(json)
-                        }
-                    } else null
-                    val templateDaemon = if (templateCore != null || gatewayDnsPort != null) bootDaemon.deepCopy().apply {
-                        addProperty("coreConfigPath", RootBoot.runtimeBootCorePath)
-                        getAsJsonObject("network").add("hotspotInterfaces", strings(listOf("__NF_BOOT_IFACES__")))
-                    } else null
+                    val bootPolicy = prepareRootBootPolicy(managed, mode, ipv6, internalInterfaces, ::ignoredInterfaces)
+                    val templates = prepareRootBootTemplates(managed, mode, core.bundled, bootCore,
+                        bootDaemon, gatewayDnsPort, gson, ::withLogFile, ::managedTunInbound)
+                    val templateCore = templates.core
+                    val templateDaemon = templates.daemon
                     val bootError = runCatching {
                         if (managed) {
                             com.niefigger.hub.fmt.ManagedInboundPolicy.validateRootDelivery(
