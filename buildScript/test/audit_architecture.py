@@ -280,6 +280,36 @@ def verify_service_state_abi(sources):
     print("BaseService.State ABI verified: six states, original ordinals and flags")
 
 
+
+def verify_dashboard_query_boundary(sources):
+    """Preserve session fences, JSON caps, and Binder dispatch in the extracted read queries."""
+    path = SOURCE + "bg/BaseService.kt"
+    baseline = git("show", "649f31d6e92db2b17374af3b8c0fc97f1c3c34cd:" + path)
+    service = sources[path]
+    queries = sources.get(SOURCE + "bg/ServiceDashboardQueries.kt", "")
+    for old, new, args, result, call in (
+        ("getDashboardProfiles", "readDashboardProfiles", "sessionId: Long", "String", "sessionId"),
+        ("getActiveChainProfileId", "readActiveChainProfileId", "sessionId: Long", "Long", "sessionId"),
+        ("getChainStatisticsPlan", "readChainStatisticsPlan", "sessionId: Long, profileId: Long", "String", "sessionId, profileId"),
+    ):
+        signature = "fun " + old + "(" + args + "): " + result
+        pattern = r"(?ms)^        " + re.escape(signature) + r" \{\n.*?^        \}\n"
+        match = re.search(pattern, baseline)
+        if match is None:
+            raise SystemExit("Missing dashboard query baseline: " + old)
+        moved = "\n".join(line[8:] for line in match.group(0).rstrip().splitlines())
+        moved = moved.replace("fun " + old + "(", "internal fun BaseService.Data." + new + "(", 1)
+        if moved + "\n" not in queries:
+            raise SystemExit("Dashboard query extraction changed behavior: " + old)
+        if "        " + signature + " = " + new + "(" + call + ")\n" not in service:
+            raise SystemExit("Dashboard query forwarding changed: " + old)
+        binder_pattern = r"(?ms)^        override " + re.escape(signature) + r" =\n.*?^            \}\n"
+        binder = re.search(binder_pattern, baseline)
+        if binder is None or binder.group(0) not in service:
+            raise SystemExit("Dashboard Binder dispatch changed: " + old)
+    print("Dashboard query boundary verified: three query bodies and Binder dispatch unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -291,6 +321,7 @@ def main():
     verify_profile_editor_boundary(sources)
     verify_private_binder_contract()
     verify_service_state_abi(sources)
+    verify_dashboard_query_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
