@@ -1,6 +1,6 @@
-package com.niefigger.hub.bg.proto
+package com.niefigger.hub.bg.traffic
 
-import com.niefigger.hub.bg.proto.TrafficLedger.Bytes
+import com.niefigger.hub.bg.traffic.TrafficLedger.Bytes
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

@@ -868,6 +868,57 @@ def verify_protocol_format_layout():
     print(f"Protocol format layout: five source moves, {count} files verified; three Activity identities unchanged")
 
 
+
+def verify_traffic_layout():
+    previous = "7e0302c9bd95ccce3c24bb11ef2cd19fada203f6"
+    names = ("TrafficLedger", "RootTrafficSamplingPolicy", "VpnTrafficScreenState")
+    package = "com.niefigger.hub.bg.proto"
+    new_package = "com.niefigger.hub.bg.traffic"
+    root = "app/src/"
+    for source_set in ("main", "test"):
+        for name in names:
+            filename = name + ("Test" if source_set == "test" else "") + ".kt"
+            old = root + source_set + "/java/" + package.replace(".", "/") + "/" + filename
+            new = old.replace("/bg/proto/", "/bg/traffic/")
+            before = git("show", previous + ":" + old)
+            expected = before.replace("package " + package, "package " + new_package).replace(
+                "import " + package + ".TrafficLedger.Bytes", "import " + new_package + ".TrafficLedger.Bytes")
+            require(read(new) == expected and not (ROOT / old).exists(),
+                    "Traffic policy or tests changed beyond relocation: " + filename)
+    for filename in ("TrafficLooper.kt", "RootTrafficLooper.kt"):
+        path = root + "main/java/" + package.replace(".", "/") + "/" + filename
+        before = git("show", previous + ":" + path)
+        imports = [name for name in names if re.search(r"\b" + name + r"\b", before)]
+        expected = before.replace("package " + package + "\n",
+            "package " + package + "\n\n" + "\n".join("import " + new_package + "." + name for name in imports) + "\n", 1)
+        require(read(path) == expected, "Traffic loop behavior changed: " + filename)
+    for path in git("ls-files", "-z", "app/src", "buildScript/test/transport-jvm").split("\0"):
+        if not path.endswith((".kt", ".java", ".kts")):
+            continue
+        code = read(path)
+        for name in names:
+            require(package + "." + name not in code and package.replace(".", "/") + "/" + name not in code,
+                    "Stale traffic package reference: " + path)
+            if path.endswith((".kt", ".java")) and re.search(r"\b" + name + r"\b", code):
+                require("package " + new_package in code or "import " + new_package + "." + name in code or
+                        new_package + "." + name in code,
+                        "Missing traffic policy import: " + path)
+    for path in ("app/src/main/AndroidManifest.xml",
+                 "app/src/main/java/com/niefigger/hub/bg/BaseService.kt",
+                 "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt",
+                 "app/src/main/java/com/niefigger/hub/bg/root/ServiceControl.kt",
+                 "app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt",
+                 "app/src/main/java/com/niefigger/hub/bg/proto/ProxyInstance.kt"):
+        require(read(path) == git("show", previous + ":" + path),
+                "Service/ROOT lifecycle unexpectedly changed: " + path)
+    host = read("buildScript/test/transport-jvm/build.gradle.kts")
+    for name in ("RootTrafficSamplingPolicy", "VpnTrafficScreenState"):
+        require("bg/traffic/" + name + ".kt" in host and "bg/traffic/" + name + "Test.kt" in host and
+                new_package + "." + name + "Test" in host,
+                "Missing host traffic regression: " + name)
+    print("Traffic layout: three policies and their tests relocated; loops and service lifecycle unchanged; host regression includes two test classes")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -893,3 +944,4 @@ if __name__ == "__main__":
     verify_private_native_registry_names()
     verify_legacy_package_identity()
     verify_protocol_format_layout()
+    verify_traffic_layout()

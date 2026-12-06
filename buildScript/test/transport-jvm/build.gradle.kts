@@ -34,6 +34,9 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/RouteConditionValidation.kt")
             kotlin.include("com/niefigger/hub/fmt/RouteAdvancedConditions.kt")
             kotlin.include("com/niefigger/hub/fmt/SelectorRoutingPolicy.kt")
+            // Traffic sampling policies shared by VPN and ROOT.
+            kotlin.include("com/niefigger/hub/bg/traffic/RootTrafficSamplingPolicy.kt")
+            kotlin.include("com/niefigger/hub/bg/traffic/VpnTrafficScreenState.kt")
             // Standalone chain mapping, counter ownership and polling policies.
             kotlin.include("com/niefigger/hub/fmt/ChainTrafficMapping.kt")
             kotlin.include("com/niefigger/hub/fmt/ChainStatisticsConfig.kt")
@@ -67,6 +70,8 @@ kotlin {
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
+            kotlin.include("com/niefigger/hub/bg/traffic/RootTrafficSamplingPolicyTest.kt")
+            kotlin.include("com/niefigger/hub/bg/traffic/VpnTrafficScreenStateTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayIdentityTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayAdmissionTest.kt")
             kotlin.include("com/niefigger/hub/bg/UpstreamDnsSnapshotTest.kt")
@@ -162,6 +167,8 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.fmt.tuic.TuicRelayPolicyTest")
         includeTestsMatching("com.niefigger.hub.fmt.hysteria.Hysteria1QuicOptionsTest")
         includeTestsMatching("com.niefigger.hub.fmt.naive.NaiveMemoryPolicyTest")
+        includeTestsMatching("com.niefigger.hub.bg.traffic.RootTrafficSamplingPolicyTest")
+        includeTestsMatching("com.niefigger.hub.bg.traffic.VpnTrafficScreenStateTest")
         isFailOnNoMatchingTests = true
     }
     testLogging {

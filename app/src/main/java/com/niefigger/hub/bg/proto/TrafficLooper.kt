@@ -1,5 +1,8 @@
 package com.niefigger.hub.bg.proto
 
+import com.niefigger.hub.bg.traffic.TrafficLedger
+import com.niefigger.hub.bg.traffic.VpnTrafficScreenState
+
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.bg.BaseService

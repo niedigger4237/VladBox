@@ -1,4 +1,4 @@
-package com.niefigger.hub.bg.proto
+package com.niefigger.hub.bg.traffic
 
 import com.niefigger.hub.fmt.TAG_BYPASS
 
