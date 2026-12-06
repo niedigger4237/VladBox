@@ -24,16 +24,16 @@ import (
 // stub that reports "not included", so the registries stay in sync with the
 // core automatically on every update.
 
-func nekoboxAndroidInboundRegistry() *inbound.Registry   { return include.InboundRegistry() }
-func nekoboxAndroidOutboundRegistry() *outbound.Registry { return include.OutboundRegistry() }
-func nekoboxAndroidEndpointRegistry() *endpoint.Registry { return include.EndpointRegistry() }
-func nekoboxAndroidProviderRegistry() *provider.Registry { return include.ProviderRegistry() }
-func nekoboxAndroidServiceRegistry() *service.Registry   { return include.ServiceRegistry() }
-func nekoboxAndroidCertificateProviderRegistry() *certificate.Registry {
+func hubAndroidInboundRegistry() *inbound.Registry   { return include.InboundRegistry() }
+func hubAndroidOutboundRegistry() *outbound.Registry { return include.OutboundRegistry() }
+func hubAndroidEndpointRegistry() *endpoint.Registry { return include.EndpointRegistry() }
+func hubAndroidProviderRegistry() *provider.Registry { return include.ProviderRegistry() }
+func hubAndroidServiceRegistry() *service.Registry   { return include.ServiceRegistry() }
+func hubAndroidCertificateProviderRegistry() *certificate.Registry {
 	return include.CertificateProviderRegistry()
 }
 
-func nekoboxAndroidDNSTransportRegistry(localTransport LocalDNSTransport) *dns.TransportRegistry {
+func hubAndroidDNSTransportRegistry(localTransport LocalDNSTransport) *dns.TransportRegistry {
 	registry := include.DNSTransportRegistry()
 	if localTransport != nil {
 		// Replace the stock "local" resolver with the one backed by Android's
@@ -45,14 +45,14 @@ func nekoboxAndroidDNSTransportRegistry(localTransport LocalDNSTransport) *dns.T
 	return registry
 }
 
-func nekoboxAndroidContext(ctx context.Context, localTransport LocalDNSTransport) context.Context {
+func hubAndroidContext(ctx context.Context, localTransport LocalDNSTransport) context.Context {
 	return box.Context(ctx,
-		nekoboxAndroidInboundRegistry(),
-		nekoboxAndroidOutboundRegistry(),
-		nekoboxAndroidEndpointRegistry(),
-		nekoboxAndroidProviderRegistry(),
-		nekoboxAndroidDNSTransportRegistry(localTransport),
-		nekoboxAndroidServiceRegistry(),
-		nekoboxAndroidCertificateProviderRegistry(),
+		hubAndroidInboundRegistry(),
+		hubAndroidOutboundRegistry(),
+		hubAndroidEndpointRegistry(),
+		hubAndroidProviderRegistry(),
+		hubAndroidDNSTransportRegistry(localTransport),
+		hubAndroidServiceRegistry(),
+		hubAndroidCertificateProviderRegistry(),
 	)
 }

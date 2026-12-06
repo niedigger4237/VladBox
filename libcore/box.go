@@ -90,7 +90,7 @@ func NewSingBoxInstance(config string, localTransport LocalDNSTransport) (b *Box
 
 	// create box context
 	ctx, cancel := context.WithCancel(context.Background())
-	ctx = nekoboxAndroidContext(ctx, localTransport)
+	ctx = hubAndroidContext(ctx, localTransport)
 	ctx = service.ContextWithDefaultRegistry(ctx)
 	service.MustRegister[adapter.PlatformInterface](ctx, boxPlatformInterfaceInstance)
 

@@ -788,6 +788,25 @@ def verify_build_branding():
     print("Build branding: existing keystore alias and workflows preserved; asset comment and ROOT documentation updated")
 
 
+
+def verify_private_native_registry_names():
+    previous = "bed5fbf9d42790f55dbc976a6c0026689cb0eb01"
+    for path in ("libcore/box.go", "libcore/box_include.go"):
+        before = git("show", previous + ":" + path)
+        require(read(path) == re.sub(r"\bnekoboxAndroid(?=[A-Z])", "hubAndroid", before),
+                "Native registry implementation changed beyond identifier rename: " + path)
+    require(len(re.findall(r"(?m)^func hubAndroid\w+\(", read("libcore/box_include.go"))) == 8,
+            "Native registry helper inventory changed")
+    for path in git("ls-files", "-z", "libcore").split("\0"):
+        if path.endswith(".go"):
+            require(not re.search(r"\bnekoboxAndroid\w+", read(path)), "Old registry helper: " + path)
+    script = "buildScript/init/action/gradle.sh"
+    original = git("show", previous + ":" + script)
+    expected = original.split('\n#### Download "external" from Internet', 1)[0].rstrip() + "\n"
+    require(read(script) == expected, "Gradle initialization changed beyond dead comment removal")
+    print("Private native registry names: eight helpers and their callers renamed; dead Gradle download comments removed")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -810,3 +829,4 @@ if __name__ == "__main__":
     verify_string_branding()
     verify_native_bridge_identity()
     verify_build_branding()
+    verify_private_native_registry_names()
