@@ -688,8 +688,15 @@ def verify_root_config_transforms(sources):
     if sources.get(SOURCE + "bg/root/RootConfigurationStaging.kt", "") != expected_stage:
         raise SystemExit("ROOT configuration staging changed beyond reviewed extraction")
     expected_start = expected_start[:stage_start] + "        stageRootConfiguration(mode, core, managed, ipv6, stagedCorePath, tproxyPort,\n            effectiveConfig, baseConfig, flowToken, useMatcher, daemonDownstreams,\n            dynamicDownstreams, serviceControl, gatewayDnsPort, ::withLogFile, ::mark)?.let { return it }\n" + expected_start[stage_end:]
+    launch_start = expected_start.index("        val command = if (monitorOnly) \"monitor\" else \"start\"\n")
+    launch_end = expected_start.index("        if (!r.ok) {\n            shutdown()\n            return r.err.ifBlank { \"failed to launch asteriskd\" }\n", launch_start)
+    launch_body = "\n".join(line[4:] if line else line for line in expected_start[launch_start:launch_end].split("\n")).replace("    val r = RootShell.run(", "    return RootShell.run(", 1)
+    expected_launch = "package com.niefigger.hub.bg.root\n\n/** Native launch transport; the caller retains readiness, ownership and failure cleanup. */\ninternal fun RootDaemon.launchRootSupervisor(monitorOnly: Boolean, serviceHandoff: String?): RootShell.Result {\n" + launch_body + "}\n"
+    if sources.get(SOURCE + "bg/root/RootSupervisorLaunch.kt", "") != expected_launch:
+        raise SystemExit("ROOT native launch transport changed beyond reviewed extraction")
+    expected_start = expected_start[:launch_start] + "        val r = launchRootSupervisor(monitorOnly, serviceHandoff)\n" + expected_start[launch_end:]
     if expected_start not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission and staging preparation")
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging and native launch extraction")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
     if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
         raise SystemExit("ROOT boot publication/monitor transaction changed")

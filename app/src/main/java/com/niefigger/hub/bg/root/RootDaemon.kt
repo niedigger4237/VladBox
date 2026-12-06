@@ -466,12 +466,7 @@ object RootDaemon {
             return "ROOT tether: cannot install IPv6 forwarding guard"
         }
         // Publication happened only after the previous control socket disappeared.
-        val command = if (monitorOnly) "monitor" else "start"
-        val environment = RootShutdownHandoff.launchEnvironment(serviceHandoff)
-        val r = RootShell.run(
-            "${environment}nohup ${RootShell.q(binary)} $command --config ${RootShell.q(daemonConfigPath)} </dev/null >${RootShell.q("$logDir/asteriskd.out")} 2>&1 &",
-            timeoutMs = 10_000,
-        )
+        val r = launchRootSupervisor(monitorOnly, serviceHandoff)
         if (!r.ok) {
             shutdown()
             return r.err.ifBlank { "failed to launch asteriskd" }
