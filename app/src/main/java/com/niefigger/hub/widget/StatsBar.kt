@@ -1,5 +1,6 @@
 package com.niefigger.hub.widget
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.ViewModelProvider
@@ -68,14 +69,14 @@ class StatsBar @JvmOverloads constructor(
     }
 
     private fun isCurrent(profile: Long, mode: String): Boolean =
-        DataStore.serviceState.connected && DataStore.currentProfile == profile && DataStore.serviceMode == mode
+        ProcessRuntimeState.serviceState.connected && DataStore.currentProfile == profile && DataStore.serviceMode == mode
     private val latencyMs = mutableStateOf<Int?>(null)
     private val latencyLoading = mutableStateOf(false)
     private val latencyFailed = mutableStateOf(false)
 
     fun refreshConnectionCountry(force: Boolean = false) {
         val activity = context as MainActivity
-        if (!DataStore.serviceState.connected) {
+        if (!ProcessRuntimeState.serviceState.connected) {
             countryGeneration++
             latencyGeneration++
             countryJob?.cancel()
@@ -336,7 +337,7 @@ class StatsBar @JvmOverloads constructor(
 
     private fun startLatencyTest(manual: Boolean, refresh: Boolean = false) {
         val activity = context as MainActivity
-        if (!DataStore.serviceState.connected || latencyLoading.value) return
+        if (!ProcessRuntimeState.serviceState.connected || latencyLoading.value) return
         if (!refresh && connectionTestJob?.isActive == true) return
         val profile = DataStore.currentProfile
         val mode = DataStore.serviceMode

@@ -1,5 +1,6 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.*
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
@@ -67,7 +68,7 @@ abstract class GroupUpdater {
                             val results = if (
                                 underlying != null &&
                                 DataStore.enableFakeDns &&
-                                DataStore.serviceState.started &&
+                                ProcessRuntimeState.serviceState.started &&
                                 DataStore.serviceMode == Key.MODE_VPN
                             ) {
                                 underlying.getAllByName(profile.serverAddress).filterNotNull()
@@ -154,7 +155,7 @@ abstract class GroupUpdater {
                     current = HubDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
                     if (current.type != GroupType.SUBSCRIPTION) return@coroutineScope false
                     val subscription = requireNotNull(current.subscription)
-                    val connected = DataStore.serviceState.connected
+                    val connected = ProcessRuntimeState.serviceState.connected
                     if (!byUser && (subscription.autoUpdate != true ||
                             (subscription.updateWhenConnectedOnly == true && !connected) ||
                             !SubscriptionSchedulePolicy.isDue(

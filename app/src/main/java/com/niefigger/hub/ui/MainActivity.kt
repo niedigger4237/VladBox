@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import androidx.compose.runtime.collectAsState
 
 import android.Manifest.permission.POST_NOTIFICATIONS
@@ -114,9 +115,9 @@ class MainActivity : ThemedActivity(),
         }
 
         binding.stats.onPowerClick = {
-            if (DataStore.serviceState.canStop) NieFiggerHub.stopService() else connect.launch(null)
+            if (ProcessRuntimeState.serviceState.canStop) NieFiggerHub.stopService() else connect.launch(null)
         }
-        binding.stats.setOnClickListener { if (DataStore.serviceState.connected) binding.stats.testConnection() }
+        binding.stats.setOnClickListener { if (ProcessRuntimeState.serviceState.connected) binding.stats.testConnection() }
 
         setContentView(binding.root)
         changeState(BaseService.State.Idle)
@@ -184,7 +185,7 @@ class MainActivity : ThemedActivity(),
     }
 
     fun urlTest(): Int {
-        if (!DataStore.serviceState.connected || connection.service == null) {
+        if (!ProcessRuntimeState.serviceState.connected || connection.service == null) {
             error("not started")
         }
         return connection.service!!.urlTest()
@@ -420,7 +421,7 @@ class MainActivity : ThemedActivity(),
         animate: Boolean = false,
         sessionId: Long = 0L,
     ) {
-        DataStore.serviceState = state
+        ProcessRuntimeState.serviceState = state
 
         val previousSession = trafficModel.state.value.trafficSessionId
         trafficModel.updateServiceState(state, sessionId)
@@ -546,7 +547,7 @@ class MainActivity : ThemedActivity(),
 
     override fun cbSelectorUpdate(id: Long) {
         // A delayed callback must not replace a more recent selection on resume.
-        if (DataStore.currentProfile == id && DataStore.serviceState.started)
+        if (DataStore.currentProfile == id && ProcessRuntimeState.serviceState.started)
             refreshSelectorSelection(DataStore.selectedProxy)
     }
 
@@ -554,7 +555,7 @@ class MainActivity : ThemedActivity(),
         when (key) {
             Key.SERVICE_MODE -> onBinderDied()
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
-                if (DataStore.serviceState.canStop) {
+                if (ProcessRuntimeState.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
                         NieFiggerHub.reloadService()
                     }.show()
@@ -568,7 +569,7 @@ class MainActivity : ThemedActivity(),
 
     private fun checkDetachedRootSession() {
         if (HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
-            DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
+            ProcessRuntimeState.serviceState.started || ProcessRuntimeState.serviceState == BaseService.State.Stopping ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             rootRecoveryJob?.isActive == true || rootRecoveryDialog?.isShowing == true) return
         val binder = connection.service ?: return
@@ -587,7 +588,7 @@ class MainActivity : ThemedActivity(),
             if (connection.service !== binder ||
                 !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
                 HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
-                DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
+                ProcessRuntimeState.serviceState.started || ProcessRuntimeState.serviceState == BaseService.State.Stopping ||
                 DataStore.selectedProxy != profileId) return@launch
             if (result.second) {
                 NieFiggerHub.requestRootBootAdoption()

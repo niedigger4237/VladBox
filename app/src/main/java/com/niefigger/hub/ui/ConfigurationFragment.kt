@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.ktx.parcelableCompat
 import androidx.compose.runtime.collectAsState
 
@@ -549,7 +550,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_connection_test_clear_results -> {
-                if (DataStore.runningTest) return true
+                if (ProcessRuntimeState.runningTest) return true
                 runOnDefaultDispatcher {
                     val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
@@ -568,7 +569,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             R.id.action_connection_test_delete_unavailable -> {
-                if (DataStore.runningTest) return true
+                if (ProcessRuntimeState.runningTest) return true
                 runOnDefaultDispatcher {
                     val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
@@ -756,7 +757,7 @@ class ConfigurationFragment @JvmOverloads constructor(
     @OptIn(DelicateCoroutinesApi::class)
     @Suppress("EXPERIMENTAL_API_USAGE")
     fun pingTest(icmpPing: Boolean) {
-        if (DataStore.runningTest) return else DataStore.runningTest = true
+        if (ProcessRuntimeState.runningTest) return else ProcessRuntimeState.runningTest = true
         val test = TestDialog()
         val dialog = test.builder.show()
         val testJobs = mutableListOf<Job>()
@@ -882,7 +883,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     }
                 }
                 GroupManager.postReload(DataStore.currentGroupId())
-                DataStore.runningTest = false
+                ProcessRuntimeState.runningTest = false
             }
         }
         test.minimize = {
@@ -901,11 +902,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             urlTestJob?.cancel()
             return
         }
-        if (DataStore.runningTest) return
+        if (ProcessRuntimeState.runningTest) return
         val groupId = DataStore.currentGroupId()
         urlTestJob = viewLifecycleOwner.lifecycleScope.launch {
-            if (DataStore.runningTest) return@launch
-            DataStore.runningTest = true
+            if (ProcessRuntimeState.runningTest) return@launch
+            ProcessRuntimeState.runningTest = true
             urlTestRunning.value = true
             try {
                 val profiles = withContext(Dispatchers.IO) {
@@ -983,7 +984,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             } finally {
                 urlTestPending.value = emptySet()
                 urlTestRunning.value = false
-                DataStore.runningTest = false
+                ProcessRuntimeState.runningTest = false
             }
         }
     }
@@ -1161,7 +1162,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         private val isEnabled: Boolean
             get() {
-                return DataStore.serviceState.let { it.canStop || it == BaseService.State.Stopped }
+                return ProcessRuntimeState.serviceState.let { it.canStop || it == BaseService.State.Stopped }
             }
 
         lateinit var layoutManager: LinearLayoutManager
@@ -1629,7 +1630,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 ProfileManager.postUpdate(proxyEntity.id, true)
                             }
                         } else if (NieFiggerHub.isTv) {
-                            if (DataStore.serviceState.started) {
+                            if (ProcessRuntimeState.serviceState.started) {
                                 NieFiggerHub.stopService()
                             } else {
                                 NieFiggerHub.startService()
@@ -1654,12 +1655,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     else -> ""
                 }
                 editAction = {
-                    if (!legacyNeko && (!DataStore.serviceState.started || DataStore.currentProfile != proxyEntity.id)) {
+                    if (!legacyNeko && (!ProcessRuntimeState.serviceState.started || DataStore.currentProfile != proxyEntity.id)) {
                         view.context.startActivity(proxyEntity.settingIntent(view.context, proxyGroup.type == GroupType.SUBSCRIPTION))
                     }
                 }
                 removeAction = remove@{
-                    if (DataStore.selectedProxy == proxyEntity.id || (DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id)) return@remove
+                    if (DataStore.selectedProxy == proxyEntity.id || (ProcessRuntimeState.serviceState.started && DataStore.currentProfile == proxyEntity.id)) return@remove
                     adapter?.let {
                         val index = it.configurationIdList.indexOf(proxyEntity.id)
                         if (index < 0) return@let
@@ -1685,7 +1686,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     traffic = traffic, status = status, statusCode = if (legacyNeko) 3 else proxyEntity.status,
                     errorDetail = errorDetail,
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
-                    editEnabled = !legacyNeko && !(DataStore.serviceState.started && DataStore.currentProfile == proxyEntity.id),
+                    editEnabled = !legacyNeko && !(ProcessRuntimeState.serviceState.started && DataStore.currentProfile == proxyEntity.id),
                     canShare = !select && proxyEntity.nekoBean == null
                 )
                 shareAction = {}

@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -132,7 +133,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
         updatePersistentDnsVisibility(DataStore.serviceMode)
         serviceMode.setOnPreferenceChangeListener { _, value ->
             updatePersistentDnsVisibility(value.toString())
-            if (DataStore.serviceState.started) NieFiggerHub.stopService()
+            if (ProcessRuntimeState.serviceState.started) NieFiggerHub.stopService()
             true
         }
 
@@ -255,7 +256,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
                         else if (enable) android.widget.Toast.makeText(ctx,
                             getString(R.string.need_reload), android.widget.Toast.LENGTH_LONG).show()
                     }
-                    if (err == null && enable && DataStore.serviceState.canStop &&
+                    if (err == null && enable && ProcessRuntimeState.serviceState.canStop &&
                         DataStore.serviceMode.startsWith("root_")) NieFiggerHub.reloadService()
                 }
             }

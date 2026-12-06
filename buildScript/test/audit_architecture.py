@@ -243,13 +243,25 @@ def report_runtime_state_references(sources):
 
 
 def verify_migrated_runtime_consumers(sources):
-    """Background and JNI consumers no longer use the compatibility bridge."""
-    pattern = re.compile(r"\bDataStore\s*\.\s*(?:serviceState|vpnService|baseService|runningTest)\b")
-    for path, source in sorted(sources.items()):
-        if path.startswith(SOURCE + "bg/") or path == SOURCE + "NativeInterface.kt":
-            if pattern.search(source):
+    """No tracked app source should use the temporary DataStore runtime API."""
+    fields = r"(?:serviceState|vpnService|baseService|runningTest)"
+    methods = r"(?:get|set)(?:ServiceState|VpnService|BaseService|RunningTest)"
+    member = r"(?:" + fields + "|" + methods + r")"
+    for path in git("ls-files", "--", "app/src/").splitlines():
+        if not path.endswith((".kt", ".java")) or path == SOURCE + "database/DataStore.kt":
+            continue
+        source = sources.get(path)
+        if source is None:
+            source = (ROOT / path).read_text(encoding="utf-8")
+        owners = ["DataStore"]
+        owners.extend(re.findall(r"(?m)^\s*import\s+[\w.]+\.DataStore\s+as\s+(\w+)", source))
+        for owner in owners:
+            pattern = r"\b" + re.escape(owner) + r"\s*(?:\.\s*(?:INSTANCE\s*\.\s*)?|::\s*)" + member + r"\b"
+            if re.search(pattern, source):
                 raise SystemExit("Stale runtime access through DataStore: " + path)
-    print("Runtime consumers verified: bg and native bridge bypass DataStore runtime accessors")
+        if re.search(r"(?m)^\s*import\s+(?:static\s+)?[\w.]+\.DataStore\.(?:\*|" + member + r"\b)", source):
+            raise SystemExit("Runtime API or wildcard member import from DataStore: " + path)
+    print("Runtime consumers verified: no qualified legacy runtime accesses in tracked app Kotlin/Java sources")
 
 
 def main():

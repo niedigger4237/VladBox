@@ -2,6 +2,7 @@
 
 package com.niefigger.hub.ktx
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.annotation.SuppressLint
@@ -250,7 +251,7 @@ fun Fragment.startFilesForResult(
 }
 
 fun Fragment.needReload() {
-    if (DataStore.serviceState.started) {
+    if (ProcessRuntimeState.serviceState.started) {
         snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
             NieFiggerHub.reloadService()
         }.show()

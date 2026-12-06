@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -154,7 +155,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                 checkRootAccess()
                 false
             } else {
-                if (DataStore.serviceState.started) NieFiggerHub.stopService()
+                if (ProcessRuntimeState.serviceState.started) NieFiggerHub.stopService()
                 true
             }
         }
@@ -272,7 +273,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                         else if (enable) android.widget.Toast.makeText(ctx,
                             getString(R.string.need_reload), android.widget.Toast.LENGTH_LONG).show()
                     }
-                    if (err == null && enable && DataStore.serviceState.canStop &&
+                    if (err == null && enable && ProcessRuntimeState.serviceState.canStop &&
                         DataStore.serviceMode.startsWith("root_")) NieFiggerHub.reloadService()
                 }
             }
@@ -313,8 +314,8 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
             runOnMainDispatcher {
                 model.finishRootCheck(access)
                 if (!isAdded) return@runOnMainDispatcher
-                val inactive = DataStore.serviceState == com.niefigger.hub.bg.BaseService.State.Idle ||
-                    DataStore.serviceState == com.niefigger.hub.bg.BaseService.State.Stopped
+                val inactive = ProcessRuntimeState.serviceState == com.niefigger.hub.bg.BaseService.State.Idle ||
+                    ProcessRuntimeState.serviceState == com.niefigger.hub.bg.BaseService.State.Stopped
                 if (access == RootShell.Access.UNAVAILABLE && inactive && DataStore.serviceMode.startsWith("root_")) {
                     // Recover an inactive configuration, but never stop a live session from a UI probe.
                     findPreference<ListPreference>(Key.SERVICE_MODE)?.value = Key.MODE_VPN

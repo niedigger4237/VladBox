@@ -1,5 +1,6 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
@@ -128,7 +129,7 @@ object RawUpdater : GroupUpdater() {
                 settings.customUserAgent == subscription.customUserAgent &&
                 settings.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly &&
                 (byUser || (settings.autoUpdate == true &&
-                    (!settings.updateWhenConnectedOnly || DataStore.serviceState.connected)))) {
+                    (!settings.updateWhenConnectedOnly || ProcessRuntimeState.serviceState.connected)))) {
                 "Subscription settings changed during update; refresh again"
             }
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
