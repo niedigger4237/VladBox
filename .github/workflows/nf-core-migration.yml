@@ -132,7 +132,9 @@ jobs:
             exit 1
           fi
           grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/com/niefigger/hub/bg/root/RootCore.kt
-          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
+          # Boot executable admission now lives in the extracted read-only queries.
+          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/com/niefigger/hub/bg/root/RootBootSessionQueries.kt
+          grep -F 'fun bootSession(profileId: Long): BootSession? = readRootBootSession(profileId, OWNER, ::control)' app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
