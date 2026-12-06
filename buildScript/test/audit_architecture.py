@@ -186,11 +186,68 @@ def verify_ui_boundary(sources, back_edges):
     print("UI boundary verified: only reviewed Android notification/permission entry points allowed")
 
 
+
+def verify_runtime_state_boundary(sources):
+    """Transitional bridge: no persisted setting or delegate may change."""
+    path = SOURCE + "database/DataStore.kt"
+    before = git("show", BASELINE + ":" + path)
+    old_state = "    // share service state in main & bg process\n    @Volatile\n    var serviceState = BaseService.State.Idle\n"
+    old_refs = "    // only in bg process\n    var vpnService: VpnService? = null\n    var baseService: BaseService.Interface? = null\n\n    // main\n\n    var runningTest = false\n"
+    bridge_state = "    // Compatibility accessors during runtime-state migration.\n    var serviceState: BaseService.State\n        get() = ProcessRuntimeState.serviceState\n        set(value) { ProcessRuntimeState.serviceState = value }\n"
+    bridge_refs = "    var vpnService: VpnService?\n        get() = ProcessRuntimeState.vpnService\n        set(value) { ProcessRuntimeState.vpnService = value }\n\n    var baseService: BaseService.Interface?\n        get() = ProcessRuntimeState.baseService\n        set(value) { ProcessRuntimeState.baseService = value }\n\n    var runningTest: Boolean\n        get() = ProcessRuntimeState.runningTest\n        set(value) { ProcessRuntimeState.runningTest = value }\n"
+    base_import = "import " + PREFIX + ".bg.BaseService\n"
+    runtime_import = "import " + PREFIX + ".bg.ProcessRuntimeState\n"
+    if before.count(old_state) != 1 or before.count(old_refs) != 1 or before.count(base_import) != 1:
+        raise SystemExit("Unexpected baseline DataStore runtime fields")
+    expected = before.replace(base_import, base_import + runtime_import)
+    expected = expected.replace(old_state, bridge_state).replace(old_refs, bridge_refs)
+    if sources[path] != expected:
+        raise SystemExit("DataStore changed outside the reviewed runtime-state bridge")
+    runtime_path = SOURCE + "bg/ProcessRuntimeState.kt"
+    runtime = sources.get(runtime_path, "")
+    if PACKAGE.search(runtime) is None or PACKAGE.search(runtime).group(1) != PREFIX + ".bg":
+        raise SystemExit("Missing process-local runtime owner")
+    declarations = re.findall(r"(?m)^    (?:@Volatile\n    )?var (?:serviceState|vpnService|baseService|runningTest)[^\n]*$", runtime)
+    expected_declarations = [
+        "    @Volatile\n    var serviceState = BaseService.State.Idle",
+        "    var vpnService: VpnService? = null",
+        "    var baseService: BaseService.Interface? = null",
+        "    var runningTest = false",
+    ]
+    if declarations != expected_declarations or "internal object ProcessRuntimeState {" not in runtime:
+        raise SystemExit("Runtime field types, defaults or volatility changed")
+    if re.search(r"\b(?:DataStore|RoomPreferenceDataStore|configurationStore|profileCacheStore)\b", runtime):
+        raise SystemExit("Runtime owner must not access persistent storage")
+    print("Runtime boundary verified: four process-local fields, persistent DataStore unchanged")
+
+
+def report_runtime_state_references(sources):
+    """Lexical inventory; inspect aliases and indirect accesses separately."""
+    pattern = re.compile(r"\b(DataStore|ProcessRuntimeState)\s*\.\s*(serviceState|vpnService|baseService|runningTest)\b")
+    counts = collections.Counter()
+    for path, source in sorted(sources.items()):
+        for match in pattern.finditer(source):
+            owner, field = match.groups()
+            line = source.count("\n", 0, match.start()) + 1
+            tail = source[match.end():]
+            if re.match(r"\s*=(?!=)", tail):
+                kind = "WRITE"
+            else:
+                kind = "REFERENCE"
+            counts[(owner, field, kind)] += 1
+            print("RUNTIME_REF", path.removeprefix(SOURCE) + ":" + str(line), owner, field, kind)
+    for (owner, field, kind), count in sorted(counts.items()):
+        print("RUNTIME_TOTAL", owner, field, kind, count)
+    print("Runtime inventory is lexical, not a semantic read/write or thread analysis.")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
     verify_traffic_boundary(sources)
     verify_core_boundary(sources)
+    verify_runtime_state_boundary(sources)
+    report_runtime_state_references(sources)
     verify_profile_editor_boundary(sources)
     verify_private_binder_contract()
     current = measure(sources)

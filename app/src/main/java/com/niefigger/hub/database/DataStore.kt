@@ -8,6 +8,7 @@ import com.niefigger.hub.IPv6Mode
 import com.niefigger.hub.Key
 import com.niefigger.hub.TunImplementation
 import com.niefigger.hub.bg.BaseService
+import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.bg.VpnService
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.database.preference.PublicDatabase
@@ -23,9 +24,10 @@ import com.niefigger.hub.TempDatabase
 
 object DataStore : OnPreferenceDataStoreChangeListener {
 
-    // share service state in main & bg process
-    @Volatile
-    var serviceState = BaseService.State.Idle
+    // Compatibility accessors during runtime-state migration.
+    var serviceState: BaseService.State
+        get() = ProcessRuntimeState.serviceState
+        set(value) { ProcessRuntimeState.serviceState = value }
 
     val configurationStore = RoomPreferenceDataStore(PublicDatabase.kvPairDao)
     val profileCacheStore = RoomPreferenceDataStore(TempDatabase.profileCacheDao, observable = true)
@@ -36,13 +38,17 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
     var selectedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() } // "ungrouped" group id = 1
 
-    // only in bg process
-    var vpnService: VpnService? = null
-    var baseService: BaseService.Interface? = null
+    var vpnService: VpnService?
+        get() = ProcessRuntimeState.vpnService
+        set(value) { ProcessRuntimeState.vpnService = value }
 
-    // main
+    var baseService: BaseService.Interface?
+        get() = ProcessRuntimeState.baseService
+        set(value) { ProcessRuntimeState.baseService = value }
 
-    var runningTest = false
+    var runningTest: Boolean
+        get() = ProcessRuntimeState.runningTest
+        set(value) { ProcessRuntimeState.runningTest = value }
 
     fun currentGroupId(): Long {
         val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
