@@ -90,7 +90,7 @@ class BaseService {
                         } else {
                             if (owner?.isInitialized() == true) owner.box.wake()
                             if (DataStore.wakeResetConnections) {
-                                com.niefigger.hub.bg.core.resetCoreConnections()
+                                resetCoreConnections()
                             }
                             // A real Doze exit refills only the current embedded
                             // WireGuard recovery episode. Do not gate on screen state.
@@ -113,7 +113,7 @@ class BaseService {
                 }
 
                 Action.RESET_UPSTREAM_CONNECTIONS -> runOnDefaultDispatcher {
-                    com.niefigger.hub.bg.core.resetCoreConnections()
+                    resetCoreConnections()
                     runOnMainDispatcher {
                         Util.collapseStatusBar(ctx)
                         Toast.makeText(ctx, "Reset upstream connections done", Toast.LENGTH_SHORT)
@@ -858,7 +858,7 @@ class BaseService {
                     if (!ordinaryVpn) {
                         if (oldName != null && oldName != name && DataStore.networkChangeResetConnections) {
                             Logs.d("Network changed: $oldName -> $name")
-                            com.niefigger.hub.bg.core.resetCoreConnections()
+                            resetCoreConnections()
                         }
                         return@post
                     }

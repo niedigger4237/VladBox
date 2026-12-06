@@ -35,10 +35,3 @@ class LibcoreBox(val raw: libcore.BoxInstance) : CoreBox {
     fun refreshNetworkForAndroid(networkId: String, interfaceName: String, physicalChanged: Boolean) =
         raw.refreshNetworkForAndroid(networkId, interfaceName, physicalChanged)
 }
-
-/** resets the connections of whichever core runs the current profile */
-fun resetCoreConnections() {
-    val proxy = com.niefigger.hub.database.DataStore.baseService?.data?.proxy
-    if (proxy != null && proxy.isBoxInitialized()) proxy.box.resetConnections()
-    else Libcore.resetAllConnections(true)
-}

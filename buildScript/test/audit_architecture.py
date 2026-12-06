@@ -6,6 +6,7 @@ import re
 import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
+from verify_namespace_contract import verify_private_binder_contract
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
 BASELINE = "e858a4f3a7edb567890f97e43ab68259ec99d8de"
@@ -78,10 +79,38 @@ def verify_traffic_boundary(sources):
     print("Traffic boundary verified: shared history owned by bg.traffic; service buffer independent of UI")
 
 
+
+def verify_core_boundary(sources):
+    """Core adapters operate on an instance; active-service discovery belongs to bg."""
+    old = PREFIX + ".bg.core.resetCoreConnections"
+    owner = PREFIX + ".bg"
+    adapter = SOURCE + "bg/core/"
+    for path, source in sources.items():
+        if path.startswith(adapter):
+            if re.search(r"\b(?:DataStore|BaseService|resetCoreConnections)\b", source):
+                raise SystemExit("Core adapter reaches into service ownership: " + path)
+            if any(target.startswith(PREFIX + ".") and not target.startswith(PREFIX + ".bg.core.")
+                   for target in IMPORT.findall(source)):
+                raise SystemExit("Core adapter depends on app implementation: " + path)
+        if old in source:
+            raise SystemExit("Stale core reset reference: " + path)
+        if re.search(r"\bresetCoreConnections\b", source):
+            package = PACKAGE.search(source).group(1)
+            if (package != owner and owner + ".resetCoreConnections" not in source
+                    and owner + ".*" not in IMPORT.findall(source)):
+                raise SystemExit("Missing service-layer core reset import: " + path)
+    coordinator = sources.get(SOURCE + "bg/ActiveCoreConnections.kt", "")
+    if not re.search(r"\bfun resetCoreConnections\(", coordinator):
+        raise SystemExit("Missing active-core reset coordinator")
+    print("Core boundary verified: active-service lookup is outside core adapters")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
     verify_traffic_boundary(sources)
+    verify_core_boundary(sources)
+    verify_private_binder_contract()
     current = measure(sources)
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result

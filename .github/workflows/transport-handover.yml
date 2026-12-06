@@ -6,6 +6,9 @@ on:
       - refactor/namespace-rebrand
       - refactor/architecture
     paths:
+      - app/src/main/java/com/niefigger/hub/bg/BaseService.kt
+      - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
+      - app/src/main/java/com/niefigger/hub/bg/core/**
       - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt

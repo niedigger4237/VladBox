@@ -5,6 +5,7 @@ on:
     paths:
       - 'app/src/**'
       - 'buildScript/test/audit_architecture.py'
+      - 'buildScript/test/verify_namespace_contract.py'
       - 'buildScript/test/audit_package_structure.py'
       - 'buildScript/test/verify_room_schema_baseline.py'
       - '.github/workflows/architecture-audit.yml'
@@ -20,7 +21,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Measure architecture and preserve Room schema baseline
+      - name: Measure architecture and preserve Binder and Room contracts
         run: |
           set -euo pipefail
           python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/architecture-packages.txt"
