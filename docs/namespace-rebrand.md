@@ -73,3 +73,7 @@ Rename internal Theme.SagerNet and associated Material overlay/widget names to N
 ## Phase 11.5.3: localized string branding
 
 Review the default and 16 localized strings.xml files. Replace the old SagerNet comparison in the show_bottom_bar label in English, Russian, Ukrainian and Persian with the existing feature's neutral description. Keep resource keys, other translations, app display names, format placeholders, provider labels (exe_prefer_provider), the neko_preferences resource alias and both license files intact. The static guard checks the reviewed source substitutions and parses each locale XML. Android resource compilation and device checks remain pending.
+
+## Phase 11.5.4: native host bridge identity
+
+Rename the app-owned Go source nb4a.go to hub.go, NB4AInterface to HubPlatformInterface, intfNB4A to intfHub and the two NekoLog methods to HubLog methods, updating Kotlin/Java callers. Preserve Go package libcore, InitCore arguments and logic, upstream neko_common/neko_log/nekoutils imports, upstream RunMode constant, native build tool names, source pin and dependency graph. The Java ABI changes deliberately; a new AAR must be generated with the app. The existing libcore/** native cache key invalidates the old artifact. Extend the actual generated Java contract with InitCore and the logging methods, and keep automatic static checks for Go changes. The one-shot static audit checks exact source substitutions, not generated AAR compilation. Do not reuse an older AAR with this branch.

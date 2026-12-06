@@ -148,7 +148,7 @@ class LogcatFragment : ToolbarFragment() {
         busy.value = true
         try {
             withContext(Dispatchers.IO) {
-                Libcore.nekoLogClear()
+                Libcore.hubLogClear()
                 Runtime.getRuntime().exec("/system/bin/logcat -c")
             }
             logs.value = ""

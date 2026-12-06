@@ -13,10 +13,10 @@ import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.utils.PackageCache
 import libcore.BoxPlatformInterface
-import libcore.NB4AInterface
+import libcore.HubPlatformInterface
 import java.net.InetSocketAddress
 
-class NativeInterface : BoxPlatformInterface, NB4AInterface {
+class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
 
     //  libbox interface
 
@@ -97,7 +97,7 @@ class NativeInterface : BoxPlatformInterface, NB4AInterface {
         return "${connectionInfo.ssid},${connectionInfo.bssid}"
     }
 
-    // nb4a interface
+    // Hub platform interface
 
     override fun useOfficialAssets(): Boolean {
         return DataStore.rulesProvider == 0

@@ -822,14 +822,14 @@ object RootDaemon {
                                 // Feed even filtered lines into the stateful redactor.
                                 val safe = redactor.redact(it)
                                 if (active() && it.isNotBlank() && (!f.endsWith("/tun2socks.log") || "flow metadata" in it))
-                                    Libcore.nekoLogPrintln(safe)
+                                    Libcore.hubLogPrintln(safe)
                             }
                         }
                         val remainder = data.copyOfRange(end, data.size)
                         if (remainder.size <= 65536) pending[f] = remainder
                         else {
                             discard += f
-                            if (active()) Libcore.nekoLogPrintln("[oversized native diagnostic omitted]")
+                            if (active()) Libcore.hubLogPrintln("[oversized native diagnostic omitted]")
                         }
                     }
                     // Diagnostic polling must not worsen process/thread exhaustion.

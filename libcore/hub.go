@@ -21,11 +21,11 @@ import (
 //go:linkname resourcePaths github.com/sagernet/sing-box/constant.resourcePaths
 var resourcePaths []string
 
-func NekoLogPrintln(s string) {
+func HubLogPrintln(s string) {
 	log.Println(s)
 }
 
-func NekoLogClear() {
+func HubLogClear() {
 	neko_log.LogWriter.Truncate()
 }
 
@@ -35,13 +35,13 @@ func ForceGc() {
 
 func InitCore(process, cachePath, internalAssets, externalAssets string,
 	maxLogSizeKb int32, logEnable bool,
-	if1 NB4AInterface, if2 BoxPlatformInterface, if3 LocalDNSTransport,
+	if1 HubPlatformInterface, if2 BoxPlatformInterface, if3 LocalDNSTransport,
 ) {
 	defer device.DeferPanicToError("InitCore", func(err error) { log.Println(err) })
 	isBgProcess = strings.HasSuffix(process, ":bg")
 
 	neko_common.RunMode = neko_common.RunMode_NekoBoxForAndroid
-	intfNB4A = if1
+	intfHub = if1
 	intfBox = if2
 	useProcfs = intfBox.UseProcFS()
 	gLocalDNSTransport = newPlatformTransport(if3, "", option.LocalDNSServerOptions{})
@@ -67,7 +67,7 @@ func InitCore(process, cachePath, internalAssets, externalAssets string,
 	log.SetOutput(&redactedLogWriter{next: log.Writer()})
 
 	// nekoutils
-	nekoutils.Selector_OnProxySelected = intfNB4A.Selector_OnProxySelected
+	nekoutils.Selector_OnProxySelected = intfHub.Selector_OnProxySelected
 
 	// Set up some component
 	go func() {

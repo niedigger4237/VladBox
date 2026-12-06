@@ -3,10 +3,20 @@ import libcore.Libcore;
 import libcore.LocalDNSTransport;
 import libcore.ExchangeContext;
 import libcore.BoxPlatformInterface;
+import libcore.HubPlatformInterface;
 
 // Compile against generated classes.jar, never load Android JNI on the host.
 // Keep the service and resolver signatures checked by the actual Java compiler.
 final class NfCoreApiContract {
+    static void applicationBridge(HubPlatformInterface hub, BoxPlatformInterface platform,
+                                  LocalDNSTransport dns) throws Exception {
+        Libcore.initCore("com.niefigger.hub:bg", "/cache/", "/internal/", "/external/",
+                         50, true, hub, platform, dns);
+        hub.useOfficialAssets();
+        Libcore.hubLogPrintln("ABI contract");
+        Libcore.hubLogClear();
+    }
+
     static void service(String json, LocalDNSTransport dns) throws Exception {
         BoxInstance box = Libcore.newSingBoxInstance(json, dns);
         box.start();

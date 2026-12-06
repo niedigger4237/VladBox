@@ -11,6 +11,15 @@ from rename_application import rename_application
 THEME_RENAMES = (('Theme.SagerNet', 'Theme.NieFiggerHub'), ('Theme_SagerNet', 'Theme_NieFiggerHub'), ('ThemeOverlay.MaterialComponents.MaterialAlertDialog.SagerNet', 'ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub'), ('ThemeOverlay_MaterialComponents_MaterialAlertDialog_SagerNet', 'ThemeOverlay_MaterialComponents_MaterialAlertDialog_NieFiggerHub'), ('Widget.MaterialComponents.Chip.Choice.SagerNet', 'Widget.MaterialComponents.Chip.Choice.NieFiggerHub'), ('Widget_MaterialComponents_Chip_Choice_SagerNet', 'Widget_MaterialComponents_Chip_Choice_NieFiggerHub'))
 
 
+NATIVE_RENAMES = {'NB4AInterface': 'HubPlatformInterface', 'intfNB4A': 'intfHub', 'NekoLogPrintln': 'HubLogPrintln', 'NekoLogClear': 'HubLogClear', 'nekoLogPrintln': 'hubLogPrintln', 'nekoLogClear': 'hubLogClear'}
+
+
+def rename_native_bridge(content):
+    for old, new in NATIVE_RENAMES.items():
+        content = re.sub(r"\b" + old + r"\b", new, content)
+    return content.replace("nb4a.go", "hub.go").replace("// nb4a interface", "// Hub platform interface")
+
+
 def rename_themes(content):
     for old, new in THEME_RENAMES:
         content = content.replace(old, new)
@@ -266,7 +275,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content)))))))
+        return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -337,7 +346,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))))), "Serialization source changed: " + destination)
+            require(actual == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -374,7 +383,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code)))))))
+        return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code))))))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -448,7 +457,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + rename_legacy_bean(name)) == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))))), "External plugin contract changed: " + name)
+        require(read(root + new + rename_legacy_bean(name)) == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected)))))))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -470,7 +479,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))))), "Application behavior changed")
+    require(actual == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -557,7 +566,7 @@ def verify_binder_identity():
             require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
     java = "app/src/main/java/com/niefigger/hub/"
     for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
-        require(read(java + name) == rename_binder(git("show", previous_ref + ":" + java + name)),
+        require(read(java + name) == rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))),
                 "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -575,7 +584,7 @@ def verify_legacy_plugin_identity():
     for old in ("proxy/neko/NekoBean.java", "database/ProxyEntity.kt", "fmt/KryoConverters.java",
                 "fmt/ConfigBuilder.kt", "ui/ConfigurationFragment.kt", "database/BackupProfileGraph.kt"):
         require(read(root + rename_legacy_bean(old)) ==
-                rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old)))),
+                rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old))))),
                 "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
@@ -608,7 +617,7 @@ def verify_top_bar_identity():
     output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
     for entry in output.splitlines():
         path = entry.split(":", 1)[1]
-        require(read(rename_top_bar(path)) == rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))),
+        require(read(rename_top_bar(path)) == rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path)))),
                 "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -652,7 +661,7 @@ def verify_theme_identity():
         before = git("show", previous_ref + ":" + path)
         after = rename_themes(before)
         if before != after:
-            require(read(path) == after, "Theme consumer changed beyond resource rename: " + path)
+            require(read(path) == rename_native_bridge(after), "Theme consumer changed beyond resource rename: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
@@ -717,6 +726,41 @@ def verify_string_branding():
     print(f"String branding: {count} locale files verified; four reviewed labels changed; providers and licenses preserved")
 
 
+
+def verify_native_bridge_identity():
+    previous = "f90c534cdbacf770c544f5fd133099da5e3aec3a"
+    require(not (ROOT / "libcore/nb4a.go").exists(), "Old native source file remains")
+    count = 0
+    for path in git("ls-tree", "-r", "--name-only", previous, "--", "app/src", "libcore", "buildScript", "buildSrc").splitlines():
+        if not path.endswith((".go", ".kt", ".java", ".kts", ".xml", ".sh", ".pro")) or path == "buildScript/test/NfCoreApiContract.java":
+            continue
+        before = git("show", previous + ":" + path)
+        after = rename_native_bridge(before)
+        if before != after or path == "libcore/nb4a.go":
+            require(read(rename_native_bridge(path)) == after,
+                    "Native bridge implementation/caller changed beyond reviewed names: " + path)
+            count += 1
+    require(count >= 4, "Incomplete native bridge inventory")
+    for path in git("ls-files", "-z", "app/src", "libcore", "buildSrc", "buildScript/experiments",
+                    ".github/workflows").split("\0"):
+        if not path.endswith((".go", ".kt", ".java", ".xml", ".kts", ".sh", ".pro", ".yml", ".yaml")):
+            continue
+        require(rename_native_bridge(read(path)) == read(path), "Stale native bridge identifier: " + path)
+    for path in ("libcore/go.mod", "libcore/go.sum", "libcore/build.sh",
+                 "buildScript/lib/core/get_source.sh", "buildScript/lib/core/get_source_env.sh",
+                 ".github/workflows/native-build.yml"):
+        if (ROOT / path).is_file():
+            require(read(path) == git("show", previous + ":" + path),
+                    "Native dependency, build or source policy changed: " + path)
+    api = read("buildScript/test/NfCoreApiContract.java")
+    for marker in ("import libcore.HubPlatformInterface;", "Libcore.initCore(",
+                   "hub.useOfficialAssets();", "Libcore.hubLogPrintln(", "Libcore.hubLogClear();"):
+        require(marker in api, "Missing generated Java bridge ABI contract: " + marker)
+    require("hashFiles('libcore/**'" in read(".github/workflows/native-build.yml"),
+            "Native cache key must cover bridge sources")
+    print(f"Native host bridge: {count} implementation/caller files verified; AAR Java contract extended (compile pending)")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -737,3 +781,4 @@ if __name__ == "__main__":
     verify_build_metadata_identity()
     verify_theme_identity()
     verify_string_branding()
+    verify_native_bridge_identity()

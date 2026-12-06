@@ -55,10 +55,10 @@ class GuardedProcessPool(private val onFatal: suspend (IOException) -> Unit) : C
                 while (true) {
                     val child = process
                     thread(name = "stderr-$cmdName", isDaemon = true) {
-                        streamLogger(child.errorStream) { Libcore.nekoLogPrintln("[$cmdName] $it") }
+                        streamLogger(child.errorStream) { Libcore.hubLogPrintln("[$cmdName] $it") }
                     }
                     thread(name = "stdout-$cmdName", isDaemon = true) {
-                        streamLogger(child.inputStream) { Libcore.nekoLogPrintln("[$cmdName] $it") }
+                        streamLogger(child.inputStream) { Libcore.hubLogPrintln("[$cmdName] $it") }
                     }
                     // Waiting for exit must not depend on stdout reaching EOF:
                     // descendants may still hold the pipe open.

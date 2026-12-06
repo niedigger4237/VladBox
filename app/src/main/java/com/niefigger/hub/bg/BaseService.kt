@@ -1078,7 +1078,7 @@ class BaseService {
                     // Android logcat or erase logs on a mere network reset.
                     if (!adoptOnly && DataStore.clearLogsOnConnect) {
                         try {
-                            libcore.Libcore.nekoLogClear()
+                            libcore.Libcore.hubLogClear()
                             Logs.i("New session: application log cleared")
                         } catch (e: Exception) {
                             Logs.w("Could not clear application log", e)
