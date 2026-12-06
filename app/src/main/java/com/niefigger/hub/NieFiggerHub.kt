@@ -17,7 +17,7 @@ import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import go.Seq
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.bg.root.RootRuntimeLayout
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.DataStore
@@ -286,7 +286,7 @@ class NieFiggerHub : Application(),
         }
 
         fun startService() = ContextCompat.startForegroundService(
-            application, Intent(application, SagerConnection.serviceClass)
+            application, Intent(application, HubConnection.serviceClass)
         )
 
         internal fun requestRootBootAdoption(waitForBoot: Boolean = false) {

@@ -324,7 +324,7 @@ class BaseService {
         override fun getProfileName(): String = data?.proxy?.displayProfileName ?: "Idle"
 
         override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
-            if (id == SagerConnection.CONNECTION_ID_RESTART_BG) {
+            if (id == HubConnection.CONNECTION_ID_RESTART_BG) {
                 Runtime.getRuntime().exit(0)
                 return
             }
@@ -385,7 +385,7 @@ class BaseService {
 
         // Called on service Main; capture state and watermark before dispatch.
         fun serviceControlChanged() {
-            val id = SagerConnection.CONNECTION_ID_SERVICE_CONTROL
+            val id = HubConnection.CONNECTION_ID_SERVICE_CONTROL
             if (!callbackIdMap.containsValue(id)) return
             val snapshot = serviceControlSnapshot()
             launch {
@@ -475,7 +475,7 @@ class BaseService {
             val eventAt = android.os.SystemClock.elapsedRealtimeNanos()
             launch {
                 val profileName = profileName
-                broadcast { if (callbackIdMap[it] != SagerConnection.CONNECTION_ID_SERVICE_CONTROL) it.stateChanged(s.ordinal, profileName, msg, sessionId, eventAt) }
+                broadcast { if (callbackIdMap[it] != HubConnection.CONNECTION_ID_SERVICE_CONTROL) it.stateChanged(s.ordinal, profileName, msg, sessionId, eventAt) }
             }
             serviceControlChanged()
         }
@@ -695,7 +695,7 @@ class BaseService {
                     if (root && resume) {
                         // Revalidate the latest policy after cleanup, not only
                         // the preferences seen when Reload was requested.
-                        val sameService = SagerConnection.serviceClass == this@Interface.javaClass
+                        val sameService = HubConnection.serviceClass == this@Interface.javaClass
                         val hasStartRule = ServiceControl.hasStartRule(ServiceControl.toJson())
                         resume = RootLifecyclePolicy.canRestart(
                             data.nextRootStartWaiting, hasStartRule, sameService)
@@ -1090,7 +1090,7 @@ class BaseService {
                     markRootStartup("preInit")
                     proxy.init()
                     check(DataStore.serviceMode == requestedMode &&
-                        SagerConnection.serviceClass == this@Interface.javaClass &&
+                        HubConnection.serviceClass == this@Interface.javaClass &&
                         (proxy.config.managedServiceMode == null || proxy.config.managedServiceMode == requestedMode)) {
                         "Service mode changed during startup; reconnect in the selected mode"
                     }
@@ -1138,7 +1138,7 @@ class BaseService {
                     // A selection can be persisted between the initial DB read
                     // and receiver registration, or while native startup is in flight.
                     check(DataStore.serviceMode == requestedMode &&
-                        SagerConnection.serviceClass == this@Interface.javaClass) {
+                        HubConnection.serviceClass == this@Interface.javaClass) {
                         "Service mode changed during startup; reconnect in the selected mode"
                     }
                     val latestSelection = DataStore.selectedProxy

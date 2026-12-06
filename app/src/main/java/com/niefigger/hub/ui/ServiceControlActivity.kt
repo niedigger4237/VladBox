@@ -33,7 +33,7 @@ import com.niefigger.hub.bg.root.parseServiceCron
 import com.niefigger.hub.bg.root.validServiceControlSsids
 import com.niefigger.hub.bg.root.validServiceControlBssids
 import com.niefigger.hub.bg.root.RootHealth
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import kotlinx.coroutines.Job
@@ -43,9 +43,9 @@ import kotlinx.coroutines.withContext
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.compose.HubTheme
 
-class ServiceControlActivity : ThemedActivity(), SagerConnection.Callback,
+class ServiceControlActivity : ThemedActivity(), HubConnection.Callback,
     OnPreferenceDataStoreChangeListener {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SERVICE_CONTROL)
+    private val connection = HubConnection(HubConnection.CONNECTION_ID_SERVICE_CONTROL)
     private var snapshotJob: Job? = null
     private var active = false
     private var bound = false

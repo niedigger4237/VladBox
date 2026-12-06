@@ -34,7 +34,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.MainActivity
 import com.niefigger.hub.ui.ThemedActivity
@@ -267,15 +267,15 @@ fun triggerFullRestart(ctx: Context) {
     runOnDefaultDispatcher {
         NieFiggerHub.stopService()
         delay(500)
-        SagerConnection.restartingApp = true
-        val connection = SagerConnection(SagerConnection.CONNECTION_ID_RESTART_BG)
+        HubConnection.restartingApp = true
+        val connection = HubConnection(HubConnection.CONNECTION_ID_RESTART_BG)
         connection.connect(ctx, RestartCallback {
             ProcessPhoenix.triggerRebirth(ctx, Intent(ctx, MainActivity::class.java))
         })
     }
 }
 
-private class RestartCallback(val callback: () -> Unit) : SagerConnection.Callback {
+private class RestartCallback(val callback: () -> Unit) : HubConnection.Callback {
     override fun stateChanged(
         state: BaseService.State,
         profileName: String?,

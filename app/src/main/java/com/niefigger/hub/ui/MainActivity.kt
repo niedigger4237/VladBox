@@ -35,7 +35,7 @@ import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
@@ -59,7 +59,7 @@ import com.niefigger.hub.ktx.runOnDefaultDispatcher
 import com.niefigger.hub.utils.Util
 
 class MainActivity : ThemedActivity(),
-    SagerConnection.Callback,
+    HubConnection.Callback,
     OnPreferenceDataStoreChangeListener,
     NavigationView.OnNavigationItemSelectedListener {
 
@@ -452,7 +452,7 @@ class MainActivity : ThemedActivity(),
         changeState(state, msg, true, sessionId)
     }
 
-    val connection = SagerConnection(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
+    val connection = HubConnection(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
     private val trafficModel by lazy {
         androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.ConnectionViewModel::class.java]
     }
@@ -568,7 +568,7 @@ class MainActivity : ThemedActivity(),
     private var rootRecoveryDialog: androidx.appcompat.app.AlertDialog? = null
 
     private fun checkDetachedRootSession() {
-        if (SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
+        if (HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
             DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
             !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
             rootRecoveryJob?.isActive == true || rootRecoveryDialog?.isShowing == true) return
@@ -587,7 +587,7 @@ class MainActivity : ThemedActivity(),
             } ?: return@launch
             if (connection.service !== binder ||
                 !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                SagerConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
+                HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
                 DataStore.serviceState.started || DataStore.serviceState == BaseService.State.Stopping ||
                 DataStore.selectedProxy != profileId) return@launch
             if (result.second) {
@@ -611,7 +611,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onStart() {
-        connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
+        connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
         restoreDashboardHistory()
         // The Room-backed preference may have changed in the service process
@@ -624,7 +624,7 @@ class MainActivity : ThemedActivity(),
         rootRecoveryDialog?.dismiss()
         rootRecoveryDialog = null
         trafficRestoreJob?.cancel()
-        connection.updateConnectionId(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
+        connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
 

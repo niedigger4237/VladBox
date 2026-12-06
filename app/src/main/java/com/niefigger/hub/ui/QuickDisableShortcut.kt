@@ -28,10 +28,10 @@ import androidx.core.content.getSystemService
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 
-class QuickDisableShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+class QuickDisableShortcut : Activity(), HubConnection.Callback {
+    private val connection = HubConnection(HubConnection.CONNECTION_ID_SHORTCUT)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

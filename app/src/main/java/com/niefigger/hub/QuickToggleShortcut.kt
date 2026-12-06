@@ -31,12 +31,12 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.niefigger.hub.aidl.ISagerNetService
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
 
 @Suppress("DEPRECATION")
-class QuickToggleShortcut : Activity(), SagerConnection.Callback {
-    private val connection = SagerConnection(SagerConnection.CONNECTION_ID_SHORTCUT)
+class QuickToggleShortcut : Activity(), HubConnection.Callback {
+    private val connection = HubConnection(HubConnection.CONNECTION_ID_SHORTCUT)
     private var profileId = -1L
 
     override fun onCreate(savedInstanceState: Bundle?) {

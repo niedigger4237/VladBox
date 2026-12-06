@@ -7,6 +7,10 @@ import subprocess
 import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
+
+def rename_connection(content):
+    return re.sub(r"\bSagerConnection\b", "HubConnection", content)
+
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 PREFIX = "com.niefigger.hub"
 BASELINE = "5a5c0ecdd2234698b1d12f23e1c6693ffbe5ea54"
@@ -175,7 +179,7 @@ def verify_launcher_and_service_routes():
         if forbidden.search(file.read_text(encoding="utf-8")):
             raise SystemExit("Service launch/comparison must use stable registered class: " + str(file.relative_to(ROOT)))
     for name in ("VpnService", "RootService", "ProxyService"):
-        require(OLD[0] + ".bg." + name + "::class" in read("app/src/main/java/com/niefigger/hub/bg/SagerConnection.kt"),
+        require(OLD[0] + ".bg." + name + "::class" in read("app/src/main/java/com/niefigger/hub/bg/HubConnection.kt"),
                 "Missing stable service routing: " + name)
     print("Historical launcher aliases, shortcut XML and registered service class routes verified")
 
@@ -213,7 +217,7 @@ def verify_private_binder_contract():
     require('const val SERVICE = "' + OLD[0] + '.SERVICE"' in constants,
             "Historical service action changed")
     server = read(source + "bg/BaseService.kt")
-    client = read(source + "bg/SagerConnection.kt")
+    client = read(source + "bg/HubConnection.kt")
     for code in (server, client):
         for interface in ("ISagerNetService", "ISagerNetServiceCallback"):
             require("import " + PREFIX + ".aidl." + interface in code,
@@ -237,7 +241,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_application(content)
+        return rename_connection(rename_application(content))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -308,7 +312,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_application(previous), "Serialization source changed: " + destination)
+            require(actual == rename_connection(rename_application(previous)), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -345,7 +349,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_application(code)
+        return rename_connection(rename_application(code))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -419,7 +423,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + name) == rename_application(expected), "External plugin contract changed: " + name)
+        require(read(root + new + name) == rename_connection(rename_application(expected)), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -441,7 +445,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_application(previous), "Application behavior changed")
+    require(actual == rename_connection(rename_application(previous)), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -479,6 +483,22 @@ def verify_application_identity():
     print(f"Application identity and implementation references verified; {retained_count} reviewed external-label lines retained")
 
 
+
+def verify_connection_identity():
+    path = "app/src/main/java/com/niefigger/hub/bg/"
+    require(not (ROOT / (path + "SagerConnection.kt")).exists(), "Old connection source remains")
+    previous = git("show", "01e8fe2faf820c3ea9c5f52f8cd061c6670cbfcd:" + path + "SagerConnection.kt")
+    require(read(path + "HubConnection.kt") == rename_connection(previous),
+            "Connection class behavior changed beyond identifier rename")
+    for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
+            continue
+        require(not re.search(r"\bSagerConnection\b", read(source)),
+                "Unmigrated connection identifier: " + source)
+    print("HubConnection: exact original implementation and zero old runtime identifiers verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -491,3 +511,4 @@ if __name__ == "__main__":
     verify_backup_contract()
     verify_external_plugin_contract()
     verify_application_identity()
+    verify_connection_identity()

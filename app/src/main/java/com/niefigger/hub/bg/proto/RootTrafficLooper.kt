@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.proto
 
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.bg.SagerConnection
+import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.TAG_PROXY
@@ -350,11 +350,11 @@ class RootTrafficLooper(private val data: BaseService.Data, private val sc: Coro
             if (screen != sampledScreen || !sampledScreen.interactive) return@launch
             val frame = speed
             if (frame.rateValid) data.trafficHistory.record(frame.sessionId, frame.sampledAtMs, frame.rxRateProxy, frame.txRateProxy)
-            if (data.binder.callbackIdMap.containsValue(SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
+            if (data.binder.callbackIdMap.containsValue(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
                 data.binder.broadcast { b ->
                     if (stream === handle && data.state == BaseService.State.Connected &&
                         data.selectorSessionId == frame.sessionId && screen == sampledScreen &&
-                        data.binder.callbackIdMap[b] == SagerConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
+                        data.binder.callbackIdMap[b] == HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
                         b.cbSpeedUpdate(frame)
                     }
                 }

@@ -15,7 +15,7 @@ import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.runOnMainDispatcher
 
-class SagerConnection(
+class HubConnection(
     private var connectionId: Int,
     private var listenForDeath: Boolean = false
 ) : ServiceConnection, IBinder.DeathRecipient {
@@ -91,7 +91,7 @@ class SagerConnection(
             val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
-                if (serviceCallback !== source || this@SagerConnection.callback !== callback ||
+                if (serviceCallback !== source || this@HubConnection.callback !== callback ||
                     eventAt <= lastStateEventAt) return@runOnMainDispatcher
                 lastStateEventAt = eventAt
                 DataStore.serviceState = s
@@ -103,7 +103,7 @@ class SagerConnection(
             val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
-                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
+                if (serviceCallback !== source || this@HubConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbSpeedUpdate(stats)
             }
         }
@@ -112,7 +112,7 @@ class SagerConnection(
             val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
-                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
+                if (serviceCallback !== source || this@HubConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbTrafficUpdate(stats)
             }
         }
@@ -121,7 +121,7 @@ class SagerConnection(
             val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
-                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
+                if (serviceCallback !== source || this@HubConnection.callback !== callback) return@runOnMainDispatcher
                 callback.cbSelectorUpdate(id)
             }
         }
@@ -142,7 +142,7 @@ class SagerConnection(
             val source = this
             val callback = callback ?: return
             runOnMainDispatcher {
-                if (serviceCallback !== source || this@SagerConnection.callback !== callback) return@runOnMainDispatcher
+                if (serviceCallback !== source || this@HubConnection.callback !== callback) return@runOnMainDispatcher
                 callback.missingPlugin(profileName, pluginName)
             }
         }
