@@ -6,6 +6,7 @@ on:
       - '.github/workflows/namespace-rebrand.yml'
       - 'buildScript/test/verify_namespace_contract.py'
       - 'buildScript/test/audit_package_structure.py'
+      - 'buildScript/test/verify_legacy_identifiers.py'
       - 'buildScript/test/protocol_layout_rebrand.py'
       - 'buildScript/test/rename_application.py'
       - 'buildScript/test/verify_room_schema_baseline.py'
@@ -44,6 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/namespace-package-graph.txt"
+      - name: Verify historical runtime identifiers
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B buildScript/test/verify_legacy_identifiers.py | tee "$RUNNER_TEMP/namespace-legacy-classified.txt"
       - name: Inventory legacy references and runtime class lookups
         if: always()
         run: |

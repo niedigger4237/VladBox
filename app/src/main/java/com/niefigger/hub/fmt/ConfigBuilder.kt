@@ -37,7 +37,6 @@ import com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean
 import com.niefigger.hub.ktx.isIpAddress
 import com.niefigger.hub.ktx.mkPort
 import com.niefigger.hub.utils.PackageCache
-import com.niefigger.hub.*
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.anytls.AnyTLSBean

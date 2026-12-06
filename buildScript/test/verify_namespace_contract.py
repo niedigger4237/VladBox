@@ -34,8 +34,10 @@ def rename_top_bar(content):
 def rename_utilities(content):
     content = re.sub(r"\bNGUtil\b", "V2RayNgCompat", content)
     content = re.sub(r"\bgetNekoLog\b", "getHubLog", content)
-    return content.replace("// Copy form v2rayNG to parse their stupid format",
+    content = content.replace("// Copy form v2rayNG to parse their stupid format",
                            "// Compatibility helpers adapted from v2rayNG; preserve its input formats.")
+    return content.replace("import com.niefigger.hub.utils.PackageCache\nimport com.niefigger.hub.*\n", "import com.niefigger.hub.utils.PackageCache\n").replace(
+        "    // const val SWITCH_WAKE_LOCK = \"io.nekohasekai.sagernet.SWITCH_WAKELOCK\"\n", "")
 
 
 def rename_legacy_bean(content):
