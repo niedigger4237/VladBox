@@ -141,53 +141,9 @@ class BaseService {
         @Volatile var selectorSessionId: Long = 0L
         internal val trafficHistory = com.niefigger.hub.bg.proto.SessionTrafficBuffer()
 
-        private fun applyProfileSelection() {
-            if (destroyed || !state.canStop) return
-            val owner = proxy ?: return
-            val selected = DataStore.selectedProxy
-            // Queued broadcasts read the latest selection. Duplicate selections
-            // must not turn a successful hot switch into a full restart.
-            if (selected > 0 && ((state == State.Connecting && owner.profile.id == selected) ||
-                    (state != State.Connecting && DataStore.currentProfile == selected))) return
-            service.reload()
-        }
+        private fun applyProfileSelection() = applySelectedProfile(service)
 
-        private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean) {
-            if (destroyed || !state.canStop) return
-            val owner = proxy ?: return
-            // Managed ordinary chains and pinned route outbounds also depend on
-            // immutable profile snapshots. Config may not be ready during startup.
-            val config = runCatching { owner.config }.getOrNull()
-            val policy = com.niefigger.hub.fmt.SelectorRoutingPolicy
-            val changedGroups = groups.toSet()
-            val changedProfiles = profiles.toSet()
-            val affected = if (subscriptionRefresh) policy.subscriptionAffected(
-                config != null, owner.profile.id, config?.selectorGroupId ?: -1L,
-                config?.selectorDependencyIds.orEmpty(), config?.selectorProfileTags?.keys.orEmpty(),
-                changedGroups, changedProfiles
-            ) else policy.configurationAffected(
-                owner.profile.id, owner.profile.groupId,
-                config?.selectorGroupId ?: -1L,
-                config?.selectorDependencyIds.orEmpty(),
-                config?.selectorDependencyGroups.orEmpty(),
-                config?.selectorProfileTags?.keys.orEmpty(),
-                changedGroups, changedProfiles
-            )
-            if (!affected) return
-            val selected = DataStore.selectedProxy
-            if (selected <= 0 || HubDatabase.proxyDao.getById(selected) == null) {
-                if (DataStore.selectedProxy == selected) DataStore.selectedProxy = 0L
-                service.stopRunner(false, (service as Context).getString(R.string.profile_empty))
-                return
-            }
-            // The running outbound list and nested chains are immutable. Bypass
-            // hot selection and rebuild through the existing service lifecycle.
-            Logs.i("Managed configuration changed; rebuilding session")
-            if (state == State.Waiting && !com.niefigger.hub.bg.root.ServiceControl.hasStartRule(
-                    com.niefigger.hub.bg.root.ServiceControl.toJson())) {
-                service.stopRunner(false)
-            } else service.stopRunner(true)
-        }
+        private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean) = handleSelectorConfigurationChange(service, groups, profiles, subscriptionRefresh)
 
         fun getDashboardProfiles(sessionId: Long): String = readDashboardProfiles(sessionId)
 
@@ -195,61 +151,9 @@ class BaseService {
 
         fun getChainStatisticsPlan(sessionId: Long, profileId: Long): String = readChainStatisticsPlan(sessionId, profileId)
 
-        fun getSelectorProbeTag(sessionId: Long, profileId: Long): String {
-            if (state != State.Connected || destroyed || sessionId == 0L ||
-                selectorSessionId != sessionId) return ""
-            val owner = proxy ?: return ""
-            // ROOT owns an external daemon and intentionally has no LibCore box.
-            val ready = if (owner is com.niefigger.hub.bg.proto.RootProxyInstance)
-                owner.isStartedForProbe() else owner.isInitialized()
-            if (!ready) return ""
-            val config = owner.config
-            val groupId = config.selectorGroupId
-            if (groupId < 0) return ""
-            val tag = config.selectorProfileTags[profileId] ?: return ""
-            val profile = HubDatabase.proxyDao.getById(profileId) ?: return ""
-            val group = HubDatabase.groupDao.getById(groupId) ?: return ""
-            val running = config.trafficMap[tag].orEmpty()
-            val saved = running.singleOrNull { it.id == profileId }
-            val bean = profile.requireBean()
-            if (!com.niefigger.hub.bg.proto.SelectorProbePolicy.eligible(
-                    group.isSelector && profile.groupId == groupId,
-                    group.frontProxy > 0 || group.landingProxy > 0,
-                    running.map { it.id }.toSet() == setOf(profileId),
-                    profile.type == ProxyEntity.TYPE_CHAIN || profile.type == ProxyEntity.TYPE_CONFIG ||
-                        profile.needExternal(),
-                    !bean.customConfigJson.isNullOrBlank() || !bean.customOutboundJson.isNullOrBlank() ||
-                        !owner.profile.requireBean().customConfigJson.isNullOrBlank() ||
-                        DataStore.globalCustomConfig.isNotBlank(),
-                    saved != null && saved.type == profile.type && saved.requireBean() == bean &&
-                        saved.displayName() == profile.displayName(),
-                    config.selectorProfileTags.values.count { it == tag } == 1
-                )) return ""
-            return tag
-        }
+        fun getSelectorProbeTag(sessionId: Long, profileId: Long): String = readSelectorProbeTag(sessionId, profileId)
 
-        fun selectManagedOutbound(sessionId: Long, group: String, tag: String): Int {
-            if (state != State.Connected || destroyed || sessionId == 0L ||
-                sessionId != selectorSessionId) return -1
-            val owner = proxy ?: return -1
-            val config = owner.config
-            // Only the application-generated top-level selector owns a profile ID.
-            if (config.selectorGroupId < 0 || group != com.niefigger.hub.fmt.TAG_PROXY) return 0
-            val id = config.selectorProfileTags.entries.singleOrNull { it.value == tag }?.key ?: return -1
-            val profile = HubDatabase.proxyDao.getById(id) ?: return -1
-            if (profile.groupId != config.selectorGroupId ||
-                HubDatabase.groupDao.getById(profile.groupId)?.isSelector != true) return -1
-            DataStore.selectedProxy = id
-            if (DataStore.currentProfile == id) {
-                binder.selectorUpdated(id)
-                return 1
-            }
-            // Reuse the service's validation and restart fallback, including external ROOT cores.
-            service.reload()
-            return if (state == State.Connected && DataStore.currentProfile == id) 1
-            else if (state == State.Stopping || state == State.Connecting || restartAfterStop) 2
-            else -1
-        }
+        fun selectManagedOutbound(sessionId: Long, group: String, tag: String): Int = applyManagedOutboundSelection(service, sessionId, group, tag)
 
         fun changeState(s: State, msg: String? = null) {
             if (state == s && msg == null) return
@@ -463,101 +367,11 @@ class BaseService {
         fun onBind(intent: Intent): IBinder? =
             if (intent.action == Action.SERVICE) data.binder else null
 
-        fun reload(routingChanged: Boolean = false) {
-            if (this is RootService && Looper.myLooper() != Looper.getMainLooper()) {
-                val owner = data.proxy
-                runOnMainDispatcher {
-                    if (!data.destroyed && data.proxy === owner) reload(routingChanged)
-                }
-                return
-            }
-            if (data.destroyed || data.state == State.Stopping ||
-                (routingChanged && !data.state.canStop)) return
-            // Validate and apply the same requested profile, even if the UI changes
-            // its persisted selection while this reload is being processed.
-            val requestedId = DataStore.selectedProxy
-            if (requestedId == 0L) {
-                if (data.adoptionInProgress) data.cancelPendingBoot = true
-                stopRunner(false, (this as Context).getString(R.string.profile_empty))
-                return
-            }
-            val requested = HubDatabase.proxyDao.getById(requestedId)
-            if (requested == null) {
-                if (DataStore.selectedProxy == requestedId) DataStore.selectedProxy = 0L
-                if (data.adoptionInProgress) data.cancelPendingBoot = true
-                stopRunner(false, (this as Context).getString(R.string.profile_empty))
-                return
-            }
-            if (!routingChanged && canReloadSelector(requested)) {
-                val owner = data.proxy
-                val ent = requested
-                val tag = owner?.config?.selectorProfileTags?.get(ent.id)
-                if (owner != null && !tag.isNullOrBlank()) {
-                    val accepted = runCatching { owner.box.selectOutbound(tag) }.getOrDefault(false)
-                    if (accepted) {
-                        val title = ServiceNotification.genTitle(ent)
-                        DataStore.currentProfile = ent.id
-                        owner.displayProfileName = title
-                        data.binder.stateChanged(State.Connected, null)
-                        data.binder.selectorUpdated(ent.id)
-                        data.binder.launch {
-                            if (data.proxy === owner && data.state == State.Connected &&
-                                DataStore.currentProfile == ent.id) {
-                                data.notification?.postNotificationTitle(title)
-                            }
-                        }
-                        Logs.i("Selector: active profile changed to ${ent.id}")
-                        return
-                    }
-                    Logs.w("Selector: core rejected profile selection; restarting session")
-                }
-            }
-            val s = data.state
-            if (s == State.Waiting && !com.niefigger.hub.bg.root.ServiceControl.hasStartRule(
-                    com.niefigger.hub.bg.root.ServiceControl.toJson())) {
-                stopRunner(false)
-                return
-            }
-            when {
-                s == State.Stopped -> startRunner()
-                s.canStop -> stopRunner(true)
-                else -> Logs.w("Illegal state $s when invoking use")
-            }
-        }
+        fun reload(routingChanged: Boolean = false) = reloadSelectedProfile(routingChanged)
 
         fun newProxyInstance(profile: ProxyEntity): ProxyInstance = ProxyInstance(profile, this)
 
-        fun canReloadSelector(ent: ProxyEntity? = HubDatabase.proxyDao.getById(DataStore.selectedProxy)): Boolean {
-            // ROOT runs an external core; the in-process selector API cannot switch its outbound.
-            // Use the normal service restart instead of silently treating the selection as applied.
-            val owner = data.proxy ?: return false
-            if (owner is com.niefigger.hub.bg.proto.RootProxyInstance ||
-                data.state != State.Connected || !owner.isInitialized()) return false
-            val groupId = owner.config.selectorGroupId
-            if (owner.config.managedServiceMode != DataStore.serviceMode) return false
-            if (groupId < 0) return false
-            if (ent == null) return false
-            if (ent.id == DataStore.currentProfile || ent.groupId != groupId ||
-                HubDatabase.groupDao.getById(groupId)?.isSelector != true) return false
-            val tag = owner.config.selectorProfileTags[ent.id] ?: return false
-            // An edited profile must be rebuilt rather than selecting stale runtime options.
-            val running = owner.config.trafficMap[tag]?.firstOrNull { it.id == ent.id } ?: return false
-            if (running.requireBean() != ent.requireBean() ||
-                running.displayName() != ent.displayName()) return false
-            // Full-config overrides are merged from the startup profile, not
-            // from the selected member. A change requires a fresh config.
-            if (!com.niefigger.hub.fmt.SelectorRoutingPolicy.sameConfigOverride(
-                    owner.profile.requireBean().customConfigJson, ent.requireBean().customConfigJson)) return false
-            // Explicit rules referencing the original or requested profile may depend
-            // on the generated main-profile mapping. Preserve their restart semantics.
-            val routeInputs = runCatching { com.niefigger.hub.database.RouteProfiles.activeInputs() }
-                .getOrNull() ?: return false
-            if (owner.config.routingProfileId != routeInputs.id) return false
-            if (routeInputs.rules.any {
-                    it.enabled && (it.outbound == owner.config.mainEntId || it.outbound == ent.id)
-                }) return false
-            return true
-        }
+        fun canReloadSelector(ent: ProxyEntity? = HubDatabase.proxyDao.getById(DataStore.selectedProxy)): Boolean = isSelectorReloadEligible(ent)
 
         suspend fun startProcesses() {
             data.proxy!!.launch()

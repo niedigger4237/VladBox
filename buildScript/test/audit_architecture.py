@@ -310,6 +310,38 @@ def verify_dashboard_query_boundary(sources):
     print("Dashboard query boundary verified: three query bodies and Binder dispatch unchanged")
 
 
+
+def verify_selector_boundary(sources):
+    """Keep selector checks and commands equivalent to the tested checkpoint."""
+    path = SOURCE + "bg/BaseService.kt"
+    baseline = git("show", "649f31d6e92db2b17374af3b8c0fc97f1c3c34cd:" + path)
+    service = sources[path]
+    for signature, moved_signature, call, filename in (
+        ("private fun applyProfileSelection()", "internal fun BaseService.Data.applySelectedProfile(service: BaseService.Interface)", "applySelectedProfile(service)", "ServiceProfileSelection.kt"),
+        ("private fun selectorConfigurationChanged(groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean)", "internal fun BaseService.Data.handleSelectorConfigurationChange(service: BaseService.Interface, groups: LongArray, profiles: LongArray, subscriptionRefresh: Boolean)", "handleSelectorConfigurationChange(service, groups, profiles, subscriptionRefresh)", "ServiceProfileSelection.kt"),
+        ("fun getSelectorProbeTag(sessionId: Long, profileId: Long): String", "internal fun BaseService.Data.readSelectorProbeTag(sessionId: Long, profileId: Long): String", "readSelectorProbeTag(sessionId, profileId)", "ServiceSelectorQueries.kt"),
+        ("fun selectManagedOutbound(sessionId: Long, group: String, tag: String): Int", "internal fun BaseService.Data.applyManagedOutboundSelection(service: BaseService.Interface, sessionId: Long, group: String, tag: String): Int", "applyManagedOutboundSelection(service, sessionId, group, tag)", "ServiceProfileSelection.kt"),
+        ("fun reload(routingChanged: Boolean = false)", "internal fun BaseService.Interface.reloadSelectedProfile(routingChanged: Boolean)", "reloadSelectedProfile(routingChanged)", "ServiceProfileSelection.kt"),
+        ("fun canReloadSelector(ent: ProxyEntity? = HubDatabase.proxyDao.getById(DataStore.selectedProxy)): Boolean", "internal fun BaseService.Interface.isSelectorReloadEligible(ent: ProxyEntity?): Boolean", "isSelectorReloadEligible(ent)", "ServiceSelectorQueries.kt"),
+    ):
+        pattern = r"(?ms)^        " + re.escape(signature) + r" \{\n.*?^        \}\n"
+        original = re.search(pattern, baseline)
+        if original is None:
+            raise SystemExit("Missing selector baseline: " + signature)
+        moved = "\n".join(line[8:] for line in original.group(0).rstrip().splitlines())
+        moved = moved.replace(signature, moved_signature, 1)
+        if moved + "\n" not in sources.get(SOURCE + "bg/" + filename, ""):
+            raise SystemExit("Selector extraction changed behavior: " + signature)
+        if "        " + signature + " = " + call + "\n" not in service:
+            raise SystemExit("Selector forwarding changed: " + signature)
+    for name in ("getSelectorProbeTag", "selectManagedOutbound"):
+        pattern = r"(?ms)^        override fun " + name + r"\(.*?^            \}\n"
+        original = re.search(pattern, baseline)
+        if original is None or original.group(0) not in service:
+            raise SystemExit("Selector Binder dispatch changed: " + name)
+    print("Selector boundary verified: six extracted bodies and original Binder dispatch")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()

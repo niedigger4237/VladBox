@@ -8,6 +8,8 @@ on:
     paths:
       - app/src/main/java/com/niefigger/hub/bg/BaseService.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceDashboardQueries.kt
+      - app/src/main/java/com/niefigger/hub/bg/ServiceSelectorQueries.kt
+      - app/src/main/java/com/niefigger/hub/bg/ServiceProfileSelection.kt
       - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
       - app/src/main/java/com/niefigger/hub/NativeInterface.kt
       - app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt
