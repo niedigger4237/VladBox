@@ -520,6 +520,29 @@ def verify_session_lifecycle_boundary(sources):
     print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
 
 
+
+def verify_base_service_owner_contract(sources):
+    """Keep the remaining Data state owner and virtual hooks at the 12.4 checkpoint."""
+    path = SOURCE + "bg/BaseService.kt"
+    before = git("show", "649f31d6e92db2b17374af3b8c0fc97f1c3c34cd:" + path)
+    service = sources[path]
+    def fields(source):
+        data = source[source.index("    class Data"):source.index("    class Binder")]
+        return [line for line in data.splitlines()
+                if re.match(r"^        (?:(?:internal|private|@Volatile) )?(?:val|var) ", line)
+                and not line.startswith("        val receiver =")]
+    expected = [line.replace("private var lastDeviceIdle", "internal var lastDeviceIdle")
+                for line in fields(before)]
+    if fields(service) != expected:
+        raise SystemExit("BaseService.Data state declaration or initialization order changed")
+    for name in ("changeState", "startProcesses", "startRunner", "beforeStopProcesses", "lateInit", "persistStats"):
+        pattern = r"(?ms)^        (?:suspend )?fun " + name + r"\([^\n]*\)[^\n]*\{(?:\}\n|\n.*?^        \}\n)"
+        original = re.search(pattern, before)
+        if original is None or original.group(0) not in service:
+            raise SystemExit("Remaining BaseService owner/lifecycle hook changed: " + name)
+    print("BaseService owner contract verified: unchanged state fields/order and six remaining hooks")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -538,6 +561,7 @@ def main():
     verify_network_observation_boundary(sources)
     verify_resource_cleanup_boundary(sources)
     verify_session_lifecycle_boundary(sources)
+    verify_base_service_owner_contract(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
