@@ -763,6 +763,37 @@ def verify_root_native_queries(sources):
     print("Root native queries verified: health, phase, recovery PID, memory, ownership and cleanup evidence")
 
 
+
+def verify_root_diagnostic_workers(sources):
+    """Worker extraction must preserve RootDaemon's original monitor and thread lifetime."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "f09e5c04ca02a502ed2951072e71498d71a95ea9:" + path)
+    for field, thread, filename, signature, header, forwarding in (
+        ("tunDiagnostics", "root-tun-diagnostics", "RootTunDiagnosticsWorker.kt", "internal fun createRootTunDiagnostics(names: List<String>, ipv6: Boolean, isCurrent: (Thread) -> Boolean): Thread =", "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE\nimport com.niefigger.hub.ktx.Logs\n\n/** Build the existing bounded diagnostic worker; RootDaemon retains its thread handle. */\n", "        tunDiagnostics = createRootTunDiagnostics(names, ipv6) { tunDiagnostics === it }\n"),
+        ("tailer", "root-log-forward", "RootLogForwardWorker.kt", "internal fun createRootLogForwarder(files: List<String>, wakeup: RootLogWakeup, isCurrent: (Thread) -> Boolean): Thread =", "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.ktx.Logs\nimport libcore.Libcore\n\n/** Build the existing native log reader; RootDaemon retains its thread and observer handles. */\n", "        tailer = createRootLogForwarder(files, wakeup) { tailer === it }\n"),
+    ):
+        start = baseline.index("        " + field + " = Thread({\n")
+        marker = '        }, "' + thread + '").apply { isDaemon = true }\n'
+        stop = baseline.index(marker, start) + len(marker)
+        original = baseline[start:stop]
+        moved = "\n".join(line[4:] for line in original.rstrip().splitlines())
+        moved = moved.replace("    " + field + " = Thread({", "    Thread({", 1)
+        moved = moved.replace(field + " === self", "isCurrent(self)", 1)
+        if sources.get(SOURCE + "bg/root/" + filename, "") != header + signature + "\n" + moved + "\n":
+            raise SystemExit("ROOT diagnostic worker changed: " + filename)
+        baseline = baseline.replace(original, forwarding, 1)
+    expected = baseline.replace("import libcore.Libcore\n", "", 1)
+    # Compare only the worker ownership region; future lifecycle extraction is independent.
+    start_marker = "    @Volatile private var tailer: Thread? = null"
+    end_marker = "    /**\n     * Writes the configs"
+    def owner_region(source):
+        start = source.index(start_marker)
+        return source[start:source.index(end_marker, start)]
+    if owner_region(sources[path]) != owner_region(expected):
+        raise SystemExit("ROOT diagnostic thread ownership/start/stop ordering changed")
+    print("Root diagnostic workers verified: original worker bodies, volatile handles and synchronized lifetime")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -790,6 +821,7 @@ def main():
     verify_root_supervisor_config(sources)
     verify_root_native_control(sources)
     verify_root_native_queries(sources)
+    verify_root_diagnostic_workers(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

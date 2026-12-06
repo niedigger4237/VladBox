@@ -38,6 +38,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootControlProtocol.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootNativeControl.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootNativeQueries.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootTunDiagnosticsWorker.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootLogForwardWorker.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootControlProtocolTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootConfigTransformsTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootConfigJsonTest.kt
