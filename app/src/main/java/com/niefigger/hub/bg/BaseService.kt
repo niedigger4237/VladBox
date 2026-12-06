@@ -12,8 +12,8 @@ import com.niefigger.hub.Action
 import com.niefigger.hub.BootReceiver
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.aidl.ISagerNetService
-import com.niefigger.hub.aidl.ISagerNetServiceCallback
+import com.niefigger.hub.aidl.IHubService
+import com.niefigger.hub.aidl.IHubServiceCallback
 import com.niefigger.hub.bg.proto.ProxyInstance
 import com.niefigger.hub.bg.proto.isRawCoreConfig
 import com.niefigger.hub.bg.root.RootHealth
@@ -307,23 +307,23 @@ class BaseService {
         }
     }
 
-    class Binder(private var data: Data? = null) : ISagerNetService.Stub(), CoroutineScope,
+    class Binder(private var data: Data? = null) : IHubService.Stub(), CoroutineScope,
         AutoCloseable {
-        private val callbacks = object : RemoteCallbackList<ISagerNetServiceCallback>() {
-            override fun onCallbackDied(callback: ISagerNetServiceCallback?, cookie: Any?) {
+        private val callbacks = object : RemoteCallbackList<IHubServiceCallback>() {
+            override fun onCallbackDied(callback: IHubServiceCallback?, cookie: Any?) {
                 if (callback != null) callbackIdMap.remove(callback)
                 super.onCallbackDied(callback, cookie)
             }
         }
 
-        val callbackIdMap: MutableMap<ISagerNetServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()
+        val callbackIdMap: MutableMap<IHubServiceCallback, Int> = java.util.concurrent.ConcurrentHashMap()
 
         override val coroutineContext = Dispatchers.Main.immediate + Job()
 
         override fun getState(): Int = (data?.state ?: State.Idle).ordinal
         override fun getProfileName(): String = data?.proxy?.displayProfileName ?: "Idle"
 
-        override fun registerCallback(cb: ISagerNetServiceCallback, id: Int) {
+        override fun registerCallback(cb: IHubServiceCallback, id: Int) {
             if (id == HubConnection.CONNECTION_ID_RESTART_BG) {
                 Runtime.getRuntime().exit(0)
                 return
@@ -336,7 +336,7 @@ class BaseService {
 
         private val broadcastMutex = Mutex()
 
-        suspend fun broadcast(work: (ISagerNetServiceCallback) -> Unit) {
+        suspend fun broadcast(work: (IHubServiceCallback) -> Unit) {
             broadcastMutex.withLock {
                 val count = callbacks.beginBroadcast()
                 try {
@@ -353,7 +353,7 @@ class BaseService {
             }
         }
 
-        override fun unregisterCallback(cb: ISagerNetServiceCallback) {
+        override fun unregisterCallback(cb: IHubServiceCallback) {
             callbackIdMap.remove(cb)
             callbacks.unregister(cb)
         }

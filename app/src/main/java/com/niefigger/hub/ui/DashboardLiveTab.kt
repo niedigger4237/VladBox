@@ -24,7 +24,7 @@ internal suspend fun dashboardRequest(path: String, method: String = "GET", body
 // Capture the same binder/session for the entire read; do not publish a
 // snapshot obtained from a core that restarted while the request was running.
 internal suspend fun <T> dashboardSessionRead(
-    service: () -> com.niefigger.hub.aidl.ISagerNetService?,
+    service: () -> com.niefigger.hub.aidl.IHubService?,
     expectedSession: Long,
     block: suspend () -> T
 ): T {
@@ -90,7 +90,7 @@ internal fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
 @Composable
 internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
     tabs: DashboardTabState,
-    service: () -> com.niefigger.hub.aidl.ISagerNetService?) {
+    service: () -> com.niefigger.hub.aidl.IHubService?) {
     var entries by remember(tab, connected) { mutableStateOf(emptyList<DashboardEntry>()) }
     var error by remember(tab, connected) { mutableStateOf<String?>(null) }
     var loaded by remember(tab, connected) { mutableStateOf(false) }

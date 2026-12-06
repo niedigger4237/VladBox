@@ -118,7 +118,7 @@ private fun RuleTypeIcon(type: String) {
 @Composable
 internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
     search: DashboardTabState.Search,
-    service: () -> com.niefigger.hub.aidl.ISagerNetService?) {
+    service: () -> com.niefigger.hub.aidl.IHubService?) {
     var rules by remember(connected) { mutableStateOf(emptyList<DashboardRule>()) }
     var status by remember(connected) { mutableStateOf<String?>("Loading…") }
     LaunchedEffect(connected) {

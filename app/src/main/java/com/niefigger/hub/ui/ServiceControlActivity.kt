@@ -34,7 +34,7 @@ import com.niefigger.hub.bg.root.validServiceControlSsids
 import com.niefigger.hub.bg.root.validServiceControlBssids
 import com.niefigger.hub.bg.root.RootHealth
 import com.niefigger.hub.bg.HubConnection
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -107,7 +107,7 @@ class ServiceControlActivity : ThemedActivity(), HubConnection.Callback,
         if (active && bound) ServiceControlSnapshot.decode(snapshot)?.let { this.snapshot = it }
     }
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         snapshotJob?.cancel()
         snapshotJob = lifecycleScope.launch {
             // A single atomic Binder snapshot, read off Main. Live events

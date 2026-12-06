@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.fmt.ChainStatisticsConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -25,7 +25,7 @@ internal data class ChainStatisticsSnapshot(
 internal class ChainStatisticsReader(private val sessionId: Long, private val profileId: Long) {
     private val planCache = ChainStatisticsPlanCache()
 
-    suspend fun read(service: ISagerNetService): ChainStatisticsSnapshot? {
+    suspend fun read(service: IHubService): ChainStatisticsSnapshot? {
         if (sessionId <= 0L || profileId <= 0L) return null
         return try {
             withTimeoutOrNull(4_000L) {

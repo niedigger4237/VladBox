@@ -8,8 +8,8 @@ import android.os.IBinder
 import android.os.RemoteException
 import com.niefigger.hub.Action
 import com.niefigger.hub.Key
-import com.niefigger.hub.aidl.ISagerNetService
-import com.niefigger.hub.aidl.ISagerNetServiceCallback
+import com.niefigger.hub.aidl.IHubService
+import com.niefigger.hub.aidl.IHubServiceCallback
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.database.DataStore
@@ -40,7 +40,7 @@ class HubConnection(
     }
 
     interface Callback {
-        // smaller ISagerNetServiceCallback
+        // smaller IHubServiceCallback
 
         fun cbSpeedUpdate(stats: SpeedDisplayData) {}
         fun cbTrafficUpdate(data: TrafficData) {}
@@ -54,7 +54,7 @@ class HubConnection(
 
         fun missingPlugin(profileName: String, pluginName: String) {}
 
-        fun onServiceConnected(service: ISagerNetService)
+        fun onServiceConnected(service: IHubService)
 
         /**
          * Different from Android framework, this method will be called even when you call `detachService`.
@@ -66,17 +66,17 @@ class HubConnection(
     private var connectionActive = false
     private var callbackRegistered = false
     @Volatile private var callback: Callback? = null
-    @Volatile private var serviceCallback: ISagerNetServiceCallback? = null
+    @Volatile private var serviceCallback: IHubServiceCallback? = null
     private var lastStateEventAt = 0L
     private var lastControlEventAt = 0L
 
-    fun noteServiceControlSnapshot(source: ISagerNetService, at: Long): Boolean {
+    fun noteServiceControlSnapshot(source: IHubService, at: Long): Boolean {
         if (service !== source || at <= lastControlEventAt) return false
         lastControlEventAt = at
         return true
     }
 
-    fun noteStateSnapshot(source: ISagerNetService, at: Long): Boolean {
+    fun noteStateSnapshot(source: IHubService, at: Long): Boolean {
         if (service !== source || at <= lastStateEventAt) return false
         lastStateEventAt = at
         return true
@@ -84,7 +84,7 @@ class HubConnection(
 
     // Each binding gets its own stub: callbacks queued by an old service
     // cannot update the UI after a reconnect.
-    private fun newServiceCallback() = object : ISagerNetServiceCallback.Stub() {
+    private fun newServiceCallback() = object : IHubServiceCallback.Stub() {
 
         override fun stateChanged(state: Int, profileName: String?, msg: String?, sessionId: Long, eventAt: Long) {
             val s = BaseService.State.values().getOrNull(state) ?: return
@@ -151,7 +151,7 @@ class HubConnection(
 
     private var binder: IBinder? = null
 
-    var service: ISagerNetService? = null
+    var service: IHubService? = null
 
     fun updateConnectionId(id: Int) {
         connectionId = id
@@ -169,7 +169,7 @@ class HubConnection(
         if (listenForDeath) try { this.binder?.unlinkToDeath(this, 0) }
         catch (_: NoSuchElementException) {}
         this.binder = binder
-        val service = ISagerNetService.Stub.asInterface(binder)!!
+        val service = IHubService.Stub.asInterface(binder)!!
         this.service = service
         lastStateEventAt = 0L
         lastControlEventAt = 0L

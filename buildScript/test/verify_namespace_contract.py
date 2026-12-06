@@ -8,6 +8,10 @@ import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
 
+def rename_binder(content):
+    return re.sub(r"\bISagerNetService(Callback)?\b", lambda match: "IHubService" + (match.group(1) or ""), content)
+
+
 def rename_database(content):
     return re.sub(r"\bSagerDatabase(?=\b|_)", "HubDatabase", content)
 
@@ -191,7 +195,7 @@ def verify_launcher_and_service_routes():
 
 def verify_private_binder_contract():
     # Compare the original declarations, including method order, one-way flags,
-    # imports, parcel field order and defaults. Only the namespace may differ.
+    # imports, parcel field order and defaults. Only reviewed namespace and interface names may differ.
     old_path = OLD[0].replace(".", "/") + "/aidl/"
     new_path = PREFIX.replace(".", "/") + "/aidl/"
     for group, names in (
@@ -202,8 +206,8 @@ def verify_private_binder_contract():
         directory = "app/src/main/" + group + "/"
         for name in names:
             old = git("show", BASELINE + ":" + directory + old_path + name)
-            current = read(directory + new_path + name)
-            require(old.replace(OLD[0], PREFIX) == current,
+            current = read(directory + new_path + rename_binder(name))
+            require(rename_binder(old.replace(OLD[0], PREFIX)) == current,
                     "Unexpected Binder/parcel contract change: " + name)
             require(not (ROOT / (directory + old_path + name)).exists(),
                     "Duplicate historical Binder declaration: " + name)
@@ -223,17 +227,17 @@ def verify_private_binder_contract():
     server = read(source + "bg/BaseService.kt")
     client = read(source + "bg/HubConnection.kt")
     for code in (server, client):
-        for interface in ("ISagerNetService", "ISagerNetServiceCallback"):
+        for interface in ("IHubService", "IHubServiceCallback"):
             require("import " + PREFIX + ".aidl." + interface in code,
                     "Client/server Binder import mismatch: " + interface)
-    require("ISagerNetService.Stub()" in server and
+    require("IHubService.Stub()" in server and
             "if (intent.action == Action.SERVICE) data.binder else null" in server,
             "Private Binder entry point changed")
-    require("ISagerNetService.Stub.asInterface(binder)" in client and
-            "ISagerNetServiceCallback.Stub()" in client and
+    require("IHubService.Stub.asInterface(binder)" in client and
+            "IHubServiceCallback.Stub()" in client and
             "Intent(context, serviceClass).setAction(Action.SERVICE)" in client,
             "Private Binder client/callback routing changed")
-    print("Private Binder contract: 4 AIDL declarations and 2 parcel layouts unchanged except namespace")
+    print("Private Binder contract: 4 AIDL declarations and 2 parcel layouts unchanged except reviewed names")
 
 
 
@@ -245,7 +249,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_database(rename_connection(rename_application(content)))
+        return rename_binder(rename_database(rename_connection(rename_application(content))))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -316,7 +320,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_database(rename_connection(rename_application(previous))), "Serialization source changed: " + destination)
+            require(actual == rename_binder(rename_database(rename_connection(rename_application(previous)))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -353,7 +357,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_database(rename_connection(rename_application(code)))
+        return rename_binder(rename_database(rename_connection(rename_application(code))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -427,7 +431,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + name) == rename_database(rename_connection(rename_application(expected))), "External plugin contract changed: " + name)
+        require(read(root + new + name) == rename_binder(rename_database(rename_connection(rename_application(expected)))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -449,7 +453,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_database(rename_connection(rename_application(previous))), "Application behavior changed")
+    require(actual == rename_binder(rename_database(rename_connection(rename_application(previous)))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -492,7 +496,7 @@ def verify_connection_identity():
     path = "app/src/main/java/com/niefigger/hub/bg/"
     require(not (ROOT / (path + "SagerConnection.kt")).exists(), "Old connection source remains")
     previous = git("show", "01e8fe2faf820c3ea9c5f52f8cd061c6670cbfcd:" + path + "SagerConnection.kt")
-    require(read(path + "HubConnection.kt") == rename_connection(previous),
+    require(read(path + "HubConnection.kt") == rename_binder(rename_connection(previous)),
             "Connection class behavior changed beyond identifier rename")
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -523,6 +527,30 @@ def verify_database_identity():
     print("HubDatabase: exact builder, unchanged database filename and historical schema mapping verified")
 
 
+
+def verify_binder_identity():
+    previous_ref = "f34fb8cd7d25bb5cce0ced2ce3517efdd25b5862"
+    root = "app/src/main/aidl/com/niefigger/hub/aidl/"
+    for old in ("ISagerNetService.aidl", "ISagerNetServiceCallback.aidl",
+                "SpeedDisplayData.aidl", "TrafficData.aidl"):
+        before = git("show", previous_ref + ":" + root + old)
+        require(read(root + rename_binder(old)) == rename_binder(before),
+                "AIDL method/parcel declaration changed: " + old)
+        if rename_binder(old) != old:
+            require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
+    java = "app/src/main/java/com/niefigger/hub/"
+    for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
+        require(read(java + name) == rename_binder(git("show", previous_ref + ":" + java + name)),
+                "Binder endpoint behavior or parcel format changed: " + name)
+    for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
+            continue
+        require(not re.search(r"\bISagerNetService(Callback)?\b", read(source)),
+                "Unmigrated Binder interface: " + source)
+    print("IHubService and IHubServiceCallback: exact declarations, endpoints and parcel layouts verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -537,3 +565,4 @@ if __name__ == "__main__":
     verify_application_identity()
     verify_connection_identity()
     verify_database_identity()
+    verify_binder_identity()

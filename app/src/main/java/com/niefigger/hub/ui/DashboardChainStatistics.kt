@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.bg.proto.ChainHopStatistics
 import com.niefigger.hub.bg.proto.ChainStatisticsRates
 import com.niefigger.hub.bg.proto.ChainStatisticsSnapshotPolicy
@@ -28,7 +28,7 @@ import kotlinx.coroutines.withContext
 /** Read-only details; never opens the active profile editor. The parent
  * removes this composition on tab change, pause, disconnect or session change. */
 @Composable
-internal fun DashboardChainStatistics(sessionId: Long, service: () -> ISagerNetService?) {
+internal fun DashboardChainStatistics(sessionId: Long, service: () -> IHubService?) {
     var open by remember(sessionId) { mutableStateOf(false) }
     OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
@@ -45,7 +45,7 @@ internal fun DashboardChainStatistics(sessionId: Long, service: () -> ISagerNetS
 }
 
 @Composable
-private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetService?, onDismiss: () -> Unit) {
+private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, onDismiss: () -> Unit) {
     val currentService by rememberUpdatedState(service)
     var hops by remember(sessionId) { mutableStateOf<List<ChainHopStatistics>?>(null) }
     var labels by remember(sessionId) { mutableStateOf(emptyList<ChainStatisticsSnapshotPolicy.HopLabel>()) }
@@ -54,7 +54,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> ISagerNetServi
         var activeId = 0L
         var rates: ChainStatisticsRates? = null
         var reader: ChainStatisticsReader? = null
-        var bound: ISagerNetService? = null
+        var bound: IHubService? = null
         val cadence = ChainStatisticsPollingPolicy()
         while (true) {
             coroutineContext.ensureActive()

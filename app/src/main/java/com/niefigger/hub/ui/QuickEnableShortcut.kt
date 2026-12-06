@@ -26,7 +26,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.core.content.getSystemService
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
 
@@ -41,7 +41,7 @@ class QuickEnableShortcut : Activity(), HubConnection.Callback {
         }
     }
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         val state = BaseService.State.values()[service.state]
         if (state == BaseService.State.Stopped) {
             NieFiggerHub.startService()

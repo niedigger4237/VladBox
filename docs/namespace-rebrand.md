@@ -49,3 +49,7 @@ Rename the private SagerConnection class and all tracked source/build references
 ## Phase 11.4.3: Room database class identity
 
 Rename SagerDatabase to HubDatabase, including the generated migration class reference, and move the six profile schema files into the new fully qualified Room schema directory without modifying their bytes. The schema guard compares all eight historical schema blobs against their original Git IDs. The filename sager_net.db, database version 6, table names, converters, active migrations 3→4→5→6, preference keys, and non-destructive builder remain unchanged. Room/KSP and Roomigrant generated code still requires an explicit compile checkpoint. Unsupported historical database versions remain fail-closed, not destructively migrated.
+
+## Phase 11.4.4: private Binder interface identities
+
+Rename ISagerNetService and ISagerNetServiceCallback to IHubService and IHubServiceCallback in one atomic change. Preserve ordered method declarations, oneway flags, callback registration, numeric connection IDs, data types and both parcel layouts. The private Binder descriptors intentionally change with the interface names; both endpoints belong to the same APK and all registered VPN/ROOT/proxy services are non-exported. Historical service actions and manifest components remain stable. Existing checks now normalize the reviewed interface rename, and the dedicated guard compares both endpoints with the exact preceding implementation. Generated AIDL code and live Binder behavior still need Android compilation and device testing.

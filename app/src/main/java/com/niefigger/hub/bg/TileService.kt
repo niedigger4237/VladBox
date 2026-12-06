@@ -5,7 +5,7 @@ import android.service.quicksettings.Tile
 import androidx.annotation.RequiresApi
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.database.HubDatabase
 import android.service.quicksettings.TileService as BaseTileService
 
@@ -22,7 +22,7 @@ open class TileService : BaseTileService(), HubConnection.Callback {
     override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) =
         updateTile(state, profileName)
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         updateTile(BaseService.State.values()[service.state], service.profileName)
         if (tapPending) {
             tapPending = false

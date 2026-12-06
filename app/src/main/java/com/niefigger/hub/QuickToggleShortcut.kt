@@ -29,7 +29,7 @@ import androidx.core.content.getSystemService
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
@@ -60,7 +60,7 @@ class QuickToggleShortcut : Activity(), HubConnection.Callback {
         }
     }
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         val state = BaseService.State.values()[service.state]
         when {
             state.canStop -> {

@@ -1,13 +1,13 @@
 package com.niefigger.hub.aidl;
 
-import com.niefigger.hub.aidl.ISagerNetServiceCallback;
+import com.niefigger.hub.aidl.IHubServiceCallback;
 
-interface ISagerNetService {
+interface IHubService {
   int getState();
   String getProfileName();
 
-  void registerCallback(in ISagerNetServiceCallback cb, int id);
-  oneway void unregisterCallback(in ISagerNetServiceCallback cb);
+  void registerCallback(in IHubServiceCallback cb, int id);
+  oneway void unregisterCallback(in IHubServiceCallback cb);
 
   int urlTest();
   // -1 rejected, 0 unmanaged group, 1 switched, 2 service restart requested.

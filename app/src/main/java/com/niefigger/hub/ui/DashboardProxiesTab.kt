@@ -135,7 +135,7 @@ private fun proxyFlag(countryCode: String?): String {
 
 
 @Composable
-internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.ISagerNetService?) {
+internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.IHubService?) {
     var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }
     var error by remember(connected) { mutableStateOf<String?>(null) }
     var busy by remember(connected) { mutableStateOf(false) }

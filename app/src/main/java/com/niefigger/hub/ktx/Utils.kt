@@ -32,7 +32,7 @@ import com.jakewharton.processphoenix.ProcessPhoenix
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
@@ -283,7 +283,7 @@ private class RestartCallback(val callback: () -> Unit) : HubConnection.Callback
     ) {
     }
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         callback()
     }
 }

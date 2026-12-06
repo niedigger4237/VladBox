@@ -330,7 +330,7 @@ private fun DashboardTabIcon(index: Int) {
 
 @Composable
 private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState, sessionId: Long,
-    service: () -> com.niefigger.hub.aidl.ISagerNetService?) {
+    service: () -> com.niefigger.hub.aidl.IHubService?) {
     val rootMode = mode.contains("root", ignoreCase = true) || mode.contains("tproxy", ignoreCase = true)
     var sample by remember(connected, mode, sessionId) { mutableStateOf<DashboardMemorySample?>(null) }
     val rootSampler = remember(mode, sessionId) { com.niefigger.hub.bg.root.RootMemorySampler() }

@@ -31,7 +31,7 @@ import com.niefigger.hub.GroupType
 import com.niefigger.hub.Key
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.bg.BaseService
@@ -485,7 +485,7 @@ class MainActivity : ThemedActivity(),
 
     private var serviceSnapshotJob: Job? = null
 
-    override fun onServiceConnected(service: ISagerNetService) {
+    override fun onServiceConnected(service: IHubService) {
         // A ROOT supervisor transition can occupy the service's Main dispatcher.
         // Never wait synchronously for its Binder snapshot on the UI thread.
         serviceSnapshotJob?.cancel()

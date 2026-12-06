@@ -1,13 +1,13 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.aidl.ISagerNetService
+import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.database.DataStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.database.ProxyEntity
 
-class UrlTest(private val service: ISagerNetService? = null) {
+class UrlTest(private val service: IHubService? = null) {
 
     val link = DataStore.connectionTestURL
     private val timeout = LATENCY_TEST_TIMEOUT_MS
