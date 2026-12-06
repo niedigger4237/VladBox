@@ -588,6 +588,30 @@ def verify_root_interface_policy(sources):
     print("Root interface policy verified: original rules, reserved set and public forwarding")
 
 
+
+def verify_root_selection_inputs(sources):
+    """Keep UID resolution and tether selector ordering/filtering equivalent to the baseline."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "9a0d4ecdb830ebec82d3d740cb4c78d53c942624:" + path)
+    def block(name, kind):
+        match = re.search(r"(?ms)^    fun " + name + r"\(\): List<" + kind + r"> \{\n.*?^    \}\n", baseline)
+        if match is None:
+            raise SystemExit("Missing ROOT selection baseline: " + name)
+        return "\n".join(line[4:] for line in match.group(0).rstrip().splitlines())
+    uid = block("appUids", "Int").replace("fun appUids()", "internal fun resolveRootAppUids()", 1)
+    if sources.get(SOURCE + "bg/root/RootAppSelection.kt", "") != "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.database.DataStore\n\n/** Resolve configured application UIDs using the existing Android and ROOT lookup paths. */\n" + uid + "\n":
+        raise SystemExit("ROOT UID resolver changed")
+    selectors = block("tetherSelectors", "String").replace("fun tetherSelectors(): List<String>", "internal fun rootTetherSelectors(wifi: Boolean, usb: Boolean, bluetooth: Boolean, ethernet: Boolean, custom: String): List<String>", 1)
+    for old, new in (("DataStore.tetherWifi", "wifi"), ("DataStore.tetherUsb", "usb"), ("DataStore.tetherBluetooth", "bluetooth"), ("DataStore.tetherEthernet", "ethernet"), ("DataStore.tetherCustom", "custom")):
+        selectors = selectors.replace(old, new)
+    if sources.get(SOURCE + "bg/root/RootTetherSelectorPolicy.kt", "") != "package com.niefigger.hub.bg.root\n\n/** Pure ordered selector generation; intentionally retains the historical tether-specific filter. */\n" + selectors + "\n":
+        raise SystemExit("ROOT tether selectors changed")
+    for forwarding in ("    fun appUids(): List<Int> = resolveRootAppUids()\n", "    fun tetherSelectors(): List<String> = rootTetherSelectors(\n        DataStore.tetherWifi, DataStore.tetherUsb, DataStore.tetherBluetooth,\n        DataStore.tetherEthernet, DataStore.tetherCustom,\n    )\n"):
+        if forwarding not in sources[path]:
+            raise SystemExit("ROOT selection forwarding changed")
+    print("Root selection inputs verified: UID resolver, tether selectors and forwarding")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -609,6 +633,7 @@ def main():
     verify_base_service_owner_contract(sources)
     verify_root_daemon_contract(sources)
     verify_root_interface_policy(sources)
+    verify_root_selection_inputs(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

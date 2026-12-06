@@ -89,23 +89,7 @@ object RootDaemon {
     private fun ints(list: List<Int>) = JsonArray().also { a -> list.forEach { a.add(it) } }
 
     /** uids of the apps selected in "per-app proxy" (empty = no restriction) */
-    fun appUids(): List<Int> {
-        val pm = NieFiggerHub.application.packageManager
-        val keys = DataStore.individual.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-        val priv = Regex("u(\\d+):(.+)")
-        val uids = HashSet<Int>()
-        // apps of the main space
-        keys.filter { !priv.matches(it) }.forEach { k -> runCatching { pm.getApplicationInfo(k, 0).uid }.getOrNull()?.let(uids::add) }
-        // apps of the private space / other users: "u<user>:<package>", the uid is looked up as root
-        val byUser = keys.mapNotNull { priv.matchEntire(it) }.groupBy({ it.groupValues[1] }, { it.groupValues[2] })
-        for ((user, pkgs) in byUser) {
-            val out = RootShell.run("pm list packages -U --user $user", timeoutMs = 15_000).out
-            val map = out.lineSequence().mapNotNull { Regex("package:(\\S+)\\s+uid:(\\d+)").find(it) }
-                .associate { it.groupValues[1] to it.groupValues[2].toInt() }
-            pkgs.forEach { p -> map[p]?.let(uids::add) }
-        }
-        return uids.sorted()
-    }
+    fun appUids(): List<Int> = resolveRootAppUids()
 
     private val DEFAULT_BYPASS_CIDRS = listOf(
         "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "172.16.0.0/12",
@@ -117,15 +101,10 @@ object RootDaemon {
     )
 
     /** Interface selectors per tethering type, the same groups as Asterisk uses. */
-    fun tetherSelectors(): List<String> {
-        val l = LinkedHashSet<String>()
-        if (DataStore.tetherWifi) l += listOf("wlan+", "ap+", "softap+")
-        if (DataStore.tetherUsb) l += listOf("rndis+", "usb+", "ncm+")
-        if (DataStore.tetherBluetooth) l += listOf("bnep+", "bt-pan+")
-        if (DataStore.tetherEthernet) l += "eth+"
-        DataStore.tetherCustom.split(',', '\n', ' ').map { it.trim() }.filter { it.isNotEmpty() }.forEach { l += it }
-        return l.filter { Regex("[A-Za-z0-9_.\\-]+\\+?").matches(it) && it != "lo" }.take(32)
-    }
+    fun tetherSelectors(): List<String> = rootTetherSelectors(
+        DataStore.tetherWifi, DataStore.tetherUsb, DataStore.tetherBluetooth,
+        DataStore.tetherEthernet, DataStore.tetherCustom,
+    )
 
     private val internalInterfaces = setOf("lo", TUN_DEVICE, HEV_TUN_DEVICE)
 
