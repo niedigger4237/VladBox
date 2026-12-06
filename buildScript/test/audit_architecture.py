@@ -678,8 +678,11 @@ def verify_root_config_transforms(sources):
     if sources.get(SOURCE + "bg/root/RootBootSnapshotPreparation.kt", "") != expected_boot:
         raise SystemExit("ROOT boot policy or template preparation changed")
     expected_start = expected_start[:boot_start] + "                    val bootPolicy = prepareRootBootPolicy(managed, mode, ipv6, internalInterfaces, ::ignoredInterfaces)\n                    val templates = prepareRootBootTemplates(managed, mode, core.bundled, bootCore,\n                        bootDaemon, gatewayDnsPort, gson, ::withLogFile, ::managedTunInbound)\n                    val templateCore = templates.core\n                    val templateDaemon = templates.daemon\n" + expected_start[boot_end:]
+    apk_start = expected_start.index("        // Validate APK files, not copies under /data/adb which the app UID cannot stat.\n")
+    apk_end = expected_start.index("\n        preparePrivateRuntime()?.let { return it }", apk_start)
+    expected_start = expected_start[:apk_start] + "        validateRootApkLibraries(mode) { libDir }?.let { return it }\n" + expected_start[apk_end:]
     if expected_start not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot preparation")
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot and admission preparation")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
     if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
         raise SystemExit("ROOT boot publication/monitor transaction changed")
@@ -967,8 +970,18 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     def region(source, begin, end=None):
         start = source.index(begin)
         return source[start:source.index(end, start)] if end is not None else source[start:]
+    apk_block = region(checkpoint, "        // Validate APK files, not copies under /data/adb which the app UID cannot stat.\n", "\n        preparePrivateRuntime()?.let { return it }")
+    port_block = region(checkpoint, "    private fun portConflict(mode: Mode): String? {\n", "    private val controlBinary")
+    def dedent_admission(value):
+        return "\n".join(line[4:] if line else line for line in value.split("\n"))
+    apk_body = dedent_admission(apk_block).replace("File(libDir,", "File(libDir(),")
+    port_body = dedent_admission(port_block).replace("private fun portConflict(mode: Mode): String?", "internal fun rootPortConflict(mode: Mode): String?", 1).rstrip() + "\n"
+    expected_admission = "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.database.DataStore\nimport java.io.File\n\n/** Read-only startup admission; no process or runtime ownership changes. */\ninternal fun validateRootApkLibraries(mode: Mode, libDir: () -> String): String? {\n" + apk_body + "    return null\n}\n\n" + port_body
+    if sources.get(SOURCE + "bg/root/RootStartupAdmission.kt", "") != expected_admission:
+        raise SystemExit("ROOT startup admission changed beyond reviewed extraction")
+    if region(sources[path], "    private fun portConflict(", "    private val controlBinary") != "    private fun portConflict(mode: Mode): String? = rootPortConflict(mode)\n\n":
+        raise SystemExit("ROOT port admission facade changed")
     for label, begin, end in (
-        ("startup port admission", "    private fun portConflict(", "    private val controlBinary"),
         ("native absence probe", "    private fun alive()", "    private fun control("),
         ("private runtime preparation", "    internal fun preparePrivateRuntime()", "    @Synchronized\n    private fun shutdownVerified("),
         ("verified stop, retry, recovery, restore and handoff", "    @Synchronized\n    private fun shutdownVerified(", None),
