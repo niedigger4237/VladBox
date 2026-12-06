@@ -909,13 +909,20 @@ def verify_root_boot_read_boundary(sources):
     expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.BootSession\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.database.DataStore\nimport java.io.File\n\n/** Read-only autonomous boot verification; adoption and state publication remain in RootDaemon. */\n" + "\n\n".join(bodies) + "\n"
     if sources.get(SOURCE + "bg/root/RootBootSessionQueries.kt", "") != expected:
         raise SystemExit("ROOT boot session verification changed")
+    preparation_start = expected_owner.index("        val config = RootShell.read(\"cat ${RootShell.q(live.configPath)}\", timeoutMs = 3000)\n")
+    preparation_end = expected_owner.index("        hotTetherEnabled = false\n", preparation_start)
+    preparation_body = expected_owner[preparation_start:preparation_end]
+    expected_preparation = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.BootSession\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\n\ninternal data class PreparedRootBootAdoption(val session: BootSession, val downstreams: DownstreamSnapshot?)\n\n/** Called synchronously after monitor quiescence and session revalidation, under RootDaemon's monitor. */\ninternal fun RootDaemon.prepareRootBootAdoption(\n    live: BootSession, managed: Boolean,\n    adoptedGeneralUnderlay: (BootSession, JsonObject) -> Boolean,\n): PreparedRootBootAdoption? {\n" + "\n".join(line[4:] if line else line for line in preparation_body.split("\n")) + "    return PreparedRootBootAdoption(adopted, initial)\n}\n"
+    if sources.get(SOURCE + "bg/root/RootBootAdoptionPreparation.kt", "") != expected_preparation:
+        raise SystemExit("ROOT boot adoption preparation changed")
+    expected_owner = expected_owner[:preparation_start] + "        val prepared = prepareRootBootAdoption(live, managed, ::adoptedGeneralUnderlay) ?: return null\n        val adopted = prepared.session\n        val initial = prepared.downstreams\n" + expected_owner[preparation_end:]
     def boot_region(source):
         start = source.index("    internal data class BootSession(")
         end = source.index("    // Read-only PID hint", start)
         return source[start:end]
     if boot_region(sources[path]) != boot_region(expected_owner):
         raise SystemExit("ROOT boot adoption or query facade changed")
-    print("Root boot reads verified: revision, owner/cmdline, bundled executable and unchanged adoption")
+    print("Root boot reads verified: revision, owner/cmdline, bundled executable, exact preparation and unchanged adoption publication")
 
 
 def main():
