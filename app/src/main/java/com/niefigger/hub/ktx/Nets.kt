@@ -4,7 +4,7 @@ package com.niefigger.hub.ktx
 
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.utils.NGUtil
+import com.niefigger.hub.utils.V2RayNgCompat
 import okhttp3.HttpUrl
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -22,11 +22,11 @@ fun HttpUrl.Builder.toLink(scheme: String, appendDefaultPort: Boolean = true): S
 }
 
 fun String.isIpAddress(): Boolean {
-    return NGUtil.isIpv4Address(this) || NGUtil.isIpv6Address(this)
+    return V2RayNgCompat.isIpv4Address(this) || V2RayNgCompat.isIpv6Address(this)
 }
 
 fun String.isIpAddressV6(): Boolean {
-    return NGUtil.isIpv6Address(this)
+    return V2RayNgCompat.isIpv6Address(this)
 }
 
 // [2001:4860:4860::8888] -> 2001:4860:4860::8888

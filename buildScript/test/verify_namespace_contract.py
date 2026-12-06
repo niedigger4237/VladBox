@@ -31,13 +31,20 @@ def rename_top_bar(content):
     return re.sub(r"\bVladTopAppBar\b", "HubTopAppBar", content)
 
 
+def rename_utilities(content):
+    content = re.sub(r"\bNGUtil\b", "V2RayNgCompat", content)
+    content = re.sub(r"\bgetNekoLog\b", "getHubLog", content)
+    return content.replace("// Copy form v2rayNG to parse their stupid format",
+                           "// Compatibility helpers adapted from v2rayNG; preserve its input formats.")
+
+
 def rename_legacy_bean(content):
     content = re.sub(r"\bNekoBean\b", "LegacyPluginBean", content)
     content = content.replace("com.niefigger.hub.proxy.neko.*",
                            "com.niefigger.hub.proxy.legacy.LegacyPluginBean").replace(
         "com.niefigger.hub.proxy.neko", "com.niefigger.hub.proxy.legacy").replace(
         "proxy/neko/", "proxy/legacy/")
-    return relocate_protocol_formats(content)
+    return rename_utilities(relocate_protocol_formats(content))
 
 
 def rename_binder(content):
@@ -572,7 +579,7 @@ def verify_binder_identity():
             require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
     java = "app/src/main/java/com/niefigger/hub/"
     for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
-        require(read(java + name) == relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name)))),
+        require(read(java + name) == rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))))),
                 "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -623,7 +630,7 @@ def verify_top_bar_identity():
     output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
     for entry in output.splitlines():
         path = entry.split(":", 1)[1]
-        require(read(rename_top_bar(path)) == relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))),
+        require(read(rename_top_bar(path)) == rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path)))))),
                 "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -667,13 +674,13 @@ def verify_theme_identity():
         before = git("show", previous_ref + ":" + path)
         after = rename_themes(before)
         if before != after:
-            require(read(path) == relocate_protocol_formats(rename_native_bridge(after)), "Theme consumer changed beyond resource rename: " + path)
+            require(read(path) == rename_utilities(relocate_protocol_formats(rename_native_bridge(after))), "Theme consumer changed beyond resource rename: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
                  "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
                  "app/src/main/java/com/niefigger/hub/Constants.kt"):
-        require(read(path) == relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path))),
+        require(read(path) == rename_utilities(relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path)))),
                 "Theme application or persisted settings changed: " + path)
     themes = ET.fromstring(read("app/src/main/res/values/themes.xml"))
     names = {style.get("name") for style in themes.findall("style")}
@@ -743,7 +750,7 @@ def verify_native_bridge_identity():
         before = git("show", previous + ":" + path)
         after = rename_native_bridge(before)
         if before != after or path == "libcore/nb4a.go":
-            require(read(rename_native_bridge(path)) == relocate_protocol_formats(after),
+            require(read(rename_native_bridge(path)) == rename_utilities(relocate_protocol_formats(after)),
                     "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
     require(count >= 4, "Incomplete native bridge inventory")
@@ -846,7 +853,7 @@ def verify_protocol_format_layout():
         after = relocate_protocol_formats(before)
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
-            require(read(destination) == after, "Protocol model/format consumer changed beyond relocation: " + path)
+            require(read(destination) == rename_utilities(after), "Protocol model/format consumer changed beyond relocation: " + path)
             count += 1
     for old, new in MOVES.items():
         require(not (ROOT / (root + old)).exists() and (ROOT / (root + new)).is_file(),
@@ -891,7 +898,7 @@ def verify_traffic_layout():
         imports = [name for name in names if re.search(r"\b" + name + r"\b", before)]
         expected = before.replace("package " + package + "\n",
             "package " + package + "\n\n" + "\n".join("import " + new_package + "." + name for name in imports) + "\n", 1)
-        require(read(path) == expected, "Traffic loop behavior changed: " + filename)
+        require(read(path) == rename_utilities(expected), "Traffic loop behavior changed: " + filename)
     for path in git("ls-files", "-z", "app/src", "buildScript/test/transport-jvm").split("\0"):
         if not path.endswith((".kt", ".java", ".kts")):
             continue
@@ -917,6 +924,36 @@ def verify_traffic_layout():
                 new_package + "." + name + "Test" in host,
                 "Missing host traffic regression: " + name)
     print("Traffic layout: three policies and their tests relocated; loops and service lifecycle unchanged; host regression includes two test classes")
+
+
+
+def verify_utility_identity():
+    previous = "2360dcb092ea3eb7ca6f4ba40dbf801982ceda70"
+    root = "app/src/main/java/com/niefigger/hub/"
+    count = 0
+    for path in git("ls-tree", "-r", "--name-only", previous, "--", "app/src", "buildScript", "buildSrc", ".github/workflows").splitlines():
+        if path == "buildScript/test/verify_namespace_contract.py" or not path.endswith(
+                (".kt", ".java", ".kts", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".pro", ".gradle")):
+            continue
+        before = git("show", previous + ":" + path)
+        after = rename_utilities(before)
+        destination = rename_utilities(path)
+        if before != after or path != destination:
+            require(read(destination) == after, "Utility implementation or caller changed beyond rename: " + path)
+            count += 1
+    require(not (ROOT / (root + "utils/NGUtil.kt")).exists(), "Old utility file remains")
+    require("// Compatibility helpers adapted from v2rayNG" in read(root + "utils/V2RayNgCompat.kt"),
+            "Compatibility helper provenance missing")
+    for path in ("ktx/LogRedactor.kt", "utils/CrashHandler.kt", "utils/CrashRebirthPolicy.kt",
+                 "ktx/Kryos.kt", "ktx/ParcelableCompat.kt"):
+        require(read(root + path) == rename_utilities(git("show", previous + ":" + root + path)),
+                "Diagnostics or serialization policy changed: " + path)
+    require('"niefigger.log"' in read(root + "utils/SendLog.kt"), "Log file path changed")
+    for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                    "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".yml", ".yaml", ".sh")):
+            require(rename_utilities(read(path)) == read(path), "Stale utility identifier: " + path)
+    print(f"Utility identities: {count} files checked; compatibility behavior, attribution, log path and redaction preserved")
 
 
 if __name__ == "__main__":
@@ -945,3 +982,4 @@ if __name__ == "__main__":
     verify_legacy_package_identity()
     verify_protocol_format_layout()
     verify_traffic_layout()
+    verify_utility_identity()

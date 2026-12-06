@@ -139,7 +139,7 @@ class LogcatFragment : ToolbarFragment() {
 
     private fun reloadSession() = viewLifecycleOwner.lifecycleScope.launch {
         busy.value = true
-        try { logs.value = withContext(Dispatchers.IO) { String(SendLog.getNekoLog(50 * 1024)) } }
+        try { logs.value = withContext(Dispatchers.IO) { String(SendLog.getHubLog(50 * 1024)) } }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; snackbar(e.readableMessage).show() }
         finally { busy.value = false }
     }

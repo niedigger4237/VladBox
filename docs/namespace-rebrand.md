@@ -95,3 +95,7 @@ Move AnyTLSBean/AnyTLSFmt, ShadowTLSBean/ShadowTLSFmt and ConfigBean from proxy 
 ## Phase 11.6.3: background service layout
 
 Keep bg service/IPC classes and stable manifest wrappers, bg.core native abstraction, bg.proto running proxy instances and traffic loopers, and bg.root lifecycle, boot, recovery, DNS and tethering machinery in their established packages. Relocate the pure TrafficLedger, RootTrafficSamplingPolicy and VpnTrafficScreenState and their three existing unit-test sources to bg.traffic. Update TrafficLooper and RootTrafficLooper imports only. Add the two dependency-free sampling/screen-state test classes to transport-jvm; TrafficLedger depends on the existing fmt tag constant and remains in the Android unit-test suite. Verify exact source relocation, imports, manifest and selected service lifecycle sources. No scheduling, power, routing or accounting logic changes.
+
+## Phase 11.6.4: utilities and extensions
+
+Retain the existing utils and ktx package boundaries rather than moving widely used extensions merely for symmetry. Rename NGUtil to V2RayNgCompat and update its callers; preserve the v2rayNG provenance comment in neutral wording and all existing decoding, IP checks, clipboard and URL behavior. Rename SendLog.getNekoLog to getHubLog without changing niefigger.log, its bounded export or redaction. Do not unify superficially similar Base64/IP helpers without separate behavioral tests. Verify exact source substitutions, redaction/crash and serialization source compatibility. Android compile remains pending.

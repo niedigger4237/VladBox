@@ -47,7 +47,7 @@ object SendLog {
         }
 
         logFile.appendText("\n")
-        logFile.appendBytes(getNekoLog(0))
+        logFile.appendBytes(getHubLog(0))
 
         return logFile
     }
@@ -68,7 +68,7 @@ object SendLog {
     }
 
     // Get log bytes from niefigger.log
-    fun getNekoLog(max: Long): ByteArray {
+    fun getHubLog(max: Long): ByteArray {
         return try {
             val file = File(
                 NieFiggerHub.application.cacheDir,

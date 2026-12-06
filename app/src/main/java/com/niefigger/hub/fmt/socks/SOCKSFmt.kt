@@ -5,7 +5,7 @@ import com.niefigger.hub.ktx.toLink
 import com.niefigger.hub.ktx.unUrlSafe
 import com.niefigger.hub.ktx.urlSafe
 import com.niefigger.hub.SingBoxOptions
-import com.niefigger.hub.utils.NGUtil
+import com.niefigger.hub.utils.V2RayNgCompat
 import com.niefigger.hub.utils.Util
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -77,7 +77,7 @@ fun SOCKSBean.toV2rayN(): String {
         link += username.urlSafe() + ":" + password.urlSafe() + "@"
     }
     link += "$serverAddress:$serverPort"
-    link = "socks://" + NGUtil.encode(link)
+    link = "socks://" + V2RayNgCompat.encode(link)
     if (name.isNotBlank()) {
         link += "#" + name.urlSafe()
     }

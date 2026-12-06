@@ -7,7 +7,7 @@ import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.ktx.*
 import com.niefigger.hub.SingBoxOptions.*
-import com.niefigger.hub.utils.NGUtil
+import com.niefigger.hub.utils.V2RayNgCompat
 import com.niefigger.hub.utils.listByLineOrComma
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -358,7 +358,7 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
     if (indexSplit > 0) {
         result = result.substring(0, indexSplit)
     }
-    result = NGUtil.decode(result)
+    result = V2RayNgCompat.decode(result)
 
     val arr1 = result.split('@')
     if (arr1.count() != 2) {
@@ -372,7 +372,7 @@ private fun tryResolveVmess4Kitsunebi(server: String): VMessBean {
 
     return VMessBean().apply {
         serverAddress = arr22[0]
-        serverPort = NGUtil.parseInt(arr22[1])
+        serverPort = V2RayNgCompat.parseInt(arr22[1])
         uuid = arr21[1]
         encryption = arr21[0]
         if (indexSplit < 0) return@apply

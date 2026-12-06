@@ -12,9 +12,9 @@ import java.net.URLDecoder
 import java.net.URLEncoder
 import java.util.*
 
-// Copy form v2rayNG to parse their stupid format
+// Compatibility helpers adapted from v2rayNG; preserve its input formats.
 
-object NGUtil {
+object V2RayNgCompat {
 
     /**
      * convert string to editalbe for kotlin

@@ -43,7 +43,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import com.niefigger.hub.utils.NGUtil
+import com.niefigger.hub.utils.V2RayNgCompat
 import java.io.FileDescriptor
 import java.net.HttpURLConnection
 import java.net.InetAddress
@@ -180,7 +180,7 @@ fun String.urlSafe(): String {
 }
 
 fun String.unUrlSafe(): String {
-    return NGUtil.urlDecode(this)
+    return V2RayNgCompat.urlDecode(this)
 }
 
 fun RecyclerView.scrollTo(index: Int, force: Boolean = false) {
