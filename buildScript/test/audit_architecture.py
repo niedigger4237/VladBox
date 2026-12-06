@@ -668,6 +668,36 @@ def verify_root_config_transforms(sources):
     print("Root config transforms verified: local route exclusions, private SOCKS admission and unchanged startup")
 
 
+
+def verify_root_supervisor_config(sources):
+    """Preserve the complete schema builder, lazy inputs and public facade."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "db60694c2375453a3de03b1d83f1ad27fb493141:" + path)
+    daemon = sources[path]
+    def dedent(value):
+        return "\n".join(line[4:] for line in value.rstrip().splitlines())
+    def original(pattern):
+        match = re.search(pattern, baseline)
+        if match is None:
+            raise SystemExit("Missing supervisor config checkpoint: " + pattern)
+        return dedent(match.group(0))
+    moved = original(r"(?ms)^    fun buildConfig\(mode: Mode,[^\n]*\{\n.*?^    \}\n")
+    moved = moved.replace("fun buildConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String? = null, matcher: Boolean = false, downstreams: List<String>? = null, downstreamIpv6: List<String> = emptyList(), serviceControl: JsonObject = ServiceControl.toJson(), tetherDnsHijack: Boolean = false, gatewayDnsPort: Int? = null): String", "internal fun RootDaemon.buildSupervisorConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String?, matcher: Boolean, downstreams: List<String>?, downstreamIpv6: List<String>, serviceControl: JsonObject, tetherDnsHijack: Boolean, gatewayDnsPort: Int?, schema: Int, owner: String, gson: Gson, matcherPath: () -> String, ignoredInterfaces: () -> List<String>, tunInterfacesFromConfig: (String) -> List<String>): String", 1)
+    for old, new in (("addProperty(\"schemaVersion\", SCHEMA)", "addProperty(\"schemaVersion\", schema)"), ("addProperty(\"owner\", OWNER)", "addProperty(\"owner\", owner)"), ("matcherBinary.absolutePath", "matcherPath()")):
+        moved = moved.replace(old, new, 1)
+    cidrs = original(r"(?ms)^    private val DEFAULT_BYPASS_CIDRS = listOf\(\n.*?^    \)\n")
+    strings = original(r"(?m)^    private fun strings\(list: List<String>\).*\n")
+    ints = original(r"(?m)^    private fun ints\(list: List<Int>\).*\n")
+    expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.Gson\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonNull\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE\nimport com.niefigger.hub.bg.root.RootDaemon.HEV_TUN_DEVICE\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\n\n/** Native supervisor schema serialization. Runtime ownership and lazy private inputs stay in RootDaemon. */\n" + moved + "\n\n" + cidrs + "\n\n" + strings + "\n" + ints + "\n"
+    if sources.get(SOURCE + "bg/root/RootSupervisorConfig.kt", "") != expected:
+        raise SystemExit("ROOT supervisor schema serialization changed")
+    if "    fun buildConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String? = null, matcher: Boolean = false, downstreams: List<String>? = null, downstreamIpv6: List<String> = emptyList(), serviceControl: JsonObject = ServiceControl.toJson(), tetherDnsHijack: Boolean = false, gatewayDnsPort: Int? = null): String =\n        buildSupervisorConfig(mode, corePath, tproxyPort, ipv6, singBoxConfig, flowToken, matcher,\n            downstreams, downstreamIpv6, serviceControl, tetherDnsHijack, gatewayDnsPort, SCHEMA, OWNER, gson,\n            { matcherBinary.absolutePath }, ::ignoredInterfaces, ::tunInterfacesFromConfig)\n" not in daemon:
+        raise SystemExit("ROOT supervisor config facade or lazy inputs changed")
+    if "    private val DEFAULT_BYPASS_CIDRS" in daemon or "    private fun ints(" in daemon:
+        raise SystemExit("Duplicate supervisor config helper")
+    print("Root supervisor config verified: schema fields/order, CIDRs, native helpers and lazy inputs")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -692,6 +722,7 @@ def main():
     verify_root_selection_inputs(sources)
     verify_root_config_json(sources)
     verify_root_config_transforms(sources)
+    verify_root_supervisor_config(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
