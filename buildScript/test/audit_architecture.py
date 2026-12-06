@@ -943,6 +943,23 @@ def verify_root_boot_read_boundary(sources):
     print("Root boot reads verified: revision, owner/cmdline, bundled executable, exact preparation and unchanged adoption publication")
 
 
+def verify_root_boot_lifecycle_checkpoint(sources):
+    """Preserve the reviewed boot entry points and revision dependencies until deliberately refactored."""
+    checkpoint = "b992f2700bae218495406478e3e7857445b4dc00"
+    for relative in (
+        "BootReceiver.kt",
+        "bg/RootService.kt",
+        "bg/proto/RootProxyInstance.kt",
+        "bg/ServiceSessionLifecycle.kt",
+        "bg/root/RootBootInputs.kt",
+        "bg/root/RootBootAdoptionPolicy.kt",
+    ):
+        path = SOURCE + relative
+        if sources.get(path, "") != git("show", checkpoint + ":" + path):
+            raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
+    print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -976,6 +993,7 @@ def main():
     verify_root_tether_mailbox(sources)
     verify_root_tether_reconciliation(sources)
     verify_root_boot_read_boundary(sources)
+    verify_root_boot_lifecycle_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
