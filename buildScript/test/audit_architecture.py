@@ -828,6 +828,30 @@ def verify_root_downstream_discovery(sources):
     print("Root downstream discovery verified: original route/link/IPv6 reads, reliability semantics and unchanged owner")
 
 
+
+def verify_root_tether_mailbox(sources):
+    """Keep mailbox transport inside the original synchronized admission/publication boundary."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "4106deacf76fce791f071935a0b297a44f944120:" + path)
+    start = baseline.index("        val token = newFlowToken()", baseline.index("    internal fun tryRefreshTether("))
+    end = baseline.index("\n    }\n", start)
+    original = baseline[start:end]
+    body = "\n".join(line[4:] for line in original.splitlines())
+    for old, new in (("    val token = newFlowToken()\n", ""), ("control(\"status\", 5000, telemetry = true)", "control(\"status\", 5000, true)"), ("                appliedDownstreams = observed\n                Logs.i(\"ROOT ${mode.wire}: downstream rules refreshed without restarting core\")", "                onApplied()"), ("RootHealth.parse(status, OWNER, pid, mode.wire)", "RootHealth.parse(status, owner, pid, mode.wire)"), ("if (hotTetherServiceControl) 500L else 250L", "if (serviceControlEnabled()) 500L else 250L")):
+        body = body.replace(old, new, 1)
+    expected = "package com.niefigger.hub.bg.root\n\nimport android.os.SystemClock\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.TetherRefreshResult\n\n/** Execute the mailbox while the caller retains RootDaemon's existing monitor. */\ninternal fun RootDaemon.executeRootTetherMailbox(\n    mode: Mode, pid: Int, cycle: List<String>, entries: List<String>,\n    failure: TetherRefreshResult, owner: String, token: String,\n    control: (String, Long, Boolean) -> JsonObject?, serviceControlEnabled: () -> Boolean,\n    onApplied: () -> Unit,\n): TetherRefreshResult {\n" + body + "\n}\n"
+    if sources.get(SOURCE + "bg/root/RootTetherMailbox.kt", "") != expected:
+        raise SystemExit("ROOT tether mailbox changed beyond reviewed extraction")
+    expected_owner = baseline.replace(original, "        return executeRootTetherMailbox(mode, pid, cycle, entries, failure, OWNER, newFlowToken(),\n            ::control, { hotTetherServiceControl }) {\n            appliedDownstreams = observed\n            Logs.i(\"ROOT ${mode.wire}: downstream rules refreshed without restarting core\")\n        }", 1)
+    def mailbox_region(source):
+        start = source.index("    // The native mailbox")
+        end = source.index("    internal fun isRunning()", start)
+        return source[start:end]
+    if mailbox_region(sources[path]) != mailbox_region(expected_owner):
+        raise SystemExit("ROOT tether admission, synchronized publication or runtime fields changed")
+    print("Root tether mailbox verified: unchanged admission, nonce-bound ACK, cleanup and state publication")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -858,6 +882,7 @@ def main():
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)
+    verify_root_tether_mailbox(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

@@ -160,38 +160,10 @@ object RootDaemon {
             if (rules.get("active")?.asBoolean != true) return failure
             listOf(core.toString(), generation)
         } else emptyList()
-        val token = newFlowToken()
-        val request = "$runDir/nf-tether-request"
-        val ack = "$runDir/nf-tether-ack"
-        val temp = "$request.new"
-        val payload = (listOf(pid.toString(), token) + cycle + entries).joinToString(" ")
-        val publish = RootShell.run("set -e", "umask 077",
-            "rm -f ${RootShell.q(ack)} ${RootShell.q(temp)}",
-            "printf '%s\\n' ${RootShell.q(payload)} > ${RootShell.q(temp)}",
-            "chmod 600 ${RootShell.q(temp)}",
-            "mv -f ${RootShell.q(temp)} ${RootShell.q(request)}", timeoutMs = 5000)
-        try {
-            if (!publish.ok) return failure
-            // Status wakes the supervisor's normal reactor; it handles the request
-            // outside the control callback and writes a nonce-bound acknowledgement.
-            val deadline = SystemClock.elapsedRealtime() + 12000L
-            while (SystemClock.elapsedRealtime() < deadline) {
-                val status = control("status", 5000, telemetry = true)
-                // A matching ACK is authoritative even if a pause followed commit.
-                val response = RootShell.read("cat ${RootShell.q(ack)} 2>/dev/null", timeoutMs = 3000)
-                if (response.ok && response.out == "$token applied") {
-                    appliedDownstreams = observed
-                    Logs.i("ROOT ${mode.wire}: downstream rules refreshed without restarting core")
-                    return TetherRefreshResult.APPLIED
-                }
-                if (response.ok && response.out == "$token deferred") return TetherRefreshResult.DEFERRED
-                if (response.ok && response.out == "$token rejected") return failure
-                if (RootHealth.parse(status, OWNER, pid, mode.wire) != RootHealth.RUNNING) return failure
-                Thread.sleep(if (hotTetherServiceControl) 500L else 250L)
-            }
-            return failure
-        } finally {
-            RootShell.run("rm -f ${RootShell.q(request)} ${RootShell.q(temp)} ${RootShell.q(ack)}", timeoutMs = 3000)
+        return executeRootTetherMailbox(mode, pid, cycle, entries, failure, OWNER, newFlowToken(),
+            ::control, { hotTetherServiceControl }) {
+            appliedDownstreams = observed
+            Logs.i("ROOT ${mode.wire}: downstream rules refreshed without restarting core")
         }
     }
 
