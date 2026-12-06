@@ -230,12 +230,12 @@ class BackupFragment : NamedFragment() {
         writer.beginObject()
         writer.name("version").value(1L)
         if (profile) {
-            SagerDatabase.instance.runInTransaction {
+            HubDatabase.instance.runInTransaction {
                 writer.name("profiles").beginArray()
-                SagerDatabase.proxyDao.getAll().forEach { writer.value(it.toBase64Str()) }
+                HubDatabase.proxyDao.getAll().forEach { writer.value(it.toBase64Str()) }
                 writer.endArray()
                 writer.name("groups").beginArray()
-                SagerDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }
+                HubDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }
                 writer.endArray()
             }
         }

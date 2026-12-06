@@ -6,7 +6,7 @@ import sys
 BASELINE = "0e185a963aa0a3723fa1ab9ea8a759292f60caa0"
 ROOT = "app/schemas/"
 RENAMES = {
-    "io.nekohasekai.sagernet.database.SagerDatabase": "com.niefigger.hub.database.SagerDatabase",
+    "io.nekohasekai.sagernet.database.SagerDatabase": "com.niefigger.hub.database.HubDatabase",
     "io.nekohasekai.sagernet.database.preference.PublicDatabase": "com.niefigger.hub.database.preference.PublicDatabase",
     "moe.matsuri.nb4a.TempDatabase": "com.niefigger.hub.TempDatabase",
 }

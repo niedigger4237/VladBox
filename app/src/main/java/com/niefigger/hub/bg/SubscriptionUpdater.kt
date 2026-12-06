@@ -10,7 +10,7 @@ import androidx.work.WorkerParameters
 import androidx.work.multiprocess.RemoteWorkManager
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.group.SubscriptionSchedulePolicy
 import kotlinx.coroutines.ensureActive
@@ -25,7 +25,7 @@ object SubscriptionUpdater {
 
     suspend fun reconfigureUpdater() {
         val manager = RemoteWorkManager.getInstance(app)
-        val subscriptions = SagerDatabase.groupDao.subscriptions()
+        val subscriptions = HubDatabase.groupDao.subscriptions()
             .mapNotNull { it.subscription?.takeIf { sub -> sub.autoUpdate == true } }
         val schedule = SubscriptionSchedulePolicy.schedule(
             subscriptions.map { SubscriptionSchedulePolicy.Entry(it.autoUpdateDelay, it.lastUpdated.toLong()) },
@@ -61,13 +61,13 @@ object SubscriptionUpdater {
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
 
         override suspend fun doWork(): Result {
-            val ids = SagerDatabase.groupDao.subscriptions().map { it.id }
+            val ids = HubDatabase.groupDao.subscriptions().map { it.id }
             try {
                 for (id in ids) {
                     coroutineContext.ensureActive()
                     // Earlier downloads can take time. Check the latest group,
                     // connection policy and due time for each entry.
-                    val profile = SagerDatabase.groupDao.getById(id) ?: continue
+                    val profile = HubDatabase.groupDao.getById(id) ?: continue
                     val subscription = profile.subscription ?: continue
                     if (profile.type != com.niefigger.hub.GroupType.SUBSCRIPTION ||
                         subscription.autoUpdate != true ||

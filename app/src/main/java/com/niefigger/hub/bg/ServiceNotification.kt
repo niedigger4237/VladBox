@@ -19,7 +19,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.getColorAttr
@@ -50,7 +50,7 @@ class ServiceNotification(
 
         fun genTitle(ent: ProxyEntity): String {
             val gn = if (DataStore.showGroupInNotification)
-                SagerDatabase.groupDao.getById(ent.groupId)?.displayName() else null
+                HubDatabase.groupDao.getById(ent.groupId)?.displayName() else null
             return if (gn == null) ent.displayName() else "[$gn] ${ent.displayName()}"
         }
     }

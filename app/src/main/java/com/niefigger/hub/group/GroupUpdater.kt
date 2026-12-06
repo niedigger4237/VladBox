@@ -5,7 +5,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
@@ -151,7 +151,7 @@ abstract class GroupUpdater {
                     }
                     ensureActive()
                     // Only the owner may re-read and apply the subscription.
-                    current = SagerDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
+                    current = HubDatabase.groupDao.getById(proxyGroup.id) ?: return@coroutineScope false
                     if (current.type != GroupType.SUBSCRIPTION) return@coroutineScope false
                     val subscription = requireNotNull(current.subscription)
                     val connected = DataStore.serviceState.connected

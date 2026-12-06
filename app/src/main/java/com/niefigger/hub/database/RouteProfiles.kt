@@ -82,7 +82,7 @@ object RouteProfiles {
         val selected = snapshot.selected
         val items = snapshot.profiles.map { item ->
             if (item.id == selected) item.copy(
-                rules = SagerDatabase.rulesDao.allRules(),
+                rules = HubDatabase.rulesDao.allRules(),
                 routeFinal = DataStore.routeFinal,
                 dnsMain = DataStore.dnsMain,
                 dnsRulesJson = DataStore.activeDnsRulesJson
@@ -102,7 +102,7 @@ object RouteProfiles {
     internal fun activeInputs(): Snapshot = withDependencyFence {
         val stored = readSnapshot()
         stored.profiles.first { it.id == stored.selected }.copy(
-            rules = SagerDatabase.rulesDao.allRules(),
+            rules = HubDatabase.rulesDao.allRules(),
             routeFinal = DataStore.routeFinal,
             dnsMain = DataStore.dnsMain,
             dnsRulesJson = DataStore.activeDnsRulesJson
@@ -111,9 +111,9 @@ object RouteProfiles {
 
     private fun applyActive(backup: Backup) {
         val target = backup.profiles.first { it.id == backup.selected }
-        SagerDatabase.instance.runInTransaction {
-            SagerDatabase.rulesDao.reset()
-            SagerDatabase.rulesDao.insert(target.rules.map { it.copy() })
+        HubDatabase.instance.runInTransaction {
+            HubDatabase.rulesDao.reset()
+            HubDatabase.rulesDao.insert(target.rules.map { it.copy() })
         }
         com.niefigger.hub.database.preference.PublicDatabase.instance.runInTransaction {
             DataStore.routeFinal = target.routeFinal
@@ -335,5 +335,5 @@ object RouteProfiles {
     }
 
     fun ruleCount(profile: Snapshot): Int =
-        if (profile.id == selectedId()) SagerDatabase.rulesDao.allRules().size else profile.rules.size
+        if (profile.id == selectedId()) HubDatabase.rulesDao.allRules().size else profile.rules.size
 }

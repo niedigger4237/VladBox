@@ -33,7 +33,7 @@ import com.niefigger.hub.*
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.databinding.LayoutGroupPickerItemBinding
 import com.niefigger.hub.fmt.AbstractBean
@@ -97,7 +97,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     abstract fun T.init()
     abstract fun T.serialize()
 
-    val proxyEntity by lazy { SagerDatabase.proxyDao.getById(DataStore.editingId) }
+    val proxyEntity by lazy { HubDatabase.proxyDao.getById(DataStore.editingId) }
     protected var isSubscription by Delegates.notNull<Boolean>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -170,8 +170,8 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         menuInflater.inflate(R.menu.profile_config_menu, menu)
         menu.findItem(R.id.action_move)?.apply {
             if (DataStore.editingId != 0L // not new profile
-                && SagerDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group
-                && SagerDatabase.groupDao.allGroups()
+                && HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group
+                && HubDatabase.groupDao.allGroups()
                     .filter { it.type == GroupType.BASIC }.size > 1 // have other basic group
             ) isVisible = true
         }
@@ -346,7 +346,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                     val ent = activity.proxyEntity!!
                     orientation = LinearLayout.VERTICAL
 
-                    SagerDatabase.groupDao.allGroups()
+                    HubDatabase.groupDao.allGroups()
                         .filter { it.type == GroupType.BASIC && it.id != ent.groupId }
                         .forEach { group ->
                             LayoutGroupPickerItemBinding.inflate(layoutInflater, this, true).apply {

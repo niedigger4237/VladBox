@@ -243,7 +243,7 @@ class GroupSettingsActivity(
                 if (editingId == 0L) {
                     ProxyGroup().init()
                 } else {
-                    val entity = SagerDatabase.groupDao.getById(editingId)
+                    val entity = HubDatabase.groupDao.getById(editingId)
                     if (entity == null) {
                         onMainDispatcher {
                             finish()
@@ -276,7 +276,7 @@ class GroupSettingsActivity(
         if (editingId == 0L) {
             GroupManager.createGroup(ProxyGroup().apply { serialize() })
         } else if (needSave()) {
-            val entity = SagerDatabase.groupDao.getById(DataStore.editingId)
+            val entity = HubDatabase.groupDao.getById(DataStore.editingId)
             if (entity == null) {
                 finish()
                 return

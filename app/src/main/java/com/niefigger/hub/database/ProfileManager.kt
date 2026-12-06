@@ -81,9 +81,9 @@ object ProfileManager {
         val profile = ProxyEntity(groupId = groupId).apply {
             id = 0
             putBean(bean)
-            userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
+            userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
         }
-        profile.id = SagerDatabase.proxyDao.addProxy(profile)
+        profile.id = HubDatabase.proxyDao.addProxy(profile)
         NieFiggerHub.notifySelectorChanged(listOf(groupId), listOf(profile.id))
         iterator { onAdd(profile) }
         return profile
@@ -99,8 +99,8 @@ object ProfileManager {
         val ids = java.util.IdentityHashMap<AbstractBean, Long>()
         val created = ArrayList<ProxyEntity>()
         com.niefigger.hub.bg.root.RootBootInputs.change {
-            SagerDatabase.instance.runInTransaction {
-                val group = SagerDatabase.groupDao.getById(groupId) ?: error("Import group not found")
+            HubDatabase.instance.runInTransaction {
+                val group = HubDatabase.groupDao.getById(groupId) ?: error("Import group not found")
                 require(chains.isEmpty() || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
                     "Import chains into a group without front or landing proxies"
                 }
@@ -108,9 +108,9 @@ object ProfileManager {
                     bean.applyDefaultValues()
                     val entity = ProxyEntity(groupId = groupId).apply {
                         putBean(bean)
-                        userOrder = SagerDatabase.proxyDao.nextOrder(groupId) ?: 1
+                        userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
                     }
-                    entity.id = SagerDatabase.proxyDao.addProxy(entity)
+                    entity.id = HubDatabase.proxyDao.addProxy(entity)
                     created.add(entity)
                     return entity
                 }
@@ -134,8 +134,8 @@ object ProfileManager {
             old.displayName() != updated.displayName() || old.requireBean() != updated.requireBean()
 
     suspend fun updateProfile(profile: ProxyEntity) {
-        val old = SagerDatabase.proxyDao.getById(profile.id)
-        SagerDatabase.proxyDao.updateProxy(profile)
+        val old = HubDatabase.proxyDao.getById(profile.id)
+        HubDatabase.proxyDao.updateProxy(profile)
         if (configurationChanged(old, profile))
             NieFiggerHub.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
         iterator { onUpdated(profile, false) }
@@ -143,9 +143,9 @@ object ProfileManager {
 
     suspend fun updateProfile(profiles: List<ProxyEntity>) {
         if (profiles.isEmpty()) return
-        val old = SagerDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
+        val old = HubDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
         val changed = profiles.filter { configurationChanged(old[it.id], it) }
-        SagerDatabase.proxyDao.updateProxy(profiles)
+        HubDatabase.proxyDao.updateProxy(profiles)
         NieFiggerHub.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
             changed.map { it.id })
         profiles.forEach {
@@ -156,12 +156,12 @@ object ProfileManager {
     /** Validate the complete removal set before touching any rows. */
     suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {
         val removed = RouteProfiles.withDependencyFence {
-            val existing = SagerDatabase.proxyDao.getEntities(ids.distinct())
+            val existing = HubDatabase.proxyDao.getEntities(ids.distinct())
             ProxyRemovalGuard.check(existing)
             if (existing.isNotEmpty()) {
                 com.niefigger.hub.bg.root.RootBootInputs.change {
-                    SagerDatabase.instance.runInTransaction {
-                        check(SagerDatabase.proxyDao.deleteProxy(existing) == existing.size) {
+                    HubDatabase.instance.runInTransaction {
+                        check(HubDatabase.proxyDao.deleteProxy(existing) == existing.size) {
                             "Proxy profiles changed during deletion"
                         }
                     }
@@ -175,7 +175,7 @@ object ProfileManager {
         if (notifyListeners) {
             for (profile in removed) iterator { onRemoved(profile.groupId, profile.id) }
             for (groupId in removed.map { it.groupId }.distinct()) {
-                if (SagerDatabase.proxyDao.countByGroup(groupId) > 1) GroupManager.rearrange(groupId)
+                if (HubDatabase.proxyDao.countByGroup(groupId) > 1) GroupManager.rearrange(groupId)
             }
         }
         return removed
@@ -192,7 +192,7 @@ object ProfileManager {
     fun getProfile(profileId: Long): ProxyEntity? {
         if (profileId == 0L) return null
         return try {
-            SagerDatabase.proxyDao.getById(profileId)
+            HubDatabase.proxyDao.getById(profileId)
         } catch (ex: SQLiteCantOpenDatabaseException) {
             throw IOException(ex)
         } catch (ex: SQLException) {
@@ -204,7 +204,7 @@ object ProfileManager {
     fun getProfiles(profileIds: List<Long>): List<ProxyEntity> {
         if (profileIds.isEmpty()) return listOf()
         return try {
-            SagerDatabase.proxyDao.getEntities(profileIds)
+            HubDatabase.proxyDao.getEntities(profileIds)
         } catch (ex: SQLiteCantOpenDatabaseException) {
             throw IOException(ex)
         } catch (ex: SQLException) {
@@ -231,12 +231,12 @@ object ProfileManager {
         RouteProfiles.withDependencyFence {
             check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
             com.niefigger.hub.bg.root.RootBootInputs.change {
-                SagerDatabase.instance.runInTransaction {
+                HubDatabase.instance.runInTransaction {
                     com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
-                        SagerDatabase.proxyDao.getById(it) != null
+                        HubDatabase.proxyDao.getById(it) != null
                     }
-                    rule.userOrder = SagerDatabase.rulesDao.nextOrder() ?: 1
-                    rule.id = SagerDatabase.rulesDao.createRule(rule)
+                    rule.userOrder = HubDatabase.rulesDao.nextOrder() ?: 1
+                    rule.id = HubDatabase.rulesDao.createRule(rule)
                 }
             }
         }
@@ -251,11 +251,11 @@ object ProfileManager {
         RouteProfiles.withDependencyFence {
             check(RouteProfiles.selectedId() == profileId) { "Routing profile changed. Reopen rules." }
             com.niefigger.hub.bg.root.RootBootInputs.change {
-                SagerDatabase.instance.runInTransaction {
-                    val current = SagerDatabase.rulesDao.allRules().map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
+                HubDatabase.instance.runInTransaction {
+                    val current = HubDatabase.rulesDao.allRules().map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
                     val updates = RuleOrderPolicy.plan(expected, current, desired)
                     for (entry in updates) {
-                        check(SagerDatabase.rulesDao.updateOrder(entry.id, entry.order) == 1) { "Routing rule changed" }
+                        check(HubDatabase.rulesDao.updateOrder(entry.id, entry.order) == 1) { "Routing rule changed" }
                     }
                 }
             }
@@ -265,11 +265,11 @@ object ProfileManager {
     suspend fun updateRule(rule: RuleEntity, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
         RouteProfiles.withDependencyFence {
             check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
-            check(expectedRule == null || SagerDatabase.rulesDao.getById(rule.id) == expectedRule) { "Routing rule changed. Reopen the editor." }
+            check(expectedRule == null || HubDatabase.rulesDao.getById(rule.id) == expectedRule) { "Routing rule changed. Reopen the editor." }
             com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
-                SagerDatabase.proxyDao.getById(it) != null
+                HubDatabase.proxyDao.getById(it) != null
             }
-            SagerDatabase.rulesDao.updateRule(rule)
+            HubDatabase.rulesDao.updateRule(rule)
         }
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onUpdated(rule) }
@@ -278,15 +278,15 @@ object ProfileManager {
     suspend fun deleteRule(ruleId: Long, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
         RouteProfiles.withDependencyFence {
             check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
-            check(expectedRule == null || SagerDatabase.rulesDao.getById(ruleId) == expectedRule) { "Routing rule changed. Reopen the editor." }
-            SagerDatabase.rulesDao.deleteById(ruleId)
+            check(expectedRule == null || HubDatabase.rulesDao.getById(ruleId) == expectedRule) { "Routing rule changed. Reopen the editor." }
+            HubDatabase.rulesDao.deleteById(ruleId)
         }
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onRemoved(ruleId) }
     }
 
     suspend fun deleteRules(rules: List<RuleEntity>) {
-        RouteProfiles.withDependencyFence { SagerDatabase.rulesDao.deleteRules(rules) }
+        RouteProfiles.withDependencyFence { HubDatabase.rulesDao.deleteRules(rules) }
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator {
             rules.forEach {
@@ -300,9 +300,9 @@ object ProfileManager {
         val store = DataStore.configurationStore
         if (store.getBoolean("defaultRouteTemplateV1Installed", false)) return
         com.niefigger.hub.bg.root.RootBootInputs.change {
-            SagerDatabase.instance.runInTransaction {
+            HubDatabase.instance.runInTransaction {
                 if (store.getBoolean("defaultRouteTemplateV1Installed", false)) return@runInTransaction
-                SagerDatabase.rulesDao.reset()
+                HubDatabase.rulesDao.reset()
                 val defaults = listOf(
                     RuleEntity(name = "Ads", userOrder = 1, enabled = true,
                         domains = "geosite:category-ads-all", outbound = -2L),
@@ -315,7 +315,7 @@ object ProfileManager {
                             "geosite:ru-suffixes", "geosite:yandex", "geosite:mailru",
                             "geosite:vk", "geosite:private").joinToString("\n"), outbound = -1L)
                 )
-                SagerDatabase.rulesDao.insert(defaults)
+                HubDatabase.rulesDao.insert(defaults)
                 store.putBoolean("defaultRouteTemplateV1Installed", true)
             }
         }
@@ -324,19 +324,19 @@ object ProfileManager {
     /** Update existing Default Analysis rules without resetting user customizations. */
     fun migrateDefaultAnalysisDomains() {
         if (RouteProfiles.selectedId() != "default") return
-        SagerDatabase.rulesDao.allRules()
+        HubDatabase.rulesDao.allRules()
             .filter { it.name == "Analysis" }
             .forEach { rule ->
                 val old = "domain:appcenter.ms\ndomain:firebase.io\ndomain:crashlytics.com"
                 if (rule.domains == old) {
                     rule.domains = "appcenter.ms\nfirebase.io\ncrashlytics.com"
-                    SagerDatabase.rulesDao.updateRule(rule)
+                    HubDatabase.rulesDao.updateRule(rule)
                 }
             }
     }
 
     suspend fun getRules(): List<RuleEntity> {
-        var rules = SagerDatabase.rulesDao.allRules()
+        var rules = HubDatabase.rulesDao.allRules()
         // маршрутизация по умолчанию пуста: никаких предустановленных правил
 
         return rules

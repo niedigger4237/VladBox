@@ -40,7 +40,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.database.RouteProfiles
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
@@ -489,7 +489,7 @@ class RouteSettingsActivity(
             require(DataStore.routeOutbound in 0..3) { "Invalid routing action" }
             require(DataStore.routeOutbound != 3 || outbound > 0L) { "Choose a proxy profile" }
             com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(outbound) { id ->
-                SagerDatabase.proxyDao.getById(id) != null
+                HubDatabase.proxyDao.getById(id) != null
             }
         }
         if (outboundValidation.isFailure) {

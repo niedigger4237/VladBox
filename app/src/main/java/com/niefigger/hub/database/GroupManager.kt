@@ -56,9 +56,9 @@ object GroupManager {
 
     suspend fun clearGroup(groupId: Long) {
         val removed = RouteProfiles.withDependencyFence {
-            val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
+            val profiles = HubDatabase.proxyDao.getByGroup(groupId)
             ProxyRemovalGuard.check(profiles)
-            SagerDatabase.proxyDao.deleteAll(groupId)
+            HubDatabase.proxyDao.deleteAll(groupId)
             profiles.map { it.id }.also {
                 if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
             }
@@ -68,11 +68,11 @@ object GroupManager {
     }
 
     fun rearrange(groupId: Long) {
-        val entities = SagerDatabase.proxyDao.getByGroup(groupId)
+        val entities = HubDatabase.proxyDao.getByGroup(groupId)
         for (index in entities.indices) {
             entities[index].userOrder = (index + 1).toLong()
         }
-        SagerDatabase.proxyDao.updateProxy(entities)
+        HubDatabase.proxyDao.updateProxy(entities)
     }
 
     suspend fun postUpdate(group: ProxyGroup) {
@@ -80,7 +80,7 @@ object GroupManager {
     }
 
     suspend fun postUpdate(groupId: Long) {
-        postUpdate(SagerDatabase.groupDao.getById(groupId) ?: return)
+        postUpdate(HubDatabase.groupDao.getById(groupId) ?: return)
     }
 
     suspend fun postReload(groupId: Long) {
@@ -88,8 +88,8 @@ object GroupManager {
     }
 
     suspend fun createGroup(group: ProxyGroup): ProxyGroup {
-        group.userOrder = SagerDatabase.groupDao.nextOrder() ?: 1
-        group.id = SagerDatabase.groupDao.createGroup(group.applyDefaultValues())
+        group.userOrder = HubDatabase.groupDao.nextOrder() ?: 1
+        group.id = HubDatabase.groupDao.createGroup(group.applyDefaultValues())
         iterator { groupAdd(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()
@@ -98,8 +98,8 @@ object GroupManager {
     }
 
     suspend fun updateGroup(group: ProxyGroup) {
-        val old = SagerDatabase.groupDao.getById(group.id)
-        SagerDatabase.groupDao.updateGroup(group)
+        val old = HubDatabase.groupDao.getById(group.id)
+        HubDatabase.groupDao.updateGroup(group)
         if (old == null || old.isSelector != group.isSelector || old.frontProxy != group.frontProxy ||
             old.landingProxy != group.landingProxy || old.name != group.name)
             NieFiggerHub.notifySelectorChanged(listOf(group.id))
@@ -111,12 +111,12 @@ object GroupManager {
 
     suspend fun deleteGroup(groupId: Long) {
         val removed = RouteProfiles.withDependencyFence {
-            val profiles = SagerDatabase.proxyDao.getByGroup(groupId)
+            val profiles = HubDatabase.proxyDao.getByGroup(groupId)
             ProxyRemovalGuard.check(profiles, setOf(groupId))
             com.niefigger.hub.bg.root.RootBootInputs.change {
-                SagerDatabase.instance.runInTransaction {
-                    SagerDatabase.groupDao.deleteById(groupId)
-                    SagerDatabase.proxyDao.deleteByGroup(groupId)
+                HubDatabase.instance.runInTransaction {
+                    HubDatabase.groupDao.deleteById(groupId)
+                    HubDatabase.proxyDao.deleteByGroup(groupId)
                 }
             }
             profiles.map { it.id }.also {
@@ -131,12 +131,12 @@ object GroupManager {
     suspend fun deleteGroup(group: List<ProxyGroup>) {
         val groupIds = group.map { it.id }
         val removed = RouteProfiles.withDependencyFence {
-            val profiles = groupIds.distinct().flatMap { SagerDatabase.proxyDao.getByGroup(it) }
+            val profiles = groupIds.distinct().flatMap { HubDatabase.proxyDao.getByGroup(it) }
             ProxyRemovalGuard.check(profiles, groupIds.toSet())
             com.niefigger.hub.bg.root.RootBootInputs.change {
-                SagerDatabase.instance.runInTransaction {
-                    SagerDatabase.groupDao.deleteGroup(group)
-                    SagerDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
+                HubDatabase.instance.runInTransaction {
+                    HubDatabase.groupDao.deleteGroup(group)
+                    HubDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
                 }
             }
             profiles.map { it.id }.also {

@@ -57,7 +57,7 @@ import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.ProxyGroup
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.databinding.LayoutProfileListBinding
 import com.niefigger.hub.databinding.LayoutProgressListBinding
@@ -532,7 +532,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_clear_traffic_statistics -> {
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
                     if (profiles.isNotEmpty()) for (profile in profiles) {
                         if (profile.tx != 0L || profile.rx != 0L) {
@@ -550,7 +550,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             R.id.action_connection_test_clear_results -> {
                 if (DataStore.runningTest) return true
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
                     if (profiles.isNotEmpty()) for (profile in profiles) {
                         if (profile.status != 0) {
@@ -569,7 +569,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             R.id.action_connection_test_delete_unavailable -> {
                 if (DataStore.runningTest) return true
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
                     if (profiles.isNotEmpty()) for (profile in profiles) {
                         if (profile.status != 0 && profile.status != 1) {
@@ -602,7 +602,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_remove_duplicate -> {
                 runOnDefaultDispatcher {
-                    val profiles = SagerDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
+                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
                     val toClear = mutableListOf<ProxyEntity>()
                     val uniqueProxies = LinkedHashSet<Protocols.Deduplication>()
                     for (pf in profiles) {
@@ -762,7 +762,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         val group = DataStore.currentGroup()
 
         val mainJob = runOnDefaultDispatcher {
-            val profilesList = SagerDatabase.proxyDao.getByGroup(group.id).filter {
+            val profilesList = HubDatabase.proxyDao.getByGroup(group.id).filter {
                 if (icmpPing) {
                     if (it.requireBean().canICMPing()) {
                         return@filter true
@@ -908,7 +908,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             urlTestRunning.value = true
             try {
                 val profiles = withContext(Dispatchers.IO) {
-                    SagerDatabase.proxyDao.getByGroup(groupId)
+                    HubDatabase.proxyDao.getByGroup(groupId)
                 }
                 urlTestPending.value = profiles.map { it.id }.toSet()
                 val queue = ConcurrentLinkedQueue(profiles)
@@ -956,11 +956,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         // A subscription refresh or edit can replace the bean
                                         // while a latency probe is running. Commit only against
                                         // the same configuration, atomically with the comparison.
-                                        val stored = SagerDatabase.instance.runInTransaction(java.util.concurrent.Callable {
-                                            val latest = SagerDatabase.proxyDao.getById(profile.id)
+                                        val stored = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+                                            val latest = HubDatabase.proxyDao.getById(profile.id)
                                             latest != null && latest.groupId == groupId &&
                                                 latest.type == profile.type && latest.requireBean() == testedBean &&
-                                                SagerDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0
+                                                HubDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0
                                         })
                                         if (stored) ProfileManager.postUpdate(profile.id)
                                     }
@@ -1002,13 +1002,13 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             runOnDefaultDispatcher {
-                var newGroupList = ArrayList(SagerDatabase.groupDao.allGroups())
+                var newGroupList = ArrayList(HubDatabase.groupDao.allGroups())
                 if (newGroupList.isEmpty()) {
-                    SagerDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
-                    newGroupList = ArrayList(SagerDatabase.groupDao.allGroups())
+                    HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+                    newGroupList = ArrayList(HubDatabase.groupDao.allGroups())
                 }
                 newGroupList.find { it.ungrouped }?.let {
-                    if (SagerDatabase.proxyDao.countByGroup(it.id) == 0L) {
+                    if (HubDatabase.proxyDao.countByGroup(it.id) == 0L) {
                         newGroupList.remove(it)
                     }
                 }
@@ -1119,7 +1119,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         override suspend fun onRemoved(groupId: Long, profileId: Long) {
             val group = groupList.find { it.id == groupId } ?: return
-            if (group.ungrouped && SagerDatabase.proxyDao.countByGroup(groupId) == 0L) {
+            if (group.ungrouped && HubDatabase.proxyDao.countByGroup(groupId) == 0L) {
                 reload()
             }
         }
@@ -1402,7 +1402,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun commitMove() = runOnDefaultDispatcher {
-                updated.forEach { SagerDatabase.proxyDao.updateProxy(it) }
+                updated.forEach { HubDatabase.proxyDao.updateProxy(it) }
                 updated.clear()
             }
 
@@ -1416,7 +1416,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 runOnDefaultDispatcher {
                     // вернуть удалённые профили в базу с прежними id
                     for ((_, item) in actions) {
-                        SagerDatabase.proxyDao.addProxy(item)
+                        HubDatabase.proxyDao.addProxy(item)
                     }
                     NieFiggerHub.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
                     for ((index, item) in actions) {
@@ -1512,12 +1512,12 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override suspend fun groupUpdated(groupId: Long) {
                 if (groupId != proxyGroup.id) return
-                proxyGroup = SagerDatabase.groupDao.getById(groupId)!!
+                proxyGroup = HubDatabase.groupDao.getById(groupId)!!
                 reloadProfiles()
             }
 
             fun reloadProfiles() {
-                var newProfiles = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+                var newProfiles = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
                 when (proxyGroup.order) {
                     GroupOrder.BY_NAME -> {
                         newProfiles = newProfiles.sortedBy { it.displayName() }
@@ -1762,7 +1762,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 val qr = item.itemId == R.id.action_universal_qr
                                 runOnDefaultDispatcher {
                                     try {
-                                        val group = SagerDatabase.groupDao.getById(selected.groupId)
+                                        val group = HubDatabase.groupDao.getById(selected.groupId)
                                         require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
                                             "Group front/landing proxies cannot be represented by portable chain export"
                                         }

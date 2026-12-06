@@ -113,11 +113,11 @@ object RawUpdater : GroupUpdater() {
         // Individual DAO leases end before Room commits. Keep a single
         // outer boot lease over the entire transaction and selection cleanup.
         com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
-        SagerDatabase.instance.runInTransaction {
+        HubDatabase.instance.runInTransaction {
             refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
-            val current = SagerDatabase.groupDao.getById(proxyGroup.id)
+            val current = HubDatabase.groupDao.getById(proxyGroup.id)
                 ?: error("Subscription group no longer exists")
             require(current.type == com.niefigger.hub.GroupType.SUBSCRIPTION) {
                 "Group is no longer a subscription"
@@ -131,7 +131,7 @@ object RawUpdater : GroupUpdater() {
                     (!settings.updateWhenConnectedOnly || DataStore.serviceState.connected)))) {
                 "Subscription settings changed during update; refresh again"
             }
-            val exists = SagerDatabase.proxyDao.getByGroup(proxyGroup.id)
+            val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
             if (plan.removed.isNotEmpty()) {
@@ -140,7 +140,7 @@ object RawUpdater : GroupUpdater() {
                     snapshot.rules.map { snapshot.name to it }
                 }
                 val conflicts = SubscriptionDependencyPolicy.conflicts(
-                    plan.removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(),
+                    plan.removed, HubDatabase.proxyDao.getAll(), HubDatabase.groupDao.allGroups(),
                     routeRules)
                 require(conflicts.isEmpty()) {
                     "Subscription update would remove referenced profiles. Change these dependencies first: " +
@@ -154,7 +154,7 @@ object RawUpdater : GroupUpdater() {
                 val bean = entry.bean
                 val entity = entry.previous
                 if (entity == null) {
-                    val newId = SagerDatabase.proxyDao.addProxy(
+                    val newId = HubDatabase.proxyDao.addProxy(
                         ProxyEntity(groupId = proxyGroup.id, userOrder = order).putBean(bean))
                     changed++
                     changedIds.add(newId)
@@ -183,22 +183,22 @@ object RawUpdater : GroupUpdater() {
                     toUpdate.add(entity)
                 }
             }
-            if (toUpdate.isNotEmpty()) SagerDatabase.proxyDao.updateProxy(toUpdate)
-            if (plan.removed.isNotEmpty()) SagerDatabase.proxyDao.deleteProxy(plan.removed)
+            if (toUpdate.isNotEmpty()) HubDatabase.proxyDao.updateProxy(toUpdate)
+            if (plan.removed.isNotEmpty()) HubDatabase.proxyDao.deleteProxy(plan.removed)
             for (entity in plan.removed) {
                 deleted.add(entity.displayName())
                 deletedIds.add(entity.id)
                 changedIds.add(entity.id)
                 changed++
             }
-            check(SagerDatabase.proxyDao.countByGroup(proxyGroup.id) ==
+            check(HubDatabase.proxyDao.countByGroup(proxyGroup.id) ==
                 (plan.entries.size + localChains.size).toLong()) { "Subscription profile count mismatch" }
 
             // Keep user edits to group name and settings made during download.
             if (current.name == previousGroupName) current.name = proxyGroup.name
             settings.subscriptionUserinfo = subscription.subscriptionUserinfo
             settings.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-            SagerDatabase.groupDao.updateGroup(current)
+            HubDatabase.groupDao.updateGroup(current)
             proxyGroup.name = current.name
             proxyGroup.subscription = settings
         }

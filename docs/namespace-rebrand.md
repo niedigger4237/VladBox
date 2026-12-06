@@ -45,3 +45,7 @@ Follow-up: the first migration report identified 13 live SagerNet references in 
 ## Phase 11.4.2: connection identity
 
 Rename the private SagerConnection class and all tracked source/build references to HubConnection. Preserve all connection IDs, stable Android service component identities, Binder interfaces, callbacks, session fences and reconnect/death handling. The guard compares the class to its exact previous implementation after identifier substitution and scans runtime sources for old tokens. No Android build is implied by static verification.
+
+## Phase 11.4.3: Room database class identity
+
+Rename SagerDatabase to HubDatabase, including the generated migration class reference, and move the six profile schema files into the new fully qualified Room schema directory without modifying their bytes. The schema guard compares all eight historical schema blobs against their original Git IDs. The filename sager_net.db, database version 6, table names, converters, active migrations 3→4→5→6, preference keys, and non-destructive builder remain unchanged. Room/KSP and Roomigrant generated code still requires an explicit compile checkpoint. Unsupported historical database versions remain fail-closed, not destructively migrated.

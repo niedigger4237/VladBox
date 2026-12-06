@@ -6,7 +6,7 @@ import androidx.annotation.RequiresApi
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.ISagerNetService
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import android.service.quicksettings.TileService as BaseTileService
 
 @RequiresApi(24)
@@ -31,7 +31,7 @@ open class TileService : BaseTileService(), HubConnection.Callback {
     }
 
     override fun cbSelectorUpdate(id: Long) {
-        val profile = SagerDatabase.proxyDao.getById(id) ?: return
+        val profile = HubDatabase.proxyDao.getById(id) ?: return
         updateTile(BaseService.State.Connected, profile.displayName())
     }
 

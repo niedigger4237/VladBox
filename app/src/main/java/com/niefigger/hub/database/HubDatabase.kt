@@ -25,15 +25,15 @@ import kotlinx.coroutines.launch
 )
 @TypeConverters(value = [KryoConverters::class, GsonConverters::class])
 @GenerateRoomMigrations
-abstract class SagerDatabase : RoomDatabase() {
+abstract class HubDatabase : RoomDatabase() {
 
     companion object {
         @OptIn(DelicateCoroutinesApi::class)
         @Suppress("EXPERIMENTAL_API_USAGE")
         val instance by lazy {
             NieFiggerHub.application.getDatabasePath(Key.DB_PROFILE).parentFile?.mkdirs()
-            Room.databaseBuilder(NieFiggerHub.application, SagerDatabase::class.java, Key.DB_PROFILE)
-//                .addMigrations(*SagerDatabase_Migrations.build())
+            Room.databaseBuilder(NieFiggerHub.application, HubDatabase::class.java, Key.DB_PROFILE)
+//                .addMigrations(*HubDatabase_Migrations.build())
                 .setJournalMode(JournalMode.TRUNCATE)
                 .allowMainThreadQueries()
                 .enableMultiInstanceInvalidation()

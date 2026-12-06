@@ -10,7 +10,7 @@ internal object ProxyRemovalGuard {
             snapshot.rules.map { snapshot.name to it }
         }
         val conflicts = SubscriptionDependencyPolicy.conflicts(
-            removed, SagerDatabase.proxyDao.getAll(), SagerDatabase.groupDao.allGroups(), routes, removedGroups)
+            removed, HubDatabase.proxyDao.getAll(), HubDatabase.groupDao.allGroups(), routes, removedGroups)
         require(conflicts.isEmpty()) {
             "Cannot delete referenced proxy profiles. Change these dependencies first: " +
                 conflicts.take(8).joinToString("; ") +

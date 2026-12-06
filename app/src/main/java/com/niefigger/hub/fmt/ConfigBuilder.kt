@@ -11,7 +11,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.ProxyEntity.Companion.TYPE_CONFIG
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.fmt.ConfigBuildResult.IndexEntity
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.fmt.hysteria.buildSingBoxOutboundHysteriaBean
@@ -109,7 +109,7 @@ fun buildConfig(
     val globalOutbounds = HashMap<Long, String>()
     val selectorNames = ArrayList<String>()
     val exportNames = linkedMapOf<String, String>()
-    val group = SagerDatabase.groupDao.getById(proxy.groupId)
+    val group = HubDatabase.groupDao.getById(proxy.groupId)
 
     val dependencyIds = linkedSetOf<Long>()
     val dependencyGroups = linkedSetOf<Long>()
@@ -118,7 +118,7 @@ fun buildConfig(
         ProxyChainOrder.flatten(this, { it.id }, {
             dependencyIds.add(it.id)
             (it.requireBean() as? ChainBean)?.proxies
-        }, { ids -> SagerDatabase.proxyDao.getEntities(ids).associateBy { it.id } })
+        }, { ids -> HubDatabase.proxyDao.getEntities(ids).associateBy { it.id } })
 
     fun selectorName(name_: String): String {
         var name = name_
@@ -134,12 +134,12 @@ fun buildConfig(
 
     fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {
         dependencyGroups.add(groupId)
-        val thisGroup = SagerDatabase.groupDao.getById(groupId)
+        val thisGroup = HubDatabase.groupDao.getById(groupId)
         fun resolveGroupHop(id: Long?, label: String): List<ProxyEntity> {
             if (id == null || id <= 0) return emptyList()
             // A configured group proxy can itself be selected as the active profile.
             if (id == this.id) return emptyList()
-            val hop = SagerDatabase.proxyDao.getById(id) ?: error("Missing $label proxy: $id")
+            val hop = HubDatabase.proxyDao.getById(id) ?: error("Missing $label proxy: $id")
             return hop.resolvePhysicalChain()
         }
         return ProxyChainOrder.dialOrder(
@@ -159,7 +159,7 @@ fun buildConfig(
         }
     }
     val extraProxies =
-        if (forTest) mapOf() else SagerDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
+        if (forTest) mapOf() else HubDatabase.proxyDao.getEntities(extraRules.mapNotNull { rule ->
             rule.outbound.takeIf { it > 0 && it != proxy.id }
         }.toHashSet().toList()).associateBy { it.id }
     if (!forTest) {
@@ -641,7 +641,7 @@ fun buildConfig(
 
         // build outbounds
         if (buildSelector) {
-            val list = group.id.let { SagerDatabase.proxyDao.getByGroup(it) }
+            val list = group.id.let { HubDatabase.proxyDao.getByGroup(it) }
             list.forEach {
                 val hops = it.resolveChain()
                 if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {

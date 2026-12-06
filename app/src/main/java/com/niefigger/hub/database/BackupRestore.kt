@@ -13,7 +13,7 @@ internal object BackupRestore {
     /** Preflight before stopping the service, repeated under the write fence. */
     fun validateDependencies(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
         if (plan.profiles != null || plan.routingBackup != null || plan.legacyRules != null) {
-            val currentProfiles = SagerDatabase.proxyDao.getAll()
+            val currentProfiles = HubDatabase.proxyDao.getAll()
             val currentRoutes = RouteProfiles.backupSnapshot()
             BackupRoutePolicy.validateReferences(plan, currentProfiles, currentRoutes)
         }
@@ -35,12 +35,12 @@ internal object BackupRestore {
             var oldGroups: List<ProxyGroup>? = null
             var oldRules: List<RuleEntity>? = null
             if (replaceProfiles || replaceRules) {
-                SagerDatabase.instance.runInTransaction {
+                HubDatabase.instance.runInTransaction {
                     if (replaceProfiles) {
-                        oldProfiles = SagerDatabase.proxyDao.getAll()
-                        oldGroups = SagerDatabase.groupDao.allGroups()
+                        oldProfiles = HubDatabase.proxyDao.getAll()
+                        oldGroups = HubDatabase.groupDao.allGroups()
                     }
-                    if (replaceRules) oldRules = SagerDatabase.rulesDao.allRules()
+                    if (replaceRules) oldRules = HubDatabase.rulesDao.allRules()
                 }
             }
 
@@ -70,8 +70,8 @@ internal object BackupRestore {
                 if (replaceProfiles || plan.settings != null) {
                     // Runtime confirmation must never be restored from a file.
                     rows[Key.PROFILE_CURRENT] = KeyValuePair(Key.PROFILE_CURRENT).put(0L)
-                    val effectiveProfiles = plan.profiles ?: SagerDatabase.proxyDao.getAll()
-                    val effectiveGroups = plan.groups ?: SagerDatabase.groupDao.allGroups()
+                    val effectiveProfiles = plan.profiles ?: HubDatabase.proxyDao.getAll()
+                    val effectiveGroups = plan.groups ?: HubDatabase.groupDao.allGroups()
                     val profileIds = effectiveProfiles.mapTo(hashSetOf()) { it.id }
                     val groupIds = effectiveGroups.mapTo(hashSetOf()) { it.id }
                     val selected = rows[Key.PROFILE_ID]?.long ?: 0L
@@ -101,16 +101,16 @@ internal object BackupRestore {
             } else emptyList()
 
             fun replaceDatabase(profiles: List<ProxyEntity>?, groups: List<ProxyGroup>?, rules: List<RuleEntity>?) {
-                SagerDatabase.instance.runInTransaction {
+                HubDatabase.instance.runInTransaction {
                     if (profiles != null && groups != null) {
-                        SagerDatabase.proxyDao.reset()
-                        SagerDatabase.groupDao.reset()
-                        SagerDatabase.groupDao.insert(groups)
-                        SagerDatabase.proxyDao.insert(profiles)
+                        HubDatabase.proxyDao.reset()
+                        HubDatabase.groupDao.reset()
+                        HubDatabase.groupDao.insert(groups)
+                        HubDatabase.proxyDao.insert(profiles)
                     }
                     if (rules != null) {
-                        SagerDatabase.rulesDao.reset()
-                        SagerDatabase.rulesDao.insert(rules.map { it.copy() })
+                        HubDatabase.rulesDao.reset()
+                        HubDatabase.rulesDao.insert(rules.map { it.copy() })
                     }
                 }
             }

@@ -31,7 +31,7 @@ import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.database.RuleOrderPolicy
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding
 import com.niefigger.hub.ktx.*
@@ -279,7 +279,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     .setMessage(R.string.clear_profiles_message)
                     .setPositiveButton(R.string.yes) { _, _ ->
                         runOnDefaultDispatcher {
-                            SagerDatabase.rulesDao.reset()
+                            HubDatabase.rulesDao.reset()
                             DataStore.rulesFirstCreate = false
                             ruleAdapter.reload()
                         }
@@ -303,8 +303,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             val profile = loadedProfileId ?: return 0
             return try {
                 RouteProfiles.editActive(profile) {
-                    check(SagerDatabase.rulesDao.getById(rule.id) == rule) { "Routing rule changed. Reopen rules." }
-                    SagerDatabase.rulesDao.deleteById(rule.id)
+                    check(HubDatabase.rulesDao.getById(rule.id) == rule) { "Routing rule changed. Reopen rules." }
+                    HubDatabase.rulesDao.deleteById(rule.id)
                 }.also { if (it > 0) undoOwners[rule.id] = profile }
             } catch (e: Exception) {
                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
@@ -332,7 +332,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         }
         suspend fun reload() {
             val (profileId, rules) = RouteProfiles.withDependencyFence {
-                RouteProfiles.selectedId() to SagerDatabase.rulesDao.allRules()
+                RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()
             }
             ruleListView.post {
                 if (dragStart != null || committing) return@post
@@ -430,12 +430,12 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
             editBound(owner) {
                 com.niefigger.hub.bg.root.RootBootInputs.change {
-                    SagerDatabase.instance.runInTransaction {
+                    HubDatabase.instance.runInTransaction {
                         for ((_, item) in actions) {
                             com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {
-                                SagerDatabase.proxyDao.getById(it) != null
+                                HubDatabase.proxyDao.getById(it) != null
                             }
-                            SagerDatabase.rulesDao.createRule(item)
+                            HubDatabase.rulesDao.createRule(item)
                         }
                     }
                 }
@@ -512,8 +512,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             ruleEntity.displayOutbound().toString(), ruleEntity.enabled,
                             toggle = { checked ->
                                 editBound(boundProfile) {
-                                    check(SagerDatabase.rulesDao.getById(ruleEntity.id) == ruleEntity) { "Routing rule changed. Reopen rules." }
-                                    check(SagerDatabase.rulesDao.updateEnabled(ruleEntity.id, checked) == 1) { "Routing rule no longer exists" }
+                                    check(HubDatabase.rulesDao.getById(ruleEntity.id) == ruleEntity) { "Routing rule changed. Reopen rules." }
+                                    check(HubDatabase.rulesDao.updateEnabled(ruleEntity.id, checked) == 1) { "Routing rule no longer exists" }
                                 }
                             },
                             edit = {

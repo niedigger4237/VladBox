@@ -6,7 +6,7 @@ import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.fmt.TAG_BYPASS
 import com.niefigger.hub.fmt.TAG_PROXY
 import com.niefigger.hub.ktx.Logs
@@ -61,8 +61,8 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         for ((id, bytes) in deltas) {
             if (bytes.rx == 0L && bytes.tx == 0L) continue
             // Update only counters; never overwrite a profile edited during the session.
-            if (SagerDatabase.proxyDao.addTraffic(id, bytes.rx, bytes.tx) == 0) continue
-            val current = SagerDatabase.proxyDao.getById(id) ?: continue
+            if (HubDatabase.proxyDao.addTraffic(id, bytes.rx, bytes.tx) == 0) continue
+            val current = HubDatabase.proxyDao.getById(id) ?: continue
             ProfileManager.postUpdate(current)
             updates.add(TrafficData(id = id, rx = current.rx, tx = current.tx))
         }

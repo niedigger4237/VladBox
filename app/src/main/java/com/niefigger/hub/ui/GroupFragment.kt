@@ -129,7 +129,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.confirm)
                     .setMessage(R.string.update_all_subscription)
                     .setPositiveButton(R.string.yes) { _, _ ->
-                        SagerDatabase.groupDao.allGroups()
+                        HubDatabase.groupDao.allGroups()
                             .filter { it.type == GroupType.SUBSCRIPTION }
                             .forEach {
                                 GroupUpdater.startUpdate(it, true)
@@ -145,7 +145,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     private lateinit var selectedGroup: ProxyGroup
 
     private fun exportGroupProfiles(group: ProxyGroup): String {
-        val profiles = SagerDatabase.proxyDao.getByGroup(group.id)
+        val profiles = HubDatabase.proxyDao.getByGroup(group.id)
         require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
             "Group front/landing proxies cannot be represented by portable profile export"
         }
@@ -184,8 +184,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         val groupList = ArrayList<ProxyGroup>()
 
         suspend fun reload() {
-            val groups = SagerDatabase.groupDao.allGroups().toMutableList()
-            if (groups.size > 1 && SagerDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
+            val groups = HubDatabase.groupDao.allGroups().toMutableList()
+            if (groups.size > 1 && HubDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
             groupList.clear()
             groupList.addAll(groups)
             groupListView.post {
@@ -240,7 +240,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         fun commitMove() = runOnDefaultDispatcher {
-            updated.forEach { SagerDatabase.groupDao.updateGroup(it) }
+            updated.forEach { HubDatabase.groupDao.updateGroup(it) }
             updated.clear()
         }
 
@@ -292,7 +292,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (index == -1) return
             onMainDispatcher {
                 undoManager.flush()
-                if (SagerDatabase.groupDao.allGroups().size <= 2) {
+                if (HubDatabase.groupDao.allGroups().size <= 2) {
                     runOnDefaultDispatcher {
                         reload()
                     }
@@ -502,7 +502,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             )
 
             runOnDefaultDispatcher {
-                val size = SagerDatabase.proxyDao.countByGroup(group.id)
+                val size = HubDatabase.proxyDao.countByGroup(group.id)
                 onMainDispatcher {
                     if (proxyGroup.id != group.id) return@onMainDispatcher
                     @Suppress("DEPRECATION")

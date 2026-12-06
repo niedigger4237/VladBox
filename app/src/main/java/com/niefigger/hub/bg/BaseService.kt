@@ -22,7 +22,7 @@ import com.niefigger.hub.bg.root.ServiceControl
 import com.niefigger.hub.Key
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.ktx.*
 import com.niefigger.hub.plugin.PluginManager
 import com.niefigger.hub.utils.DefaultNetworkListener
@@ -175,7 +175,7 @@ class BaseService {
             )
             if (!affected) return
             val selected = DataStore.selectedProxy
-            if (selected <= 0 || SagerDatabase.proxyDao.getById(selected) == null) {
+            if (selected <= 0 || HubDatabase.proxyDao.getById(selected) == null) {
                 if (DataStore.selectedProxy == selected) DataStore.selectedProxy = 0L
                 service.stopRunner(false, (service as Context).getString(R.string.profile_empty))
                 return
@@ -248,8 +248,8 @@ class BaseService {
             val groupId = config.selectorGroupId
             if (groupId < 0) return ""
             val tag = config.selectorProfileTags[profileId] ?: return ""
-            val profile = SagerDatabase.proxyDao.getById(profileId) ?: return ""
-            val group = SagerDatabase.groupDao.getById(groupId) ?: return ""
+            val profile = HubDatabase.proxyDao.getById(profileId) ?: return ""
+            val group = HubDatabase.groupDao.getById(groupId) ?: return ""
             val running = config.trafficMap[tag].orEmpty()
             val saved = running.singleOrNull { it.id == profileId }
             val bean = profile.requireBean()
@@ -277,9 +277,9 @@ class BaseService {
             // Only the application-generated top-level selector owns a profile ID.
             if (config.selectorGroupId < 0 || group != com.niefigger.hub.fmt.TAG_PROXY) return 0
             val id = config.selectorProfileTags.entries.singleOrNull { it.value == tag }?.key ?: return -1
-            val profile = SagerDatabase.proxyDao.getById(id) ?: return -1
+            val profile = HubDatabase.proxyDao.getById(id) ?: return -1
             if (profile.groupId != config.selectorGroupId ||
-                SagerDatabase.groupDao.getById(profile.groupId)?.isSelector != true) return -1
+                HubDatabase.groupDao.getById(profile.groupId)?.isSelector != true) return -1
             DataStore.selectedProxy = id
             if (DataStore.currentProfile == id) {
                 binder.selectorUpdated(id)
@@ -522,7 +522,7 @@ class BaseService {
                 stopRunner(false, (this as Context).getString(R.string.profile_empty))
                 return
             }
-            val requested = SagerDatabase.proxyDao.getById(requestedId)
+            val requested = HubDatabase.proxyDao.getById(requestedId)
             if (requested == null) {
                 if (DataStore.selectedProxy == requestedId) DataStore.selectedProxy = 0L
                 if (data.adoptionInProgress) data.cancelPendingBoot = true
@@ -568,7 +568,7 @@ class BaseService {
 
         fun newProxyInstance(profile: ProxyEntity): ProxyInstance = ProxyInstance(profile, this)
 
-        fun canReloadSelector(ent: ProxyEntity? = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)): Boolean {
+        fun canReloadSelector(ent: ProxyEntity? = HubDatabase.proxyDao.getById(DataStore.selectedProxy)): Boolean {
             // ROOT runs an external core; the in-process selector API cannot switch its outbound.
             // Use the normal service restart instead of silently treating the selection as applied.
             val owner = data.proxy ?: return false
@@ -579,7 +579,7 @@ class BaseService {
             if (groupId < 0) return false
             if (ent == null) return false
             if (ent.id == DataStore.currentProfile || ent.groupId != groupId ||
-                SagerDatabase.groupDao.getById(groupId)?.isSelector != true) return false
+                HubDatabase.groupDao.getById(groupId)?.isSelector != true) return false
             val tag = owner.config.selectorProfileTags[ent.id] ?: return false
             // An edited profile must be rebuilt rather than selecting stale runtime options.
             val running = owner.config.trafficMap[tag]?.firstOrNull { it.id == ent.id } ?: return false
@@ -987,7 +987,7 @@ class BaseService {
                 DataStore.configurationStore.getBoolean("startOnBoot", false))
                 com.niefigger.hub.bg.root.RootBootInputs.capture() else null
             val requestedMode = DataStore.serviceMode
-            val profile = SagerDatabase.proxyDao.getById(DataStore.selectedProxy)
+            val profile = HubDatabase.proxyDao.getById(DataStore.selectedProxy)
             this as Context
             if (profile == null) { // gracefully shutdown: https://stackoverflow.com/q/47337857/2245107
                 data.notification = createNotification("")
@@ -1143,7 +1143,7 @@ class BaseService {
                     }
                     val latestSelection = DataStore.selectedProxy
                     if (latestSelection != profile.id) {
-                        if (latestSelection > 0 && SagerDatabase.proxyDao.getById(latestSelection) != null)
+                        if (latestSelection > 0 && HubDatabase.proxyDao.getById(latestSelection) != null)
                             stopRunner(true)
                         else stopRunner(false, getString(R.string.profile_empty))
                         return@launch

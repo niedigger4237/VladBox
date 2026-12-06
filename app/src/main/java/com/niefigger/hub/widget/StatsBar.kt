@@ -360,7 +360,7 @@ class StatsBar @JvmOverloads constructor(
                         try {
                             val elapsed = kotlinx.coroutines.withTimeout(com.niefigger.hub.bg.proto.LATENCY_REQUEST_TIMEOUT_MS) {
                                 val raw = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                                    com.niefigger.hub.database.SagerDatabase.proxyDao.getById(profile)?.isRawCoreConfig() == true
+                                    com.niefigger.hub.database.HubDatabase.proxyDao.getById(profile)?.isRawCoreConfig() == true
                                 }
                                 if (raw) kotlinx.coroutines.withContext(Dispatchers.IO) { activity.urlTest() }
                                 else {

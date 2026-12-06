@@ -8,6 +8,10 @@ import xml.etree.ElementTree as ET
 from rename_application import rename_application
 
 
+def rename_database(content):
+    return re.sub(r"\bSagerDatabase(?=\b|_)", "HubDatabase", content)
+
+
 def rename_connection(content):
     return re.sub(r"\bSagerConnection\b", "HubConnection", content)
 
@@ -241,7 +245,7 @@ def verify_persistent_storage_contract():
     def normalize(content):
         for namespace in OLD:
             content = content.replace(namespace, PREFIX)
-        return rename_connection(rename_application(content))
+        return rename_database(rename_connection(rename_application(content)))
 
     # Version, entities, converters and supported auto-migrations must not
     # change during a package move. The only intentional builder change is
@@ -250,7 +254,7 @@ def verify_persistent_storage_contract():
         baseline = normalize(git("show", BASELINE + ":" + old + name))
         expected = baseline.replace("                .fallbackToDestructiveMigration()\n",
             "                // Never erase persisted user data when a migration path is unavailable.\n")
-        actual = read(new + name)
+        actual = read(new + rename_database(name))
         require(actual == expected, "Persistent database builder contract changed: " + name)
         require(not re.search(r"\.fallbackToDestructiveMigration\w*\s*\(", actual),
                 "Destructive migration enabled: " + name)
@@ -312,7 +316,7 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_connection(rename_application(previous)), "Serialization source changed: " + destination)
+            require(actual == rename_database(rename_connection(rename_application(previous))), "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
@@ -349,7 +353,7 @@ def verify_backup_contract():
     def normalized(code):
         for ns in OLD:
             code = code.replace(ns, PREFIX)
-        return rename_connection(rename_application(code))
+        return rename_database(rename_connection(rename_application(code)))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
     for source_set, paths in (("main", selected), ("test", tests)):
@@ -423,7 +427,7 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + name) == rename_connection(rename_application(expected)), "External plugin contract changed: " + name)
+        require(read(root + new + name) == rename_database(rename_connection(rename_application(expected))), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -445,7 +449,7 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_connection(rename_application(previous)), "Application behavior changed")
+    require(actual == rename_database(rename_connection(rename_application(previous))), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -499,6 +503,26 @@ def verify_connection_identity():
     print("HubConnection: exact original implementation and zero old runtime identifiers verified")
 
 
+
+def verify_database_identity():
+    root = "app/src/main/java/com/niefigger/hub/database/"
+    previous = git("show", "a512b37366eef7d324125a1c63d7deef7024058e:" + root + "SagerDatabase.kt")
+    require(read(root + "HubDatabase.kt") == rename_database(previous),
+            "Room builder changed beyond class rename")
+    require(not (ROOT / (root + "SagerDatabase.kt")).exists(), "Old database class remains")
+    require(not (ROOT / "app/schemas/com.niefigger.hub.database.SagerDatabase").exists(),
+            "Old Room schema directory remains")
+    require('const val DB_PROFILE = "sager_net.db"' in read("app/src/main/java/com/niefigger/hub/Constants.kt"),
+            "Profile database filename changed")
+    for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
+                      "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
+        if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
+            continue
+        require(not re.search(r"\bSagerDatabase(?=\b|_)", read(source)),
+                "Unmigrated database identifier: " + source)
+    print("HubDatabase: exact builder, unchanged database filename and historical schema mapping verified")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -512,3 +536,4 @@ if __name__ == "__main__":
     verify_external_plugin_contract()
     verify_application_identity()
     verify_connection_identity()
+    verify_database_identity()

@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.RouteProfiles
-import com.niefigger.hub.database.SagerDatabase
+import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.NieFiggerHub
 import androidx.compose.foundation.lazy.items
 import com.niefigger.hub.fmt.ManagedDnsRules
