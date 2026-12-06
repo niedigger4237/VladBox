@@ -267,6 +267,19 @@ def verify_migrated_runtime_consumers(sources):
     print("Runtime consumers verified: no qualified legacy runtime accesses in tracked app Kotlin/Java sources")
 
 
+
+def verify_service_state_abi(sources):
+    """State ordinals and flags travel across private Binder and must remain stable."""
+    path = SOURCE + "bg/BaseService.kt"
+    baseline = git("show", "649f31d6e92db2b17374af3b8c0fc97f1c3c34cd:" + path)
+    pattern = re.compile(r"(?ms)^    enum class State\(\n.*?^    \}\n")
+    expected = pattern.search(baseline)
+    actual = pattern.search(sources[path])
+    if expected is None or actual is None or expected.group(0) != actual.group(0):
+        raise SystemExit("BaseService.State Binder ordinal/flag contract changed")
+    print("BaseService.State ABI verified: six states, original ordinals and flags")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -277,6 +290,7 @@ def main():
     report_runtime_state_references(sources)
     verify_profile_editor_boundary(sources)
     verify_private_binder_contract()
+    verify_service_state_abi(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
