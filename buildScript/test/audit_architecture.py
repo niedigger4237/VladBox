@@ -543,6 +543,30 @@ def verify_base_service_owner_contract(sources):
     print("BaseService owner contract verified: unchanged state fields/order and six remaining hooks")
 
 
+
+def verify_root_daemon_contract(sources):
+    """Keep native protocol identities and the existing RootDaemon monitor boundaries."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "8366b3fdad2e22bdbe7e73852d12d9e433efde6a:" + path)
+    daemon = sources[path]
+    for name in ("TUN_DEVICE", "OWNER", "SCHEMA", "HEV_TUN_DEVICE", "FLOW_USERNAME"):
+        pattern = r"(?m)^    (?:private )?const val " + name + r" = .+$"
+        original = re.search(pattern, baseline)
+        current = re.search(pattern, daemon)
+        if original is None or current is None or original.group(0) != current.group(0):
+            raise SystemExit("ROOT native identity changed: " + name)
+    mode_pattern = r"(?m)^    enum class Mode\(val wire: String\) \{.*\}$"
+    original = re.search(mode_pattern, baseline)
+    current = re.search(mode_pattern, daemon)
+    if original is None or current is None or original.group(0) != current.group(0):
+        raise SystemExit("ROOT native mode wire contract changed")
+    pattern = r"(?m)^    @Synchronized\n    (?:internal |private )?fun (\w+)\("
+    locks = re.findall(pattern, baseline)
+    if locks != re.findall(pattern, daemon):
+        raise SystemExit("RootDaemon synchronized entry points changed; review shared monitor ownership")
+    print("RootDaemon contract verified: native identities, four wire modes and", len(locks), "synchronized entry points")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -562,6 +586,7 @@ def main():
     verify_resource_cleanup_boundary(sources)
     verify_session_lifecycle_boundary(sources)
     verify_base_service_owner_contract(sources)
+    verify_root_daemon_contract(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
