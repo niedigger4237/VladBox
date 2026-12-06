@@ -778,29 +778,7 @@ def verify_build_branding():
                 "Historical signing alias changed: " + path)
     root = "app/src/main/java/com/niefigger/hub/bg/root/"
     require('private const val SCRIPT = "/data/adb/service.d/niefigger-hub.sh"' in read(root + "RootBoot.kt") and
-            'private val BIN get() = "' + '
-    verify_jni()
-    verify_sources()
-    inventory_components()
-    verify_upgrade_bridges()
-    verify_launcher_and_service_routes()
-    verify_private_binder_contract()
-    verify_persistent_storage_contract()
-    verify_serialization_contract()
-    verify_backup_contract()
-    verify_external_plugin_contract()
-    verify_application_identity()
-    verify_connection_identity()
-    verify_database_identity()
-    verify_binder_identity()
-    verify_legacy_plugin_identity()
-    verify_top_bar_identity()
-    verify_build_metadata_identity()
-    verify_theme_identity()
-    verify_string_branding()
-    verify_native_bridge_identity()
-    verify_build_branding()
- + '{RootCore.BASE}/bin"' in read(root + "RootBoot.kt") and
+            'private val BIN get() = "' + chr(36) + '{RootCore.BASE}/bin"' in read(root + "RootBoot.kt") and
             "val BASE get() = RootRuntimeLayout.base.absolutePath" in read(root + "RootCore.kt") and
             'File(app.filesDir.canonicalFile, "niefiggerhub")' in read(root + "RootRuntimeLayout.kt"),
             "Documented boot/runtime path changed")
@@ -831,3 +809,4 @@ if __name__ == "__main__":
     verify_theme_identity()
     verify_string_branding()
     verify_native_bridge_identity()
+    verify_build_branding()
