@@ -678,6 +678,45 @@ def verify_theme_identity():
     print(f"Theme resource identity: {count} source files, 42 activity/dialog palettes and 2 overlays/widgets verified")
 
 
+
+def verify_string_branding():
+    previous = "464fa994aa0c6789f250370c604df115d9563d88"
+    edits = {
+        "values": ("Show bottom bar like SagerNet", "Show bottom bar"),
+        "values-ru": ("Показать нижнюю панель, как в SagerNet", "Показывать нижнюю панель"),
+        "values-uk": ("Показувати нижню панель, як у SagerNet", "Показувати нижню панель"),
+        "values-fa": ("نمایش نوار پایین مانند SagerNet", "نمایش نوار پایین"),
+    }
+    count = 0
+    for path in git("ls-files", "-z", "app/src/main/res").split("\0"):
+        if not re.fullmatch(r"app/src/main/res/values[^/]*/strings\.xml", path):
+            continue
+        before = git("show", previous + ":" + path)
+        current = read(path)
+        locale = path.split("/")[-2]
+        expected = before
+        if locale in edits:
+            old, new = edits[locale]
+            anchor = '<string name="show_bottom_bar">' + old + '</string>'
+            require(before.count(anchor) == 1, "Missing historical string: " + path)
+            expected = before.replace(anchor, '<string name="show_bottom_bar">' + new + '</string>')
+        require(current == expected, "Unexpected translation/resource change: " + path)
+        parsed = ET.fromstring(current)
+        for entry in parsed.findall("string"):
+            if entry.get("name") in ("app_name", "app_name_long"):
+                require(entry.text == "NieFigger Hub", "Unexpected application display name: " + path)
+        require(not re.search(r"\b(?:VladBox|SagerNet|NekoBox|NB4A|Matsuri)\b", current, re.I),
+                "Unexpected historical brand in string resources: " + path)
+        count += 1
+    require(count == 17, "Unexpected locale inventory")
+    for path in ("app/src/main/res/values/arrays.xml",
+                 "app/src/main/res/values/legacy_preference_aliases.xml",
+                 "LICENSE", "app/src/main/assets/LICENSE"):
+        require(read(path) == git("show", previous + ":" + path),
+                "Provider labels, resource alias or attribution changed: " + path)
+    print(f"String branding: {count} locale files verified; four reviewed labels changed; providers and licenses preserved")
+
+
 if __name__ == "__main__":
     verify_jni()
     verify_sources()
@@ -697,3 +736,4 @@ if __name__ == "__main__":
     verify_top_bar_identity()
     verify_build_metadata_identity()
     verify_theme_identity()
+    verify_string_branding()

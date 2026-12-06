@@ -69,3 +69,7 @@ Rename nb4a.properties to hub.properties without modifying its bytes; update tra
 ## Phase 11.5.2: XML theme resource identity
 
 Rename internal Theme.SagerNet and associated Material overlay/widget names to NieFiggerHub, including generated R.style references. Retain all 42 activity/dialog style declarations, inheritance, colors, dimensions and resource contents; keep Theme.kt numeric palette IDs, default PINK_SSR, night mode, persisted appTheme/nightTheme keys, Compose HubTheme and DynamicColors behavior. No functional change to the existing theme selection logic. Guard compares complete historical resource consumers and manifest references after the exact resource rename. Resource compilation and device appearance validation remain pending.
+
+## Phase 11.5.3: localized string branding
+
+Review the default and 16 localized strings.xml files. Replace the old SagerNet comparison in the show_bottom_bar label in English, Russian, Ukrainian and Persian with the existing feature's neutral description. Keep resource keys, other translations, app display names, format placeholders, provider labels (exe_prefer_provider), the neko_preferences resource alias and both license files intact. The static guard checks the reviewed source substitutions and parses each locale XML. Android resource compilation and device checks remain pending.
