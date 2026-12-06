@@ -5,6 +5,10 @@ on:
     paths:
       - '.github/workflows/namespace-rebrand.yml'
       - 'buildScript/test/verify_namespace_contract.py'
+      - 'buildScript/test/audit_package_structure.py'
+      - 'buildScript/test/protocol_layout_rebrand.py'
+      - 'buildScript/test/rename_application.py'
+      - 'buildScript/test/verify_room_schema_baseline.py'
       - 'app/src/**'
       - 'libcore/**'
       - 'buildScript/test/NfCoreApiContract.java'
@@ -35,6 +39,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 buildScript/test/verify_namespace_contract.py | tee "$RUNNER_TEMP/namespace-contract.txt"
+      - name: Audit source package structure and import graph
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/namespace-package-graph.txt"
       - name: Inventory legacy references and runtime class lookups
         if: always()
         run: |
