@@ -698,6 +698,33 @@ def verify_root_supervisor_config(sources):
     print("Root supervisor config verified: schema fields/order, CIDRs, native helpers and lazy inputs")
 
 
+
+def verify_root_native_control(sources):
+    """Preserve envelope parsing and shell transport without changing the lifecycle."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "6a4a675256658264161ed3da9d55a6faace1a557:" + path)
+    daemon = sources[path]
+    def original(pattern):
+        match = re.search(pattern, baseline)
+        if match is None:
+            raise SystemExit("Missing native control checkpoint: " + pattern)
+        return "\n".join(line[4:] for line in match.group(0).rstrip().splitlines())
+    parser = original(r"(?ms)^    private fun parseControlResult\(raw: String, command: String\): JsonObject\? = runCatching \{\n.*?^    \}\.getOrNull\(\)\n")
+    parser = parser.replace("private fun parseControlResult(raw: String, command: String): JsonObject?", "internal fun parseRootControlResult(raw: String, command: String): JsonObject?", 1)
+    if sources.get(SOURCE + "bg/root/RootControlProtocol.kt", "") != "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\n\n/** Decode the existing native protocol envelope without interpreting health or ownership. */\n" + parser + "\n":
+        raise SystemExit("ROOT protocol envelope parsing changed")
+    status = original(r"(?m)^    fun status\(\): String = .+\n").replace("fun status(): String", "internal fun rootNativeStatus(controlBinary: File): String", 1)
+    control = original(r"(?ms)^    private fun control\(command: String, timeout: Long, telemetry: Boolean = false\): JsonObject\? \{\n.*?^    \}\n")
+    control = control.replace("private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject?", "internal fun rootNativeControl(controlBinary: File, command: String, timeout: Long, telemetry: Boolean): JsonObject?", 1)
+    control = control.replace("parseControlResult(response.out, command)", "parseRootControlResult(response.out, command)", 1)
+    if sources.get(SOURCE + "bg/root/RootNativeControl.kt", "") != "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport java.io.File\n\n/** Native command transport; lifecycle ordering and synchronization remain in RootDaemon. */\n" + status + "\n\n" + control + "\n":
+        raise SystemExit("ROOT native shell transport changed")
+    for forwarding in ("    fun status(): String = rootNativeStatus(controlBinary)\n", "    private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject? =\n        rootNativeControl(controlBinary, command, timeout, telemetry)\n", "    private fun parseControlResult(raw: String, command: String): JsonObject? = parseRootControlResult(raw, command)\n"):
+        if forwarding not in daemon:
+            raise SystemExit("ROOT native control forwarding changed")
+    print("Root native control verified: protocol envelope, request matching, shell path and exit codes")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -723,6 +750,7 @@ def main():
     verify_root_config_json(sources)
     verify_root_config_transforms(sources)
     verify_root_supervisor_config(sources)
+    verify_root_native_control(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

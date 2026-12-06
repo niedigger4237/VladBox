@@ -997,7 +997,7 @@ object RootDaemon {
     }
 
     private val controlBinary get() = File(libDir, "libasteriskd.so")
-    fun status(): String = RootShell.run("${RootShell.q(controlBinary)} status 2>&1", timeoutMs = 5_000).out.trim()
+    fun status(): String = rootNativeStatus(controlBinary)
 
     fun phase(): String? = runCatching {
         val result = control("status", 5000, telemetry = true) ?: return null
@@ -1011,25 +1011,10 @@ object RootDaemon {
     private fun alive(): Boolean =
         RootShell.run("pgrep -x libasteriskd.so >/dev/null", timeoutMs = 3_000).ok
 
-    private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject? {
-        // Startup, teardown, and tether transaction verification must not
-        // queue behind diagnostic telemetry or a busy reusable shell.
-        val response = if (telemetry && command == "status")
-            RootShell.read("${RootShell.q(controlBinary)} status", timeoutMs = timeout)
-        else RootShell.run("${RootShell.q(controlBinary)} $command", timeoutMs = timeout)
-        return runCatching {
-            if (response.code !in listOf(0, 3)) return null
-            parseControlResult(response.out, command)
-        }.getOrNull()
-    }
+    private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject? =
+        rootNativeControl(controlBinary, command, timeout, telemetry)
 
-    private fun parseControlResult(raw: String, command: String): JsonObject? = runCatching {
-        val envelope = com.google.gson.JsonParser.parseString(raw).asJsonObject
-        val version = envelope.get("protocolVersion") ?: return null
-        if (!version.isJsonPrimitive || !version.asJsonPrimitive.isNumber ||
-            version.asString.toIntOrNull() != 2 || envelope.get("requestId")?.asString != command) return null
-        envelope.getAsJsonObject("result")
-    }.getOrNull()
+    private fun parseControlResult(raw: String, command: String): JsonObject? = parseRootControlResult(raw, command)
 
     /**
      * Wait for the native cleanup acknowledgement and disappearance of the control socket.
