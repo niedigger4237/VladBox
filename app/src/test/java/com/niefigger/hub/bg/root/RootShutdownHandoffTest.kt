@@ -105,4 +105,37 @@ class RootShutdownHandoffTest {
             assertNull(snapshot, RootShutdownHandoff.token(response, 123, "tun"))
         }
     }
+
+    @Test fun pendingBootReloadRequiresOwnedHandoffCleanupAndLiveRestartIntent() {
+        for (mode in listOf("tun", "tproxy", "tun2socks", "bpf2socks")) {
+            for (waiting in listOf(false, true)) {
+                val token = (if (waiting) "0100" else "0140") + "0".repeat(126)
+                val intent = if (waiting) "waiting" else "running"
+                val response = ack(marker = "\"nf-handoff:$intent:$token\"", mode = mode)
+                for (pid in listOf(123, 124)) {
+                    val verified = RootShutdownHandoff.waiting(response, pid, mode)
+                    assertEquals(if (pid == 123) waiting else null, verified)
+                    assertEquals(if (pid == 123) token else null,
+                        RootShutdownHandoff.token(response, pid, mode))
+                    for (cleaned in listOf(false, true)) {
+                        for (restart in listOf(false, true)) {
+                            assertEquals(
+                                if (pid == 123 && cleaned && restart) waiting else null,
+                                RootBootAdoptionPolicy.restartWaiting(restart, cleaned, verified)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun reloadShutdownRetryRejectsReplacementEvenAfterValidHandoff() {
+        val response = ack()
+        assertEquals(true, RootShutdownHandoff.waiting(response, 123, "tun"))
+        assertFalse(RootShutdownPolicy.mayRetry(123, 124, false))
+        assertNull(RootShutdownHandoff.waiting(response, 124, "tun"))
+        assertNull(RootBootAdoptionPolicy.restartWaiting(true, false,
+            RootShutdownHandoff.waiting(response, 123, "tun")))
+    }
 }
