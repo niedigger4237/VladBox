@@ -1613,9 +1613,20 @@ def verify_config_builder_entry(sources):
     if sources.get(SOURCE + "fmt/RouteDerivedDnsRules.kt") != route_dns:
         raise SystemExit("Route-derived DNS staging differs from reviewed extraction")
     expected = expected[:begin] + "                appendRouteDerivedDnsRules(\n                    pendingDnsRules, rule, uidList, domainList, isVPN, dnsRouting, bootstrap != null,\n                    enableDnsRouting, useFakeDns, resolvedOutboundTag,\n                ) { pause ->\n                    Logs.w(\"Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(pause)}\")\n                }\n" + expected[end:]
+    # 12.7e4: move effective rule admission, SRS staging and publication as one unit.
+    begin = expected.index("            if (logicalMode.isNotEmpty() || !ruleObj.checkEmpty()) {")
+    end = expected.index("\n        }\n\n        // ROOT TUN kernel bypass", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[8:] if line.startswith("        ") else line for line in original.split("\n"))
+    moved = moved.replace("generateRuleSet(localTags, ruleSets)", "registerRuleSets(localTags, ruleSets)", 1)
+    route_compilation = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.RouteOptions\nimport com.niefigger.hub.SingBoxOptions.RuleSet\nimport com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions\nimport com.niefigger.hub.checkEmpty\nimport com.niefigger.hub.database.RuleEntity\n\n/** Publish an accepted effective route and its local SRS and DNS entries in existing order. */\ninternal fun appendCompiledRouteRule(\n    route: RouteOptions, userDNSRuleList: MutableList<DNSRule_DefaultOptions>,\n    rule: RuleEntity, ruleObj: Rule_DefaultOptions, logicalMode: String,\n    resolvedOutboundTag: String, pendingDnsRules: List<DNSRule_DefaultOptions>,\n    registerRuleSets: (List<String>, MutableList<RuleSet>) -> Unit,\n) {\n    val ruleSets = mutableListOf<RuleSet>()\n" + moved + "\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedRouteCompilation.kt") != route_compilation:
+        raise SystemExit("Managed route compilation differs from reviewed extraction")
+    expected = expected[:begin] + "            appendCompiledRouteRule(\n                route, userDNSRuleList, rule, ruleObj, logicalMode, resolvedOutboundTag,\n                pendingDnsRules, ::generateRuleSet,\n            )" + expected[end:]
+    expected = expected.replace("            val ruleSets = mutableListOf<RuleSet>()\n", "", 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions and route-derived DNS extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS and effective route compilation extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1696,7 +1707,8 @@ def verify_route_regression_registration():
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
     for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest"),
-                       ("main", "RouteDerivedDnsRules"), ("test", "RouteDerivedDnsRulesTest")):
+                       ("main", "RouteDerivedDnsRules"), ("test", "RouteDerivedDnsRulesTest"),
+                       ("main", "ManagedRouteCompilation"), ("test", "ManagedRouteCompilationTest")):
         relative = "com/niefigger/hub/fmt/" + name + ".kt"
         path = "app/src/" + kind + "/java/" + relative
         if not (ROOT / path).is_file() or "- " + path not in workflow:
@@ -1705,7 +1717,7 @@ def verify_route_regression_registration():
             raise SystemExit("Typed Android route source incorrectly assigned to host suite: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview route JVM regression invocation")
-    print("Typed route conditions and route-derived DNS regression registration verified")
+    print("Typed route conditions, route-derived DNS and effective route compilation regression registration verified")
 
 
 def main():

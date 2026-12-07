@@ -547,7 +547,6 @@ fun buildConfig(
                 Logs.w("Skipping routing rule ${rule.id}: no selected application UID is available")
                 continue
             }
-            val ruleSets = mutableListOf<RuleSet>()
             // Commit DNS entries only after the associated traffic rule is accepted.
             val pendingDnsRules = mutableListOf<DNSRule_DefaultOptions>()
             val resolvedOutboundTag = try {
@@ -575,25 +574,10 @@ fun buildConfig(
                 _hack_custom_config = RouteCustomPolicy.clean(rule.config)
             }
 
-            if (logicalMode.isNotEmpty() || !ruleObj.checkEmpty()) {
-                val actionPlan = RouteOutboundPolicy.action(resolvedOutboundTag)
-                ruleObj.outbound = actionPlan.outbound
-                ruleObj.action = actionPlan.action
-                val compiledRule = if (logicalMode.isEmpty()) ruleObj else Rule_DefaultOptions().apply {
-                    _hack_config_map.putAll(LogicalRulePolicy.route(logicalMode, ruleObj.asMap()))
-                }
-                // Register only references in the effective rule, including
-                // nested logical rules and custom prepend/append merges.
-                try {
-                    val localTags = RouteCustomPolicy.localRuleSets(compiledRule.asMap())
-                    if (localTags.isNotEmpty()) generateRuleSet(localTags, ruleSets)
-                } catch (e: Exception) {
-                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: ${e.message}", e)
-                }
-                route.rules.add(compiledRule)
-                route.rule_set.addAll(ruleSets)
-                userDNSRuleList.addAll(pendingDnsRules.filterNot { it.checkEmpty() })
-            }
+            appendCompiledRouteRule(
+                route, userDNSRuleList, rule, ruleObj, logicalMode, resolvedOutboundTag,
+                pendingDnsRules, ::generateRuleSet,
+            )
         }
 
         // ROOT TUN kernel bypass must register its SRS even when no ordinary route rule uses it.
