@@ -1229,6 +1229,25 @@ def verify_root_recovery_delivery_ownership(sources):
     print("ROOT recovery delivery ownership verified: independent power and underlay paths, sole session caller")
 
 
+def verify_root_watch_ownership(sources):
+    """Preserve the single observer subscription and transport call chain."""
+    root = SOURCE + "bg/root/"
+    for name, owner, helper in (
+        ("consumeRootWatchSubscription", "RootServiceObserver.kt", "RootWatchSubscription.kt"),
+        ("readRootWatchLine", "RootWatch.kt", "RootWatchLineReader.kt"),
+    ):
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != {root + owner: 1, root + helper: 1}:
+            raise SystemExit("ROOT watch helper escaped its reviewed owner: " + name + ": " + str(actual))
+    calls = {path: count for path, source in sources.items()
+             if (count := len(re.findall(r"\bRootWatch\s*\.\s*events\s*\(", source)))}
+    if calls != {root + "RootWatchSubscription.kt": 1}:
+        raise SystemExit("ROOT watch transport escaped its subscription: " + str(calls))
+    print("ROOT watch ownership verified: sole observer subscription, transport and frame reader")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1268,6 +1287,7 @@ def main():
     verify_root_daemon_facade(sources)
     verify_recovery_architecture_checkpoint(sources)
     verify_root_recovery_delivery_ownership(sources)
+    verify_root_watch_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
