@@ -71,4 +71,50 @@ class SelectorRoutingPolicyTest {
             assertEquals(expected, names)
         }
     }
+
+    @Test fun hopTagPrecedenceAndIngressSharingMatchOriginalTopology() {
+        for (selector in listOf(false, true)) {
+            for (chainId in listOf(0L, 7L)) {
+                for (lastIndex in 0..3) {
+                    for (index in 0..lastIndex) {
+                        val profileId = 42L
+                        var expected = "c-$chainId-$index-$profileId"
+                        var shared = false
+                        if (index == lastIndex) {
+                            shared = !selector || index != 0
+                            expected = "g-$profileId"
+                        }
+                        if (chainId == 0L && index == 0) expected = "proxy"
+                        if (selector && index == 0) expected = "member"
+                        var nameCalls = 0
+                        val actual = SelectorRoutingPolicy.proposedHopTag(
+                            chainId, index, lastIndex, profileId, selector
+                        ) { nameCalls++; "member" }
+                        assertEquals(expected, actual)
+                        assertEquals(shared, SelectorRoutingPolicy.shareIngress(selector, index, lastIndex))
+                        assertEquals(if (selector && index == 0) 1 else 0, nameCalls)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun repeatedPhysicalProfileKeepsLogicalSelectorEntriesAndSharedIngress() {
+        val names = mutableListOf<String>()
+        val reserved = setOf("proxy", "direct", "bypass", "block")
+        fun tag(chainId: Long, index: Int, lastIndex: Int) =
+            SelectorRoutingPolicy.proposedHopTag(chainId, index, lastIndex, 42L, true) {
+                SelectorRoutingPolicy.allocateName("same", names, reserved)
+            }
+        assertEquals("same", tag(1, 0, 0))
+        assertEquals("same-1", tag(2, 0, 0))
+        assertFalse(SelectorRoutingPolicy.shareIngress(true, 0, 0))
+        assertEquals("same-2", tag(3, 0, 2))
+        assertEquals("c-3-1-42", tag(3, 1, 2))
+        assertEquals("g-42", tag(3, 2, 2))
+        assertEquals("g-42", tag(4, 1, 1))
+        assertTrue(SelectorRoutingPolicy.shareIngress(true, 2, 2))
+        assertTrue(SelectorRoutingPolicy.shareIngress(true, 1, 1))
+        assertEquals(listOf("same", "same-1", "same-2"), names)
+    }
 }

@@ -13,6 +13,17 @@ internal object SelectorRoutingPolicy {
         return name
     }
 
+    /** Selector entries override the ordinary main tag and generated hop tags. */
+    fun proposedHopTag(
+        chainId: Long, index: Int, lastIndex: Int, profileId: Long,
+        selector: Boolean, selectorName: () -> String,
+    ): String = when {
+        selector && index == 0 -> selectorName()
+        chainId == 0L && index == 0 -> "proxy"
+        index == lastIndex -> "g-$profileId"
+        else -> "c-$chainId-$index-$profileId"
+    }
+
     // Share only internal ingress hops; the logical entry identifies a member.
     fun shareIngress(selector: Boolean, index: Int, lastIndex: Int): Boolean =
         index == lastIndex && (!selector || index != 0)

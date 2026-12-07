@@ -325,40 +325,21 @@ fun buildConfig(
                     proxyEntity.copy().putBean(sourceBean.clone()) else proxyEntity
                 val bean = runtimeProfile.requireBean()
 
-                // tagOut: v2ray outbound tag for a profile
-                // profile2 (in) (global)   tag g-(id)
-                // profile1                 tag (chainTag)-(id)
-                // profile0 (out)           tag (chainTag)-(id) / single: "proxy"
-                var tagOut = "$chainTag-$index-${proxyEntity.id}"
-
-                // needGlobal: can only contain one?
-                var needGlobal = false
-
-                // first profile set as global
+                val needGlobal = SelectorRoutingPolicy.shareIngress(buildSelector, index, profileList.lastIndex)
                 if (index == profileList.lastIndex) {
-                    // Each selector member needs its own logical entry/counter,
-                    // even if it resolves to the same single physical hop.
-                    needGlobal = SelectorRoutingPolicy.shareIngress(buildSelector, index, profileList.lastIndex)
-                    tagOut = "g-" + proxyEntity.id
                     bypassDNSBeans += proxyEntity.requireBean()
                 }
-
-                // last profile set as "proxy"
-                if (chainId == 0L && index == 0) {
-                    tagOut = TAG_PROXY
-                }
-
-                // selector human readable name
-                if (buildSelector && index == 0) {
-                    tagOut = SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,
+                val proposedTag = SelectorRoutingPolicy.proposedHopTag(
+                    chainId, index, profileList.lastIndex, proxyEntity.id, buildSelector
+                ) {
+                    SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,
                         setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
                 }
-
 
                 // A shared first hop may already have a different tag (for example
                 // "proxy" or a selector name). Link to the actual existing tag.
                 val reusedTag = if (needGlobal) globalOutbounds[proxyEntity.id] else null
-                tagOut = ServerResolverPolicy.effectiveHopTag(tagOut, reusedTag)
+                val tagOut = ServerResolverPolicy.effectiveHopTag(proposedTag, reusedTag)
 
                 if (collectChainTraffic) {
                     // Record the effective tag even when an ingress is reused
