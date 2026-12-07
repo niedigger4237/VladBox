@@ -1018,11 +1018,20 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     for label, begin, end in (
         ("native absence probe", "    private fun alive()", "    private fun control("),
         ("private runtime preparation", "    internal fun preparePrivateRuntime()", "    @Synchronized\n    private fun shutdownVerified("),
-        ("verified stop, retry, recovery, restore and handoff", "    @Synchronized\n    private fun shutdownVerified(", None),
     ):
         if region(sources[path], begin, end) != region(checkpoint, begin, end):
             raise SystemExit("ROOT lifecycle checkpoint changed: " + label)
-    print("Root daemon lifecycle checkpoint verified: port admission, runtime preparation and full shutdown/recovery boundary")
+    shutdown_tail = region(checkpoint, "    @Synchronized\n    private fun shutdownVerified(")
+    shutdown_start = shutdown_tail.index("        val evidencePath = statePath\n")
+    shutdown_end = shutdown_tail.index("    }\n\n    /** Read-only discovery of a live process independent of profile/snapshot freshness.", shutdown_start)
+    shutdown_body = "\n".join(line[4:] if line else line for line in shutdown_tail[shutdown_start:shutdown_end].split("\n")).replace("!= OWNER", "!= owner")
+    expected_shutdown = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.ktx.Logs\n\n/** Called synchronously under RootDaemon's shutdown monitor, after boot fencing and worker teardown. */\ninternal fun RootDaemon.verifyRootSupervisorShutdown(\n    forStartup: Boolean, bootOnly: Boolean, expectedSupervisorPid: Int?,\n    expectedMode: String?, handoff: ((JsonObject) -> Unit)?, owner: String,\n    control: (String, Long) -> JsonObject?, clearAppTetherRules: () -> Boolean,\n): Boolean {\n" + shutdown_body + "}\n"
+    if sources.get(SOURCE + "bg/root/RootVerifiedShutdown.kt", "") != expected_shutdown:
+        raise SystemExit("ROOT verified native shutdown changed beyond reviewed extraction")
+    expected_tail = shutdown_tail[:shutdown_start] + "        return verifyRootSupervisorShutdown(forStartup, bootOnly, expectedSupervisorPid,\n            expectedMode, handoff, OWNER, { command, timeout -> control(command, timeout) }, ::clearAppTetherRules)\n" + shutdown_tail[shutdown_end:]
+    if region(sources[path], "    @Synchronized\n    private fun shutdownVerified(") != expected_tail:
+        raise SystemExit("ROOT synchronized shutdown, retry, recovery, restore or handoff boundary changed")
+    print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop and unchanged shutdown/recovery ownership")
 
 
 def main():
