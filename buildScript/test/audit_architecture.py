@@ -1176,6 +1176,22 @@ def verify_recovery_architecture_checkpoint(sources):
     print("Recovery architecture checkpoint verified: fourteen app sources and two native cleanup scripts")
 
 
+def verify_root_recovery_delivery_ownership(sources):
+    """Reject independent production callers of the reviewed recovery delivery helpers."""
+    owner = SOURCE + "bg/proto/RootProxyInstance.kt"
+    for name, filename in (
+        ("deliverRootRecoveryPowerHint", "RootRecoveryPowerDelivery.kt"),
+        ("deliverRootUnderlayRecoveryHint", "RootUnderlayRecoveryDelivery.kt"),
+    ):
+        helper = SOURCE + "bg/proto/" + filename
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != {owner: 1, helper: 1}:
+            raise SystemExit("ROOT recovery delivery escaped its session owner: " + name + ": " + str(actual))
+    print("ROOT recovery delivery ownership verified: independent power and underlay paths, sole session caller")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1214,6 +1230,7 @@ def main():
     verify_root_lifecycle_call_ownership(sources)
     verify_root_daemon_facade(sources)
     verify_recovery_architecture_checkpoint(sources)
+    verify_root_recovery_delivery_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
