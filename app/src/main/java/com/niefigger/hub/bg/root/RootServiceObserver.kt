@@ -4,17 +4,14 @@ import android.os.SystemClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Exactly one observer per app-owned ROOT session. Native policy remains the
@@ -78,27 +75,9 @@ internal class RootServiceObserver(
 
         var retryMs = RootWatchRetryPolicy.MIN_RETRY_MS
         while (currentCoroutineContext().isActive) {
-            var received = false
             val watchStarted = SystemClock.elapsedRealtime()
-            coroutineScope {
-                val events = RootWatch.events(binary, pid, mode).produceIn(this)
-                try {
-                    while (true) {
-                        val next = withTimeoutOrNull(if (received) RootWatchRetryPolicy.QUIET_TIMEOUT_MS else RootWatchRetryPolicy.INITIAL_TIMEOUT_MS) {
-                            events.receiveCatching().getOrNull()
-                        } ?: break
-                        // Watch is a hint for terminal states. Only separate
-                        // status observations can confirm a crash.
-                        val health = next.forObserver(serviceControlArmed)
-                        if (health == RootHealth.ABSENT || health == RootHealth.FAILED) break
-                        received = true
-                        confirmation.reset()
-                        publish(health)
-                    }
-                } finally {
-                    events.cancel()
-                }
-            }
+            val received = consumeRootWatchSubscription(binary, pid, mode, serviceControlArmed,
+                confirmation, ::publish)
             val duration = SystemClock.elapsedRealtime() - watchStarted
             if (checkStatus()) return
             retryMs = RootWatchRetryPolicy.retryAfter(retryMs, received, duration, serviceControlArmed)

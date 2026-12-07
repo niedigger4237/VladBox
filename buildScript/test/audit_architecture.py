@@ -1166,6 +1166,19 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/RootServiceObserver.kt":
+            start = "            var received = false\n            val watchStarted = SystemClock.elapsedRealtime()\n"
+            begin = expected.index(start)
+            finish = expected.index("            val duration = SystemClock.elapsedRealtime() - watchStarted\n", begin)
+            block = expected[begin:finish]
+            moved = "\n".join(line[8:] if line else line for line in block[len(start):].split("\n"))
+            subscription = "package com.niefigger.hub.bg.root\n\nimport kotlinx.coroutines.coroutineScope\nimport kotlinx.coroutines.flow.produceIn\nimport kotlinx.coroutines.withTimeoutOrNull\nimport java.io.File\n\n/** Consume a single watch subscription within the caller's existing observer job. */\ninternal suspend fun consumeRootWatchSubscription(\n    binary: File, pid: Int, mode: String, serviceControlArmed: Boolean,\n    confirmation: RootHealthConfirmation, publish: suspend (RootHealth) -> Unit,\n): Boolean {\n    var received = false\n" + moved + "    return received\n}\n"
+            if sources.get(SOURCE + "bg/root/RootWatchSubscription.kt", "") != subscription:
+                raise SystemExit("ROOT watch subscription changed beyond reviewed extraction")
+            expected = expected[:begin] + "            val watchStarted = SystemClock.elapsedRealtime()\n            val received = consumeRootWatchSubscription(binary, pid, mode, serviceControlArmed,\n                confirmation, ::publish)\n" + expected[finish:]
+            expected = expected.replace("import kotlinx.coroutines.coroutineScope\n", "")
+            expected = expected.replace("import kotlinx.coroutines.flow.produceIn\n", "")
+            expected = expected.replace("import kotlinx.coroutines.withTimeoutOrNull\n", "")
         elif relative == "bg/root/RootWatch.kt":
             decoder_start = expected.index("/** asteriskd v2.3.2, control protocol 2.")
             policy_start = expected.index("/** Retry policy: an initial snapshot alone")

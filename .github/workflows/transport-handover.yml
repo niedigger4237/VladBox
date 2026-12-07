@@ -64,6 +64,7 @@ on:
       - app/src/test/java/com/niefigger/hub/bg/root/BootInputRevisionTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunNetworkMonitor.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootServiceObserver.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootWatchSubscription.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatch.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchDecoder.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchRetryPolicy.kt
