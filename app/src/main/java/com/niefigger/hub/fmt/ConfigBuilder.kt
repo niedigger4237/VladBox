@@ -713,24 +713,7 @@ fun buildConfig(
         // through Direct DNS. Unused lines must never alter query routing.
         dnsServers.remoteHostname?.let { domainListDNSDirectForce.add("full:$it") }
 
-        // ---- DNS servers: sing-box >= 1.12 format (legacy format removed in 1.14) ----
-        dns.servers.add(DNSServerOptions().apply {
-            type = "local"
-            tag = "dns-local"
-        })
-
-        if (bootstrap != null) dns.servers.add(BootstrapDnsPolicy.options(bootstrap))
-        dns.servers.add(buildDnsServer(
-            dnsServers.direct, "dns-direct",
-            if (bootstrap == null) "dns-local" else "dns-bootstrap"
-        ))
-
-        // Direct Only and URL tests have no managed Remote DNS server.
-        dnsServers.remote?.let { remote ->
-            dns.servers.add(buildDnsServer(remote, "dns-remote", "dns-direct").apply {
-                detour = TAG_PROXY
-            })
-        }
+        appendManagedDnsServers(dns, dnsServers, bootstrap)
 
         dns.final_ = dnsRouting.finalServer
         // Keep the global DNS strategy; matching rules need no duplicate override.

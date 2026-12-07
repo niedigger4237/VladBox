@@ -3,6 +3,7 @@ package com.niefigger.hub.fmt
 import java.net.IDN
 import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
+import com.niefigger.hub.SingBoxOptions.DNSOptions
 
 /** Managed DNS uses typed sing-box transports. */
 internal object DnsServerAddress {
@@ -85,3 +86,27 @@ internal fun buildDnsServer(parsed: DnsServerAddress.Parsed, tag: String, resolv
         interface_ = parsed.interfaceName
         if (parsed.host != null && !parsed.literal) domain_resolver = resolver
     }
+
+/** Append typed Modern DNS servers in dependency order; no settings or network reads. */
+internal fun appendManagedDnsServers(
+    dns: DNSOptions, dnsServers: DnsRoutingPolicy.Servers, bootstrap: BootstrapDnsPolicy.Server?,
+) {
+    // ---- DNS servers: sing-box >= 1.12 format (legacy format removed in 1.14) ----
+    dns.servers.add(DNSServerOptions().apply {
+        type = "local"
+        tag = "dns-local"
+    })
+
+    if (bootstrap != null) dns.servers.add(BootstrapDnsPolicy.options(bootstrap))
+    dns.servers.add(buildDnsServer(
+        dnsServers.direct, "dns-direct",
+        if (bootstrap == null) "dns-local" else "dns-bootstrap"
+    ))
+
+    // Direct Only and URL tests have no managed Remote DNS server.
+    dnsServers.remote?.let { remote ->
+        dns.servers.add(buildDnsServer(remote, "dns-remote", "dns-direct").apply {
+            detour = TAG_PROXY
+        })
+    }
+}

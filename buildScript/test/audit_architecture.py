@@ -1544,9 +1544,21 @@ def verify_config_builder_entry(sources):
     dns_policy = dns_policy.replace("internal object DnsRuleStrategy {\n", "internal object DnsRuleStrategy {\n" + "    /** Explicit settings take precedence; unknown automatic modes inherit core defaults. */\n    fun globalStrategy(configured: String, ipv6Mode: Int): String? {\n        val s = configured.takeUnless { it == \"auto\" }.orEmpty()\n        if (s.isNotEmpty()) {\n            return s\n        }\n        return when (ipv6Mode) {\n            IPv6Mode.DISABLE -> \"ipv4_only\"\n            IPv6Mode.ENABLE -> \"prefer_ipv4\"\n            IPv6Mode.PREFER -> \"prefer_ipv6\"\n            IPv6Mode.ONLY -> \"ipv6_only\"\n            else -> null\n        }\n    }\n\n", 1)
     if sources.get(dns_path) != dns_policy:
         raise SystemExit("Global DNS strategy differs from reviewed extraction")
+    # 12.7d3: move typed DNS server assembly without changing dependency order.
+    begin = expected.index("        // ---- DNS servers:")
+    end = expected.index("        dns.final_ = dnsRouting.finalServer", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[4:] if line else line for line in original.rstrip().split("\n")) + "\n"
+    server_path = SOURCE + "fmt/DnsServerFmt.kt"
+    server_fmt = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + server_path)
+    server_fmt = server_fmt.replace("import com.niefigger.hub.SingBoxOptions.DNSServerOptions\n", "import com.niefigger.hub.SingBoxOptions.DNSServerOptions\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\n", 1)
+    server_fmt += "\n/** Append typed Modern DNS servers in dependency order; no settings or network reads. */\ninternal fun appendManagedDnsServers(\n    dns: DNSOptions, dnsServers: DnsRoutingPolicy.Servers, bootstrap: BootstrapDnsPolicy.Server?,\n) {\n" + moved + "}\n"
+    if sources.get(server_path) != server_fmt:
+        raise SystemExit("Managed DNS server assembly differs from reviewed extraction")
+    expected = expected[:begin] + "        appendManagedDnsServers(dns, dnsServers, bootstrap)\n\n" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy and server assembly extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
