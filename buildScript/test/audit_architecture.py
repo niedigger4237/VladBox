@@ -1172,6 +1172,21 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/RootTunNetworkMonitor.kt":
+            for before, after in (
+                ("    private var candidate: RootDaemon.DownstreamSnapshot? = null\n    private var candidateSince = 0L\n", "    private val confirmation = RootDownstreamConfirmation<RootDaemon.DownstreamSnapshot>(CONFIRM_MS)\n"),
+                ("    private var candidateEpoch = -1L\n", ""),
+                ("        if (candidateEpoch != epoch) {\n            candidate = null\n            candidateEpoch = epoch\n        }\n", "        confirmation.enterEpoch(epoch)\n"),
+                ("        if (candidate?.requiresRestart(mode, observed) != false) {\n            // A transient interface/address change must not cause a restart.\n            candidate = observed\n            candidateSince = SystemClock.elapsedRealtime()\n            request(\"confirm downstream change\", CONFIRM_MS)\n            return\n        }\n        val remaining = CONFIRM_MS - (SystemClock.elapsedRealtime() - candidateSince)\n        if (remaining > 0) {\n            request(\"confirm downstream change\", remaining)\n            return\n        }\n        candidate = null\n", "        val remaining = confirmation.remaining(observed, { candidate, next ->\n            candidate.requiresRestart(mode, next)\n        }, SystemClock::elapsedRealtime)\n        if (remaining != null) {\n            request(\"confirm downstream change\", remaining)\n            return\n        }\n"),
+            ):
+                if expected.count(before) != 1:
+                    raise SystemExit("ROOT downstream confirmation boundary missing")
+                expected = expected.replace(before, after)
+            if expected.count("candidate = null") != 4:
+                raise SystemExit("ROOT downstream confirmation reset boundary changed")
+            expected = expected.replace("candidate = null", "confirmation.reset()")
+            if sources.get(SOURCE + "bg/root/RootDownstreamConfirmation.kt", "") != "package com.niefigger.hub.bg.root\n\n/** Worker-owned stable downstream confirmation; no scheduling, ROOT I/O or lifecycle mutation. */\ninternal class RootDownstreamConfirmation<T : Any>(private val confirmMs: Long) {\n    private var candidate: T? = null\n    private var candidateSince = 0L\n    private var candidateEpoch = -1L\n\n    fun enterEpoch(epoch: Long) {\n        if (candidateEpoch != epoch) {\n            reset()\n            candidateEpoch = epoch\n        }\n    }\n\n    fun reset() {\n        candidate = null\n    }\n\n    /** Positive delay until another observation; null means confirmed. */\n    fun remaining(observed: T, requiresRestart: (T, T) -> Boolean, now: () -> Long): Long? {\n        if (candidate?.let { requiresRestart(it, observed) } != false) {\n            // A transient interface/address change must not cause a restart.\n            candidate = observed\n            candidateSince = now()\n            return confirmMs\n        }\n        val remaining = confirmMs - (now() - candidateSince)\n        if (remaining > 0) return remaining\n        reset()\n        return null\n    }\n}\n":
+                raise SystemExit("ROOT downstream confirmation changed beyond reviewed extraction")
         elif relative == "bg/root/RootServiceObserver.kt":
             start = "            var received = false\n            val watchStarted = SystemClock.elapsedRealtime()\n"
             begin = expected.index(start)

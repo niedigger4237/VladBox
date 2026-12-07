@@ -63,6 +63,7 @@ on:
       - app/src/test/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/BootInputRevisionTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunNetworkMonitor.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootDownstreamConfirmation.kt
       - app/src/main/java/com/niefigger/hub/bg/root/TetherNetworkMonitor.kt
       - app/src/main/java/com/niefigger/hub/bg/root/TetherVpn.kt
       - app/src/main/java/com/niefigger/hub/bg/root/TetherCrashWatchdog.kt
@@ -81,6 +82,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherHealthGate.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherIdentity.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootTetherHealthGateTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootDownstreamConfirmationTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootTetherIdentityTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootTetherRestartTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunForwarding.kt

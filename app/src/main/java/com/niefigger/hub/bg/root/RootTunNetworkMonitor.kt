@@ -27,8 +27,7 @@ internal class RootTunNetworkMonitor(
     @Volatile private var closed = false
     @Volatile private var restartPending = false
     private val healthGate = RootTetherHealthGate(initialHealth)
-    private var candidate: RootDaemon.DownstreamSnapshot? = null
-    private var candidateSince = 0L
+    private val confirmation = RootDownstreamConfirmation<RootDaemon.DownstreamSnapshot>(CONFIRM_MS)
 
     companion object {
         // A previous session may still be unwinding a bounded root command.
@@ -70,7 +69,6 @@ internal class RootTunNetworkMonitor(
         !closed && supervisorPid > 0 && RootDaemon.startedSupervisorPid == supervisorPid &&
             RootDaemon.appliedDownstreams === applied
 
-    private var candidateEpoch = -1L
     private var requestId = 0L
 
     private fun canReconcile(epoch: Long): Boolean =
@@ -95,7 +93,7 @@ internal class RootTunNetworkMonitor(
             }
             if (accepted && !restartPending) {
                 try { reconcile(reason, epoch) } catch (e: Exception) {
-                    candidate = null
+                    confirmation.reset()
                     Logs.w(e)
                 }
             }
@@ -105,12 +103,9 @@ internal class RootTunNetworkMonitor(
     private fun reconcile(reason: String, epoch: Long) {
         // Cached observer state avoids ROOT calls while Waiting; fresh status
         // is still mandatory before mutation or a restart.
-        if (candidateEpoch != epoch) {
-            candidate = null
-            candidateEpoch = epoch
-        }
+        confirmation.enterEpoch(epoch)
         if (!freshRunning(epoch)) {
-            candidate = null
+            confirmation.reset()
             return
         }
         val observed = RootDaemon.resolveDownstreams(
@@ -118,27 +113,21 @@ internal class RootTunNetworkMonitor(
             allowIdleFastPath = applied.names.isEmpty(),
         )
         if (!canReconcile(epoch)) {
-            candidate = null
+            confirmation.reset()
             return
         }
         RootDaemon.reconcileTetherRules(mode, applied, observed, supervisorPid)
         if (observed == null || !applied.requiresRestart(mode, observed)) {
-            candidate = null
+            confirmation.reset()
             return
         }
-        if (candidate?.requiresRestart(mode, observed) != false) {
-            // A transient interface/address change must not cause a restart.
-            candidate = observed
-            candidateSince = SystemClock.elapsedRealtime()
-            request("confirm downstream change", CONFIRM_MS)
-            return
-        }
-        val remaining = CONFIRM_MS - (SystemClock.elapsedRealtime() - candidateSince)
-        if (remaining > 0) {
+        val remaining = confirmation.remaining(observed, { candidate, next ->
+            candidate.requiresRestart(mode, next)
+        }, SystemClock::elapsedRealtime)
+        if (remaining != null) {
             request("confirm downstream change", remaining)
             return
         }
-        candidate = null
         // Do not undo a stop initiated by asteriskd's own service-control policy.
         if (!freshRunning(epoch)) return
         when (RootDaemon.tryRefreshTether(mode, applied, observed)) {
