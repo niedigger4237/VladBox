@@ -63,4 +63,46 @@ class RootShutdownHandoffTest {
         org.junit.Assert.assertEquals("NF_SERVICE_HANDOFF=$token ", RootShutdownHandoff.launchEnvironment(token))
         org.junit.Assert.assertTrue(runCatching { RootShutdownHandoff.launchEnvironment("invalid; start --config") }.isFailure)
     }
+
+    @Test fun waitingCycleFailureMayBeInheritedButRunningFailureCannot() {
+        val waitingToken = "0100" + "0".repeat(126)
+        val runningToken = "0140" + "0".repeat(126)
+        val waiting = ack(marker = "\"nf-handoff:waiting:$waitingToken\"")
+        val running = ack(marker = "\"nf-handoff:running:$runningToken\"")
+        for (response in listOf(waiting, running)) {
+            response.getAsJsonObject("snapshot").add("error",
+                JsonParser.parseString("""{"code":"child-exited"}"""))
+        }
+        assertEquals(true, RootShutdownHandoff.waiting(waiting, 123, "tun"))
+        assertEquals(waitingToken, RootShutdownHandoff.token(waiting, 123, "tun"))
+        assertNull(RootShutdownHandoff.waiting(running, 123, "tun"))
+        assertNull(RootShutdownHandoff.token(running, 123, "tun"))
+        running.getAsJsonObject("snapshot").add("error", com.google.gson.JsonNull.INSTANCE)
+        assertEquals(false, RootShutdownHandoff.waiting(running, 123, "tun"))
+    }
+
+    @Test fun malformedVersionedMarkersNeverYieldWaitingOrToken() {
+        val valid = "0100" + "a".repeat(126)
+        for (marker in listOf(
+            "nf-handoff:waiting:", "nf-handoff:waiting:$valid:extra",
+            "nf-handoff:waiting:" + valid.dropLast(1),
+            "nf-handoff:waiting:" + valid.uppercase(),
+            "nf-handoff:waiting:02" + "0".repeat(128),
+            "nf-handoff:unknown:$valid"
+        )) {
+            val response = ack(marker = "\"$marker\"")
+            assertNull(marker, RootShutdownHandoff.waiting(response, 123, "tun"))
+            assertNull(marker, RootShutdownHandoff.token(response, 123, "tun"))
+        }
+    }
+
+    @Test fun absentOrMalformedSnapshotNeverAuthorizesHandoff() {
+        val token = "0100" + "0".repeat(126)
+        for (snapshot in listOf("null", "[]", "true", "{}", """{"owner":"asteriskbox","mode":"tun","phase":"stopped","supervisorPid":null}""")) {
+            val response = JsonParser.parseString(
+                """{"code":"ok","snapshot":$snapshot,"message":"nf-handoff:waiting:$token"}""").asJsonObject
+            assertNull(snapshot, RootShutdownHandoff.waiting(response, 123, "tun"))
+            assertNull(snapshot, RootShutdownHandoff.token(response, 123, "tun"))
+        }
+    }
 }

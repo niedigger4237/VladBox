@@ -65,6 +65,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootPendingBootOwner.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShutdownPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShutdownHandoff.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootShutdownHandoffTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootInputs.kt
       - app/src/main/java/com/niefigger/hub/bg/root/BootInputRevision.kt

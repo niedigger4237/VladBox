@@ -192,6 +192,18 @@ int main(void) {
     expect(nf_handoff_decision(ASTERISKD_PHASE_RUNNING, 0,0,1,0,0,0,0,0,0), NULL);
     expect(nf_handoff_decision(ASTERISKD_PHASE_COUNT, 0,1,1,0,0,0,0,0,0), NULL);
     expect(nf_handoff_decision(ASTERISKD_PHASE_RUNNING, 1,1,1,0,0,1,0,0,0), NULL);
+    /* Fatal or unauthorized reactors never grant handoff, regardless of
+     * a queued START or an already accepted policy STOP. */
+    for (int phase = ASTERISKD_PHASE_VALIDATING; phase < ASTERISKD_PHASE_COUNT; ++phase) {
+        for (int desired = 0; desired <= 1; ++desired) {
+            expect(nf_handoff_decision(phase, desired,0,1,1,1,1,1,1,0), NULL);
+            expect(nf_handoff_decision(phase, desired,1,1,1,1,1,1,1,1), NULL);
+        }
+    }
+    /* A resident stopped cycle with no authorized queued START must not
+     * turn the former desired-running state into an ordinary fresh start. */
+    expect(nf_handoff_decision(ASTERISKD_PHASE_STOPPED, 1,1,0,0,0,0,1,1,0), NULL);
+    expect(nf_handoff_decision(ASTERISKD_PHASE_STOPPED, 0,1,0,0,0,0,1,1,0), waiting);
     snapshot_tests();
 #ifdef NF_REAL_ASTERISKD
     policy_replay_tests();

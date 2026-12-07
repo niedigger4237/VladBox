@@ -72,4 +72,12 @@ class RootBootAdoptionPolicyTest {
         assertEquals(true, RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, true))
         assertNull(RootBootAdoptionPolicy.waiting(RootHealth.CYCLE_FAILED, false))
     }
+
+    @Test fun reloadAdmissionRequiresAllCleanupAndRestartEvidence() {
+        for (requested in listOf(false, true))
+            for (cleaned in listOf(false, true))
+                for (waiting in listOf(null, false, true))
+                    assertEquals(if (requested && cleaned) waiting else null,
+                        RootBootAdoptionPolicy.restartWaiting(requested, cleaned, waiting))
+    }
 }
