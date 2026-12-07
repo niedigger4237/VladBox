@@ -29,6 +29,7 @@ kotlin {
             // Pure Modern DNS policies: no Android SDK or native compilation.
             kotlin.include("com/niefigger/hub/bg/UpstreamDnsSnapshot.kt")
             kotlin.include("com/niefigger/hub/bg/NetworkTransitionPolicy.kt")
+            kotlin.include("com/niefigger/hub/bg/VpnNetworkRefreshPolicy.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootSystemDnsPolicy.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootNativeDnsCachePolicy.kt")
             kotlin.include("com/niefigger/hub/fmt/RouteDnsChoice.kt")
@@ -109,6 +110,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/bg/root/RootUnderlayAdmissionTest.kt")
             kotlin.include("com/niefigger/hub/bg/UpstreamDnsSnapshotTest.kt")
             kotlin.include("com/niefigger/hub/bg/NetworkTransitionPolicyTest.kt")
+            kotlin.include("com/niefigger/hub/bg/VpnNetworkRefreshPolicyTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootSystemDnsPolicyTest.kt")
             kotlin.include("com/niefigger/hub/bg/root/RootNativeDnsCachePolicyTest.kt")
             kotlin.include("com/niefigger/hub/fmt/RouteDnsChoiceTest.kt")
@@ -170,6 +172,7 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.bg.root.RootUnderlay*Test")
         includeTestsMatching("com.niefigger.hub.bg.UpstreamDnsSnapshotTest")
         includeTestsMatching("com.niefigger.hub.bg.NetworkTransitionPolicyTest")
+        includeTestsMatching("com.niefigger.hub.bg.VpnNetworkRefreshPolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.root.RootSystemDnsPolicyTest")
         includeTestsMatching("com.niefigger.hub.bg.root.RootNativeDnsCachePolicyTest")
         includeTestsMatching("com.niefigger.hub.fmt.RouteDnsChoiceTest")

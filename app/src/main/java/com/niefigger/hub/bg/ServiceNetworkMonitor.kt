@@ -37,11 +37,12 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     var pendingPhysicalRefresh = false
     var refreshRevision = 0L
     fun invalidateDiskScope() {
-        if (owner.profile.type == ProxyEntity.TYPE_CONFIG || owner.profile.isRawCoreConfig()) return
         // Embedded VPN still uses an immutable app-captured scope.
         // ROOT native DNS cache validates network changes in the core;
         // do not rotate its manual-clear generation on handover.
-        if (ordinaryVpn && DataStore.dnsCacheStorage == "persistent") {
+        if (VpnNetworkRefreshPolicy.invalidateDiskScope(
+                owner.profile.type == ProxyEntity.TYPE_CONFIG,
+                { owner.profile.isRawCoreConfig() }, ordinaryVpn, { DataStore.dnsCacheStorage })) {
             DataStore.dnsCacheGeneration = java.util.UUID.randomUUID().toString()
         }
     }
@@ -158,12 +159,13 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                     // A persistent database has an immutable scope marker for
                     // its lifetime. Do not write answers from the new network
                     // under the old scope, even after clearing the DNS cache.
-                    val persistentCacheRequested = DataStore.dnsCacheStorage == "persistent" &&
-                        !owner.profile.isRawCoreConfig() && owner.profile.type != ProxyEntity.TYPE_CONFIG
-                    val refreshInPlace = DataStore.vpnInPlaceNetworkRefresh &&
-                        !persistentCacheRequested &&
-                        !owner.profile.isRawCoreConfig() &&
-                        owner.config.externalIndex.all { it.chain.isEmpty() }
+                    val persistentCacheRequested = VpnNetworkRefreshPolicy.persistentCacheRequested(
+                        DataStore.dnsCacheStorage, { owner.profile.isRawCoreConfig() },
+                        { owner.profile.type == ProxyEntity.TYPE_CONFIG })
+                    val refreshInPlace = VpnNetworkRefreshPolicy.canRefreshInPlace(
+                        DataStore.vpnInPlaceNetworkRefresh, persistentCacheRequested,
+                        { owner.profile.isRawCoreConfig() },
+                        { owner.config.externalIndex.all { it.chain.isEmpty() } })
                     if (refreshInPlace && embedded != null) {
                         try {
                             val physicalRefresh = pendingPhysicalRefresh

@@ -438,6 +438,20 @@ def reconstruct_network_transition_policy(expected, sources):
     return expected
 
 
+def reconstruct_vpn_network_refresh_policy(expected, sources):
+    """Preserve original cache invalidation and refresh admission predicates."""
+    for before, after in (
+        ("        if (owner.profile.type == ProxyEntity.TYPE_CONFIG || owner.profile.isRawCoreConfig()) return\n        // Embedded VPN still uses an immutable app-captured scope.\n        // ROOT native DNS cache validates network changes in the core;\n        // do not rotate its manual-clear generation on handover.\n        if (ordinaryVpn && DataStore.dnsCacheStorage == \"persistent\") {", "        // Embedded VPN still uses an immutable app-captured scope.\n        // ROOT native DNS cache validates network changes in the core;\n        // do not rotate its manual-clear generation on handover.\n        if (VpnNetworkRefreshPolicy.invalidateDiskScope(\n                owner.profile.type == ProxyEntity.TYPE_CONFIG,\n                { owner.profile.isRawCoreConfig() }, ordinaryVpn, { DataStore.dnsCacheStorage })) {"),
+        ("                    val persistentCacheRequested = DataStore.dnsCacheStorage == \"persistent\" &&\n                        !owner.profile.isRawCoreConfig() && owner.profile.type != ProxyEntity.TYPE_CONFIG\n                    val refreshInPlace = DataStore.vpnInPlaceNetworkRefresh &&\n                        !persistentCacheRequested &&\n                        !owner.profile.isRawCoreConfig() &&\n                        owner.config.externalIndex.all { it.chain.isEmpty() }", "                    val persistentCacheRequested = VpnNetworkRefreshPolicy.persistentCacheRequested(\n                        DataStore.dnsCacheStorage, { owner.profile.isRawCoreConfig() },\n                        { owner.profile.type == ProxyEntity.TYPE_CONFIG })\n                    val refreshInPlace = VpnNetworkRefreshPolicy.canRefreshInPlace(\n                        DataStore.vpnInPlaceNetworkRefresh, persistentCacheRequested,\n                        { owner.profile.isRawCoreConfig() },\n                        { owner.config.externalIndex.all { it.chain.isEmpty() } })"),
+    ):
+        if expected.count(before) != 1:
+            raise SystemExit("VPN network refresh policy boundary missing")
+        expected = expected.replace(before, after)
+    if sources.get(SOURCE + "bg/VpnNetworkRefreshPolicy.kt", "") != "package com.niefigger.hub.bg\n\n/** Admission only. The session owner retains generation updates, native refresh and restart. */\ninternal object VpnNetworkRefreshPolicy {\n    // Preserve the original short-circuit order of profile and settings reads.\n    inline fun invalidateDiskScope(\n        configProfile: Boolean, rawConfig: () -> Boolean, ordinaryVpn: Boolean,\n        storage: () -> String?,\n    ): Boolean =\n        !configProfile && !rawConfig() && ordinaryVpn && storage() == \"persistent\"\n\n    inline fun persistentCacheRequested(\n        storage: String?, rawConfig: () -> Boolean, configProfile: () -> Boolean,\n    ): Boolean =\n        storage == \"persistent\" && !rawConfig() && !configProfile()\n\n    inline fun canRefreshInPlace(\n        enabled: Boolean, persistentCacheRequested: Boolean,\n        rawConfig: () -> Boolean, noExternalChains: () -> Boolean,\n    ): Boolean =\n        enabled && !persistentCacheRequested && !rawConfig() && noExternalChains()\n}\n":
+        raise SystemExit("VPN network refresh policy changed beyond reviewed extraction")
+    return expected
+
+
 def verify_network_observation_boundary(sources):
     """Preserve the session-scoped observer and all existing teardown paths."""
     path = SOURCE + "bg/BaseService.kt"
@@ -450,6 +464,7 @@ def verify_network_observation_boundary(sources):
     moved = moved.replace("suspend fun preInit()", "internal suspend fun BaseService.Interface.startNetworkObservation()", 1)
     expected = "package com.niefigger.hub.bg\n\nimport android.net.Network\nimport android.net.NetworkCapabilities\nimport android.os.Build\nimport android.os.Handler\nimport android.os.Looper\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.proto.isRawCoreConfig\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.utils.DefaultNetworkListener\nimport kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext\n\n/** Observe the upstream for the current service session; lifecycle ownership stays in BaseService. */\n" + moved + "\n"
     expected = reconstruct_network_transition_policy(expected, sources)
+    expected = reconstruct_vpn_network_refresh_policy(expected, sources)
     if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
@@ -1195,6 +1210,7 @@ def verify_recovery_architecture_checkpoint(sources):
             expected = reconstruct_root_proxy_recovery(expected, sources)
         elif relative == "bg/ServiceNetworkMonitor.kt":
             expected = reconstruct_network_transition_policy(expected, sources)
+            expected = reconstruct_vpn_network_refresh_policy(expected, sources)
         elif relative == "bg/root/TetherCrashWatchdog.kt":
             record_start = expected.index("    fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,\n")
             record_end = expected.index("    /** Old watcher holds this lock for its whole lifetime. Do not race it. */", record_start)
