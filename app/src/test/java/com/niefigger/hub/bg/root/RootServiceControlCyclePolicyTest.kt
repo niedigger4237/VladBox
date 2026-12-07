@@ -41,4 +41,43 @@ class RootServiceControlCyclePolicyTest {
             assertFalse(config, RootServiceControlCyclePolicy.requiresFullCycle(true, false, config))
         }
     }
+
+    @Test fun retainedCycleAdmissionAndUnderlayRefillStaySeparated() {
+        val change = RootUnderlayIdentity.Change(
+            RootUnderlayState.Present(101L, "rmnet_data1"),
+            RootUnderlayState.Present(202L, "rmnet_data1")
+        )
+        val vless = """{"outbounds":[{"type":"vless"}]}"""
+        val general = RootUnderlayAdmission.Observation(false, true)
+        val recovery = RootUnderlayAdmission.Observation(true, true)
+        assertTrue(change.requestsRescan)
+        assertTrue(general.enabled)
+        assertNull(general.sameInterfaceHint(change))
+        assertFalse(RootServiceControlCyclePolicy.requiresFullCycle(true, true, vless))
+        assertEquals("rmnet_data1", recovery.sameInterfaceHint(change))
+        for (config in listOf(wg, awg, legacy, chain))
+            assertTrue(RootServiceControlCyclePolicy.requiresFullCycle(true, true, config))
+    }
+
+    @Test fun retainedAndFullCyclePausesBothInvalidateDownstreamWork() {
+        val vless = """{"outbounds":[{"type":"vless"}]}"""
+        for (config in listOf(vless, wg, awg, legacy, chain)) {
+            val full = RootServiceControlCyclePolicy.requiresFullCycle(true, true, config)
+            assertEquals(config != vless, full)
+            val phase = if (full) "stopped" else "paused"
+            val health = RootHealth.parse(com.google.gson.JsonParser.parseString(
+                """{"code":"ok","snapshot":{"owner":"asteriskbox","supervisorPid":123,"mode":"tun2socks","phase":"$phase"}}"""
+            ).asJsonObject, "asteriskbox", 123, "tun2socks")
+            assertEquals(RootHealth.INACTIVE, health)
+            val gate = RootTetherHealthGate(RootHealth.RUNNING)
+            val old = checkNotNull(gate.runningEpoch())
+            val terminal = RootHealthConfirmation()
+            assertTrue(gate.update(health))
+            assertFalse(gate.permits(old))
+            repeat(3) { assertFalse(terminal.observe(health.forObserver(true))) }
+            assertTrue(gate.update(RootHealth.RUNNING))
+            assertFalse(gate.permits(old))
+            assertTrue(gate.permits(checkNotNull(gate.runningEpoch())))
+        }
+    }
 }
