@@ -87,4 +87,42 @@ class RootWatchDecoderTest {
             assertEquals(2_000L, RootWatchRetryPolicy.statusInterval(health, true))
         }
     }
+
+    @Test fun staleOrForeignWatchFramesCannotResumePausedDownstreamEpoch() {
+        val decoder = RootWatchDecoder(123, "tun")
+        val gate = RootTetherHealthGate(checkNotNull(decoder.accept(initial("running"))))
+        val original = checkNotNull(gate.runningEpoch())
+        assertTrue(gate.update(checkNotNull(decoder.accept(event(10, "paused")))))
+        assertFalse(gate.permits(original))
+        for (frame in listOf(
+            event(9, "running"),
+            event(10, "running"),
+            event(90, "running", 124),
+            event(91, "running").replace("\"mode\":\"tun\"", "\"mode\":\"tproxy\""),
+            event(92, "running").replace("asteriskbox", "other")
+        )) {
+            val health = decoder.accept(frame)
+            assertNull(health)
+            assertNull(gate.runningEpoch())
+        }
+        assertTrue(gate.update(checkNotNull(decoder.accept(event(11, "running")))))
+        val resumed = checkNotNull(gate.runningEpoch())
+        assertFalse(gate.permits(original))
+        assertTrue(gate.permits(resumed))
+        assertNull(decoder.accept(event(10, "paused")))
+        assertTrue(gate.permits(resumed))
+    }
+
+    @Test fun replacementWatchStartsIndependentSequenceAndRejectsOldSupervisor() {
+        val old = RootWatchDecoder(123, "tun")
+        assertEquals(RootHealth.RUNNING, old.accept(initial("running")))
+        assertEquals(RootHealth.INACTIVE, old.accept(event(100, "paused")))
+        val replacement = RootWatchDecoder(124, "tun")
+        assertNull(replacement.accept(initial("running")))
+        assertEquals(RootHealth.INACTIVE, replacement.accept(initial("paused", 124)))
+        assertNull(replacement.accept(event(101, "running")))
+        assertEquals(RootHealth.RUNNING, replacement.accept(event(1, "running", 124)))
+        assertNull(replacement.accept(event(102, "paused")))
+        assertEquals(RootHealth.INACTIVE, replacement.accept(event(2, "paused", 124)))
+    }
 }
