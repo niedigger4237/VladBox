@@ -1398,6 +1398,28 @@ def verify_network_handover_ownership(sources):
     print("Network handover ownership verified: transition policy, refresh admission and three session fences")
 
 
+def verify_service_control_ownership(sources):
+    """Keep policy construction and observed projection within their reviewed owners."""
+    root = SOURCE + "bg/root/"
+    proxy = SOURCE + "bg/proto/RootProxyInstance.kt"
+    for name, expected in (
+        ("ServiceControlPolicyBuilder", {
+            root + "ServiceControl.kt": 3,
+            root + "ServiceControlPolicyBuilder.kt": 1,
+        }),
+        ("observedTransition", {
+            proxy: 1,
+            root + "RootLifecyclePolicy.kt": 1,
+        }),
+    ):
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != expected:
+            raise SystemExit("Service Control boundary escaped reviewed owner: " + name + ": " + str(actual))
+    print("Service Control ownership verified: sole policy facade and observed-state projection caller")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1440,6 +1462,7 @@ def main():
     verify_root_watch_ownership(sources)
     verify_tether_watchdog_ownership(sources)
     verify_network_handover_ownership(sources)
+    verify_service_control_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
