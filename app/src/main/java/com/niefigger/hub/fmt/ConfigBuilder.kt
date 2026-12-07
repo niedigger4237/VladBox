@@ -563,56 +563,11 @@ fun buildConfig(
                 }
                 val domainList = applyManagedRouteConditions(rule, conditions)
 
-                fun makeDnsRuleObj(): DNSRule_DefaultOptions {
-                    return DNSRule_DefaultOptions().apply {
-                        if (uidList.isNotEmpty()) user_id = uidList
-                        domainList?.let { makeSingBoxRule(it) }
-                    }
-                }
-
-                val dnsChoice = try {
-                    RouteDnsChoice.validatedTarget(rule.config)
-                } catch (e: Exception) {
-                    throw IllegalArgumentException("Routing rule ${rule.displayName()}: invalid DNS target", e)
-                }
-                val eligibleConditions = RouteDnsChoice.eligible(rule.config, rule.domains, rule.packages, rule.ip, rule.port,
-                    rule.sourcePort, rule.network, rule.source, rule.protocol)
-                val applicationScope = RouteDnsChoice.applicationScopeAvailable(
-                    rule.packages.isNotEmpty(), isVPN, uidList.isNotEmpty())
-                if (dnsChoice.isNotEmpty()) {
-                    val decision = RouteDnsChoice.explicit(dnsChoice, eligibleConditions, applicationScope,
-                        dnsRouting.useRemote, bootstrap != null)
-                    if (decision.pause != null) {
-                        Logs.w("Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(decision.pause)}")
-                    } else {
-                        pendingDnsRules += makeDnsRuleObj().apply {
-                            if (decision.rcode != null) {
-                                action = "predefined"
-                                rcode = decision.rcode
-                            } else {
-                                action = "route"
-                                server = requireNotNull(decision.server)
-                            }
-                        }
-                    }
-                } else if (enableDnsRouting && eligibleConditions && applicationScope) {
-                    val target = dnsRouting.automaticTarget(rule.outbound, resolvedOutboundTag)
-                    if (target == "block") {
-                        pendingDnsRules += makeDnsRuleObj().apply {
-                            action = "predefined"
-                            rcode = "NOERROR"
-                        }
-                    } else if (target != null) {
-                        // Both default Proxy and a pinned proxy profile can use FakeDNS.
-                        if (rule.outbound >= 0L && useFakeDns) pendingDnsRules += makeDnsRuleObj().apply {
-                            server = "dns-fake"
-                            query_type = DnsRuleStrategy.fakeQueryTypes
-                            inbound = listOf("tun-in")
-                        }
-                        pendingDnsRules += makeDnsRuleObj().apply {
-                            server = target
-                        }
-                    }
+                appendRouteDerivedDnsRules(
+                    pendingDnsRules, rule, uidList, domainList, isVPN, dnsRouting, bootstrap != null,
+                    enableDnsRouting, useFakeDns, resolvedOutboundTag,
+                ) { pause ->
+                    Logs.w("Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(pause)}")
                 }
 
                 outbound = resolvedOutboundTag

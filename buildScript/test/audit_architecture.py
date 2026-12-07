@@ -1602,9 +1602,20 @@ def verify_config_builder_entry(sources):
         raise SystemExit("Typed route conditions differ from reviewed extraction")
     expected = expected[:begin] + "                val domainList = applyManagedRouteConditions(rule, conditions)\n" + expected[end:]
     expected = expected.replace("import com.niefigger.hub.utils.listByLineOrComma\n", "", 1)
+    # 12.7e3: extract route-derived DNS staging, not acceptance or publication.
+    begin = expected.index("                fun makeDnsRuleObj(): DNSRule_DefaultOptions {")
+    end = expected.index("\n                outbound = resolvedOutboundTag", begin)
+    original = expected[begin:end].rstrip()
+    moved = "\n".join(line[12:] if line.startswith("            ") else line for line in original.split("\n"))
+    moved = moved.replace("bootstrap != null", "bootstrapAvailable", 1)
+    moved = moved.replace("Logs.w(\"Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(decision.pause)}\")", "onPaused(decision.pause)", 1)
+    route_dns = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.database.RuleEntity\nimport com.niefigger.hub.makeSingBoxRule\n\n/** Stage DNS entries for a traffic rule; the caller owns acceptance and publication. */\ninternal fun appendRouteDerivedDnsRules(\n    pendingDnsRules: MutableList<DNSRule_DefaultOptions>, rule: RuleEntity,\n    uidList: List<Int>, domainList: List<String>?, isVPN: Boolean,\n    dnsRouting: DnsRoutingPolicy.Plan, bootstrapAvailable: Boolean,\n    enableDnsRouting: Boolean, useFakeDns: Boolean, resolvedOutboundTag: String,\n    onPaused: (RouteDnsChoice.Pause) -> Unit,\n) {\n" + moved + "\n}\n"
+    if sources.get(SOURCE + "fmt/RouteDerivedDnsRules.kt") != route_dns:
+        raise SystemExit("Route-derived DNS staging differs from reviewed extraction")
+    expected = expected[:begin] + "                appendRouteDerivedDnsRules(\n                    pendingDnsRules, rule, uidList, domainList, isVPN, dnsRouting, bootstrap != null,\n                    enableDnsRouting, useFakeDns, resolvedOutboundTag,\n                ) { pause ->\n                    Logs.w(\"Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(pause)}\")\n                }\n" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules and typed route condition extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions and route-derived DNS extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1684,7 +1695,8 @@ def verify_route_regression_registration():
     gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
-    for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest")):
+    for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest"),
+                       ("main", "RouteDerivedDnsRules"), ("test", "RouteDerivedDnsRulesTest")):
         relative = "com/niefigger/hub/fmt/" + name + ".kt"
         path = "app/src/" + kind + "/java/" + relative
         if not (ROOT / path).is_file() or "- " + path not in workflow:
@@ -1693,7 +1705,7 @@ def verify_route_regression_registration():
             raise SystemExit("Typed Android route source incorrectly assigned to host suite: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview route JVM regression invocation")
-    print("Typed route conditions regression registration verified")
+    print("Typed route conditions and route-derived DNS regression registration verified")
 
 
 def main():
