@@ -1029,9 +1029,23 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     if sources.get(SOURCE + "bg/root/RootVerifiedShutdown.kt", "") != expected_shutdown:
         raise SystemExit("ROOT verified native shutdown changed beyond reviewed extraction")
     expected_tail = shutdown_tail[:shutdown_start] + "        return verifyRootSupervisorShutdown(forStartup, bootOnly, expectedSupervisorPid,\n            expectedMode, handoff, OWNER, { command, timeout -> control(command, timeout) }, ::clearAppTetherRules)\n" + shutdown_tail[shutdown_end:]
+    retry_start = expected_tail.index("        val pid = expectedPid ?: ownedSupervisorPid(bootOnly)\n", expected_tail.index("    private fun shutdownWithRetry("))
+    retry_end = expected_tail.index("    }\n\n    /** User-confirmed recovery, with no dependency on selected profile or boot revision. */", retry_start)
+    retry_body = "\n".join(line[4:] if line else line for line in expected_tail[retry_start:retry_end].split("\n"))
+    old_attempt = "    fun attempt(): Boolean = runCatching {\n        shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,\n            expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)\n    }.getOrElse { Logs.w(it); false }\n"
+    if retry_body.count(old_attempt) != 1:
+        raise SystemExit("Missing ROOT retry attempt checkpoint")
+    expected_retry = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.ktx.Logs\n\n/** Bounded retry under the caller's existing shutdown monitor, after boot fencing. */\ninternal fun RootDaemon.retryRootSupervisorShutdown(\n    bootOnly: Boolean, expectedPid: Int?, control: (String, Long) -> JsonObject?,\n    shutdown: (Int?) -> Boolean,\n): Boolean {\n" + retry_body.replace(old_attempt, "    fun attempt(): Boolean = runCatching {\n        shutdown(pid)\n    }.getOrElse { Logs.w(it); false }\n", 1) + "}\n"
+    if sources.get(SOURCE + "bg/root/RootShutdownRetry.kt", "") != expected_retry:
+        raise SystemExit("ROOT bounded shutdown retry changed beyond reviewed extraction")
+    expected_tail = expected_tail[:retry_start] + "        return retryRootSupervisorShutdown(bootOnly, expectedPid, { command, timeout -> control(command, timeout) }) { pid ->\n            shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,\n                expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)\n        }\n" + expected_tail[retry_end:]
+    for relative in ("bg/root/RootShutdownHandoff.kt", "bg/root/RootShutdownPolicy.kt"):
+        policy_path = SOURCE + relative
+        if sources.get(policy_path, "") != git("show", "59d3e3a7c6cba4d5b68d4559c333707430218c19:" + policy_path):
+            raise SystemExit("ROOT shutdown policy/handoff changed beyond checkpoint: " + relative)
     if region(sources[path], "    @Synchronized\n    private fun shutdownVerified(") != expected_tail:
         raise SystemExit("ROOT synchronized shutdown, retry, recovery, restore or handoff boundary changed")
-    print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop and unchanged shutdown/recovery ownership")
+    print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop/retry and unchanged shutdown/recovery ownership")
 
 
 def main():

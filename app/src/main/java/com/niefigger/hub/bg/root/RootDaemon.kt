@@ -614,20 +614,10 @@ object RootDaemon {
                                   expectedMode: String? = null,
                                   handoff: ((JsonObject) -> Unit)? = null): Boolean {
         if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
-        val pid = expectedPid ?: ownedSupervisorPid(bootOnly)
-        fun attempt(): Boolean = runCatching {
+        return retryRootSupervisorShutdown(bootOnly, expectedPid, { command, timeout -> control(command, timeout) }) { pid ->
             shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,
                 expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)
-        }.getOrElse { Logs.w(it); false }
-        if (attempt()) return true
-        if (pid == null) return false
-        Thread.sleep(300)
-        val status = control("status", 5000) ?: return false
-        val absent = status.get("code")?.asString == "not_running"
-        if (!RootShutdownPolicy.mayRetry(pid, if (absent) null else ownedSupervisorPid(bootOnly), absent))
-            return false
-        Logs.w("ROOT shutdown: retrying cleanup once for verified supervisor pid=$pid")
-        return attempt()
+        }
     }
 
     /** User-confirmed recovery, with no dependency on selected profile or boot revision. */
