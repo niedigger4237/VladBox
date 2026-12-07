@@ -66,7 +66,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             if (network == null || !physical || name.isNullOrBlank()) {
                 previousValidated = null
                 NieFiggerHub.underlyingNetwork = null
-                if (previous != null && !lost) {
+                if (NetworkTransitionPolicy.lossStarted(previous, lost)) {
                     lost = true
                     refreshRevision++
                     invalidateDiskScope()
@@ -87,15 +87,15 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             val oldName = upstreamInterfaceName
             val oldNetwork = previous
             val restored = lost
-            val validationRegained = oldNetwork == network && oldName == name && !restored &&
-                previousValidated == false && validated == true
+            val validationRegained = NetworkTransitionPolicy.validationRegained(
+                oldNetwork, network, oldName, name, restored, previousValidated, validated)
             previousValidated = validated
             val dnsChanged = UpstreamDnsSnapshot.changed(previousDns, dns)
             previousDns = dns
             upstreamInterfaceName = name
             previous = network
             lost = false
-            val physicalChanged = oldNetwork != null && (restored || oldNetwork != network || oldName != name)
+            val physicalChanged = NetworkTransitionPolicy.physicalChanged(oldNetwork, network, oldName, name, restored)
             val managedModernDnsChanged = dnsChanged && !owner.profile.isRawCoreConfig()
             if (physicalChanged || managedModernDnsChanged) {
                 refreshRevision++
@@ -108,7 +108,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                     (owner as com.niefigger.hub.bg.proto.RootProxyInstance)
                         .onRecoveryPowerChanged(refill = true)
                 }
-                if (oldNetwork != null && (restored || oldNetwork != network || oldName != name)) {
+                if (physicalChanged) {
                     Logs.i("ROOT upstream changed: $oldName -> $name, restored=$restored; native core owns socket recovery")
                 }
                 return@post

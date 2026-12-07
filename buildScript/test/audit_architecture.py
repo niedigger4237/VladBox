@@ -422,6 +422,22 @@ def verify_receiver_boundary(sources):
     print("Receiver boundary verified: event protocol, idle state, registration and release")
 
 
+def reconstruct_network_transition_policy(expected, sources):
+    """Apply only the reviewed pure transition predicate extraction."""
+    for before, after in (
+        ("if (previous != null && !lost) {", "if (NetworkTransitionPolicy.lossStarted(previous, lost)) {"),
+        ("val validationRegained = oldNetwork == network && oldName == name && !restored &&\n                previousValidated == false && validated == true", "val validationRegained = NetworkTransitionPolicy.validationRegained(\n                oldNetwork, network, oldName, name, restored, previousValidated, validated)"),
+        ("val physicalChanged = oldNetwork != null && (restored || oldNetwork != network || oldName != name)", "val physicalChanged = NetworkTransitionPolicy.physicalChanged(oldNetwork, network, oldName, name, restored)"),
+        ("if (oldNetwork != null && (restored || oldNetwork != network || oldName != name)) {", "if (physicalChanged) {"),
+    ):
+        if expected.count(before) != 1:
+            raise SystemExit("Network transition predicate boundary missing")
+        expected = expected.replace(before, after)
+    if sources.get(SOURCE + "bg/NetworkTransitionPolicy.kt", "") != "package com.niefigger.hub.bg\n\n/** Classify verified upstream observations without owning session state or performing network I/O. */\ninternal object NetworkTransitionPolicy {\n    fun lossStarted(previous: Any?, lost: Boolean): Boolean =\n        previous != null && !lost\n\n    fun validationRegained(\n        oldNetwork: Any?, network: Any, oldName: String?, name: String,\n        restored: Boolean, previousValidated: Boolean?, validated: Boolean?,\n    ): Boolean =\n        oldNetwork == network && oldName == name && !restored &&\n            previousValidated == false && validated == true\n\n    fun physicalChanged(\n        oldNetwork: Any?, network: Any, oldName: String?, name: String, restored: Boolean,\n    ): Boolean =\n        oldNetwork != null && (restored || oldNetwork != network || oldName != name)\n}\n":
+        raise SystemExit("Network transition policy changed beyond reviewed extraction")
+    return expected
+
+
 def verify_network_observation_boundary(sources):
     """Preserve the session-scoped observer and all existing teardown paths."""
     path = SOURCE + "bg/BaseService.kt"
@@ -433,6 +449,7 @@ def verify_network_observation_boundary(sources):
     moved = "\n".join(line[8:] for line in match.group(0).rstrip().splitlines())
     moved = moved.replace("suspend fun preInit()", "internal suspend fun BaseService.Interface.startNetworkObservation()", 1)
     expected = "package com.niefigger.hub.bg\n\nimport android.net.Network\nimport android.net.NetworkCapabilities\nimport android.os.Build\nimport android.os.Handler\nimport android.os.Looper\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.proto.isRawCoreConfig\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.utils.DefaultNetworkListener\nimport kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext\n\n/** Observe the upstream for the current service session; lifecycle ownership stays in BaseService. */\n" + moved + "\n"
+    expected = reconstruct_network_transition_policy(expected, sources)
     if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
@@ -1176,6 +1193,8 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/ServiceNetworkMonitor.kt":
+            expected = reconstruct_network_transition_policy(expected, sources)
         elif relative == "bg/root/TetherCrashWatchdog.kt":
             record_start = expected.index("    fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,\n")
             record_end = expected.index("    /** Old watcher holds this lock for its whole lifetime. Do not race it. */", record_start)

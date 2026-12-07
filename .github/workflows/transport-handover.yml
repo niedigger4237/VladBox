@@ -11,11 +11,13 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ServiceBinderQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceNetworkMonitor.kt
+      - app/src/main/java/com/niefigger/hub/bg/NetworkTransitionPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/UpstreamDnsSnapshot.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt
       - app/src/main/java/com/niefigger/hub/utils/DefaultNetworkListener.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayIdentity.kt
       - app/src/test/java/com/niefigger/hub/bg/UpstreamDnsSnapshotTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/NetworkTransitionPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceResourceCleanup.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceDashboardQueries.kt
