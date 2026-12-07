@@ -29,6 +29,15 @@ on:
       - app/src/test/java/com/niefigger/hub/fmt/SelectorRoutingPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/ChainTrafficMapping.kt
       - app/src/test/java/com/niefigger/hub/fmt/ChainTrafficMappingTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ProxyChainOrder.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportPolicy.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ProxyChainOrderTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ProxyChainTransportPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ProxyChainResolution.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ManagedProtocolOptionsTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ProxyChainBuildValidationTest.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceProfileSelection.kt
       - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
       - app/src/main/java/com/niefigger/hub/NativeInterface.kt

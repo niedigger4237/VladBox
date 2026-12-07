@@ -1554,6 +1554,30 @@ def verify_config_builder_purpose_entrypoints(sources):
     print("ConfigBuilder purpose entrypoints verified: runtime, selector check, URL test, export")
 
 
+def verify_config_chain_regression_registration():
+    """Keep pure chain policies in host CI and preserve the app JVM gate."""
+    gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
+    for name in ("SelectorRoutingPolicy", "ChainTrafficMapping", "ProxyChainOrder", "ProxyChainTransportPolicy"):
+        for kind, suffix in (("main", ""), ("test", "Test")):
+            relative = "com/niefigger/hub/fmt/" + name + suffix + ".kt"
+            path = "app/src/" + kind + "/java/" + relative
+            if not (ROOT / path).is_file() or 'kotlin.include("' + relative + '")' not in gradle:
+                raise SystemExit("Chain regression source missing: " + path)
+            if "- " + path not in workflow:
+                raise SystemExit("Chain regression trigger missing: " + path)
+        if 'includeTestsMatching("com.niefigger.hub.fmt.' + name + 'Test")' not in gradle:
+            raise SystemExit("Chain regression filter missing: " + name)
+    for name in ("ManagedProtocolOptionsTest", "ProxyChainBuildValidationTest"):
+        path = "app/src/test/java/com/niefigger/hub/fmt/" + name + ".kt"
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("App chain regression missing: " + name)
+    if "app:testPreviewReleaseUnitTest --rerun" not in preview:
+        raise SystemExit("Missing Android Preview JVM regression invocation")
+    print("Config chain regression registration verified: four isolated policy classes and app JVM gate")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1600,6 +1624,7 @@ def main():
     verify_recovery_regression_registration()
     verify_config_builder_entry(sources)
     verify_config_builder_purpose_entrypoints(sources)
+    verify_config_chain_regression_registration()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
