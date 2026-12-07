@@ -1444,6 +1444,15 @@ def verify_recovery_regression_registration():
     print("Recovery regression registration verified: four combined policy test classes")
 
 
+def verify_config_builder_entry(sources):
+    """Freeze the entry generator until a reviewed scoped extraction replaces this guard."""
+    path = SOURCE + "fmt/ConfigBuilder.kt"
+    expected = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + path)
+    if sources.get(path) != expected:
+        raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
+    print("ConfigBuilder entry verified: generator and final validation unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1488,6 +1497,7 @@ def main():
     verify_network_handover_ownership(sources)
     verify_service_control_ownership(sources)
     verify_recovery_regression_registration()
+    verify_config_builder_entry(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
