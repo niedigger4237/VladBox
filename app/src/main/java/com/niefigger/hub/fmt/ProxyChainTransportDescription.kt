@@ -57,3 +57,22 @@ internal fun describeChainTransport(bean: AbstractBean, name: String, external: 
     return ProxyChainTransportPolicy.Hop(name, required, provides,
         fixedWireGuardListenPort = (bean as? WireGuardBean)?.wgListenPort ?: 0)
 }
+
+/** Validate the expanded dial order before allocating any chain resources. */
+internal fun validateBuildChain(profileList: List<ProxyEntity>) {
+    require(profileList.none { it.type == ProxyEntity.TYPE_NEKO }) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
+    require(profileList.none { (it.requireBean() as? ConfigBean)?.type == 0 }) {
+        "Full sing-box configurations cannot be used as individual chain hops"
+    }
+    profileList.dropLast(1).forEach { hop ->
+        if (hop.needExternal()) {
+            val bean = hop.requireBean()
+            require(bean.canMapping() && bean !is HysteriaBean) {
+                "External ${hop.displayType()} cannot be safely routed through a preceding proxy"
+            }
+        }
+    }
+    ProxyChainTransportPolicy.validate(profileList.asReversed().map { hop ->
+        describeChainTransport(hop)
+    })
+}

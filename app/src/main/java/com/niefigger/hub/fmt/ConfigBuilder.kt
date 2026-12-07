@@ -338,21 +338,7 @@ fun buildConfig(
             chainId: Long, entity: ProxyEntity,
             profileList: List<ProxyEntity> = entity.resolveChain()
         ): String {
-            require(profileList.none { it.type == ProxyEntity.TYPE_NEKO }) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
-            require(profileList.none { (it.requireBean() as? ConfigBean)?.type == 0 }) {
-                "Full sing-box configurations cannot be used as individual chain hops"
-            }
-            profileList.dropLast(1).forEach { hop ->
-                if (hop.needExternal()) {
-                    val bean = hop.requireBean()
-                    require(bean.canMapping() && bean !is HysteriaBean) {
-                        "External ${hop.displayType()} cannot be safely routed through a preceding proxy"
-                    }
-                }
-            }
-            ProxyChainTransportPolicy.validate(profileList.asReversed().map { hop ->
-                describeChainTransport(hop)
-            })
+            validateBuildChain(profileList)
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
                 plusAssign(profileList)
                 add(entity)

@@ -1468,9 +1468,20 @@ def verify_config_builder_entry(sources):
         raise SystemExit("Selector name allocation call missing")
     expected = expected[:begin] + expected[end:]
     expected = expected.replace(old_call, new_call, 1)
+    # 12.7c2: preserve pre-allocation validation and its original evaluation order.
+    begin = expected.index("            require(profileList.none { it.type == ProxyEntity.TYPE_NEKO })")
+    end = expected.index("            val chainTrafficSet", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[8:] if line else line for line in original.split("\n"))
+    description_path = SOURCE + "fmt/ProxyChainTransportDescription.kt"
+    description = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + description_path)
+    description += "\n/** Validate the expanded dial order before allocating any chain resources. */\ninternal fun validateBuildChain(profileList: List<ProxyEntity>) {\n" + moved + "}\n"
+    if sources.get(description_path) != description:
+        raise SystemExit("Chain build validation differs from reviewed extraction")
+    expected = expected[:begin] + "            validateBuildChain(profileList)\n" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation extraction; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation and chain validation extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
