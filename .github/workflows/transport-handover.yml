@@ -28,6 +28,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/proto/UrlTest.kt
       - app/src/main/java/com/niefigger/hub/bg/core/**
       - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootRecoveryPowerDelivery.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootRecoveryPower.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootInterfacePolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootAppSelection.kt

@@ -992,7 +992,10 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         "bg/root/RootBootAdoptionPolicy.kt",
     ):
         path = SOURCE + relative
-        if sources.get(path, "") != git("show", checkpoint + ":" + path):
+        expected = git("show", checkpoint + ":" + path)
+        if relative == "bg/proto/RootProxyInstance.kt":
+            expected = reconstruct_root_proxy_recovery(expected, sources)
+        if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
 
@@ -1108,6 +1111,23 @@ def verify_root_daemon_facade(sources):
     print("ROOT facade verified:", len(after), "visible method signatures and", len(properties.findall(current)), "property declarations")
 
 
+def reconstruct_root_proxy_recovery(source, sources):
+    """Exact reviewed power delivery move, shared by boot and recovery checkpoints."""
+    power_start = source.index("                val current = withContext(Dispatchers.Main.immediate) {\n", source.index("    internal fun onRecoveryPowerChanged"))
+    power_end = source.index("            }\n        }\n    }\n    private var observer:", power_start)
+    block = source[power_start:power_end]
+    predicate = "                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&\n                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&\n                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence\n"
+    if block.count(predicate) != 2:
+        raise SystemExit("ROOT recovery power identity checkpoints missing")
+    moved = block.replace(predicate, "                    isCurrent()\n")
+    moved = "\n".join(line[12:] if line else line for line in moved.split("\n"))
+    moved = moved.replace("return@withLock", "return").replace("RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)", "corePid()")
+    expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Delivery only; the caller owns the observer scope, power mutex and live session state. */\ninternal suspend fun deliverRootRecoveryPowerHint(\n    sequence: Long, idle: Boolean, refill: Boolean,\n    isCurrent: () -> Boolean, corePid: () -> Int?,\n) {\n" + moved + "}\n"
+    if sources.get(SOURCE + "bg/proto/RootRecoveryPowerDelivery.kt", "") != expected:
+        raise SystemExit("ROOT recovery power delivery changed beyond reviewed extraction")
+    return source[:power_start] + "                deliverRootRecoveryPowerHint(sequence, idle, refill,\n                    isCurrent = {\n                        started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&\n                            owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&\n                            owner.data.selectorSessionId == session && recoveryPowerSequence == sequence\n                    },\n                    corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[power_end:]
+
+
 def verify_recovery_architecture_checkpoint(sources):
     """Freeze the reviewed entry baseline until each recovery responsibility is extracted."""
     checkpoint = "99fe32600f0ea5c895e259b9b300c5b33d02d256"
@@ -1128,7 +1148,10 @@ def verify_recovery_architecture_checkpoint(sources):
         "bg/VpnService.kt",
     ):
         path = SOURCE + relative
-        if sources.get(path, "") != git("show", checkpoint + ":" + path):
+        expected = git("show", checkpoint + ":" + path)
+        if relative == "bg/proto/RootProxyInstance.kt":
+            expected = reconstruct_root_proxy_recovery(expected, sources)
+        if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
         "app/src/main/assets/root/tether-crash-watchdog.sh",

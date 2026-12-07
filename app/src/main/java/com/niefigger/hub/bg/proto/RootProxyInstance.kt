@@ -153,21 +153,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             com.niefigger.hub.NieFiggerHub.power.isDeviceIdleMode
         scope.launch {
             recoveryPowerAccess.withLock {
-                val current = withContext(Dispatchers.Main.immediate) {
-                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
-                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
-                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
-                }
-                if (!current) return@withLock
-                val pid = RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) ?: return@withLock
-                val stillCurrent = withContext(Dispatchers.Main.immediate) {
-                    started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
-                        owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
-                        owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
-                }
-                if (!stillCurrent) return@withLock
-                val applied = runCatching { RootRecoveryPower.send(pid, sequence, idle, refill) }.getOrDefault(false)
-                if (applied) Logs.d("ROOT recovery: power hint applied, idle=$idle refill=$refill")
+                deliverRootRecoveryPowerHint(sequence, idle, refill,
+                    isCurrent = {
+                        started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&
+                            owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&
+                            owner.data.selectorSessionId == session && recoveryPowerSequence == sequence
+                    },
+                    corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })
             }
         }
     }
