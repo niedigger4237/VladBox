@@ -1166,6 +1166,17 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/RootWatch.kt":
+            decoder_start = expected.index("/** asteriskd v2.3.2, control protocol 2.")
+            policy_start = expected.index("/** Retry policy: an initial snapshot alone")
+            transport_start = expected.index("/** An isolated stream, never queued")
+            decoder = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.google.gson.JsonParser\n\n" + expected[decoder_start:policy_start].rstrip() + "\n"
+            policy = "package com.niefigger.hub.bg.root\n\n" + expected[policy_start:transport_start].rstrip() + "\n"
+            if sources.get(SOURCE + "bg/root/RootWatchDecoder.kt", "") != decoder:
+                raise SystemExit("ROOT watch decoder changed beyond reviewed extraction")
+            if sources.get(SOURCE + "bg/root/RootWatchRetryPolicy.kt", "") != policy:
+                raise SystemExit("ROOT watch retry policy changed beyond reviewed extraction")
+            expected = expected[:decoder_start].replace("import com.google.gson.JsonObject\nimport com.google.gson.JsonParser\n", "") + expected[transport_start:]
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
