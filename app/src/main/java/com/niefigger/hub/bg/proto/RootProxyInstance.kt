@@ -215,31 +215,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (underlay.enabled) {
             scope.launch {
                 com.niefigger.hub.bg.root.RootUnderlayObserver.observe { change ->
-                    val observer = com.niefigger.hub.bg.root.RootUnderlayObserver
-                    Logs.i("ROOT underlay: " + observer.describe(change.previous) + " -> " +
-                        observer.describe(change.current))
-                    if (change.requestsRescan) {
-                        // The observer owns one serial, cancellable sender. The
-                        // core only schedules its existing native monitor.
-                        val session = withContext(Dispatchers.Main.immediate) {
+                    deliverRootUnderlayRecoveryHint(change, underlay,
+                        currentSession = {
                             if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&
                                 !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&
                                 owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null
-                        }
-                        if (session != null) {
-                            val pid = RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)
-                            val current = withContext(Dispatchers.Main.immediate) {
-                                rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&
-                                    !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&
-                                    owner.data.rootHealth == RootHealth.RUNNING && owner.data.selectorSessionId == session
-                            }
-                            if (pid != null && current) {
-                                val sequence = android.os.SystemClock.elapsedRealtimeNanos()
-                                val applied = runCatching { RootRecoveryPower.sendUnderlay(pid, sequence, underlay.sameInterfaceHint(change)) }.getOrDefault(false)
-                                if (applied) Logs.i("ROOT underlay: native rescan hint accepted")
-                            }
-                        }
-                    }
+                        },
+                        corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })
                 }
             }
         }

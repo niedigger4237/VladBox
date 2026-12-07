@@ -1112,7 +1112,7 @@ def verify_root_daemon_facade(sources):
 
 
 def reconstruct_root_proxy_recovery(source, sources):
-    """Exact reviewed power delivery move, shared by boot and recovery checkpoints."""
+    """Exact reviewed power/underlay delivery moves, shared by boot and recovery checkpoints."""
     power_start = source.index("                val current = withContext(Dispatchers.Main.immediate) {\n", source.index("    internal fun onRecoveryPowerChanged"))
     power_end = source.index("            }\n        }\n    }\n    private var observer:", power_start)
     block = source[power_start:power_end]
@@ -1125,7 +1125,21 @@ def reconstruct_root_proxy_recovery(source, sources):
     expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Delivery only; the caller owns the observer scope, power mutex and live session state. */\ninternal suspend fun deliverRootRecoveryPowerHint(\n    sequence: Long, idle: Boolean, refill: Boolean,\n    isCurrent: () -> Boolean, corePid: () -> Int?,\n) {\n" + moved + "}\n"
     if sources.get(SOURCE + "bg/proto/RootRecoveryPowerDelivery.kt", "") != expected:
         raise SystemExit("ROOT recovery power delivery changed beyond reviewed extraction")
-    return source[:power_start] + "                deliverRootRecoveryPowerHint(sequence, idle, refill,\n                    isCurrent = {\n                        started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&\n                            owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&\n                            owner.data.selectorSessionId == session && recoveryPowerSequence == sequence\n                    },\n                    corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[power_end:]
+    source = source[:power_start] + "                deliverRootRecoveryPowerHint(sequence, idle, refill,\n                    isCurrent = {\n                        started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&\n                            owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&\n                            owner.data.selectorSessionId == session && recoveryPowerSequence == sequence\n                    },\n                    corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[power_end:]
+    underlay_start = source.index("                    val observer = com.niefigger.hub.bg.root.RootUnderlayObserver\n", source.index("    internal fun startMonitoring()"))
+    underlay_end = source.index("                }\n            }\n        }\n        rootLooper =", underlay_start)
+    block = source[underlay_start:underlay_end]
+    first = "                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null\n"
+    second = "                                rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                    !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                    owner.data.rootHealth == RootHealth.RUNNING && owner.data.selectorSessionId == session\n"
+    if block.count(first) != 1 or block.count(second) != 1:
+        raise SystemExit("ROOT underlay scope/session checkpoints missing")
+    moved = block.replace(first, "                            currentSession()\n").replace(second, "                                currentSession() == session\n")
+    moved = moved.replace("RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)", "corePid()")
+    moved = "\n".join(line[16:] if line else line for line in moved.split("\n"))
+    expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.bg.root.RootUnderlayAdmission\nimport com.niefigger.hub.bg.root.RootUnderlayIdentity\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Serial delivery in the caller's existing underlay observer coroutine. */\ninternal suspend fun deliverRootUnderlayRecoveryHint(\n    change: RootUnderlayIdentity.Change, underlay: RootUnderlayAdmission.Observation,\n    currentSession: () -> Long?, corePid: () -> Int?,\n) {\n" + moved + "}\n"
+    if sources.get(SOURCE + "bg/proto/RootUnderlayRecoveryDelivery.kt", "") != expected:
+        raise SystemExit("ROOT underlay recovery delivery changed beyond reviewed extraction")
+    return source[:underlay_start] + "                    deliverRootUnderlayRecoveryHint(change, underlay,\n                        currentSession = {\n                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null\n                        },\n                        corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[underlay_end:]
 
 
 def verify_recovery_architecture_checkpoint(sources):
