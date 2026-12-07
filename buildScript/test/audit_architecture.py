@@ -1479,9 +1479,24 @@ def verify_config_builder_entry(sources):
     if sources.get(description_path) != description:
         raise SystemExit("Chain build validation differs from reviewed extraction")
     expected = expected[:begin] + "            validateBuildChain(profileList)\n" + expected[end:]
+    # 12.7c3: extract native protocol dispatch, preserving subtype order and flags.
+    begin = expected.index("                    currentOutbound = when (bean) {")
+    end = expected.index("                    // internal mux", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[16:] if line else line for line in original.rstrip().split("\n"))
+    moved = moved.replace("currentOutbound = when (bean) {", "return when (bean) {", 1) + "\n"
+    protocol_path = SOURCE + "fmt/ManagedProtocolOptions.kt"
+    protocol = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.BuildConfig\nimport com.niefigger.hub.SingBoxOptions.SingBoxOption\nimport com.niefigger.hub.SingBoxOptions.CustomSingBoxOption\nimport com.niefigger.hub.fmt.hysteria.HysteriaBean\nimport com.niefigger.hub.fmt.hysteria.buildSingBoxOutboundHysteriaBean\nimport com.niefigger.hub.fmt.mieru.MieruBean\nimport com.niefigger.hub.fmt.mieru.buildSingBoxOutboundMieruBean\nimport com.niefigger.hub.fmt.naive.NaiveBean\nimport com.niefigger.hub.fmt.naive.buildNativeNaiveOutbound\nimport com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\nimport com.niefigger.hub.fmt.shadowsocks.buildSingBoxOutboundShadowsocksBean\nimport com.niefigger.hub.fmt.socks.SOCKSBean\nimport com.niefigger.hub.fmt.socks.buildSingBoxOutboundSocksBean\nimport com.niefigger.hub.fmt.ssh.SSHBean\nimport com.niefigger.hub.fmt.ssh.buildSingBoxOutboundSSHBean\nimport com.niefigger.hub.fmt.trojan_go.TrojanGoBean\nimport com.niefigger.hub.fmt.trojan_go.buildNativeTrojanGoOutbound\nimport com.niefigger.hub.fmt.tuic.TuicBean\nimport com.niefigger.hub.fmt.tuic.buildSingBoxOutboundTuicBean\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\nimport com.niefigger.hub.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean\nimport com.niefigger.hub.fmt.wireguard.WireGuardBean\nimport com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean\nimport com.niefigger.hub.fmt.anytls.AnyTLSBean\nimport com.niefigger.hub.fmt.anytls.buildSingBoxOutboundAnyTLSBean\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.fmt.shadowtls.ShadowTLSBean\nimport com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean\n\n/** Build native protocol options; chain topology and runtime resources stay with the caller. */\ninternal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean): SingBoxOption {\n" + moved + "}\n"
+    if sources.get(protocol_path) != protocol:
+        raise SystemExit("Managed protocol dispatch differs from reviewed extraction")
+    expected = expected[:begin] + "                    currentOutbound = buildManagedProtocolOptions(bean, forExport)\n\n" + expected[end:]
+    for unused_import in ["import com.niefigger.hub.fmt.hysteria.buildSingBoxOutboundHysteriaBean","import com.niefigger.hub.fmt.mieru.MieruBean","import com.niefigger.hub.fmt.mieru.buildSingBoxOutboundMieruBean","import com.niefigger.hub.fmt.naive.buildNativeNaiveOutbound","import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean","import com.niefigger.hub.fmt.shadowsocks.buildSingBoxOutboundShadowsocksBean","import com.niefigger.hub.fmt.socks.buildSingBoxOutboundSocksBean","import com.niefigger.hub.fmt.ssh.SSHBean","import com.niefigger.hub.fmt.ssh.buildSingBoxOutboundSSHBean","import com.niefigger.hub.fmt.trojan_go.TrojanGoBean","import com.niefigger.hub.fmt.trojan_go.buildNativeTrojanGoOutbound","import com.niefigger.hub.fmt.tuic.TuicBean","import com.niefigger.hub.fmt.tuic.buildSingBoxOutboundTuicBean","import com.niefigger.hub.fmt.v2ray.StandardV2RayBean","import com.niefigger.hub.fmt.v2ray.buildSingBoxOutboundStandardV2RayBean","import com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean","import com.niefigger.hub.fmt.anytls.AnyTLSBean","import com.niefigger.hub.fmt.anytls.buildSingBoxOutboundAnyTLSBean","import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean","import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean"]:
+        if expected.count(unused_import + "\n") != 1:
+            raise SystemExit("Protocol import boundary changed: " + unused_import)
+        expected = expected.replace(unused_import + "\n", "", 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation and chain validation extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation and protocol dispatch extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
