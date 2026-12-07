@@ -1532,9 +1532,21 @@ def verify_config_builder_entry(sources):
     mapping = mapping.replace(marker, "    /** Link the preceding dial hop before capturing the next one's metadata. */\n    fun recordHop(\n        dialHops: MutableList<DialHop>, index: Int, tagOut: String,\n        pastInboundTag: () -> String, next: () -> DialHop,\n    ) {\n        if (index > 0) {\n            val previous = dialHops.last()\n            dialHops[dialHops.lastIndex] = previous.copy(\n                linkToIngress = ChainTrafficLink(tagOut,\n                    if (previous.external) pastInboundTag() else null))\n        }\n        dialHops += next()\n    }\n\n" + marker, 1)
     if sources.get(mapping_path) != mapping:
         raise SystemExit("Chain traffic recording differs from reviewed extraction")
+    # 12.7d2: preserve global DNS strategy selection and explicit override semantics.
+    old = "        fun autoDnsDomainStrategy(s: String): String? {\n            if (s.isNotEmpty()) {\n                return s\n            }\n            return when (ipv6Mode) {\n                IPv6Mode.DISABLE -> \"ipv4_only\"\n                IPv6Mode.ENABLE -> \"prefer_ipv4\"\n                IPv6Mode.PREFER -> \"prefer_ipv6\"\n                IPv6Mode.ONLY -> \"ipv6_only\"\n                else -> null\n            }\n        }\n\n        val defaultDnsStrategy = autoDnsDomainStrategy(\n            DataStore.dnsGlobalStrategy.takeUnless { it == \"auto\" }.orEmpty()\n        )\n"
+    if expected.count(old) != 1:
+        raise SystemExit("Global DNS strategy boundary changed")
+    expected = expected.replace(old, "        val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(DataStore.dnsGlobalStrategy, ipv6Mode)\n", 1)
+    dns_path = SOURCE + "fmt/DnsRuleStrategy.kt"
+    dns_policy = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + dns_path)
+    dns_policy = dns_policy.replace("package com.niefigger.hub.fmt\n", "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.IPv6Mode\n", 1)
+    dns_policy = dns_policy.replace("/** FakeIP policy for the managed Modern DNS engine. No Legacy overrides. */", "/** Global DNS strategy and FakeIP policy for the managed Modern DNS engine. No Legacy overrides. */", 1)
+    dns_policy = dns_policy.replace("internal object DnsRuleStrategy {\n", "internal object DnsRuleStrategy {\n" + "    /** Explicit settings take precedence; unknown automatic modes inherit core defaults. */\n    fun globalStrategy(configured: String, ipv6Mode: Int): String? {\n        val s = configured.takeUnless { it == \"auto\" }.orEmpty()\n        if (s.isNotEmpty()) {\n            return s\n        }\n        return when (ipv6Mode) {\n            IPv6Mode.DISABLE -> \"ipv4_only\"\n            IPv6Mode.ENABLE -> \"prefer_ipv4\"\n            IPv6Mode.PREFER -> \"prefer_ipv6\"\n            IPv6Mode.ONLY -> \"ipv6_only\"\n            else -> null\n        }\n    }\n\n", 1)
+    if sources.get(dns_path) != dns_policy:
+        raise SystemExit("Global DNS strategy differs from reviewed extraction")
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag and traffic recording extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):

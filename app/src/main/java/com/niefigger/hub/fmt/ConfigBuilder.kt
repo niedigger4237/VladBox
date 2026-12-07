@@ -188,22 +188,7 @@ fun buildConfig(
             rules = mutableListOf()
         }
 
-        fun autoDnsDomainStrategy(s: String): String? {
-            if (s.isNotEmpty()) {
-                return s
-            }
-            return when (ipv6Mode) {
-                IPv6Mode.DISABLE -> "ipv4_only"
-                IPv6Mode.ENABLE -> "prefer_ipv4"
-                IPv6Mode.PREFER -> "prefer_ipv6"
-                IPv6Mode.ONLY -> "ipv6_only"
-                else -> null
-            }
-        }
-
-        val defaultDnsStrategy = autoDnsDomainStrategy(
-            DataStore.dnsGlobalStrategy.takeUnless { it == "auto" }.orEmpty()
-        )
+        val defaultDnsStrategy = DnsRuleStrategy.globalStrategy(DataStore.dnsGlobalStrategy, ipv6Mode)
         // Modern DNS uses a global strategy. IPv4 FakeIP is unavailable
         // for IPv6-only strategy; never emit a legacy per-rule override.
         val useFakeDns = DnsRuleStrategy.fakeDnsEnabled(requestedFakeDns, defaultDnsStrategy)

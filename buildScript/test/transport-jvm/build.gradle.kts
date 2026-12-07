@@ -36,6 +36,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/DnsClientTuningPolicy.kt")
             kotlin.include("com/niefigger/hub/fmt/DnsHijackPolicy.kt")
             kotlin.include("com/niefigger/hub/fmt/DnsOptimisticPolicy.kt")
+            kotlin.include("com/niefigger/hub/Constants.kt")
             kotlin.include("com/niefigger/hub/fmt/DnsRuleStrategy.kt")
             kotlin.include("com/niefigger/hub/fmt/ModernDnsValidation.kt")
             kotlin.include("com/niefigger/hub/fmt/DnsTargetCatalog.kt")
