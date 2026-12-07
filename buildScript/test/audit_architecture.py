@@ -452,6 +452,20 @@ def reconstruct_vpn_network_refresh_policy(expected, sources):
     return expected
 
 
+def reconstruct_network_refresh_fence(expected):
+    """Use one session-local predicate for the three identical refresh fences."""
+    for before, after in (
+        ("    var refreshRevision = 0L\n", "    var refreshRevision = 0L\n\n    // Called on Main before refresh, after native completion and before fallback.\n    fun refreshStillCurrent(network: Network, revision: Long): Boolean =\n        data.proxy === owner && data.networkListenerKey === key &&\n            data.state == State.Connected && !lost && previous == network &&\n            refreshRevision == revision\n\n"),
+        ("                if (data.proxy === owner && data.networkListenerKey === key &&\n                    data.state == State.Connected && !lost && previous == network &&\n                    refreshRevision == revision && DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {", "                if (refreshStillCurrent(network, revision) &&\n                    DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {"),
+        ("                            if (data.proxy !== owner || data.networkListenerKey !== key ||\n                                data.state != State.Connected || lost || previous != network ||\n                                refreshRevision != revision) return@launch", "                            if (!refreshStillCurrent(network, revision)) return@launch"),
+        ("                    if (data.proxy !== owner || data.networkListenerKey !== key ||\n                        data.state != State.Connected || lost || previous != network ||\n                        refreshRevision != revision || !DataStore.networkChangeResetConnections ||", "                    if (!refreshStillCurrent(network, revision) || !DataStore.networkChangeResetConnections ||"),
+    ):
+        if expected.count(before) != 1:
+            raise SystemExit("Network refresh fence boundary missing")
+        expected = expected.replace(before, after)
+    return expected
+
+
 def verify_network_observation_boundary(sources):
     """Preserve the session-scoped observer and all existing teardown paths."""
     path = SOURCE + "bg/BaseService.kt"
@@ -465,6 +479,7 @@ def verify_network_observation_boundary(sources):
     expected = "package com.niefigger.hub.bg\n\nimport android.net.Network\nimport android.net.NetworkCapabilities\nimport android.os.Build\nimport android.os.Handler\nimport android.os.Looper\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.proto.isRawCoreConfig\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.utils.DefaultNetworkListener\nimport kotlinx.coroutines.CancellationException\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.delay\nimport kotlinx.coroutines.launch\nimport kotlinx.coroutines.withContext\n\n/** Observe the upstream for the current service session; lifecycle ownership stays in BaseService. */\n" + moved + "\n"
     expected = reconstruct_network_transition_policy(expected, sources)
     expected = reconstruct_vpn_network_refresh_policy(expected, sources)
+    expected = reconstruct_network_refresh_fence(expected)
     if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
@@ -1211,6 +1226,7 @@ def verify_recovery_architecture_checkpoint(sources):
         elif relative == "bg/ServiceNetworkMonitor.kt":
             expected = reconstruct_network_transition_policy(expected, sources)
             expected = reconstruct_vpn_network_refresh_policy(expected, sources)
+            expected = reconstruct_network_refresh_fence(expected)
         elif relative == "bg/root/TetherCrashWatchdog.kt":
             record_start = expected.index("    fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,\n")
             record_end = expected.index("    /** Old watcher holds this lock for its whole lifetime. Do not race it. */", record_start)

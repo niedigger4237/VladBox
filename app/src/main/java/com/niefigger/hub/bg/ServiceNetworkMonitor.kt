@@ -36,6 +36,13 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
     var pendingPhysicalRefresh = false
     var refreshRevision = 0L
+
+    // Called on Main before refresh, after native completion and before fallback.
+    fun refreshStillCurrent(network: Network, revision: Long): Boolean =
+        data.proxy === owner && data.networkListenerKey === key &&
+            data.state == State.Connected && !lost && previous == network &&
+            refreshRevision == revision
+
     fun invalidateDiskScope() {
         // Embedded VPN still uses an immutable app-captured scope.
         // ROOT native DNS cache validates network changes in the core;
@@ -149,9 +156,8 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                 delay(900)
                 while (data.proxy === owner && data.networkListenerKey === key &&
                     data.state == State.Connecting) delay(250)
-                if (data.proxy === owner && data.networkListenerKey === key &&
-                    data.state == State.Connected && !lost && previous == network &&
-                    refreshRevision == revision && DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {
+                if (refreshStillCurrent(network, revision) &&
+                    DataStore.networkChangeResetConnections && DataStore.serviceMode == Key.MODE_VPN) {
                     // Raw configurations and external processes may have their own
                     // network lifecycle. Keep their proven full-restart path.
                     val embedded = if (owner.isBoxInitialized())
@@ -172,9 +178,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                             withContext(Dispatchers.IO) {
                                 embedded.refreshNetworkForAndroid(network.toString(), name, physicalRefresh)
                             }
-                            if (data.proxy !== owner || data.networkListenerKey !== key ||
-                                data.state != State.Connected || lost || previous != network ||
-                                refreshRevision != revision) return@launch
+                            if (!refreshStillCurrent(network, revision)) return@launch
                             pendingPhysicalRefresh = false
                             Logs.i("VPN reconnect: in-place network reset completed on $name ($network), physicalChanged=$physicalRefresh")
                             data.networkReconnectJob = null
@@ -186,9 +190,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                         }
                     }
                     // A newer handover or stop may have arrived during the native call.
-                    if (data.proxy !== owner || data.networkListenerKey !== key ||
-                        data.state != State.Connected || lost || previous != network ||
-                        refreshRevision != revision || !DataStore.networkChangeResetConnections ||
+                    if (!refreshStillCurrent(network, revision) || !DataStore.networkChangeResetConnections ||
                         DataStore.serviceMode != Key.MODE_VPN) return@launch
                     data.networkReconnectJob = null
                     Logs.i("VPN reconnect: restarting active session on $name ($network)")
