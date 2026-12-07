@@ -35,7 +35,7 @@ internal fun RootDaemon.awaitRootSupervisorReadiness(
             RootHealth.snapshotPhase(statusResult),
             fullCycle = fullServiceCycle || mode == Mode.TUN)
         if (nativeHealth == RootHealth.RUNNING || waiting) {
-        return RootSupervisorReadiness.Ready(waiting, statusResult)
+            return RootSupervisorReadiness.Ready(waiting, statusResult)
         }
         if (nativeHealth == RootHealth.FAILED || nativeHealth == RootHealth.CYCLE_FAILED) break
         // The first fast poll can race daemon/control-socket initialization.
