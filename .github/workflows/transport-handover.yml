@@ -47,6 +47,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootStartupAdmission.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootConfigurationStaging.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootSupervisorLaunch.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootSupervisorReadiness.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootInputs.kt
       - app/src/main/java/com/niefigger/hub/bg/root/BootInputRevision.kt

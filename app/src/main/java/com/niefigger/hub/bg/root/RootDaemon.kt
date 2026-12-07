@@ -473,26 +473,11 @@ object RootDaemon {
         }
 
         mark("spawn daemon")
-        // Keep log-forward SU processes out of the readiness critical path.
-        // The tailer starts at byte zero, so startup logs are still collected.
-        val waitStarted = SystemClock.elapsedRealtime()
-        val deadline = waitStarted + 25_000
-        var last = ""
-        var firstPoll = true
-        while (SystemClock.elapsedRealtime() < deadline) {
-            // Fast first check; keep the normal cadence and failure grace period.
-            Thread.sleep(if (firstPoll) 100L else if (SystemClock.elapsedRealtime() - waitStarted < 2000L) 200L else 500L)
-            firstPoll = false
-            val st = status()
-            last = st
-            val phase = PHASE.find(st)?.groupValues?.get(1)
-            val statusResult = parseControlResult(st, "status")
-            val nativeHealth = RootHealth.parse(statusResult, OWNER, expectedMode = mode.wire)
-            val waiting = RootLifecyclePolicy.readyWaiting(monitorOnly || serviceHandoff != null,
-                serviceControl.get("enabled")?.asBoolean == true, nativeHealth,
-                RootHealth.snapshotPhase(statusResult),
-                fullCycle = fullServiceCycle || mode == Mode.TUN)
-            if (nativeHealth == RootHealth.RUNNING || waiting) {
+        when (val readiness = awaitRootSupervisorReadiness(mode, monitorOnly, serviceHandoff,
+            serviceControl, fullServiceCycle, OWNER, PHASE, ::parseControlResult, ::alive)) {
+            is RootSupervisorReadiness.Ready -> {
+                val waiting = readiness.waiting
+                val statusResult = readiness.statusResult
                 mark("wait for readiness")
                 if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&
                     !RootTunForwarding.ensure(dynamicDownstreams.names, dynamicDownstreams.ipv6Enabled)) {
@@ -547,20 +532,18 @@ object RootDaemon {
                 if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
                 return null
             }
-            if (nativeHealth == RootHealth.FAILED || nativeHealth == RootHealth.CYCLE_FAILED) break
-            // The first fast poll can race daemon/control-socket initialization.
-            // Give it the initial 2s window before interpreting stopped/no PID as failure.
-            if (SystemClock.elapsedRealtime() - waitStarted >= 2000L &&
-                (phase == "stopped" || !alive())) break
+            is RootSupervisorReadiness.Failed -> {
+                val last = readiness.last
+                mark("readiness failed")
+                val out = RootShell.run("tail -n 15 ${RootShell.q("$logDir/asteriskd.out")}; echo ---; tail -n 25 ${RootShell.q(logPath)}; echo ---; tail -n 15 ${RootShell.q("$logDir/error.log")}").out
+                val safe = com.niefigger.hub.ktx.LogRedactor.text(
+                    "asteriskd: ${last.ifBlank { "did not become ready" }}\n$out"
+                )
+                Logs.w(safe)
+                shutdown()
+                return safe
+            }
         }
-        mark("readiness failed")
-        val out = RootShell.run("tail -n 15 ${RootShell.q("$logDir/asteriskd.out")}; echo ---; tail -n 25 ${RootShell.q(logPath)}; echo ---; tail -n 15 ${RootShell.q("$logDir/error.log")}").out
-        val safe = com.niefigger.hub.ktx.LogRedactor.text(
-            "asteriskd: ${last.ifBlank { "did not become ready" }}\n$out"
-        )
-        Logs.w(safe)
-        shutdown()
-        return safe
     }
 
     /** the daemon, the core and the helpers must not fight over a port */

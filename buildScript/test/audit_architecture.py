@@ -695,8 +695,21 @@ def verify_root_config_transforms(sources):
     if sources.get(SOURCE + "bg/root/RootSupervisorLaunch.kt", "") != expected_launch:
         raise SystemExit("ROOT native launch transport changed beyond reviewed extraction")
     expected_start = expected_start[:launch_start] + "        val r = launchRootSupervisor(monitorOnly, serviceHandoff)\n" + expected_start[launch_end:]
+    ready_start = expected_start.index("        // Keep log-forward SU processes out of the readiness critical path.\n")
+    ready_test = expected_start.index("            if (nativeHealth == RootHealth.RUNNING || waiting) {\n", ready_start) + len("            if (nativeHealth == RootHealth.RUNNING || waiting) {\n")
+    ready_end = expected_start.index("            }\n            if (nativeHealth == RootHealth.FAILED || nativeHealth == RootHealth.CYCLE_FAILED) break\n", ready_test)
+    failure_start = expected_start.index("        mark(\"readiness failed\")\n", ready_end)
+    failure_end = len(expected_start) - len("    }\n")
+    def ready_dedent(value):
+        return "\n".join(line[4:] if line else line for line in value.split("\n"))
+    ready_prefix = ready_dedent(expected_start[ready_start:ready_test]).replace("PHASE.find(st)", "phasePattern.find(st)", 1).replace("RootHealth.parse(statusResult, OWNER,", "RootHealth.parse(statusResult, owner,", 1)
+    expected_readiness = "package com.niefigger.hub.bg.root\n\nimport android.os.SystemClock\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\n\ninternal sealed interface RootSupervisorReadiness {\n    data class Ready(val waiting: Boolean, val statusResult: JsonObject?) : RootSupervisorReadiness\n    data class Failed(val last: String) : RootSupervisorReadiness\n}\n\n/** Synchronous polling only; the caller retains readiness side effects and failure cleanup. */\ninternal fun RootDaemon.awaitRootSupervisorReadiness(\n    mode: Mode, monitorOnly: Boolean, serviceHandoff: String?,\n    serviceControl: JsonObject, fullServiceCycle: Boolean, owner: String, phasePattern: Regex,\n    parseControlResult: (String, String) -> JsonObject?, alive: () -> Boolean,\n): RootSupervisorReadiness {\n" + ready_prefix + "        return RootSupervisorReadiness.Ready(waiting, statusResult)\n" + ready_dedent(expected_start[ready_end:failure_start]) + "    return RootSupervisorReadiness.Failed(last)\n}\n"
+    if sources.get(SOURCE + "bg/root/RootSupervisorReadiness.kt", "") != expected_readiness:
+        raise SystemExit("ROOT readiness polling changed beyond reviewed extraction")
+    failure_body = "\n".join("        " + line if line else line for line in expected_start[failure_start:failure_end].split("\n"))
+    expected_start = expected_start[:ready_start] + "        when (val readiness = awaitRootSupervisorReadiness(mode, monitorOnly, serviceHandoff,\n            serviceControl, fullServiceCycle, OWNER, PHASE, ::parseControlResult, ::alive)) {\n            is RootSupervisorReadiness.Ready -> {\n                val waiting = readiness.waiting\n                val statusResult = readiness.statusResult\n" + expected_start[ready_test:ready_end] + "            }\n            is RootSupervisorReadiness.Failed -> {\n                val last = readiness.last\n" + failure_body + "            }\n        }\n" + expected_start[failure_end:]
     if expected_start not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging and native launch extraction")
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging, launch and readiness extraction")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
     if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
         raise SystemExit("ROOT boot publication/monitor transaction changed")
