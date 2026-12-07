@@ -25,7 +25,6 @@ import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.utils.JavaUtil.gson
 import com.niefigger.hub.utils.Util
-import com.niefigger.hub.utils.listByLineOrComma
 
 const val TAG_MIXED = "mixed-in"
 
@@ -562,32 +561,7 @@ fun buildConfig(
                     PackageCache.awaitLoadSync()
                     user_id = uidList
                 }
-                var domainList: List<String>? = null
-                if (rule.domains.isNotBlank()) {
-                    domainList = conditions.domains
-                    makeSingBoxRule(domainList, false)
-                }
-                if (rule.ip.isNotBlank()) {
-                    makeSingBoxRule(conditions.destinationIps, true)
-                }
-
-                 if (rule.port.isNotBlank()) {
-                    port = conditions.destinationPorts.values.toMutableList()
-                    port_range = conditions.destinationPorts.ranges.toMutableList()
-                }
-                if (rule.sourcePort.isNotBlank()) {
-                    source_port = conditions.sourcePorts.values.toMutableList()
-                    source_port_range = conditions.sourcePorts.ranges.toMutableList()
-                }
-                if (rule.network.isNotBlank()) {
-                    network = listOf(rule.network)
-                }
-                if (rule.source.isNotBlank()) {
-                    source_ip_cidr = conditions.sourceIps
-                }
-                if (rule.protocol.isNotBlank()) {
-                    protocol = rule.protocol.listByLineOrComma()
-                }
+                val domainList = applyManagedRouteConditions(rule, conditions)
 
                 fun makeDnsRuleObj(): DNSRule_DefaultOptions {
                     return DNSRule_DefaultOptions().apply {

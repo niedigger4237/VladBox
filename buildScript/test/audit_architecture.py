@@ -1592,9 +1592,19 @@ def verify_config_builder_entry(sources):
     expected = expected[:begin] + "            finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)" + expected[end:]
     # The complete generator comparison below also fences route-derived DNS order,
     # URL Test clearing, sniff/hijack/resolve order and post-merge prefix validation.
+    # 12.7e2: move typed traffic conditions, keeping UID loading and DNS derivation in place.
+    begin = expected.index("                var domainList: List<String>? = null\n")
+    end = expected.index("\n                fun makeDnsRuleObj()", begin)
+    original = expected[begin:end].rstrip()
+    moved = "\n".join(line[12:] if line.startswith("            ") else line for line in original.split("\n"))
+    route_conditions = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions\nimport com.niefigger.hub.database.RuleEntity\nimport com.niefigger.hub.makeSingBoxRule\nimport com.niefigger.hub.utils.listByLineOrComma\n\n/** Populate typed traffic conditions and return the original domain match for DNS derivation. */\ninternal fun Rule_DefaultOptions.applyManagedRouteConditions(\n    rule: RuleEntity, conditions: RouteConditionValidation.Conditions,\n): List<String>? {\n" + moved + "\n    return domainList\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedRouteConditions.kt") != route_conditions:
+        raise SystemExit("Typed route conditions differ from reviewed extraction")
+    expected = expected[:begin] + "                val domainList = applyManagedRouteConditions(rule, conditions)\n" + expected[end:]
+    expected = expected.replace("import com.niefigger.hub.utils.listByLineOrComma\n", "", 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly and final FakeIP/Direct rule extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules and typed route condition extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1669,6 +1679,23 @@ def verify_dns_regression_registration():
     print("DNS regression registration verified: isolated strategy/hijack and four typed Android test classes")
 
 
+def verify_route_regression_registration():
+    """Typed route compilation tests belong to the Android Preview JVM suite."""
+    gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
+    for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest")):
+        relative = "com/niefigger/hub/fmt/" + name + ".kt"
+        path = "app/src/" + kind + "/java/" + relative
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Typed route regression source or trigger missing: " + path)
+        if 'kotlin.include("' + relative + '")' in gradle:
+            raise SystemExit("Typed Android route source incorrectly assigned to host suite: " + path)
+    if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
+        raise SystemExit("Missing Android Preview route JVM regression invocation")
+    print("Typed route conditions regression registration verified")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1717,6 +1744,7 @@ def main():
     verify_config_builder_purpose_entrypoints(sources)
     verify_config_chain_regression_registration()
     verify_dns_regression_registration()
+    verify_route_regression_registration()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
