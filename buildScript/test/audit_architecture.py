@@ -1228,6 +1228,17 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/ServiceControl.kt":
+            start = expected.index("    fun hasStartRule(config: JsonObject): Boolean {")
+            middle = expected.index("    fun toJson(): JsonObject", start)
+            build = expected.index("    internal fun buildJson(", middle)
+            if not expected.endswith("}\n") or expected.count("    val WIFI_RULES = listOf(\"connectStart\", \"connectStop\", \"disconnectStart\", \"disconnectStop\")\n") != 1:
+                raise SystemExit("Service Control builder boundary missing")
+            policy = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonObject\n\n/** Native schema 7 policy construction and effective start admission, independent of Android settings. */\ninternal object ServiceControlPolicyBuilder {\n" + "    val WIFI_RULES = listOf(\"connectStart\", \"connectStop\", \"disconnectStart\", \"disconnectStop\")\n" + "\n" + expected[start:middle] + expected[build:-2] + "}\n"
+            if sources.get(SOURCE + "bg/root/ServiceControlPolicyBuilder.kt", "") != policy:
+                raise SystemExit("Service Control policy builder changed beyond reviewed extraction")
+            expected = (expected[:start] + "    fun hasStartRule(config: JsonObject): Boolean = ServiceControlPolicyBuilder.hasStartRule(config)\n\n" + expected[middle:build] + "    internal fun buildJson(b: (String) -> Boolean, t: (String) -> String, sdk: Int, warn: (String) -> Unit = {}): JsonObject =\n        ServiceControlPolicyBuilder.buildJson(b, t, sdk, warn)\n" + "}\n")
+            expected = expected.replace("    val WIFI_RULES = listOf(\"connectStart\", \"connectStop\", \"disconnectStart\", \"disconnectStop\")\n", "    val WIFI_RULES = ServiceControlPolicyBuilder.WIFI_RULES\n").replace("import com.google.gson.JsonArray\n", "")
         elif relative == "bg/ServiceNetworkMonitor.kt":
             expected = reconstruct_network_transition_policy(expected, sources)
             expected = reconstruct_vpn_network_refresh_policy(expected, sources)
