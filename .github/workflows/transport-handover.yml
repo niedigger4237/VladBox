@@ -25,6 +25,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ServiceDashboardQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceSelectorQueries.kt
       - app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt
       - app/src/main/java/com/niefigger/hub/Constants.kt
       - app/src/main/java/com/niefigger/hub/fmt/DnsRuleStrategy.kt
       - app/src/test/java/com/niefigger/hub/fmt/DnsRuleStrategyTest.kt

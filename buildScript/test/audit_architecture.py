@@ -1581,9 +1581,20 @@ def verify_config_builder_entry(sources):
     rules_policy = rules_policy.replace(marker, "    /** Register only active DNS assets before appending the ordered explicit rules. */\n    fun appendTo(\n        dns: DNSOptions, route: RouteOptions, json: String, remoteAvailable: Boolean,\n        bootstrapAvailable: Boolean, registerRuleSets: (List<String>, MutableList<RuleSet>) -> Unit,\n        onPaused: (String, Pause) -> Unit,\n    ) {\n        val managedRules = decode(json)\n        val plan = plan(managedRules, remoteAvailable, bootstrapAvailable)\n        plan.paused.forEach { (id, reason) -> onPaused(id, reason) }\n        val dnsRuleSets = plan.active.flatMap { assetRuleSets(it) }.distinct()\n        val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }\n        if (missingTags.isNotEmpty()) {\n            val additions = mutableListOf<RuleSet>()\n            registerRuleSets(missingTags, additions)\n            route.rule_set = route.rule_set + additions\n        }\n        dns.rules.addAll(options(plan))\n    }\n\n" + marker, 1)
     if sources.get(rules_path) != rules_policy:
         raise SystemExit("Explicit DNS rule assembly differs from reviewed extraction")
+    # 12.7d6: move only the final FakeIP and forced Direct rule block.
+    begin = expected.index("            // FakeDNS obj\n")
+    end = expected.index("\n        }\n\n        if (!forTest) _hack_custom_config", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[8:] if line.startswith("        ") else line for line in original.split("\n"))
+    finalization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.DNSServerOptions\n\n/** Complete non-test DNS rules without reordering the already assembled entries. */\ninternal fun finishManagedDnsRules(\n    dns: DNSOptions, useFakeDns: Boolean, domainListDNSDirectForce: List<String>,\n) {\n" + moved + "\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedDnsFinalization.kt") != finalization:
+        raise SystemExit("Final DNS rule assembly differs from reviewed extraction")
+    expected = expected[:begin] + "            finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)" + expected[end:]
+    # The complete generator comparison below also fences route-derived DNS order,
+    # URL Test clearing, sniff/hijack/resolve order and post-merge prefix validation.
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains and explicit DNS rule assembly extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly and final FakeIP/Direct rule extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1622,6 +1633,10 @@ def verify_config_chain_regression_registration():
         path = "app/src/test/java/com/niefigger/hub/fmt/" + name + ".kt"
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("App chain regression missing: " + name)
+    for path in ("app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt",
+                 "app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt"):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Final DNS regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview:
         raise SystemExit("Missing Android Preview JVM regression invocation")
     print("Config chain regression registration verified: four isolated policy classes and app JVM gate")
