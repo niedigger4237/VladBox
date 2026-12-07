@@ -1276,6 +1276,27 @@ def verify_root_watch_ownership(sources):
     print("ROOT watch ownership verified: sole observer subscription, transport and frame reader")
 
 
+def verify_tether_watchdog_ownership(sources):
+    """Keep downstream confirmation and recovery record encoding within their reviewed owners."""
+    root = SOURCE + "bg/root/"
+    for name, expected in (
+        ("RootDownstreamConfirmation", {
+            root + "RootTunNetworkMonitor.kt": 1,
+            root + "RootDownstreamConfirmation.kt": 1,
+        }),
+        ("TetherRecoveryRecord", {
+            root + "TetherCrashWatchdog.kt": 2,
+            root + "TetherRecoveryRecord.kt": 1,
+        }),
+    ):
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != expected:
+            raise SystemExit("Tether watchdog component escaped reviewed owner: " + name + ": " + str(actual))
+    print("Tether watchdog ownership verified: sole downstream monitor and recovery record facade")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1316,6 +1337,7 @@ def main():
     verify_recovery_architecture_checkpoint(sources)
     verify_root_recovery_delivery_ownership(sources)
     verify_root_watch_ownership(sources)
+    verify_tether_watchdog_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
