@@ -1453,6 +1453,23 @@ def verify_config_builder_entry(sources):
     print("ConfigBuilder entry verified: generator and final validation unchanged")
 
 
+def verify_config_builder_purpose_entrypoints(sources):
+    """Preserve the reviewed purpose selection at existing generator callers."""
+    for relative, call in (
+        ("bg/proto/BoxInstance.kt", "config = buildConfig(profile)"),
+        ("bg/proto/ProxyInstance.kt", "if (notTmp) super.buildConfig() else config = buildConfig(profile, forSelectorCheck = true)"),
+        ("bg/proto/TestInstance.kt", "config = buildConfig(profile, true)"),
+        ("database/ProxyEntity.kt", "val config = buildConfig(this@ProxyEntity, forExport = true)"),
+    ):
+        if sources.get(SOURCE + relative, "").count(call) != 1:
+            raise SystemExit("ConfigBuilder purpose entrypoint changed: " + relative)
+    # Report additional explicit references for review, not a resolved call graph.
+    for path, source in sorted(sources.items()):
+        if re.search(r"\bcom\.niefigger\.hub\.fmt\.buildConfig\b", source):
+            print("CONFIG_BUILDER_REFERENCE", path.removeprefix(SOURCE))
+    print("ConfigBuilder purpose entrypoints verified: runtime, selector check, URL test, export")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1498,6 +1515,7 @@ def main():
     verify_service_control_ownership(sources)
     verify_recovery_regression_registration()
     verify_config_builder_entry(sources)
+    verify_config_builder_purpose_entrypoints(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
