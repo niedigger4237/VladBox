@@ -1120,6 +1120,9 @@ def verify_recovery_architecture_checkpoint(sources):
         "bg/root/RootTunNetworkMonitor.kt",
         "bg/root/ServiceControl.kt",
         "bg/ServiceNetworkMonitor.kt",
+        "bg/ServiceEvents.kt",
+        "bg/ActiveCoreConnections.kt",
+        "bg/root/RootUnderlayAdmission.kt",
         "bg/ServiceSessionLifecycle.kt",
         "bg/RootService.kt",
         "bg/VpnService.kt",
@@ -1133,7 +1136,7 @@ def verify_recovery_architecture_checkpoint(sources):
     ):
         if (ROOT / path).read_bytes() != subprocess.check_output(["git", "-C", str(ROOT), "show", checkpoint + ":" + path]):
             raise SystemExit("Recovery watchdog/executor checkpoint changed: " + path)
-    print("Recovery architecture checkpoint verified: eleven app sources and two native cleanup scripts")
+    print("Recovery architecture checkpoint verified: fourteen app sources and two native cleanup scripts")
 
 
 def main():
