@@ -1089,6 +1089,25 @@ def verify_root_lifecycle_call_ownership(sources):
     print("ROOT lifecycle call ownership verified: seven dedicated helpers and private state publication")
 
 
+def verify_root_daemon_facade(sources):
+    """Preserve visible Kotlin declaration contracts after the RootDaemon extraction."""
+    path = SOURCE + "bg/root/RootDaemon.kt"
+    baseline = git("show", "8366b3fdad2e22bdbe7e73852d12d9e433efde6a:" + path)
+    current = sources[path]
+    # Lexical signature check, including the current single-level nested
+    # default calls and multiline parameters. Reject unrecognized declarations.
+    signature = re.compile(r"(?m)^    ((?:internal )?fun \w+\((?:[^()\n]|\([^()\n]*\)|\n[ \t]+)*\)(?:[ \t]*:[ \t]*[\w.<>?]+)?)(?= [={]|\n)")
+    declaration = re.compile(r"(?m)^    (?:internal )?fun \w+\(")
+    properties = re.compile(r"(?m)^    (?:@Volatile )?(?:internal )?(?:const val |val |var )[^\n]+$")
+    before = signature.findall(baseline)
+    after = signature.findall(current)
+    if len(before) != len(declaration.findall(baseline)) or len(after) != len(declaration.findall(current)) or before != after:
+        raise SystemExit("ROOT visible method signatures or defaults changed")
+    if properties.findall(baseline) != properties.findall(current):
+        raise SystemExit("ROOT visible runtime fields or path declarations changed")
+    print("ROOT facade verified:", len(after), "visible method signatures and", len(properties.findall(current)), "property declarations")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1125,6 +1144,7 @@ def main():
     verify_root_boot_lifecycle_checkpoint(sources)
     verify_root_daemon_lifecycle_checkpoint(sources)
     verify_root_lifecycle_call_ownership(sources)
+    verify_root_daemon_facade(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
