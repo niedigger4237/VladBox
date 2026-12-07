@@ -81,4 +81,55 @@ class ChainTrafficMappingTest {
         assertEquals(setOf(100L), mapped.keys)
         assertEquals(1, mapped.getValue(100).hops.size)
     }
+
+    @Test fun recordingUsesEffectiveTagsAndOnlyReadsExternalMappingWhenNeeded() {
+        val hops = mutableListOf<DialHop>()
+        var mappingReads = 0
+        val mapping = { mappingReads++; "mapping-9" }
+        ChainTrafficMappingPolicy.recordHop(hops, 0, "exit", mapping) {
+            hop(9, "exit", external = true)
+        }
+        assertEquals(0, mappingReads)
+        ChainTrafficMappingPolicy.recordHop(hops, 1, "middle", mapping) {
+            assertEquals(ChainTrafficLink("middle", "mapping-9"), hops.last().linkToIngress)
+            hop(8, "middle")
+        }
+        ChainTrafficMappingPolicy.recordHop(hops, 2, "actual-shared", mapping) {
+            assertEquals(ChainTrafficLink("actual-shared"), hops.last().linkToIngress)
+            hop(7, "actual-shared")
+        }
+        assertEquals(1, mappingReads)
+        assertEquals(listOf("exit", "middle", "actual-shared"), hops.map { it.tag })
+        assertNull(hops.last().linkToIngress)
+        val json = config("""
+            {"outbounds":[{"tag":"exit","type":"socks"},{"tag":"middle","detour":"actual-shared"}],
+             "endpoints":[{"tag":"actual-shared","type":"wireguard"}],
+             "inbounds":[{"tag":"mapping-9","type":"direct"}],
+             "route":{"rules":[{"inbound":["mapping-9"],"outbound":"middle"}]}}
+        """)
+        val result = ChainTrafficMappingPolicy.finish(
+            listOf(Draft(100, "exit", hops.toList(), true, true),
+                draft(7, hop(7, "actual-shared"), chain = false)), json).getValue(100)
+        assertEquals(listOf("actual-shared", "middle", "exit"), result.hops.map { it.outboundTag })
+        assertTrue(result.hops.first().sharedOutbound)
+        assertEquals("mapping-9", result.hops.last().linkToIngress?.mappingInboundTag)
+    }
+
+    @Test fun independentDraftsKeepRepeatedProfilePositions() {
+        val first = mutableListOf<DialHop>()
+        val second = mutableListOf<DialHop>()
+        for (hops in listOf(first, second)) {
+            ChainTrafficMappingPolicy.recordHop(hops, 0, "exit", { error("No external mapping") }) {
+                hop(7, "exit")
+            }
+            ChainTrafficMappingPolicy.recordHop(hops, 1, "ingress", { error("No external mapping") }) {
+                hop(7, "ingress")
+            }
+        }
+        assertEquals(first, second)
+        assertEquals(listOf(7L, 7L), first.map { it.profileId })
+        first.clear()
+        assertEquals(2, second.size)
+        assertEquals(ChainTrafficLink("ingress"), second.first().linkToIngress)
+    }
 }

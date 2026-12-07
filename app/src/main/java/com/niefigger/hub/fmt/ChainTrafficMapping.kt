@@ -49,6 +49,20 @@ internal object ChainTrafficMappingPolicy {
         val eligible: Boolean,
     )
 
+    /** Link the preceding dial hop before capturing the next one's metadata. */
+    fun recordHop(
+        dialHops: MutableList<DialHop>, index: Int, tagOut: String,
+        pastInboundTag: () -> String, next: () -> DialHop,
+    ) {
+        if (index > 0) {
+            val previous = dialHops.last()
+            dialHops[dialHops.lastIndex] = previous.copy(
+                linkToIngress = ChainTrafficLink(tagOut,
+                    if (previous.external) pastInboundTag() else null))
+        }
+        dialHops += next()
+    }
+
     /** Count all generated paths, including single-hop and ineligible paths.
      * An outbound reused by multiple paths is never a chain-exclusive counter.
      * The final JSON is authoritative; omit uncertain maps without changing routing.

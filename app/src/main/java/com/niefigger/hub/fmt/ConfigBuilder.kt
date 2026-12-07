@@ -344,15 +344,13 @@ fun buildConfig(
                 if (collectChainTraffic) {
                     // Record the effective tag even when an ingress is reused
                     // and the generation loop will skip creating its outbound.
-                    if (index > 0) {
-                        val previous = dialHops.last()
-                        dialHops[dialHops.lastIndex] = previous.copy(
-                            linkToIngress = ChainTrafficLink(tagOut,
-                                if (previous.external) pastInboundTag else null))
+                    ChainTrafficMappingPolicy.recordHop(
+                        dialHops, index, tagOut, { pastInboundTag }
+                    ) {
+                        ChainTrafficMappingPolicy.DialHop(
+                            proxyEntity.id, tagOut, proxyEntity.displayName().take(200),
+                            proxyEntity.displayType().take(100), proxyEntity.needExternal())
                     }
-                    dialHops += ChainTrafficMappingPolicy.DialHop(
-                        proxyEntity.id, tagOut, proxyEntity.displayName().take(200),
-                        proxyEntity.displayType().take(100), proxyEntity.needExternal())
                 }
 
                 // chain rules

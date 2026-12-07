@@ -1519,9 +1519,22 @@ def verify_config_builder_entry(sources):
     if expected.count(old) != 1 or 'const val TAG_PROXY = "proxy"' not in expected:
         raise SystemExit("Chain hop tag boundary changed")
     expected = expected.replace(old, "                val needGlobal = SelectorRoutingPolicy.shareIngress(buildSelector, index, profileList.lastIndex)\n                if (index == profileList.lastIndex) {\n                    bypassDNSBeans += proxyEntity.requireBean()\n                }\n                val proposedTag = SelectorRoutingPolicy.proposedHopTag(\n                    chainId, index, profileList.lastIndex, proxyEntity.id, buildSelector\n                ) {\n                    SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,\n                        setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))\n                }\n\n                // A shared first hop may already have a different tag (for example\n                // \"proxy\" or a selector name). Link to the actual existing tag.\n                val reusedTag = if (needGlobal) globalOutbounds[proxyEntity.id] else null\n                val tagOut = ServerResolverPolicy.effectiveHopTag(proposedTag, reusedTag)\n\n", 1)
+    # 12.7c6: preserve hop recording order and lazy external inbound lookup.
+    old = "                if (collectChainTraffic) {\n                    // Record the effective tag even when an ingress is reused\n                    // and the generation loop will skip creating its outbound.\n                    if (index > 0) {\n                        val previous = dialHops.last()\n                        dialHops[dialHops.lastIndex] = previous.copy(\n                            linkToIngress = ChainTrafficLink(tagOut,\n                                if (previous.external) pastInboundTag else null))\n                    }\n                    dialHops += ChainTrafficMappingPolicy.DialHop(\n                        proxyEntity.id, tagOut, proxyEntity.displayName().take(200),\n                        proxyEntity.displayType().take(100), proxyEntity.needExternal())\n                }\n\n"
+    if expected.count(old) != 1:
+        raise SystemExit("Chain traffic recording boundary changed")
+    expected = expected.replace(old, "                if (collectChainTraffic) {\n                    // Record the effective tag even when an ingress is reused\n                    // and the generation loop will skip creating its outbound.\n                    ChainTrafficMappingPolicy.recordHop(\n                        dialHops, index, tagOut, { pastInboundTag }\n                    ) {\n                        ChainTrafficMappingPolicy.DialHop(\n                            proxyEntity.id, tagOut, proxyEntity.displayName().take(200),\n                            proxyEntity.displayType().take(100), proxyEntity.needExternal())\n                    }\n                }\n\n", 1)
+    mapping_path = SOURCE + "fmt/ChainTrafficMapping.kt"
+    mapping = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + mapping_path)
+    marker = "    /** Count all generated paths, including single-hop and ineligible paths.\n"
+    if mapping.count(marker) != 1:
+        raise SystemExit("Chain traffic policy boundary changed")
+    mapping = mapping.replace(marker, "    /** Link the preceding dial hop before capturing the next one's metadata. */\n    fun recordHop(\n        dialHops: MutableList<DialHop>, index: Int, tagOut: String,\n        pastInboundTag: () -> String, next: () -> DialHop,\n    ) {\n        if (index > 0) {\n            val previous = dialHops.last()\n            dialHops[dialHops.lastIndex] = previous.copy(\n                linkToIngress = ChainTrafficLink(tagOut,\n                    if (previous.external) pastInboundTag() else null))\n        }\n        dialHops += next()\n    }\n\n" + marker, 1)
+    if sources.get(mapping_path) != mapping:
+        raise SystemExit("Chain traffic recording differs from reviewed extraction")
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution and hop tag extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag and traffic recording extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
