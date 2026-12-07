@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -58,4 +60,60 @@ class BootstrapDnsPolicyTest {
         assertNull(withoutName["tls"])
     }
 
+
+    private fun ingress(address: String) = WireGuardBean().apply {
+        initializeDefaultValues()
+        serverAddress = address
+    }
+
+    private fun custom(address: String, json: String) = ConfigBean().apply {
+        initializeDefaultValues()
+        type = 1
+        serverAddress = address
+        config = json
+    }
+
+    @Test fun previousHopStrategyGateAndLiteralAddressesRemainUnchanged() {
+        val domains = mutableListOf<String>()
+        for (address in listOf("1.1.1.1", "2001:db8::1", "[2001:db8::1]")) {
+            BootstrapDnsPolicy.appendPreviousHopDomain(domains, ingress(address), "prefer_ipv4")
+        }
+        BootstrapDnsPolicy.appendPreviousHopDomain(domains, ingress("disabled.example"), "")
+        BootstrapDnsPolicy.appendPreviousHopDomain(domains, null, "prefer_ipv4")
+        BootstrapDnsPolicy.appendPreviousHopDomain(domains, ingress("hop.example"), "prefer_ipv4")
+        BootstrapDnsPolicy.appendPreviousHopDomain(domains, ingress("hop.example"), "prefer_ipv4")
+        assertEquals(listOf("full:hop.example", "full:hop.example"), domains)
+    }
+
+    @Test fun customIngressServerOverridesBeanAndOnlyActiveRemoteIsAdded() {
+        val plan = DnsRoutingPolicy.resolve("remote", false, false)
+        val servers = DnsRoutingPolicy.servers(plan, "1.1.1.1") {
+            "# comment\nhttps://remote.example/dns-query\nhttps://unused.example/dns-query"
+        }
+        val beans = linkedSetOf<AbstractBean>(
+            ingress("entry.example"),
+            custom("ignored.example", """{"server":"custom.example"}"""),
+            custom("fallback.example", """{"type":"socks"}"""),
+            custom("ignored-ip.example", """{"server":"9.9.9.9"}"""),
+            ingress("2001:db8::1")
+        )
+        val domains = mutableListOf("full:previous.example")
+        BootstrapDnsPolicy.appendIngressDomains(domains, beans, servers)
+        assertEquals(listOf("full:previous.example", "full:entry.example",
+            "full:custom.example", "full:fallback.example", "full:remote.example"), domains)
+    }
+
+    @Test fun disabledOrNumericRemoteDoesNotAddBootstrapDomain() {
+        for (servers in listOf(
+            DnsRoutingPolicy.servers(DnsRoutingPolicy.resolve("direct_only", false, false), "local") {
+                error("Remote settings accessed")
+            },
+            DnsRoutingPolicy.servers(DnsRoutingPolicy.resolve("remote", false, false), "local") {
+                "tls://[2001:db8::1]:853"
+            })) {
+            val domains = mutableListOf<String>()
+            BootstrapDnsPolicy.appendIngressDomains(domains, emptySet(), servers)
+            assertTrue(domains.isEmpty())
+        }
+    }
 }

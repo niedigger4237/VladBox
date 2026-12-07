@@ -18,7 +18,6 @@ import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.naive.NaiveBean
 import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.ktx.isIpAddress
 import com.niefigger.hub.ktx.mkPort
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
@@ -399,13 +398,9 @@ fun buildConfig(
                     } catch (_: Exception) {
                     }
 
-                    // domain_strategy
-                    pastEntity?.requireBean()?.apply {
-                        // don't loopback
-                        if (defaultServerDomainStrategy != "" && !serverAddress.isIpAddress()) {
-                            domainListDNSDirectForce.add("full:$serverAddress")
-                        }
-                    }
+                    BootstrapDnsPolicy.appendPreviousHopDomain(
+                        domainListDNSDirectForce, pastEntity?.requireBean(), defaultServerDomainStrategy
+                    )
                     // sing-box >= 1.12: domain_strategy -> domain_resolver
                     val serverStrategy = if (forTest) "" else defaultServerDomainStrategy
                     // Keep explicit resolver options supplied by a managed protocol
@@ -692,26 +687,7 @@ fun buildConfig(
             type = "direct"
         })
 
-        // Bypass Lookup for the first profile
-        bypassDNSBeans.forEach {
-            var serverAddr = it.serverAddress
-
-            if (it is ConfigBean) {
-                var config = mutableMapOf<String, Any>()
-                config = gson.fromJson(it.config, config.javaClass)
-                config["server"]?.apply {
-                    serverAddr = toString()
-                }
-            }
-
-            if (!serverAddr.isIpAddress()) {
-                domainListDNSDirectForce.add("full:${serverAddr}")
-            }
-        }
-
-        // Only the configured Remote transport needs its hostname resolved
-        // through Direct DNS. Unused lines must never alter query routing.
-        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add("full:$it") }
+        BootstrapDnsPolicy.appendIngressDomains(domainListDNSDirectForce, bypassDNSBeans, dnsServers)
 
         appendManagedDnsServers(dns, dnsServers, bootstrap)
 

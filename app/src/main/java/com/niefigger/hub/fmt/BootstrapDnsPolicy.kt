@@ -2,6 +2,9 @@ package com.niefigger.hub.fmt
 
 import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
+import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.ktx.isIpAddress
+import com.niefigger.hub.utils.JavaUtil.gson
 
 /** Bootstrap must be independently dialable: only literal IP endpoints, no DNS
  * dependency, no proxy detour, no insecure TLS option. */
@@ -44,6 +47,44 @@ internal object BootstrapDnsPolicy {
         require(validTlsName(tlsName)) { "Invalid Bootstrap DNS TLS server name" }
         val name = tlsName.trim().takeIf { it.isNotEmpty() && parsed.type in setOf("tls", "https") }
         return Server(parsed.type, parsed.host, parsed.port, parsed.path, name)
+    }
+
+    /** Keep the existing strategy gate for previous chain hops. */
+    fun appendPreviousHopDomain(
+        domainListDNSDirectForce: MutableList<String>, previousBean: AbstractBean?, defaultServerDomainStrategy: String,
+    ) {
+        previousBean?.apply {
+            // don't loopback
+            if (defaultServerDomainStrategy != "" && !serverAddress.isIpAddress()) {
+                domainListDNSDirectForce.add("full:$serverAddress")
+            }
+        }
+    }
+
+    /** Collect physical ingress and active Remote hostnames before server assembly. */
+    fun appendIngressDomains(
+        domainListDNSDirectForce: MutableList<String>, bypassDNSBeans: Set<AbstractBean>, dnsServers: DnsRoutingPolicy.Servers,
+    ) {
+        // Bypass Lookup for the first profile
+        bypassDNSBeans.forEach {
+            var serverAddr = it.serverAddress
+
+            if (it is ConfigBean) {
+                var config = mutableMapOf<String, Any>()
+                config = gson.fromJson(it.config, config.javaClass)
+                config["server"]?.apply {
+                    serverAddr = toString()
+                }
+            }
+
+            if (!serverAddr.isIpAddress()) {
+                domainListDNSDirectForce.add("full:${serverAddr}")
+            }
+        }
+
+        // Only the configured Remote transport needs its hostname resolved
+        // through Direct DNS. Unused lines must never alter query routing.
+        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add("full:$it") }
     }
 
     fun options(bootstrap: Server): DNSServerOptions = DNSServerOptions().apply {
