@@ -1494,9 +1494,27 @@ def verify_config_builder_entry(sources):
         if expected.count(unused_import + "\n") != 1:
             raise SystemExit("Protocol import boundary changed: " + unused_import)
         expected = expected.replace(unused_import + "\n", "", 1)
+    # 12.7c4: move physical/group chain resolution without changing DAO call order.
+    begin = expected.index("    fun ProxyEntity.resolvePhysicalChain()")
+    end = expected.index("    // Keep one service-mode decision", begin)
+    original = expected[begin:end]
+    marker = "    fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {\n"
+    local, inner = original.split(marker)
+    inner = inner.rstrip()
+    if not inner.endswith("\n    }"):
+        raise SystemExit("Unexpected chain resolution boundary")
+    body = "\n".join(line[4:] if line else line for line in inner[:-6].split("\n"))
+    resolution = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.database.HubDatabase\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.fmt.internal.ChainBean\n\n/** Resolve one build's physical chain and record the actual profile/group dependencies. */\ninternal fun ProxyEntity.resolveBuildChain(\n    dependencyIds: MutableSet<Long>, dependencyGroups: MutableSet<Long>,\n): MutableList<ProxyEntity> {\n" + local + body + "\n}\n"
+    if sources.get(SOURCE + "fmt/ProxyChainResolution.kt") != resolution:
+        raise SystemExit("Chain resolution differs from reviewed extraction")
+    expected = expected[:begin] + expected[end:]
+    for old_call, new_call in [["entity.resolveChain()","entity.resolveBuildChain(dependencyIds, dependencyGroups)"],["it.resolveChain()","it.resolveBuildChain(dependencyIds, dependencyGroups)"]]:
+        if expected.count(old_call) != 1:
+            raise SystemExit("Chain resolution call changed: " + old_call)
+        expected = expected.replace(old_call, new_call, 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation and protocol dispatch extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch and chain resolution extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):

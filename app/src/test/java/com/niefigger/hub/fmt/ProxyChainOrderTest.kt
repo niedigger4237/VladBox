@@ -28,4 +28,17 @@ class ProxyChainOrderTest {
         val b = Node(20, listOf(10))
         assertTrue(runCatching { flatten(a, a, b) }.isFailure)
     }
+
+    @Test fun expandedGroupHopsKeepDialPositionsAndUniqueDependencies() {
+        val nodes = listOf(Node(1), Node(2), Node(3), Node(4), Node(10, listOf(1, 2)),
+            Node(20, listOf(2, 3, 2)), Node(30, listOf(4, 1))).associateBy { it.id }
+        val visited = linkedSetOf<Long>()
+        fun expand(id: Long) = ProxyChainOrder.flatten(nodes.getValue(id), Node::id, {
+            visited.add(it.id)
+            it.children
+        }) { ids -> ids.associateWith { nodes.getValue(it) } }.map { it.id }
+        val order = ProxyChainOrder.dialOrder(expand(10), expand(20), expand(30))
+        assertEquals(listOf(1L, 4L, 2L, 3L, 2L, 2L, 1L), order)
+        assertEquals(listOf(10L, 1L, 2L, 20L, 3L, 30L, 4L), visited.toList())
+    }
 }

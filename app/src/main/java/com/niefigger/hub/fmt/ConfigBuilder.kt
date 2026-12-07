@@ -93,29 +93,6 @@ fun buildConfig(
     val dependencyIds = linkedSetOf<Long>()
     val dependencyGroups = linkedSetOf<Long>()
 
-    fun ProxyEntity.resolvePhysicalChain(): List<ProxyEntity> =
-        ProxyChainOrder.flatten(this, { it.id }, {
-            dependencyIds.add(it.id)
-            (it.requireBean() as? ChainBean)?.proxies
-        }, { ids -> HubDatabase.proxyDao.getEntities(ids).associateBy { it.id } })
-
-    fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {
-        dependencyGroups.add(groupId)
-        val thisGroup = HubDatabase.groupDao.getById(groupId)
-        fun resolveGroupHop(id: Long?, label: String): List<ProxyEntity> {
-            if (id == null || id <= 0) return emptyList()
-            // A configured group proxy can itself be selected as the active profile.
-            if (id == this.id) return emptyList()
-            val hop = HubDatabase.proxyDao.getById(id) ?: error("Missing $label proxy: $id")
-            return hop.resolvePhysicalChain()
-        }
-        return ProxyChainOrder.dialOrder(
-            resolveGroupHop(thisGroup?.frontProxy, "front"),
-            resolvePhysicalChain(),
-            resolveGroupHop(thisGroup?.landingProxy, "landing")
-        ).toMutableList()
-    }
-
     // Keep one service-mode decision for route eligibility, inbounds and DNS.
     val serviceMode = DataStore.serviceMode
     val routingInputs = if (forTest) null else RouteProfiles.activeInputs()
@@ -316,7 +293,7 @@ fun buildConfig(
         // returns outbound tag
         fun buildChain(
             chainId: Long, entity: ProxyEntity,
-            profileList: List<ProxyEntity> = entity.resolveChain()
+            profileList: List<ProxyEntity> = entity.resolveBuildChain(dependencyIds, dependencyGroups)
         ): String {
             validateBuildChain(profileList)
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
@@ -553,7 +530,7 @@ fun buildConfig(
         if (buildSelector) {
             val list = group.id.let { HubDatabase.proxyDao.getByGroup(it) }
             list.forEach {
-                val hops = it.resolveChain()
+                val hops = it.resolveBuildChain(dependencyIds, dependencyGroups)
                 if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {
                     require(it.id != proxy.id) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
                     Logs.w("Skipping unsupported legacy Neko selector profile ${it.id}")
