@@ -86,6 +86,13 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchRetryPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchLineReader.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootHealth.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/ServiceControl.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/ServiceControlValidation.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootServiceControlCyclePolicy.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootLifecyclePolicy.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/ServiceControlValidationTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootServiceControlCyclePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootLifecyclePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootWatchDecoderTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootWatchLineReaderTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootHealthTest.kt
