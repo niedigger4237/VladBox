@@ -63,6 +63,11 @@ on:
       - app/src/test/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/BootInputRevisionTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTunNetworkMonitor.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/TetherNetworkMonitor.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/TetherVpn.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/TetherCrashWatchdog.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/TetherResourceJournal.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/TetherLeakGuard.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootServiceObserver.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchSubscription.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatch.kt

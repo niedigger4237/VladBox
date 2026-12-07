@@ -1153,6 +1153,12 @@ def verify_recovery_architecture_checkpoint(sources):
         "bg/root/RootHealth.kt",
         "bg/root/RootUnderlayObserver.kt",
         "bg/root/RootTunNetworkMonitor.kt",
+        "bg/root/RootTetherHealthGate.kt",
+        "bg/root/TetherNetworkMonitor.kt",
+        "bg/root/TetherVpn.kt",
+        "bg/root/TetherCrashWatchdog.kt",
+        "bg/root/TetherResourceJournal.kt",
+        "bg/root/TetherLeakGuard.kt",
         "bg/root/ServiceControl.kt",
         "bg/ServiceNetworkMonitor.kt",
         "bg/ServiceEvents.kt",
@@ -1210,7 +1216,7 @@ def verify_recovery_architecture_checkpoint(sources):
     ):
         if (ROOT / path).read_bytes() != subprocess.check_output(["git", "-C", str(ROOT), "show", checkpoint + ":" + path]):
             raise SystemExit("Recovery watchdog/executor checkpoint changed: " + path)
-    print("Recovery architecture checkpoint verified: fifteen app sources and two native cleanup scripts")
+    print("Recovery architecture checkpoint verified: twenty-one app sources and two native cleanup scripts")
 
 
 def verify_root_recovery_delivery_ownership(sources):
