@@ -1108,6 +1108,34 @@ def verify_root_daemon_facade(sources):
     print("ROOT facade verified:", len(after), "visible method signatures and", len(properties.findall(current)), "property declarations")
 
 
+def verify_recovery_architecture_checkpoint(sources):
+    """Freeze the reviewed entry baseline until each recovery responsibility is extracted."""
+    checkpoint = "99fe32600f0ea5c895e259b9b300c5b33d02d256"
+    for relative in (
+        "bg/proto/RootProxyInstance.kt",
+        "bg/proto/RootRecoveryPower.kt",
+        "bg/root/RootServiceObserver.kt",
+        "bg/root/RootWatch.kt",
+        "bg/root/RootUnderlayObserver.kt",
+        "bg/root/RootTunNetworkMonitor.kt",
+        "bg/root/ServiceControl.kt",
+        "bg/ServiceNetworkMonitor.kt",
+        "bg/ServiceSessionLifecycle.kt",
+        "bg/RootService.kt",
+        "bg/VpnService.kt",
+    ):
+        path = SOURCE + relative
+        if sources.get(path, "") != git("show", checkpoint + ":" + path):
+            raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
+    for path in (
+        "app/src/main/assets/root/tether-crash-watchdog.sh",
+        "app/src/main/assets/root/tether-crash-recovery.sh",
+    ):
+        if (ROOT / path).read_bytes() != subprocess.check_output(["git", "-C", str(ROOT), "show", checkpoint + ":" + path]):
+            raise SystemExit("Recovery watchdog/executor checkpoint changed: " + path)
+    print("Recovery architecture checkpoint verified: eleven app sources and two native cleanup scripts")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1145,6 +1173,7 @@ def main():
     verify_root_daemon_lifecycle_checkpoint(sources)
     verify_root_lifecycle_call_ownership(sources)
     verify_root_daemon_facade(sources)
+    verify_recovery_architecture_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
