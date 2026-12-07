@@ -1420,6 +1420,30 @@ def verify_service_control_ownership(sources):
     print("Service Control ownership verified: sole policy facade and observed-state projection caller")
 
 
+def verify_recovery_regression_registration():
+    """Keep the combined policy regressions in the isolated JVM CI path."""
+    gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for name in (
+        "RootTetherHealthGateTest",
+        "RootShutdownHandoffTest",
+        "RootWatchDecoderTest",
+        "RootServiceControlCyclePolicyTest",
+    ):
+        relative = "com/niefigger/hub/bg/root/" + name + ".kt"
+        if not (ROOT / "app/src/test/java" / relative).is_file():
+            raise SystemExit("Missing recovery regression: " + name)
+        if 'kotlin.include("' + relative + '")' not in gradle:
+            raise SystemExit("Recovery regression missing from JVM sources: " + name)
+        if 'includeTestsMatching("com.niefigger.hub.bg.root.' + name + '")' not in gradle:
+            raise SystemExit("Recovery regression missing from JVM filter: " + name)
+        if "- app/src/test/java/" + relative not in workflow:
+            raise SystemExit("Recovery regression missing from CI paths: " + name)
+    if "bash gradlew -p buildScript/test/transport-jvm test --no-daemon" not in workflow:
+        raise SystemExit("Missing isolated JVM regression invocation")
+    print("Recovery regression registration verified: four combined policy test classes")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1463,6 +1487,7 @@ def main():
     verify_tether_watchdog_ownership(sources)
     verify_network_handover_ownership(sources)
     verify_service_control_ownership(sources)
+    verify_recovery_regression_registration()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
