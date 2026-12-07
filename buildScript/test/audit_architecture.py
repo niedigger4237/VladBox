@@ -1055,6 +1055,40 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop/retry, pending boot preparation and unchanged recovery ownership")
 
 
+def verify_root_lifecycle_call_ownership(sources):
+    """Lexical fence: lifecycle transport helpers must not acquire independent callers."""
+    daemon = SOURCE + "bg/root/RootDaemon.kt"
+    helpers = (
+        ("validateRootApkLibraries", "RootStartupAdmission.kt"),
+        ("stageRootConfiguration", "RootConfigurationStaging.kt"),
+        ("launchRootSupervisor", "RootSupervisorLaunch.kt"),
+        ("awaitRootSupervisorReadiness", "RootSupervisorReadiness.kt"),
+        ("verifyRootSupervisorShutdown", "RootVerifiedShutdown.kt"),
+        ("retryRootSupervisorShutdown", "RootShutdownRetry.kt"),
+        ("readPendingRootBootOwner", "RootPendingBootOwner.kt"),
+    )
+    for name, filename in helpers:
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        helper = SOURCE + "bg/root/" + filename
+        # Exact token inventory also detects direct imports and callable references.
+        # Deliberately lexical (comments/strings count); review future intentional changes.
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != {daemon: 1, helper: 1}:
+            raise SystemExit("ROOT lifecycle helper escaped its owner: " + name + ": " + str(actual))
+    # Keep the tested start declaration unsynchronized and the private publication
+    # method inside the existing owner. The existing exact-body and monitor
+    # inventory guards separately prove their reviewed implementation/order.
+    if len(re.findall(r"(?m)^    fun start\(mode: Mode,", sources[daemon])) != 1:
+        raise SystemExit("ROOT start facade changed")
+    if len(re.findall(r"\bpublishStartedSession\b", sources[daemon])) != 2:
+        raise SystemExit("ROOT started-session publication call count changed")
+    if any(re.search(r"\bpublishStartedSession\b", source)
+           for path, source in sources.items() if path != daemon):
+        raise SystemExit("ROOT started-session publication escaped RootDaemon")
+    print("ROOT lifecycle call ownership verified: seven dedicated helpers and private state publication")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1090,6 +1124,7 @@ def main():
     verify_root_boot_read_boundary(sources)
     verify_root_boot_lifecycle_checkpoint(sources)
     verify_root_daemon_lifecycle_checkpoint(sources)
+    verify_root_lifecycle_call_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
