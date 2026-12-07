@@ -77,4 +77,23 @@ class RootLifecyclePolicyTest {
             if (phase == "running") assertEquals(RootHealth.RUNNING, health)
         }
     }
+
+    @Test fun armedPolicyProjectsOnlyVerifiedPauseFailureOrResume() {
+        for (health in RootHealth.values()) {
+            assertEquals(
+                if (health in listOf(RootHealth.INACTIVE, RootHealth.CYCLE_FAILED)) State.Waiting else null,
+                RootLifecyclePolicy.observedTransition(State.Connected, health)
+            )
+            assertEquals(
+                if (health == RootHealth.RUNNING) State.Connected else null,
+                RootLifecyclePolicy.observedTransition(State.Waiting, health)
+            )
+        }
+    }
+
+    @Test fun observedPolicyNeverChangesOtherAndroidLifecycleStates() {
+        for (state in listOf(State.Idle, State.Connecting, State.Stopping, State.Stopped))
+            for (health in RootHealth.values())
+                assertNull(RootLifecyclePolicy.observedTransition(state, health))
+    }
 }

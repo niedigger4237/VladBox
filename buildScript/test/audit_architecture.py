@@ -1186,7 +1186,16 @@ def reconstruct_root_proxy_recovery(source, sources):
     expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.bg.root.RootUnderlayAdmission\nimport com.niefigger.hub.bg.root.RootUnderlayIdentity\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Serial delivery in the caller's existing underlay observer coroutine. */\ninternal suspend fun deliverRootUnderlayRecoveryHint(\n    change: RootUnderlayIdentity.Change, underlay: RootUnderlayAdmission.Observation,\n    currentSession: () -> Long?, corePid: () -> Int?,\n) {\n" + moved + "}\n"
     if sources.get(SOURCE + "bg/proto/RootUnderlayRecoveryDelivery.kt", "") != expected:
         raise SystemExit("ROOT underlay recovery delivery changed beyond reviewed extraction")
-    return source[:underlay_start] + "                    deliverRootUnderlayRecoveryHint(change, underlay,\n                        currentSession = {\n                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null\n                        },\n                        corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[underlay_end:]
+    source = source[:underlay_start] + "                    deliverRootUnderlayRecoveryHint(change, underlay,\n                        currentSession = {\n                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null\n                        },\n                        corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[underlay_end:]
+    for before, after in (
+        ("import com.niefigger.hub.bg.root.RootHealth\n", "import com.niefigger.hub.bg.root.RootHealth\nimport com.niefigger.hub.bg.root.RootLifecyclePolicy\n"),
+        ("        if ((state == RootHealth.INACTIVE || state == RootHealth.CYCLE_FAILED) &&\n            owner.data.state == BaseService.State.Connected) {", "        val transition = RootLifecyclePolicy.observedTransition(owner.data.state, state)\n        if (transition == BaseService.State.Waiting) {"),
+        ("        } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {", "        } else if (transition == BaseService.State.Connected) {"),
+    ):
+        if source.count(before) != 1:
+            raise SystemExit("ROOT observed policy projection boundary missing")
+        source = source.replace(before, after)
+    return source
 
 
 def verify_recovery_architecture_checkpoint(sources):
@@ -1228,6 +1237,10 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/RootLifecyclePolicy.kt":
+            if not expected.endswith("}\n"):
+                raise SystemExit("ROOT lifecycle projection boundary missing")
+            expected = expected[:-2] + "\n    /** Android projection of an already armed policy; never starts/stops the native core. */\n    fun observedTransition(current: BaseService.State, health: RootHealth): BaseService.State? = when {\n        (health == RootHealth.INACTIVE || health == RootHealth.CYCLE_FAILED) &&\n            current == BaseService.State.Connected -> BaseService.State.Waiting\n        health == RootHealth.RUNNING && current == BaseService.State.Waiting -> BaseService.State.Connected\n        else -> null\n    }\n" + "}\n"
         elif relative == "bg/root/ServiceControl.kt":
             start = expected.index("    fun hasStartRule(config: JsonObject): Boolean {")
             middle = expected.index("    fun toJson(): JsonObject", start)

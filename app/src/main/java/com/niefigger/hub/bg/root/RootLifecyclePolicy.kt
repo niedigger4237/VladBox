@@ -26,4 +26,12 @@ internal object RootLifecyclePolicy {
                      fullCycle: Boolean = false): Boolean =
         armed && health == RootHealth.INACTIVE &&
             (phase == "paused" || (phase == "stopped" && (monitorOnly || fullCycle)))
+
+    /** Android projection of an already armed policy; never starts/stops the native core. */
+    fun observedTransition(current: BaseService.State, health: RootHealth): BaseService.State? = when {
+        (health == RootHealth.INACTIVE || health == RootHealth.CYCLE_FAILED) &&
+            current == BaseService.State.Connected -> BaseService.State.Waiting
+        health == RootHealth.RUNNING && current == BaseService.State.Waiting -> BaseService.State.Connected
+        else -> null
+    }
 }

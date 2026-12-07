@@ -7,6 +7,7 @@ import com.niefigger.hub.bg.root.RootDaemon
 import com.niefigger.hub.bg.root.RootNativeDnsCachePolicy
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.bg.root.RootHealth
+import com.niefigger.hub.bg.root.RootLifecyclePolicy
 import com.niefigger.hub.bg.root.RootBootAdoptionPolicy
 import com.niefigger.hub.bg.root.RootServiceObserver
 import kotlinx.coroutines.Job
@@ -292,13 +293,13 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         if (state == RootHealth.CYCLE_FAILED && previousHealth != state) {
             Logs.w("ROOT service cycle failed; native Service Control remains armed")
         }
-        if ((state == RootHealth.INACTIVE || state == RootHealth.CYCLE_FAILED) &&
-            owner.data.state == BaseService.State.Connected) {
+        val transition = RootLifecyclePolicy.observedTransition(owner.data.state, state)
+        if (transition == BaseService.State.Waiting) {
             rootLooper?.stop()
             owner.data.changeState(BaseService.State.Waiting)
             owner.data.notification?.postServiceControlWaiting(true)
             if (state == RootHealth.INACTIVE) Logs.i("Service Control: waiting for next start condition")
-        } else if (state == RootHealth.RUNNING && owner.data.state == BaseService.State.Waiting) {
+        } else if (transition == BaseService.State.Connected) {
             owner.data.changeState(BaseService.State.Connected)
             owner.data.notification?.postServiceControlWaiting(false)
             // Notification updates can suspend while manual Stop/Reload wins.
