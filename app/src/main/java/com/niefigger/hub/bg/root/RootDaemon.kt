@@ -521,15 +521,8 @@ object RootDaemon {
                     if (managed && mode == Mode.TUN)
                         Logs.i("ROOT boot: managed TUN starts phone-only; autonomous templates=${templateCore != null}")
                 }
-                hotTetherServiceControl = serviceControl.get("enabled")?.asBoolean == true
-                hotTetherEnabled = managed && daemonDownstreams != null &&
-                    mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
-                    (!hotTetherServiceControl || (!bootEnabled && gatewayDnsPort == null))
-                appliedDownstreams = dynamicDownstreams
-                startedWaiting = waiting
-                startedSupervisorPid = RootHealth.snapshot(statusResult)?.get("supervisorPid")?.asInt ?: 0
-                startLogForward(mode)
-                if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
+                publishStartedSession(mode, managed, ipv6, daemonDownstreams, dynamicDownstreams,
+                    serviceControl, bootEnabled, gatewayDnsPort, waiting, statusResult)
                 return null
             }
             is RootSupervisorReadiness.Failed -> {
@@ -544,6 +537,23 @@ object RootDaemon {
                 return safe
             }
         }
+    }
+
+    /** Publish only after readiness, forwarding verification and optional boot snapshot. */
+    private fun publishStartedSession(
+        mode: Mode, managed: Boolean, ipv6: Boolean, daemonDownstreams: List<String>?,
+        dynamicDownstreams: DownstreamSnapshot?, serviceControl: JsonObject,
+        bootEnabled: Boolean, gatewayDnsPort: Int?, waiting: Boolean, statusResult: JsonObject?,
+    ) {
+        hotTetherServiceControl = serviceControl.get("enabled")?.asBoolean == true
+        hotTetherEnabled = managed && daemonDownstreams != null &&
+            mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
+            (!hotTetherServiceControl || (!bootEnabled && gatewayDnsPort == null))
+        appliedDownstreams = dynamicDownstreams
+        startedWaiting = waiting
+        startedSupervisorPid = RootHealth.snapshot(statusResult)?.get("supervisorPid")?.asInt ?: 0
+        startLogForward(mode)
+        if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
     }
 
     /** the daemon, the core and the helpers must not fight over a port */

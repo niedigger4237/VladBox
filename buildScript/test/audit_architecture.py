@@ -708,8 +708,15 @@ def verify_root_config_transforms(sources):
         raise SystemExit("ROOT readiness polling changed beyond reviewed extraction")
     failure_body = "\n".join("        " + line if line else line for line in expected_start[failure_start:failure_end].split("\n"))
     expected_start = expected_start[:ready_start] + "        when (val readiness = awaitRootSupervisorReadiness(mode, monitorOnly, serviceHandoff,\n            serviceControl, fullServiceCycle, OWNER, PHASE, ::parseControlResult, ::alive)) {\n            is RootSupervisorReadiness.Ready -> {\n                val waiting = readiness.waiting\n                val statusResult = readiness.statusResult\n" + expected_start[ready_test:ready_end] + "            }\n            is RootSupervisorReadiness.Failed -> {\n                val last = readiness.last\n" + failure_body + "            }\n        }\n" + expected_start[failure_end:]
+    publication_start = expected_start.index("                hotTetherServiceControl = serviceControl.get(\"enabled\")?.asBoolean == true\n")
+    publication_end = expected_start.index("                return null\n            }\n            is RootSupervisorReadiness.Failed", publication_start)
+    publication_body = expected_start[publication_start:publication_end]
+    expected_publication = "    /** Publish only after readiness, forwarding verification and optional boot snapshot. */\n    private fun publishStartedSession(\n        mode: Mode, managed: Boolean, ipv6: Boolean, daemonDownstreams: List<String>?,\n        dynamicDownstreams: DownstreamSnapshot?, serviceControl: JsonObject,\n        bootEnabled: Boolean, gatewayDnsPort: Int?, waiting: Boolean, statusResult: JsonObject?,\n    ) {\n" + "\n".join(line[8:] if line else line for line in publication_body.split("\n")) + "    }\n\n"
+    if sources[path].count(expected_publication) != 1 or expected_publication + "    /** the daemon, the core and the helpers must not fight over a port */\n" not in sources[path]:
+        raise SystemExit("ROOT started-state publication or worker ordering changed")
+    expected_start = expected_start[:publication_start] + "                publishStartedSession(mode, managed, ipv6, daemonDownstreams, dynamicDownstreams,\n                    serviceControl, bootEnabled, gatewayDnsPort, waiting, statusResult)\n" + expected_start[publication_end:]
     if expected_start not in sources[path]:
-        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging, launch and readiness extraction")
+        raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging, launch, readiness and state publication extraction")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
     if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
         raise SystemExit("ROOT boot publication/monitor transaction changed")
