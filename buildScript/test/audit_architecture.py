@@ -1177,6 +1177,18 @@ def verify_recovery_architecture_checkpoint(sources):
             if sources.get(SOURCE + "bg/root/RootWatchRetryPolicy.kt", "") != policy:
                 raise SystemExit("ROOT watch retry policy changed beyond reviewed extraction")
             expected = expected[:decoder_start].replace("import com.google.gson.JsonObject\nimport com.google.gson.JsonParser\n", "") + expected[transport_start:]
+            line_start = expected.index("                        val line = StringBuilder()\n")
+            line_end = expected.index("                        // Bounded channel backpressure, not an unbounded queue", line_start)
+            line_block = expected[line_start:line_end]
+            decode = "                        val health = decoder.accept(line.toString()) ?: break\n"
+            if not line_block.endswith(decode):
+                raise SystemExit("ROOT watch line framing boundary missing")
+            moved = "\n".join(line[20:] if line else line for line in line_block[:-len(decode)].split("\n"))
+            moved = moved.replace("return@launch", "return null")
+            line_reader = "package com.niefigger.hub.bg.root\n\nimport java.io.Reader\n\n/** Read one bounded newline-terminated watch frame; EOF or overflow ends the stream. */\ninternal fun readRootWatchLine(input: Reader): String? {\n" + moved + "    return line.toString()\n}\n"
+            if sources.get(SOURCE + "bg/root/RootWatchLineReader.kt", "") != line_reader:
+                raise SystemExit("ROOT watch line reader changed beyond reviewed extraction")
+            expected = expected[:line_start] + "                        val line = readRootWatchLine(input) ?: return@launch\n                        val health = decoder.accept(line) ?: break\n" + expected[line_end:]
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (

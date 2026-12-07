@@ -67,8 +67,10 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatch.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchDecoder.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootWatchRetryPolicy.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootWatchLineReader.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootHealth.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootWatchDecoderTest.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootWatchLineReaderTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootHealthTest.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherHealthGate.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootTetherIdentity.kt

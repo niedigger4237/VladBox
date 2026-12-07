@@ -47,15 +47,8 @@ internal object RootWatch {
                 val decoder = RootWatchDecoder(pid, mode)
                 active.inputStream.bufferedReader(Charsets.UTF_8).use { input ->
                     while (!closed.get()) {
-                        val line = StringBuilder()
-                        while (true) {
-                            val c = input.read()
-                            if (c < 0) return@launch
-                            if (c == 10) break
-                            if (line.length >= RootWatchDecoder.MAX_LINE) return@launch
-                            line.append(c.toChar())
-                        }
-                        val health = decoder.accept(line.toString()) ?: break
+                        val line = readRootWatchLine(input) ?: return@launch
+                        val health = decoder.accept(line) ?: break
                         // Bounded channel backpressure, not an unbounded queue
                         // or a new task/thread per event.
                         send(health)
