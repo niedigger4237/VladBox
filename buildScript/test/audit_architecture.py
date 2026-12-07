@@ -1352,6 +1352,23 @@ def verify_tether_watchdog_ownership(sources):
     print("Tether watchdog ownership verified: sole downstream monitor and recovery record facade")
 
 
+def verify_network_handover_ownership(sources):
+    """Keep handover admission and session fences within the reviewed observer."""
+    bg = SOURCE + "bg/"
+    owner = bg + "ServiceNetworkMonitor.kt"
+    for name, expected in (
+        ("NetworkTransitionPolicy", {owner: 3, bg + "NetworkTransitionPolicy.kt": 1}),
+        ("VpnNetworkRefreshPolicy", {owner: 3, bg + "VpnNetworkRefreshPolicy.kt": 1}),
+        ("refreshStillCurrent", {owner: 4}),
+    ):
+        pattern = re.compile(r"\b" + re.escape(name) + r"\b")
+        actual = {path: count for path, source in sources.items()
+                  if (count := len(pattern.findall(source)))}
+        if actual != expected:
+            raise SystemExit("Network handover boundary escaped reviewed owner: " + name + ": " + str(actual))
+    print("Network handover ownership verified: transition policy, refresh admission and three session fences")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1393,6 +1410,7 @@ def main():
     verify_root_recovery_delivery_ownership(sources)
     verify_root_watch_ownership(sources)
     verify_tether_watchdog_ownership(sources)
+    verify_network_handover_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
