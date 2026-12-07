@@ -1448,9 +1448,29 @@ def verify_config_builder_entry(sources):
     """Freeze the entry generator until a reviewed scoped extraction replaces this guard."""
     path = SOURCE + "fmt/ConfigBuilder.kt"
     expected = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + path)
+    # 12.7c1: move only the original selector name allocation into its existing policy.
+    begin = expected.index("    fun selectorName(")
+    end = expected.index("    fun ProxyEntity.resolveChain(", begin)
+    original = expected[begin:end]
+    moved = original.rstrip().replace(
+        "fun selectorName(name_: String): String",
+        "fun allocateName(name_: String, selectorNames: MutableList<String>, reservedTags: Set<String>): String",
+        1).replace("name in setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK)", "name in reservedTags", 1) + "\n\n"
+    policy_path = SOURCE + "fmt/SelectorRoutingPolicy.kt"
+    policy = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + policy_path)
+    policy = policy.replace("internal object SelectorRoutingPolicy {\n",
+                            "internal object SelectorRoutingPolicy {\n" + moved, 1)
+    if sources.get(policy_path) != policy:
+        raise SystemExit("Selector name policy differs from reviewed extraction")
+    old_call = "tagOut = selectorName(entity.displayName())"
+    new_call = "tagOut = SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,\n                        setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))"
+    if expected.count(old_call) != 1:
+        raise SystemExit("Selector name allocation call missing")
+    expected = expected[:begin] + expected[end:]
+    expected = expected.replace(old_call, new_call, 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: generator and final validation unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation extraction; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):

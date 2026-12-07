@@ -24,6 +24,9 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceDashboardQueries.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceSelectorQueries.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt
+      - app/src/main/java/com/niefigger/hub/fmt/SelectorRoutingPolicy.kt
+      - app/src/test/java/com/niefigger/hub/fmt/SelectorRoutingPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceProfileSelection.kt
       - app/src/main/java/com/niefigger/hub/bg/ActiveCoreConnections.kt
       - app/src/main/java/com/niefigger/hub/NativeInterface.kt

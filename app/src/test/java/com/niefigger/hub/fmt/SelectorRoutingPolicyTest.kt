@@ -42,4 +42,33 @@ class SelectorRoutingPolicyTest {
         assertTrue(affected(-1L, setOf(4L), setOf(99L), ready = false))
         assertFalse(affected(-1L, emptySet(), emptySet(), ready = false))
     }
+
+    @Test fun namesRemainUniqueAndKeepOriginalSuffixOrder() {
+        val names = mutableListOf<String>()
+        val reserved = setOf("proxy", "direct", "bypass", "block")
+        val inputs = listOf("A", "A", "A-1", "A", "A-2", "A")
+        assertEquals(listOf("A", "A-1", "A-1-1", "A-2", "A-2-1", "A-3"),
+            inputs.map { SelectorRoutingPolicy.allocateName(it, names, reserved) })
+        assertEquals(6, names.toSet().size)
+    }
+
+    @Test fun reservedAndGeneratedTagsCannotBecomeSelectorEntryNames() {
+        val names = mutableListOf<String>()
+        val reserved = setOf("proxy", "direct", "bypass", "block")
+        val inputs = listOf("proxy", "direct", "bypass", "block", "g-42", "c-1-2-3", "g-42")
+        assertEquals(listOf("proxy-1", "direct-1", "bypass-1", "block-1",
+            "g-42-1", "c-1-2-3-1", "g-42-2"),
+            inputs.map { SelectorRoutingPolicy.allocateName(it, names, reserved) })
+    }
+
+    @Test fun namesAreNotNormalizedAndAllocationIsLocalToEachBuild() {
+        val reserved = setOf("proxy", "direct", "bypass", "block")
+        val inputs = listOf("Proxy", " proxy ", "", "", "g-1-extra", "c-1-2")
+        val expected = listOf("Proxy", " proxy ", "", "-1", "g-1-extra", "c-1-2")
+        repeat(2) {
+            val names = mutableListOf<String>()
+            assertEquals(expected, inputs.map { SelectorRoutingPolicy.allocateName(it, names, reserved) })
+            assertEquals(expected, names)
+        }
+    }
 }

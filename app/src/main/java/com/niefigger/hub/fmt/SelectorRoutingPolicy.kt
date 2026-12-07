@@ -1,6 +1,18 @@
 package com.niefigger.hub.fmt
 
 internal object SelectorRoutingPolicy {
+    fun allocateName(name_: String, selectorNames: MutableList<String>, reservedTags: Set<String>): String {
+        var name = name_
+        var count = 0
+        while (selectorNames.contains(name) || name in reservedTags ||
+            name.matches(Regex("g-\\d+|c-\\d+-\\d+-\\d+"))) {
+            count++
+            name = "$name_-$count"
+        }
+        selectorNames.add(name)
+        return name
+    }
+
     // Share only internal ingress hops; the logical entry identifies a member.
     fun shareIngress(selector: Boolean, index: Int, lastIndex: Int): Boolean =
         index == lastIndex && (!selector || index != 0)

@@ -119,18 +119,6 @@ fun buildConfig(
             (it.requireBean() as? ChainBean)?.proxies
         }, { ids -> HubDatabase.proxyDao.getEntities(ids).associateBy { it.id } })
 
-    fun selectorName(name_: String): String {
-        var name = name_
-        var count = 0
-        while (selectorNames.contains(name) || name in setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK) ||
-            name.matches(Regex("g-\\d+|c-\\d+-\\d+-\\d+"))) {
-            count++
-            name = "$name_-$count"
-        }
-        selectorNames.add(name)
-        return name
-    }
-
     fun ProxyEntity.resolveChain(): MutableList<ProxyEntity> {
         dependencyGroups.add(groupId)
         val thisGroup = HubDatabase.groupDao.getById(groupId)
@@ -419,7 +407,8 @@ fun buildConfig(
 
                 // selector human readable name
                 if (buildSelector && index == 0) {
-                    tagOut = selectorName(entity.displayName())
+                    tagOut = SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,
+                        setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
                 }
 
 
