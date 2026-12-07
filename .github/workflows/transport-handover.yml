@@ -50,6 +50,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootSupervisorReadiness.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootVerifiedShutdown.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShutdownRetry.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootPendingBootOwner.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShutdownPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShutdownHandoff.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootBootAdoptionPolicy.kt

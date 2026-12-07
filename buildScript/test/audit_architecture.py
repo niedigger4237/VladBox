@@ -1043,9 +1043,16 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
         policy_path = SOURCE + relative
         if sources.get(policy_path, "") != git("show", "59d3e3a7c6cba4d5b68d4559c333707430218c19:" + policy_path):
             raise SystemExit("ROOT shutdown policy/handoff changed beyond checkpoint: " + relative)
+    pending_start = expected_tail.index("        if (before.get(\"code\")?.asString != \"ok\") return failed\n", expected_tail.index("    internal fun stopPendingBoot()"))
+    pending_end = expected_tail.index("        var waiting: Boolean? = null\n", pending_start)
+    pending_body = "\n".join(line[4:] if line else line for line in expected_tail[pending_start:pending_end].split("\n")).replace("return failed", "return null").replace("!= OWNER", "!= owner")
+    expected_pending = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\n\ninternal data class PendingRootBootOwner(val pid: Int, val mode: String, val policy: Boolean?)\n\n/** Read-only cancellation preparation, independent of selected profile and boot revision. */\ninternal fun readPendingRootBootOwner(before: JsonObject, owner: String): PendingRootBootOwner? {\n" + pending_body + "    return PendingRootBootOwner(pid, mode, policy)\n}\n"
+    if sources.get(SOURCE + "bg/root/RootPendingBootOwner.kt", "") != expected_pending:
+        raise SystemExit("ROOT pending boot ownership/policy read changed beyond reviewed extraction")
+    expected_tail = expected_tail[:pending_start] + "        val pending = readPendingRootBootOwner(before, OWNER) ?: return failed\n        val pid = pending.pid\n        val mode = pending.mode\n        val policy = pending.policy\n" + expected_tail[pending_end:]
     if region(sources[path], "    @Synchronized\n    private fun shutdownVerified(") != expected_tail:
         raise SystemExit("ROOT synchronized shutdown, retry, recovery, restore or handoff boundary changed")
-    print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop/retry and unchanged shutdown/recovery ownership")
+    print("Root daemon lifecycle checkpoint verified: admission, runtime preparation, exact native stop/retry, pending boot preparation and unchanged recovery ownership")
 
 
 def main():
