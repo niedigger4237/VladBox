@@ -22,17 +22,11 @@ internal object TetherCrashWatchdog {
     }
 
     fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,
-              up: String, down: List<Pair<String, String>>): String = buildString {
-        appendLine("route $family $boot $suffix $table $pref $up")
-        down.distinct().sortedWith(compareBy({ it.first }, { it.second })).forEach {
-            appendLine("down ${it.first} ${it.second}")
-        }
-    }
+              up: String, down: List<Pair<String, String>>): String =
+        TetherRecoveryRecord.route(family, boot, suffix, table, pref, up, down)
 
-    fun guard(tag: String, before: String, names: Collection<String>): String = buildString {
-        appendLine("guard $tag $before")
-        names.distinct().sorted().forEach { appendLine("iface $it") }
-    }
+    fun guard(tag: String, before: String, names: Collection<String>): String =
+        TetherRecoveryRecord.guard(tag, before, names)
 
     /** Old watcher holds this lock for its whole lifetime. Do not race it. */
     fun awaitPrevious(): Boolean {

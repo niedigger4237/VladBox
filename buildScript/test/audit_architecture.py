@@ -1172,6 +1172,13 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        elif relative == "bg/root/TetherCrashWatchdog.kt":
+            record_start = expected.index("    fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,\n")
+            record_end = expected.index("    /** Old watcher holds this lock for its whole lifetime. Do not race it. */", record_start)
+            record = "package com.niefigger.hub.bg.root\n\n/** Canonical recovery record encoding; the shell executor remains the validator. */\ninternal object TetherRecoveryRecord {\n" + expected[record_start:record_end].rstrip() + "\n}\n"
+            if sources.get(SOURCE + "bg/root/TetherRecoveryRecord.kt", "") != record:
+                raise SystemExit("VPN tether recovery record encoding changed beyond reviewed extraction")
+            expected = expected[:record_start] + "    fun route(family: Int, boot: String, suffix: String, table: Int, pref: Int,\n              up: String, down: List<Pair<String, String>>): String =\n        TetherRecoveryRecord.route(family, boot, suffix, table, pref, up, down)\n\n    fun guard(tag: String, before: String, names: Collection<String>): String =\n        TetherRecoveryRecord.guard(tag, before, names)\n\n" + expected[record_end:]
         elif relative == "bg/root/RootTunNetworkMonitor.kt":
             for before, after in (
                 ("    private var candidate: RootDaemon.DownstreamSnapshot? = null\n    private var candidateSince = 0L\n", "    private val confirmation = RootDownstreamConfirmation<RootDaemon.DownstreamSnapshot>(CONFIRM_MS)\n"),
