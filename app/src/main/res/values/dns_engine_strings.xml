@@ -117,7 +117,7 @@
     </string-array>
     <string name="dns_cache_storage">DNS Cache Storage</string>
     <string name="dns_cache_memory">Memory (Default)</string>
-    <string name="dns_cache_persistent">Persistent (experimental; VPN only)</string>
+    <string name="dns_cache_persistent">Persistent</string>
     <string name="dns_cache_clear">Clear Saved DNS Cache</string>
     <string name="dns_cache_clear_summary">Delete the managed disk cache when idle, or on the next managed VPN connection. Does not clear FakeIP or custom cache files.</string>
     <string name="dns_cache_cleared">Saved DNS cache cleared</string>
@@ -130,7 +130,7 @@
         <item>memory</item>
         <item>persistent</item>
     </string-array>
-    <string name="dns_root_cache_persistent">Persistent (experimental; bundled ROOT core)</string>
+    <string name="dns_root_cache_persistent">Persistent</string>
     <string name="dns_root_cache_clear_summary">Reset the managed ROOT disk cache at the next verified interactive ROOT start. Boot and Service Control keep the last published configuration until then.</string>
     <string name="dns_root_cache_clear_pending">ROOT cache reset requested for the next interactive ROOT connection.</string>
     <string-array name="dns_root_cache_storage_names">
