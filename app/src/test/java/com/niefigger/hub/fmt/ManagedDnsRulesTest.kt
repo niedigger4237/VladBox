@@ -1,5 +1,9 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.SingBoxOptions.DNSOptions
+import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions
+import com.niefigger.hub.SingBoxOptions.RouteOptions
+import com.niefigger.hub.SingBoxOptions.RuleSet
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -207,4 +211,70 @@ class ManagedDnsRulesTest {
         assertEquals("5s", ManagedDnsRules.saveDestinationIp(tuned, "IP", input, "dns-remote", "dns-direct").first().queryTimeout)
     }
 
+
+    @Test fun appendPreservesExplicitOrderAndRegistersOnlyMissingActiveAssets() {
+        val evaluate = ManagedDnsRules.Rule(id = "entry", operation = "evaluate",
+            srs = listOf("geosite:ru", "geosite:private"))
+        val respond = ManagedDnsRules.Rule(id = "reply", operation = "respond", responseFrom = evaluate.id,
+            responseSrs = listOf("geoip:ru", "geoip:private"))
+        val last = ManagedDnsRules.Rule(id = "last", domains = "example.org",
+            srs = listOf("geosite:private"), target = "block")
+        val disabled = ManagedDnsRules.Rule(id = "disabled", enabled = false, srs = listOf("geosite:disabled"))
+        val dns = DNSOptions().apply { rules = mutableListOf() }
+        val route = RouteOptions().apply {
+            rule_set = mutableListOf(RuleSet().apply { tag = "geosite:ru" })
+        }
+        val calls = mutableListOf<List<String>>()
+        ManagedDnsRules.appendTo(dns, route,
+            ManagedDnsRules.encode(listOf(evaluate, respond, last, disabled)), true, true,
+            { tags, additions ->
+                calls.add(tags)
+                assertTrue(dns.rules.isEmpty())
+                tags.forEach { name -> additions.add(RuleSet().apply { tag = name }) }
+            }) { _, _ -> error("Unexpected pause") }
+        assertEquals(listOf(listOf("geosite:private", "geoip:ru")), calls)
+        assertEquals(listOf("geosite:ru", "geosite:private", "geoip:ru"), route.rule_set.map { it.tag })
+        val generated = dns.rules.filterIsInstance<DNSRule_DefaultOptions>()
+        assertEquals(listOf("evaluate", "respond", "predefined"), generated.map { it.action })
+        assertEquals("nf-eval-entry", generated[1]._hack_config_map["match_response"])
+        assertEquals(true, generated[1]._hack_config_map["ip_is_private"])
+        assertEquals("NXDOMAIN", generated[2].rcode)
+    }
+
+    @Test fun appendPausesUnavailableRulesAndDoesNotRegisterTheirAssets() {
+        val remote = ManagedDnsRules.Rule(id = "remote", operation = "evaluate",
+            srs = listOf("geosite:remote"), target = "dns-remote")
+        val reply = ManagedDnsRules.Rule(id = "reply", operation = "respond",
+            responseFrom = remote.id, responseSrs = listOf("geoip:ru"))
+        val bootstrap = ManagedDnsRules.Rule(id = "bootstrap", srs = listOf("geosite:bootstrap"),
+            target = "dns-bootstrap")
+        val direct = ManagedDnsRules.Rule(id = "direct", domains = "example.org")
+        val dns = DNSOptions().apply { rules = mutableListOf() }
+        val route = RouteOptions().apply { rule_set = mutableListOf() }
+        val pauses = mutableListOf<Pair<String, ManagedDnsRules.Pause>>()
+        ManagedDnsRules.appendTo(dns, route,
+            ManagedDnsRules.encode(listOf(remote, reply, bootstrap, direct)), false, false,
+            { _, _ -> error("Paused assets must not be registered") }) { id, reason -> pauses.add(id to reason) }
+        assertEquals(listOf("remote" to ManagedDnsRules.Pause.REMOTE_UNAVAILABLE,
+            "reply" to ManagedDnsRules.Pause.EVALUATE_UNAVAILABLE,
+            "bootstrap" to ManagedDnsRules.Pause.BOOTSTRAP_UNAVAILABLE), pauses)
+        assertTrue(route.rule_set.isEmpty())
+        assertEquals("dns-direct", (dns.rules.single() as DNSRule_DefaultOptions).server)
+    }
+
+    @Test fun failedAssetRegistrationDoesNotAppendDnsRulesOrPartialRouteAssets() {
+        val dns = DNSOptions().apply { rules = mutableListOf() }
+        val route = RouteOptions().apply { rule_set = mutableListOf(RuleSet().apply { tag = "existing" }) }
+        val rule = ManagedDnsRules.Rule(srs = listOf("geosite:ru", "geosite:private"))
+        val error = runCatching {
+            ManagedDnsRules.appendTo(dns, route, ManagedDnsRules.encode(listOf(rule)), true, true,
+                { tags, additions ->
+                    additions.add(RuleSet().apply { tag = tags.first() })
+                    error("missing asset")
+                }) { _, _ -> error("Unexpected pause") }
+        }.exceptionOrNull()
+        assertEquals("missing asset", error?.message)
+        assertTrue(dns.rules.isEmpty())
+        assertEquals(listOf("existing"), route.rule_set.map { it.tag })
+    }
 }

@@ -3,6 +3,9 @@ package com.niefigger.hub.fmt
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions
+import com.niefigger.hub.SingBoxOptions.DNSOptions
+import com.niefigger.hub.SingBoxOptions.RouteOptions
+import com.niefigger.hub.SingBoxOptions.RuleSet
 import java.net.IDN
 import java.util.Locale
 import java.util.UUID
@@ -287,6 +290,25 @@ internal object ManagedDnsRules {
             true
         }
         return Plan(active, paused)
+    }
+
+    /** Register only active DNS assets before appending the ordered explicit rules. */
+    fun appendTo(
+        dns: DNSOptions, route: RouteOptions, json: String, remoteAvailable: Boolean,
+        bootstrapAvailable: Boolean, registerRuleSets: (List<String>, MutableList<RuleSet>) -> Unit,
+        onPaused: (String, Pause) -> Unit,
+    ) {
+        val managedRules = decode(json)
+        val plan = plan(managedRules, remoteAvailable, bootstrapAvailable)
+        plan.paused.forEach { (id, reason) -> onPaused(id, reason) }
+        val dnsRuleSets = plan.active.flatMap { assetRuleSets(it) }.distinct()
+        val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }
+        if (missingTags.isNotEmpty()) {
+            val additions = mutableListOf<RuleSet>()
+            registerRuleSets(missingTags, additions)
+            route.rule_set = route.rule_set + additions
+        }
+        dns.rules.addAll(options(plan))
     }
 
     fun effective(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): List<Rule> =

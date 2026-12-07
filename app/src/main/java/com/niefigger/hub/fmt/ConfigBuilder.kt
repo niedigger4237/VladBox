@@ -706,18 +706,10 @@ fun buildConfig(
         // Explicit DNS rules override automatic route-derived DNS rules.
         // The mandatory server bootstrap rules inserted below retain priority.
         if (!forTest) {
-            val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: "[]")
-            val bootstrapAvailable = bootstrap != null
-            val plan = ManagedDnsRules.plan(managedRules, dnsRouting.useRemote, bootstrapAvailable)
-            plan.paused.forEach { (id, reason) -> Logs.w("Pausing managed DNS rule $id: ${reason.message}") }
-            val dnsRuleSets = plan.active.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()
-            val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }
-            if (missingTags.isNotEmpty()) {
-                val additions = mutableListOf<RuleSet>()
-                generateRuleSet(missingTags, additions)
-                route.rule_set = route.rule_set + additions
-            }
-            dns.rules.addAll(ManagedDnsRules.options(plan))
+            ManagedDnsRules.appendTo(
+                dns, route, routingInputs?.dnsRulesJson ?: "[]", dnsRouting.useRemote, bootstrap != null,
+                ::generateRuleSet
+            ) { id, reason -> Logs.w("Pausing managed DNS rule $id: ${reason.message}") }
         }
 
         // dns object user rules
