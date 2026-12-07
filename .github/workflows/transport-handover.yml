@@ -27,6 +27,12 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt
       - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt
       - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/DnsServerFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/BootstrapDnsPolicy.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsRules.kt
+      - app/src/test/java/com/niefigger/hub/fmt/DnsServerAddressTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/BootstrapDnsPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsRulesTest.kt
       - app/src/main/java/com/niefigger/hub/Constants.kt
       - app/src/main/java/com/niefigger/hub/fmt/DnsRuleStrategy.kt
       - app/src/test/java/com/niefigger/hub/fmt/DnsRuleStrategyTest.kt

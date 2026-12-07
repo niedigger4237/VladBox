@@ -3,6 +3,7 @@ package com.niefigger.hub.fmt
 import com.niefigger.hub.SingBoxOptions.DNSOptions
 import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
+import com.niefigger.hub.makeSingBoxRule
 
 /** Complete non-test DNS rules without reordering the already assembled entries. */
 internal fun finishManagedDnsRules(

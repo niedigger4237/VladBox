@@ -16,8 +16,8 @@ class ManagedDnsFinalizationTest {
     @Test fun forcedDirectPrecedesExplicitAndRouteDerivedEntriesWithFakeFallbackLast() {
         val dns = dns()
         val route = RouteOptions().apply { rule_set = mutableListOf() }
-        val evaluate = ManagedDnsRules.Rule(id = "eval", operation = "evaluate", domains = "example.org")
-        val respond = ManagedDnsRules.Rule(id = "reply", operation = "respond", responseFrom = "eval")
+        val evaluate = ManagedDnsRules.Rule(id = "eval", name = "Evaluate", operation = "evaluate", domains = "example.org")
+        val respond = ManagedDnsRules.Rule(id = "reply", name = "Respond", operation = "respond", responseFrom = "eval")
         ManagedDnsRules.appendTo(dns, route, ManagedDnsRules.encode(listOf(evaluate, respond)),
             true, false, { _, _ -> error("Unexpected SRS") }) { _, _ -> error("Unexpected pause") }
         val explicitRoute = DNSRule_DefaultOptions().apply {
@@ -36,6 +36,7 @@ class ManagedDnsFinalizationTest {
             server = "dns-remote"
         }
         dns.rules.addAll(listOf(explicitRoute, routeFake, routeTarget))
+        assertEquals(listOf("evaluate", "respond"), dns.rules.take(2).map { (it as DNSRule_DefaultOptions).action })
         val original = dns.rules.toList()
         dns.servers.add(buildDnsServer("local", "dns-direct", null))
         finishManagedDnsRules(dns, true, listOf("full:bootstrap.example", "full:bootstrap.example"))

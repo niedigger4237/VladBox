@@ -213,13 +213,13 @@ class ManagedDnsRulesTest {
 
 
     @Test fun appendPreservesExplicitOrderAndRegistersOnlyMissingActiveAssets() {
-        val evaluate = ManagedDnsRules.Rule(id = "entry", operation = "evaluate",
+        val evaluate = ManagedDnsRules.Rule(id = "entry", name = "entry", operation = "evaluate",
             srs = listOf("geosite:ru", "geosite:private"))
-        val respond = ManagedDnsRules.Rule(id = "reply", operation = "respond", responseFrom = evaluate.id,
+        val respond = ManagedDnsRules.Rule(id = "reply", name = "reply", operation = "respond", responseFrom = evaluate.id,
             responseSrs = listOf("geoip:ru", "geoip:private"))
-        val last = ManagedDnsRules.Rule(id = "last", domains = "example.org",
+        val last = ManagedDnsRules.Rule(id = "last", name = "last", domains = "example.org",
             srs = listOf("geosite:private"), target = "block")
-        val disabled = ManagedDnsRules.Rule(id = "disabled", enabled = false, srs = listOf("geosite:disabled"))
+        val disabled = ManagedDnsRules.Rule(id = "disabled", name = "disabled", enabled = false, srs = listOf("geosite:disabled"))
         val dns = DNSOptions().apply { rules = mutableListOf() }
         val route = RouteOptions().apply {
             rule_set = mutableListOf(RuleSet().apply { tag = "geosite:ru" })
@@ -242,13 +242,13 @@ class ManagedDnsRulesTest {
     }
 
     @Test fun appendPausesUnavailableRulesAndDoesNotRegisterTheirAssets() {
-        val remote = ManagedDnsRules.Rule(id = "remote", operation = "evaluate",
+        val remote = ManagedDnsRules.Rule(id = "remote", name = "remote", operation = "evaluate",
             srs = listOf("geosite:remote"), target = "dns-remote")
-        val reply = ManagedDnsRules.Rule(id = "reply", operation = "respond",
+        val reply = ManagedDnsRules.Rule(id = "reply", name = "reply", operation = "respond",
             responseFrom = remote.id, responseSrs = listOf("geoip:ru"))
-        val bootstrap = ManagedDnsRules.Rule(id = "bootstrap", srs = listOf("geosite:bootstrap"),
+        val bootstrap = ManagedDnsRules.Rule(id = "bootstrap", name = "bootstrap", srs = listOf("geosite:bootstrap"),
             target = "dns-bootstrap")
-        val direct = ManagedDnsRules.Rule(id = "direct", domains = "example.org")
+        val direct = ManagedDnsRules.Rule(id = "direct", name = "direct", domains = "example.org")
         val dns = DNSOptions().apply { rules = mutableListOf() }
         val route = RouteOptions().apply { rule_set = mutableListOf() }
         val pauses = mutableListOf<Pair<String, ManagedDnsRules.Pause>>()
@@ -265,7 +265,7 @@ class ManagedDnsRulesTest {
     @Test fun failedAssetRegistrationDoesNotAppendDnsRulesOrPartialRouteAssets() {
         val dns = DNSOptions().apply { rules = mutableListOf() }
         val route = RouteOptions().apply { rule_set = mutableListOf(RuleSet().apply { tag = "existing" }) }
-        val rule = ManagedDnsRules.Rule(srs = listOf("geosite:ru", "geosite:private"))
+        val rule = ManagedDnsRules.Rule(name = "Asset registration failure", srs = listOf("geosite:ru", "geosite:private"))
         val error = runCatching {
             ManagedDnsRules.appendTo(dns, route, ManagedDnsRules.encode(listOf(rule)), true, true,
                 { tags, additions ->

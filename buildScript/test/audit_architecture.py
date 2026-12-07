@@ -1586,7 +1586,7 @@ def verify_config_builder_entry(sources):
     end = expected.index("\n        }\n\n        if (!forTest) _hack_custom_config", begin)
     original = expected[begin:end]
     moved = "\n".join(line[8:] if line.startswith("        ") else line for line in original.split("\n"))
-    finalization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.DNSServerOptions\n\n/** Complete non-test DNS rules without reordering the already assembled entries. */\ninternal fun finishManagedDnsRules(\n    dns: DNSOptions, useFakeDns: Boolean, domainListDNSDirectForce: List<String>,\n) {\n" + moved + "\n}\n"
+    finalization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.DNSServerOptions\nimport com.niefigger.hub.makeSingBoxRule\n\n/** Complete non-test DNS rules without reordering the already assembled entries. */\ninternal fun finishManagedDnsRules(\n    dns: DNSOptions, useFakeDns: Boolean, domainListDNSDirectForce: List<String>,\n) {\n" + moved + "\n}\n"
     if sources.get(SOURCE + "fmt/ManagedDnsFinalization.kt") != finalization:
         raise SystemExit("Final DNS rule assembly differs from reviewed extraction")
     expected = expected[:begin] + "            finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)" + expected[end:]
@@ -1633,13 +1633,40 @@ def verify_config_chain_regression_registration():
         path = "app/src/test/java/com/niefigger/hub/fmt/" + name + ".kt"
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("App chain regression missing: " + name)
-    for path in ("app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt",
-                 "app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt"):
-        if not (ROOT / path).is_file() or "- " + path not in workflow:
-            raise SystemExit("Final DNS regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview:
         raise SystemExit("Missing Android Preview JVM regression invocation")
     print("Config chain regression registration verified: four isolated policy classes and app JVM gate")
+
+
+def verify_dns_regression_registration():
+    """Distinguish isolated host policies from typed Android Preview tests."""
+    gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
+    for kind, name in (("main", "DnsRuleStrategy"), ("test", "DnsRuleStrategyTest"),
+                       ("main", "DnsHijackPolicy"), ("test", "DnsHijackPolicyTest")):
+        relative = "com/niefigger/hub/fmt/" + name + ".kt"
+        path = "app/src/" + kind + "/java/" + relative
+        if not (ROOT / path).is_file() or 'kotlin.include("' + relative + '")' not in gradle:
+            raise SystemExit("Isolated DNS regression source missing: " + path)
+        if kind == "test" and 'includeTestsMatching("com.niefigger.hub.fmt.' + name + '")' not in gradle:
+            raise SystemExit("Isolated DNS regression filter missing: " + name)
+        if name.startswith("DnsRuleStrategy") and "- " + path not in workflow:
+            raise SystemExit("DNS strategy regression trigger missing: " + path)
+    for kind, names in (
+        ("main", ("DnsServerFmt", "BootstrapDnsPolicy", "ManagedDnsRules", "ManagedDnsFinalization")),
+        ("test", ("DnsServerAddressTest", "BootstrapDnsPolicyTest", "ManagedDnsRulesTest", "ManagedDnsFinalizationTest")),
+    ):
+        for name in names:
+            relative = "com/niefigger/hub/fmt/" + name + ".kt"
+            path = "app/src/" + kind + "/java/" + relative
+            if not (ROOT / path).is_file() or "- " + path not in workflow:
+                raise SystemExit("Typed DNS regression source or trigger missing: " + path)
+            if 'kotlin.include("' + relative + '")' in gradle:
+                raise SystemExit("Typed Android DNS source incorrectly assigned to host suite: " + path)
+    if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
+        raise SystemExit("Missing Android Preview DNS JVM regression invocation")
+    print("DNS regression registration verified: isolated strategy/hijack and four typed Android test classes")
 
 
 def main():
@@ -1689,6 +1716,7 @@ def main():
     verify_config_builder_entry(sources)
     verify_config_builder_purpose_entrypoints(sources)
     verify_config_chain_regression_registration()
+    verify_dns_regression_registration()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
