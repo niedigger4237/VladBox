@@ -24,10 +24,9 @@ object RawUpdater : GroupUpdater() {
         val link = subscription.link
         val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)
 
-        require(proxies.isNotEmpty()) { "Subscription contains no valid profiles" }
-        proxies.forEach { it.initializeDefaultValues() }
-        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
-        val prepared = SubscriptionRefreshPolicy.prepare(proxies, subscription.deduplication)
+        val prepared = SubscriptionPreparation.prepare(proxies, proxyGroup, subscription) { profiles, groupId ->
+            forceResolve(profiles, groupId)
+        }
         val duplicate = prepared.duplicates
 
         val added = mutableListOf<String>()

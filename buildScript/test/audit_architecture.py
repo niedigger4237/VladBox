@@ -1889,6 +1889,14 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("import libcore.Libcore\n", "", 1)
             expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
             expected = expected.replace("import androidx.core.net.toUri\n", "", 1)
+            # 12.8c3: move the pre-transaction preparation without changing the resolver owner.
+            begin = expected.index("        require(proxies.isNotEmpty()) { \"Subscription contains no valid profiles\" }")
+            end = expected.index("\n        val duplicate = prepared.duplicates", begin)
+            original = expected[begin:end]
+            preparation = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.fmt.AbstractBean\n\n/** Prepare parsed profiles before acquiring the persistence fences. */\ninternal object SubscriptionPreparation {\n    suspend fun prepare(\n        proxies: List<AbstractBean>,\n        proxyGroup: ProxyGroup,\n        subscription: SubscriptionBean,\n        forceResolve: suspend (List<AbstractBean>, Long?) -> Unit,\n    ): SubscriptionRefreshPolicy.Prepared {\n" + original.replace("val prepared = SubscriptionRefreshPolicy.prepare", "return SubscriptionRefreshPolicy.prepare", 1) + "\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionPreparation.kt") != preparation:
+                raise SystemExit("Subscription preparation differs from reviewed extraction")
+            expected = expected[:begin] + "        val prepared = SubscriptionPreparation.prepare(proxies, proxyGroup, subscription) { profiles, groupId ->\n            forceResolve(profiles, groupId)\n        }" + expected[end:]
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1901,13 +1909,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionResponseMetadata.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionResponseMetadataTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionPreparation.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers and acquisition; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition and preparation; Android JVM registration verified")
 
 
 def main():
