@@ -626,52 +626,10 @@ fun buildConfig(
         if (forTest) {
             dns.rules = listOf()
         } else {
-            // built-in route rules. sing-box >= 1.13: sniff / resolve / hijack-dns
-            // are rule actions instead of inbound fields.
-            val entryInbounds = inboundPlan.entryTags
-            val headRules = mutableListOf<Rule_DefaultOptions>()
-            val hijack = DnsHijackPolicy.plan(DataStore.hijackDns, needSniff)
-            if (hijack.sniff != DnsHijackPolicy.Sniff.NONE) {
-                // Protocol-based DNS capture requires sniffing even if general
-                // Traffic Sniffing is disabled. Limit that case to DNS only.
-                headRules += Rule_DefaultOptions().apply {
-                    inbound = entryInbounds
-                    action = "sniff"
-                    if (hijack.sniff == DnsHijackPolicy.Sniff.DNS_ONLY) sniffer = listOf("dns")
-                }
-            }
-            if (hijack.protocol) headRules += Rule_DefaultOptions().apply {
-                protocol = listOf("dns")
-                action = "hijack-dns"
-            }
-            if (hijack.port) headRules += Rule_DefaultOptions().apply {
-                port = listOf(53)
-                action = "hijack-dns"
-            }
-            if (hijack.protocol || hijack.port) {
-                expectedDnsHijackHead = gson.toJsonTree(headRules.map { it.asMap() }).asJsonArray
-            }
-            if (DataStore.resolveDestination) {
-                headRules += Rule_DefaultOptions().apply {
-                    inbound = entryInbounds
-                    action = "resolve"
-                    strategy = genDomainStrategy(true)
-                }
-            }
-            route.rules.addAll(0, headRules)
-
-            if (DataStore.bypassLanInCore) {
-                route.rules.add(Rule_DefaultOptions().apply {
-                    outbound = TAG_BYPASS
-                    ip_is_private = true
-                })
-            }
-            // block mcast
-            route.rules.add(Rule_DefaultOptions().apply {
-                ip_cidr = listOf("224.0.0.0/3", "ff00::/8")
-                source_ip_cidr = listOf("224.0.0.0/3", "ff00::/8")
-                action = "reject"
-            })
+            expectedDnsHijackHead = appendManagedBuiltInRoutes(
+                route, inboundPlan.entryTags, DnsHijackPolicy.plan(DataStore.hijackDns, needSniff),
+                { DataStore.resolveDestination }, { genDomainStrategy(true) }, { DataStore.bypassLanInCore },
+            ) ?: expectedDnsHijackHead
             finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)
         }
 

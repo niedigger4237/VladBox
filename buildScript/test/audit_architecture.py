@@ -1635,9 +1635,23 @@ def verify_config_builder_entry(sources):
     if sources.get(SOURCE + "fmt/ManagedRouteSrs.kt") != route_srs:
         raise SystemExit("ROOT TUN bypass SRS finalization differs from reviewed extraction")
     expected = expected[:begin] + "        finalizeManagedRouteSrs(route, inbounds, isRootTun, ::generateRuleSet)" + expected[end:]
+    # 12.7e6: move the built-in head/tail without moving the non-test gate or post-merge check.
+    begin = expected.index("            // built-in route rules. sing-box >= 1.13: sniff / resolve / hijack-dns")
+    end = expected.index("\n            finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[8:] if line.startswith("        ") else line for line in original.split("\n"))
+    moved = moved.replace("    val entryInbounds = inboundPlan.entryTags\n", "", 1)
+    moved = moved.replace("    val hijack = DnsHijackPolicy.plan(DataStore.hijackDns, needSniff)\n", "", 1)
+    moved = moved.replace("if (DataStore.resolveDestination)", "if (resolveDestination())", 1)
+    moved = moved.replace("strategy = genDomainStrategy(true)", "strategy = resolveStrategy()", 1)
+    moved = moved.replace("if (DataStore.bypassLanInCore)", "if (bypassLan())", 1)
+    built_in_routes = "package com.niefigger.hub.fmt\n\nimport com.google.gson.JsonArray\nimport com.niefigger.hub.SingBoxOptions.RouteOptions\nimport com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions\nimport com.niefigger.hub.utils.JavaUtil.gson\n\n/** Prepend managed route actions, append built-in tail, and capture only the DNS hijack prefix. */\ninternal fun appendManagedBuiltInRoutes(\n    route: RouteOptions, entryInbounds: List<String>, hijack: DnsHijackPolicy.Plan,\n    resolveDestination: () -> Boolean, resolveStrategy: () -> String, bypassLan: () -> Boolean,\n): JsonArray? {\n    var expectedDnsHijackHead: JsonArray? = null\n" + moved + "\n    return expectedDnsHijackHead\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedBuiltInRoutes.kt") != built_in_routes:
+        raise SystemExit("Built-in route actions differ from reviewed extraction")
+    expected = expected[:begin] + "            expectedDnsHijackHead = appendManagedBuiltInRoutes(\n                route, inboundPlan.entryTags, DnsHijackPolicy.plan(DataStore.hijackDns, needSniff),\n                { DataStore.resolveDestination }, { genDomainStrategy(true) }, { DataStore.bypassLanInCore },\n            ) ?: expectedDnsHijackHead" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation and ROOT TUN SRS finalization extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization and built-in route actions extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1720,7 +1734,8 @@ def verify_route_regression_registration():
     for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest"),
                        ("main", "RouteDerivedDnsRules"), ("test", "RouteDerivedDnsRulesTest"),
                        ("main", "ManagedRouteCompilation"), ("test", "ManagedRouteCompilationTest"),
-                       ("main", "ManagedRouteSrs"), ("test", "ManagedRouteSrsTest")):
+                       ("main", "ManagedRouteSrs"), ("test", "ManagedRouteSrsTest"),
+                       ("main", "ManagedBuiltInRoutes"), ("test", "ManagedBuiltInRoutesTest")):
         relative = "com/niefigger/hub/fmt/" + name + ".kt"
         path = "app/src/" + kind + "/java/" + relative
         if not (ROOT / path).is_file() or "- " + path not in workflow:
@@ -1729,7 +1744,7 @@ def verify_route_regression_registration():
             raise SystemExit("Typed Android route source incorrectly assigned to host suite: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview route JVM regression invocation")
-    print("Typed route conditions, route-derived DNS effective route compilation and ROOT TUN SRS regression registration verified")
+    print("Typed route conditions, route-derived DNS effective route compilation ROOT TUN SRS and built-in route actions regression registration verified")
 
 
 def main():
