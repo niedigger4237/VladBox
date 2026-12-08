@@ -125,6 +125,12 @@ object ProfileManager {
         iterator { onUpdated(profile, false) }
     }
 
+    internal suspend fun moveEditedProfile(profileId: Long, sourceGroupId: Long, targetGroupId: Long) {
+        val (old, profile) = ProfileEditorPersistence.move(profileId, sourceGroupId, targetGroupId)
+        NieFiggerHub.notifySelectorChanged(listOf(old.groupId, profile.groupId), listOf(profile.id))
+        iterator { onUpdated(profile, false) }
+    }
+
     suspend fun updateProfile(profiles: List<ProxyEntity>) {
         if (profiles.isEmpty()) return
         val old = HubDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }

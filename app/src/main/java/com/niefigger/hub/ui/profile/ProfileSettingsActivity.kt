@@ -99,9 +99,10 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     abstract fun T.init()
     abstract fun T.serialize()
 
+    private val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
     private var editBaseline: ProfileEditorPersistence.Baseline? = null
     val proxyEntity by lazy {
-        HubDatabase.proxyDao.getById(DataStore.editingId)?.also {
+        HubDatabase.proxyDao.getById(editorProfileId)?.also {
             editBaseline = ProfileEditorPersistence.Baseline(it)
         }
     }
@@ -121,7 +122,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         }
 
         if (savedInstanceState == null) {
-            val editingId = intent.getLongExtra(EXTRA_PROFILE_ID, 0L)
+            val editingId = editorProfileId
             isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
@@ -154,7 +155,8 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     open suspend fun saveAndExit() {
         try {
             saveGate.run {
-                val editingId = DataStore.editingId
+                val editingId = editorProfileId
+                if (DataStore.editingId != editingId) throw ProfileEditConflict()
                 if (editingId == 0L) {
                     val editingGroup = DataStore.editingGroup
                     ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
@@ -175,15 +177,36 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 finish()
             }
         } catch (e: ProfileEditConflict) {
-            onMainDispatcher {
-                if (!isFinishing && !isDestroyed) {
-                    MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
-                        .setTitle(R.string.error_title)
-                        .setMessage(e.message)
-                        .setPositiveButton(android.R.string.ok, null)
-                        .show()
-                }
+            showEditConflict(e)
+        }
+    }
+
+    private suspend fun showEditConflict(e: ProfileEditConflict) {
+        onMainDispatcher {
+            if (!isFinishing && !isDestroyed) {
+                MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
+                    .setTitle(R.string.error_title)
+                    .setMessage(e.message)
+                    .setPositiveButton(android.R.string.ok, null)
+                    .show()
             }
+        }
+    }
+
+    private suspend fun moveProfileAndExit(sourceGroupId: Long, targetGroupId: Long) {
+        try {
+            saveGate.run {
+                if (editorProfileId == 0L || DataStore.editingId != editorProfileId)
+                    throw ProfileEditConflict()
+                ProfileManager.moveEditedProfile(editorProfileId, sourceGroupId, targetGroupId)
+                GroupManager.postUpdate(sourceGroupId) // reload
+                GroupManager.postUpdate(targetGroupId)
+                if (DataStore.editingId == editorProfileId)
+                    DataStore.editingGroup = targetGroupId // post switch animation
+                runOnMainDispatcher { finish() }
+            }
+        } catch (e: ProfileEditConflict) {
+            showEditConflict(e)
         }
     }
 
@@ -381,16 +404,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                                 groupUpdate.text = getString(R.string.move)
                                 groupUpdate.setOnClickListener {
                                     runOnDefaultDispatcher {
-                                        val oldGroupId = ent.groupId
-                                        val newGroupId = group.id
-                                        ent.groupId = newGroupId
-                                        ProfileManager.updateProfile(ent)
-                                        GroupManager.postUpdate(oldGroupId) // reload
-                                        GroupManager.postUpdate(newGroupId)
-                                        DataStore.editingGroup = newGroupId // post switch animation
-                                        runOnMainDispatcher {
-                                            activity.finish()
-                                        }
+                                        activity.moveProfileAndExit(ent.groupId, group.id)
                                     }
                                 }
                             }

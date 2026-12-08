@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.GroupType
 import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import org.junit.Assert.*
@@ -87,4 +88,67 @@ class ProfileEditorPersistenceTest {
             ProfileEditorPersistence.saveWithinTransaction(baseline, bean(), { row() }, { throw failure })
         }.exceptionOrNull())
     }
+
+    @Test fun moveUsesFreshRowAndDoesNotApplyUnsavedBeanOrOldMetadata() {
+        val latest = row().copy(socksBean = bean("fresh.example.org", "fresh"),
+            rx = 91, tx = 82, userOrder = 9, status = 1, ping = 45, uuid = "fresh")
+        val calls = mutableListOf<String>()
+        val result = ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L,
+            { calls.add("profile:$it"); latest },
+            { calls.add("group:$it"); ProxyGroup(id = it) },
+            { calls.add("write:${it.groupId}"); 1 })
+        assertSame(latest, result.previous)
+        assertEquals(latest.copy(groupId = 3L), result.updated)
+        assertSame(latest.requireBean(), result.updated.requireBean())
+        assertEquals(2L, latest.groupId)
+        assertEquals(listOf("profile:7", "group:2", "group:3", "write:3"), calls)
+    }
+
+    @Test fun deletedMovedOrSameGroupRejectedBeforeGroupReads() {
+        for (current in listOf(null, row().copy(groupId = 4L), row().copy(id = 8L))) {
+            assertTrue(runCatching {
+                ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L,
+                    { current }, { error("unexpected group read") }, { error("unexpected write") })
+            }.exceptionOrNull() is ProfileEditConflict)
+        }
+        assertTrue(runCatching {
+            ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 2L,
+                { row() }, { error("unexpected group read") }, { error("unexpected write") })
+        }.exceptionOrNull() is ProfileEditConflict)
+    }
+
+    @Test fun missingOrSubscriptionGroupRejectedWithoutWrite() {
+        for (invalid in listOf(2L, 3L)) {
+            for (missing in listOf(true, false)) {
+                assertTrue(runCatching {
+                    ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L, { row() },
+                        { id -> if (id != invalid) ProxyGroup(id = id)
+                            else if (missing) null else ProxyGroup(id = id, type = GroupType.SUBSCRIPTION) },
+                        { error("unexpected write") })
+                }.exceptionOrNull() is ProfileEditConflict)
+            }
+        }
+    }
+
+    @Test fun moveRequiresExactlyOneAffectedRow() {
+        for (count in listOf(0, 2)) {
+            assertTrue(runCatching {
+                ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L,
+                    { row() }, { ProxyGroup(id = it) }, { count })
+            }.exceptionOrNull() is ProfileEditConflict)
+        }
+    }
+
+    @Test fun moveGroupReadAndWriteFailuresPropagate() {
+        val failure = IllegalStateException("fixture")
+        assertSame(failure, runCatching {
+            ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L,
+                { row() }, { throw failure }, { error("unexpected write") })
+        }.exceptionOrNull())
+        assertSame(failure, runCatching {
+            ProfileEditorPersistence.moveWithinTransaction(7L, 2L, 3L,
+                { row() }, { ProxyGroup(id = it) }, { throw failure })
+        }.exceptionOrNull())
+    }
+
 }
