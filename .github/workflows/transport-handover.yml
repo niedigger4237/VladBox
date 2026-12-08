@@ -141,6 +141,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt
       - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorSession.kt
+      - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorSessionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
       - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt

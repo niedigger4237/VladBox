@@ -27,7 +27,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class DnsRulesActivity : ThemedActivity() {
-    private val editorState = DnsRuleEditorState()
+    private lateinit var session: DnsRuleEditorSession
+    private val editorState get() = session.editorState
+    private var retainedForRecreation = false
     companion object {
         const val EXTRA_IP_RULE_NAME = "dns.ip.rule.name"
         const val EXTRA_IP_RULE_VALUES = "dns.ip.rule.values"
@@ -35,11 +37,19 @@ class DnsRulesActivity : ThemedActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        session = (lastCustomNonConfigurationInstance as? DnsRuleEditorSession)
+            ?.takeIf { it.canRetain() } ?: DnsRuleEditorSession()
         setContent { HubTheme { Screen() } }
     }
 
+    @Suppress("DEPRECATION")
+    override fun onRetainCustomNonConfigurationInstance(): Any? {
+        retainedForRecreation = session.canRetain()
+        return session.takeIf { retainedForRecreation }
+    }
+
     override fun onDestroy() {
-        editorState.close()
+        if (!retainedForRecreation) editorState.close()
         super.onDestroy()
     }
 
@@ -47,20 +57,21 @@ class DnsRulesActivity : ThemedActivity() {
         val baseline = editorState.loaded
         val rules = baseline?.rules.orEmpty()
         val profileId = baseline?.profileId.orEmpty()
-        var profileName by remember { mutableStateOf("") }
-        var remote by remember { mutableStateOf(false) }
-        var bootstrapAvailable by remember { mutableStateOf(false) }
-        var installedSrs by remember { mutableStateOf<List<String>>(emptyList()) }
-        var installedGeoIp by remember { mutableStateOf<List<String>>(listOf("geoip:private")) }
-        var ipWizard by remember { mutableStateOf(false) }
-        var routingSources by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
-        var copyPicker by remember { mutableStateOf(false) }
+        var profileName by session.profileName
+        var remote by session.remote
+        var bootstrapAvailable by session.bootstrapAvailable
+        var installedSrs by session.installedSrs
+        var installedGeoIp by session.installedGeoIp
+        var ipWizard by session.ipWizard
+        var routingSources by session.routingSources
+        var copyPicker by session.copyPicker
         val ready = baseline != null
         val busy = editorState.busy
-        var error by remember { mutableStateOf<String?>(null) }
-        var editor by remember { mutableStateOf<Rule?>(null) }
-        var deleting by remember { mutableStateOf<Rule?>(null) }
+        var error by session.error
+        var editor by session.editor
+        var deleting by session.deleting
         LaunchedEffect(Unit) {
+            if (editorState.loaded != null) return@LaunchedEffect
             try {
                 withContext(Dispatchers.IO) {
                     val routing = RouteProfiles.activeInputs()
@@ -108,7 +119,7 @@ class DnsRulesActivity : ThemedActivity() {
                         value
                     }
                     if (!isFinishing && !isDestroyed && editorState.commit(request, json)) {
-                        editor = null; deleting = null; ipWizard = false
+                        session.clearDialogs()
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
@@ -145,7 +156,7 @@ class DnsRulesActivity : ThemedActivity() {
                         if (!remote) Text("Remote DNS rules are paused in Direct Only mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         if (!ready && error == null) CircularProgressIndicator()
-                        Button(onClick = { editor = Rule() }, enabled = ready && !busy && rules.size < 256,
+                        Button(onClick = { session.openRule(baseline, Rule()) }, enabled = ready && !busy && rules.size < 256,
                             modifier = Modifier.fillMaxWidth()) { Text("+ Add DNS rule") }
                         OutlinedButton(onClick = { copyPicker = true }, enabled = ready && !busy && rules.size < 256 && routingSources.isNotEmpty(),
                             modifier = Modifier.fillMaxWidth()) { Text("Copy domains from Routing Rule") }
@@ -162,7 +173,13 @@ class DnsRulesActivity : ThemedActivity() {
                                         ipContextValid -> "No template created. DNS rules are optional; IP routing still works without them."
                                         else -> "IP response matching requires the original routing profile."
                                     }, style = MaterialTheme.typography.bodySmall)
-                                    Button(onClick = { error = null; ipWizard = true },
+                                    Button(onClick = {
+                                        if (baseline != null && editorState.loaded === baseline && !editorState.busy) {
+                                            error = null
+                                            ipWizard = DnsIpWizardDraft(baseline, pair?.first()?.target ?: "dns-direct",
+                                                pair?.last()?.target ?: "dns-local")
+                                        }
+                                    },
                                         enabled = ipContextValid && !busy && ipLookup?.isSuccess == true &&
                                             (pair != null || rules.size <= 254),
                                         modifier = Modifier.fillMaxWidth()) {
@@ -218,7 +235,7 @@ class DnsRulesActivity : ThemedActivity() {
                                     TextButton(enabled = !busy && index < rules.lastIndex, onClick = {
                                         save(rules.toMutableList().apply { add(index + 1, removeAt(index)) })
                                     }) { Text("↓") }
-                                    TextButton(enabled = !busy, onClick = { editor = rule }) { Text("Edit") }
+                                    TextButton(enabled = !busy, onClick = { session.openRule(baseline, rule) }) { Text("Edit") }
                                     TextButton(enabled = !busy, onClick = { deleting = rule }) { Text("Delete") }
                                 }
                             }
@@ -227,23 +244,23 @@ class DnsRulesActivity : ThemedActivity() {
                 }
             }
         }
-        if (ipWizard) {
+        ipWizard?.let { draft ->
             val name = intent.getStringExtra(EXTRA_IP_RULE_NAME).orEmpty().ifBlank { "Destination IP" }
             val input = intent.getStringExtra(EXTRA_IP_RULE_VALUES).orEmpty()
             val lookup = remember(rules, name, input) {
                 runCatching { ManagedDnsRules.existingDestinationIpPair(rules, name, input) }
             }
             val existing = lookup.getOrNull()
-            var initialTarget by remember { mutableStateOf(existing?.first()?.target ?: "dns-direct") }
-            var matchedTarget by remember { mutableStateOf(existing?.last()?.target ?: "dns-local") }
-            var wizardError by remember { mutableStateOf<String?>(null) }
+            var initialTarget by draft.initialTarget
+            var matchedTarget by draft.matchedTarget
+            var wizardError by draft.error
             val available = ManagedDnsRules.targets.filter { (tag, _) ->
                 (tag != "dns-remote" || remote) && (tag != "dns-bootstrap" || bootstrapAvailable)
             }
             fun choices(current: String, original: String?) = available + ManagedDnsRules.targets
                 .filter { (tag, _) -> tag == current && tag == original && available.none { it.first == tag } }
                 .map { (tag, label) -> tag to "$label (paused)" }
-            AlertDialog(onDismissRequest = { if (!busy) ipWizard = false },
+            AlertDialog(onDismissRequest = { if (!busy) ipWizard = null },
                 title = { Text("DNS by destination IP") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,8 +273,9 @@ class DnsRulesActivity : ThemedActivity() {
                         (lookup.exceptionOrNull()?.message ?: wizardError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
-                confirmButton = { TextButton(enabled = !busy && lookup.isSuccess && (existing != null || rules.size <= 254), onClick = {
+                confirmButton = { TextButton(enabled = !busy && draft.baseline === baseline && lookup.isSuccess && (existing != null || rules.size <= 254), onClick = {
                     try {
+                        if (editorState.loaded !== draft.baseline || session.ipWizard.value !== draft) return@TextButton
                         val next = ManagedDnsRules.saveDestinationIp(rules, name, input, initialTarget, matchedTarget)
                         val pair = requireNotNull(ManagedDnsRules.existingDestinationIpPair(next, name, input))
                         val missing = pair.flatMap { ManagedDnsRules.responseRuleSets(it) }.filterNot { it in installedGeoIp }
@@ -266,7 +284,7 @@ class DnsRulesActivity : ThemedActivity() {
                         save(next)
                     } catch (e: Exception) { wizardError = e.message ?: "Invalid IP rule" }
                 }) { Text(if (existing != null) "Save DNS rules" else "Create DNS rules") } },
-                dismissButton = { TextButton(enabled = !busy, onClick = { ipWizard = false }) { Text("Cancel") } })
+                dismissButton = { TextButton(enabled = !busy, onClick = { ipWizard = null }) { Text("Cancel") } })
         }
         if (copyPicker) {
             AlertDialog(onDismissRequest = { copyPicker = false }, title = { Text("Copy domain conditions") }, text = {
@@ -276,7 +294,7 @@ class DnsRulesActivity : ThemedActivity() {
                         itemsIndexed(routingSources) { _, (name, domains) ->
                             TextButton(onClick = {
                                 try {
-                                    editor = ManagedDnsRules.copyDomainConditions(name, domains)
+                                    session.openRule(baseline, ManagedDnsRules.copyDomainConditions(name, domains))
                                     copyPicker = false; error = null
                                 } catch (e: Exception) { error = e.message ?: "Cannot copy domains"; copyPicker = false }
                             }, modifier = Modifier.fillMaxWidth()) { Text(name) }
@@ -285,12 +303,14 @@ class DnsRulesActivity : ThemedActivity() {
                 }
             }, confirmButton = { TextButton(onClick = { copyPicker = false }) { Text("Cancel") } })
         }
-        editor?.let { original ->
-            key(original.id) {
+        editor?.let { draft ->
+            val original = draft.rule
+            key(draft) {
                 val index = rules.indexOfFirst { it.id == original.id }
                 val priorEvaluations = (if (index < 0) rules else rules.take(index))
                     .filter { ManagedDnsRules.operation(it) == "evaluate" }
-                RuleDialog(original, priorEvaluations, installedSrs, installedGeoIp, bootstrapAvailable, busy, error, onDismiss = { if (!busy) { editor = null; error = null } }) { updated ->
+                RuleDialog(draft, priorEvaluations, installedSrs, installedGeoIp, bootstrapAvailable, busy, error, onDismiss = { if (!busy) { editor = null; error = null } }) { updated ->
+                    if (editorState.loaded !== draft.baseline || session.editor.value !== draft) return@RuleDialog
                     val next = if (rules.any { it.id == updated.id }) rules.map { if (it.id == updated.id) updated else it } else rules + updated
                     save(next)
                 }
@@ -305,30 +325,31 @@ class DnsRulesActivity : ThemedActivity() {
         }
     }
 
-    @Composable private fun RuleDialog(rule: Rule, evaluations: List<Rule>, installedSrs: List<String>,
+    @Composable private fun RuleDialog(draft: DnsRuleDialogDraft, evaluations: List<Rule>, installedSrs: List<String>,
         installedGeoIp: List<String>, bootstrapAvailable: Boolean, busy: Boolean, saveError: String?, onDismiss: () -> Unit, onSave: (Rule) -> Unit) {
-        var name by remember { mutableStateOf(rule.name) }
-        var domains by remember { mutableStateOf(rule.domains) }
-        var selectedSrs by remember { mutableStateOf(ManagedDnsRules.ruleSets(rule).toSet()) }
-        var srsPicker by remember { mutableStateOf(false) }
-        var queries by remember { mutableStateOf(rule.queries) }
-        var match by remember { mutableStateOf(rule.match) }
-        var target by remember { mutableStateOf(rule.target) }
-        var operation by remember { mutableStateOf(ManagedDnsRules.operation(rule)) }
-        var logicalMode by remember { mutableStateOf(rule.logicalMode.orEmpty()) }
-        var responseFrom by remember { mutableStateOf(ManagedDnsRules.responseId(rule)) }
-        var responseCode by remember { mutableStateOf(rule.responseCode.orEmpty()) }
-        var responseIp by remember { mutableStateOf(rule.responseIp.orEmpty()) }
-        var responseCidrs by remember { mutableStateOf(rule.responseCidrs.orEmpty()) }
-        var responseSrs by remember { mutableStateOf(ManagedDnsRules.responseRuleSets(rule).toSet()) }
-        var geoIpPicker by remember { mutableStateOf(false) }
-        var queryTimeout by remember { mutableStateOf(rule.queryTimeout.orEmpty()) }
-        var rewriteTtl by remember { mutableStateOf(rule.rewriteTtl?.toString().orEmpty()) }
-        var cacheMode by remember { mutableStateOf(rule.cacheMode.orEmpty()) }
-        var removeClientSubnet by remember { mutableStateOf(rule.removeClientSubnet == true) }
-        var advanced by remember { mutableStateOf(ManagedDnsRules.tuningSummary(rule).isNotEmpty()) }
+        val rule = draft.rule
+        var name by draft.name
+        var domains by draft.domains
+        var selectedSrs by draft.selectedSrs
+        var srsPicker by draft.srsPicker
+        var queries by draft.queries
+        var match by draft.match
+        var target by draft.target
+        var operation by draft.operation
+        var logicalMode by draft.logicalMode
+        var responseFrom by draft.responseFrom
+        var responseCode by draft.responseCode
+        var responseIp by draft.responseIp
+        var responseCidrs by draft.responseCidrs
+        var responseSrs by draft.responseSrs
+        var geoIpPicker by draft.geoIpPicker
+        var queryTimeout by draft.queryTimeout
+        var rewriteTtl by draft.rewriteTtl
+        var cacheMode by draft.cacheMode
+        var removeClientSubnet by draft.removeClientSubnet
+        var advanced by draft.advanced
         val performsQuery = operation == "evaluate" || (operation == "route" && target != "block")
-        var error by remember { mutableStateOf<String?>(null) }
+        var error by draft.error
         AlertDialog(onDismissRequest = onDismiss, title = { Text("DNS Rule") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(name, { name = it }, label = { Text("Rule name") }, singleLine = true)
