@@ -1,7 +1,6 @@
 package com.niefigger.hub.ui.compose
 
 import androidx.lifecycle.ViewModel
-import com.niefigger.hub.IPv6Mode
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.bg.root.RootShell.Access
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,37 +31,11 @@ class SettingsViewModel : ViewModel() {
     fun search(query: String) = mutable.update { it.copy(query = query) }
 }
 
-private val rootOnlySettings = setOf(
-    "rootTproxyPort", "bpfBridgePort", "rootTunInterfaces", "rootTunBypassRuleSets",
-    "rootHevMultiQueue", "rootHevTcpFastOpen", "rootFlowMetadata", "rootEbpfMatcher",
-    "rootIgnoredInterfaces", "tetherWifi", "tetherBluetooth", "tetherUsb", "tetherEthernet",
-    "tetherCustom", "serviceControl", "startOnBoot",
-    "rootDisableSystemIpv6", "dnsRootCacheStorage", "dnsRootCacheClear"
-)
-
-internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean {
-    if (access == Access.UNAVAILABLE && key in rootOnlySettings) return false
-    return when (key) {
-    "enableFakeDns" -> mode == "vpn"
-    "dnsCacheStorage", "dnsCacheClear" -> mode == "vpn"
-    "dnsRootCacheStorage", "dnsRootCacheClear" -> mode.startsWith("root_")
-    "dnsBootstrapAddress", "dnsBootstrapTlsName" -> DataStore.dnsBootstrapPreset == "custom"
-    "remoteDnsPreset", "remoteDns" -> DataStore.dnsMain != "direct_only"
-    "tunAddressMode" -> mode == "vpn" && DataStore.ipv6Mode != IPv6Mode.ONLY
-    "tunIpv4Subnet" -> mode == "vpn" && DataStore.tunAddressMode == "manual" && DataStore.ipv6Mode != IPv6Mode.ONLY
-    "tunIpv6Subnet" -> mode == "vpn" && DataStore.tunAddressMode == "manual" && DataStore.ipv6Mode != IPv6Mode.DISABLE && DataStore.ipv6Mode != IPv6Mode.ONLY
-    "rootTproxyPort" -> mode == "root_tproxy"
-    "bpfBridgePort" -> mode == "root_bpf2socks"
-    "rootTunInterfaces", "rootTunBypassRuleSets" -> mode == "root_tun"
-    "rootHevMultiQueue", "rootHevTcpFastOpen" -> mode == "root_tun2socks"
-    "rootFlowMetadata" -> mode == "root_tun2socks" || mode == "root_bpf2socks"
-    "rootEbpfMatcher" -> mode == "root_tproxy" || mode == "root_tun2socks"
-    "rootIgnoredInterfaces" -> mode.startsWith("root_")
-    "tetherWifi", "tetherBluetooth", "tetherUsb", "tetherEthernet", "tetherCustom" ->
-        mode == "vpn" || mode.startsWith("root_")
-    "serviceControl", "startOnBoot", "rootDisableSystemIpv6" -> mode.startsWith("root_")
-    "meteredNetwork", "appendHttpProxy", "vpnInPlaceNetworkRefresh" -> mode == "vpn"
-    "tunImplementation", "mtu" -> mode == "vpn" || mode == "root_tun" || mode == "root_tun2socks"
-    else -> true
-}
-}
+internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean =
+    SettingsVisibilityPolicy.visible(
+        key, mode, access,
+        dnsBootstrapPreset = { DataStore.dnsBootstrapPreset },
+        dnsMain = { DataStore.dnsMain },
+        tunAddressMode = { DataStore.tunAddressMode },
+        ipv6Mode = { DataStore.ipv6Mode },
+    )

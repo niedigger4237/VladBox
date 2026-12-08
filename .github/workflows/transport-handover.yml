@@ -73,6 +73,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/DrawerViewModel.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt

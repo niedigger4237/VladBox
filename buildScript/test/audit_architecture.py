@@ -2454,6 +2454,26 @@ def reconstruct_connection_reducer(expected, sources):
     return expected.replace("import com.niefigger.hub.bg.traffic.DashboardTrafficHistory\n", "", 1)
 
 
+def reconstruct_settings_visibility(expected, sources):
+    begin = expected.index("private val rootOnlySettings = setOf(")
+    body = expected[begin:].rstrip()
+    for old, new in (
+        ("internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean {", "fun visible(\n    key: String?,\n    mode: String,\n    access: Access,\n    dnsBootstrapPreset: () -> String,\n    dnsMain: () -> String,\n    tunAddressMode: () -> String,\n    ipv6Mode: () -> Int,\n): Boolean {"),
+        ("DataStore.dnsBootstrapPreset", "dnsBootstrapPreset()"),
+        ("DataStore.dnsMain", "dnsMain()"),
+        ("DataStore.tunAddressMode", "tunAddressMode()"),
+        ("DataStore.ipv6Mode", "ipv6Mode()"),
+    ):
+        if old not in body:
+            raise SystemExit("Missing historical settings visibility anchor: " + old)
+        body = body.replace(old, new)
+    helper = "package com.niefigger.hub.ui.compose\n\nimport com.niefigger.hub.IPv6Mode\nimport com.niefigger.hub.bg.root.RootShell.Access\n\n/** Visibility rules with lazy preference reads, preserving short-circuit evaluation. */\ninternal object SettingsVisibilityPolicy {\n" + "\n".join("    " + line if line else line for line in body.split("\n")) + "\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt") != helper:
+        raise SystemExit("Settings visibility policy differs from exact reviewed extraction")
+    expected = expected[:begin] + "internal fun settingVisible(key: String?, mode: String, access: Access = Access.UNKNOWN): Boolean =\n    SettingsVisibilityPolicy.visible(\n        key, mode, access,\n        dnsBootstrapPreset = { DataStore.dnsBootstrapPreset },\n        dnsMain = { DataStore.dnsMain },\n        tunAddressMode = { DataStore.tunAddressMode },\n        ipv6Mode = { DataStore.ipv6Mode },\n    )\n"
+    return expected.replace("import com.niefigger.hub.IPv6Mode\n", "", 1)
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2480,13 +2500,16 @@ def verify_ui_entry_checkpoint(sources):
         expected = git("show", ref + ":" + path)
         if relative == "ui/compose/ConnectionViewModel.kt":
             expected = reconstruct_connection_reducer(expected, sources)
+        elif relative == "ui/compose/SettingsViewModel.kt":
+            expected = reconstruct_settings_visibility(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
-    for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt"):
+    for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
-            raise SystemExit("Missing connection reducer regression source or trigger: " + path)
+            raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.
     pattern = re.compile(r"\b(?:ViewModelProvider|viewModels|activityViewModels|lifecycleScope|viewLifecycleOwner|repeatOnLifecycle|registerChangeListener|unregisterChangeListener|onDestroyView|onDestroy|onStart|onStop)\b")
     ui_sources = {p: s for p, s in sources.items() if p.startswith(SOURCE + "ui/")}
