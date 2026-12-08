@@ -50,7 +50,6 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.databinding.LayoutAssetItemBinding
 import com.niefigger.hub.databinding.LayoutAssetsBinding
 import com.niefigger.hub.ktx.*
-import com.niefigger.hub.widget.UndoSnackbarManager
 import java.io.File
 import java.util.Date
 
@@ -60,7 +59,6 @@ class AssetsActivity : ThemedActivity() {
 
     lateinit var adapter: AssetAdapter
     lateinit var layout: LayoutAssetsBinding
-    lateinit var undoManager: UndoSnackbarManager<File>
     private val operations = AssetOperationAdmission()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -129,7 +127,6 @@ class AssetsActivity : ThemedActivity() {
             loadInstalledSets()
         }
         layout.refreshLayout.setColorSchemeColors(getColorAttr(R.attr.primaryOrTextPrimary))
-        undoManager = UndoSnackbarManager(this, adapter)
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START) {
             override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) =
                 if (operations.busy) 0 else super.getSwipeDirs(recyclerView, viewHolder)
@@ -138,28 +135,48 @@ class AssetsActivity : ThemedActivity() {
                 val index = viewHolder.bindingAdapterPosition
                 if (index == RecyclerView.NO_POSITION || index !in adapter.assets.indices) return
                 val file = adapter.assets[index]
-                fun restoreRow() {
-                    val current = adapter.assets.indexOf(file)
-                    if (current >= 0) adapter.notifyItemChanged(current)
-                }
-                if (operations.busy) {
-                    restoreRow()
-                    return
-                }
-                MaterialAlertDialogBuilder(this@AssetsActivity)
-                    .setTitle("Delete SRS database?")
-                    .setMessage("Delete ${file.name}? Rules referencing it may stop working.")
-                    .setPositiveButton(android.R.string.ok) { _, _ ->
-                        if (!runSourceOperation {
-                                BackupAssets.delete(file.name)
-                                "SRS deleted. Reconnect an active VPN/ROOT session to apply changes."
-                            }) restoreRow()
-                    }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> restoreRow() }
-                    .setOnCancelListener { restoreRow() }
-                    .show()
+                adapter.notifyItemChanged(index)
+                if (operations.busy) return
+                confirmDelete(file)
             }
         }).attachToRecyclerView(layout.recyclerView)
+    }
+
+    private fun confirmDelete(file: File) {
+        val ticket = beginGlobalOperation() ?: return
+        lifecycleScope.launch {
+            val admission = try {
+                withContext(Dispatchers.IO) {
+                    BackupAssets.admission(file.name).also {
+                        check(it.exists) { "SRS no longer installed: ${file.name}" }
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
+                return@launch
+            } finally {
+                endGlobalOperation(ticket)
+            }
+            if (isFinishing || isDestroyed || operations.busy) return@launch
+            MaterialAlertDialogBuilder(this@AssetsActivity)
+                .setTitle("Delete SRS database?")
+                .setMessage("Delete ${file.name}? Rules referencing it may stop working.")
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    runSourceOperation {
+                        val operation = currentCoroutineContext()
+                        BackupAssets.withLock {
+                            operation.ensureActive()
+                            BackupAssets.requireCurrent(admission.ticket)
+                            BackupAssets.delete(file.name)
+                        }
+                        "SRS deleted. Reconnect an active VPN/ROOT session to apply changes."
+                    }
+                }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
     }
 
     override fun snackbarInternal(text: CharSequence): Snackbar =
@@ -631,11 +648,12 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
-    inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(), UndoSnackbarManager.Interface<File> {
+    inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>() {
         val assets = ArrayList<File>()
         private var allAssets = emptyList<File>()
         private var snapshot = emptyMap<String, BackupAssets.DisplayAsset>()
-        private var reloadId = 0L
+        private val publication = AssetListPublication()
+        fun close() = publication.close()
         internal fun info(file: File): BackupAssets.DisplayAsset? = snapshot[file.name]
         fun applyFilter() {
             assets.clear()
@@ -644,9 +662,9 @@ class AssetsActivity : ThemedActivity() {
         }
 
         suspend fun reloadAssets() {
-            val id = ++reloadId
+            val id = publication.begin()
             val rows = withContext(Dispatchers.IO) { BackupAssets.displayAssets() }
-            if (id != reloadId) return
+            if (isFinishing || isDestroyed || !publication.canPublish(id)) return
             snapshot = rows.associateBy { it.file.name }
             allAssets = rows.map { it.file }
             assetCount.value = rows.size
@@ -657,19 +675,6 @@ class AssetsActivity : ThemedActivity() {
             AssetHolder(LayoutAssetItemBinding.inflate(layoutInflater, parent, false))
         override fun onBindViewHolder(holder: AssetHolder, position: Int) = holder.bind(assets[position])
         override fun getItemCount() = assets.size
-        fun remove(index: Int) { assets.removeAt(index); notifyItemRemoved(index) }
-        override fun undo(actions: List<Pair<Int, File>>) {
-            actions.forEach { (index, file) -> assets.add(index, file); notifyItemInserted(index) }
-        }
-        override fun commit(actions: List<Pair<Int, File>>) {
-            runOnDefaultDispatcher {
-                com.niefigger.hub.database.BackupAssets.withLock {
-                    actions.forEach { (_, file) ->
-                        com.niefigger.hub.database.BackupAssets.delete(file.name)
-                    }
-                }
-            }
-        }
     }
 
     inner class AssetHolder(private val binding: LayoutAssetItemBinding) : RecyclerView.ViewHolder(binding.root) {
@@ -713,6 +718,11 @@ class AssetsActivity : ThemedActivity() {
         val url = admission.source?.let(SrsSourcePolicy::exact)
             ?: error("No recorded download source for ${file.name}")
         return SrsDownloads.install(file, url, SrsSourcePolicy.label(url), admission)
+    }
+
+    override fun onDestroy() {
+        if (::adapter.isInitialized) adapter.close()
+        super.onDestroy()
     }
 
     override fun onSupportNavigateUp(): Boolean { finish(); return true }

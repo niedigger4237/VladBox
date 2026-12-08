@@ -3124,6 +3124,28 @@ def reconstruct_assets_admission(expected, sources):
     return expected
 
 
+def reconstruct_assets_publication(expected, sources):
+    for old, new in (
+        ("import com.niefigger.hub.widget.UndoSnackbarManager\n", ""),
+        ("    lateinit var undoManager: UndoSnackbarManager<File>\n", ""),
+        ("        undoManager = UndoSnackbarManager(this, adapter)\n", ""),
+        ("                val file = adapter.assets[index]\n                fun restoreRow() {\n                    val current = adapter.assets.indexOf(file)\n                    if (current >= 0) adapter.notifyItemChanged(current)\n                }\n                if (operations.busy) {\n                    restoreRow()\n                    return\n                }\n                MaterialAlertDialogBuilder(this@AssetsActivity)\n                    .setTitle(\"Delete SRS database?\")\n                    .setMessage(\"Delete ${file.name}? Rules referencing it may stop working.\")\n                    .setPositiveButton(android.R.string.ok) { _, _ ->\n                        if (!runSourceOperation {\n                                BackupAssets.delete(file.name)\n                                \"SRS deleted. Reconnect an active VPN/ROOT session to apply changes.\"\n                            }) restoreRow()\n                    }\n                    .setNegativeButton(android.R.string.cancel) { _, _ -> restoreRow() }\n                    .setOnCancelListener { restoreRow() }\n                    .show()", "                val file = adapter.assets[index]\n                adapter.notifyItemChanged(index)\n                if (operations.busy) return\n                confirmDelete(file)"),
+        ("    override fun snackbarInternal(text: CharSequence): Snackbar =", "    private fun confirmDelete(file: File) {\n        val ticket = beginGlobalOperation() ?: return\n        lifecycleScope.launch {\n            val admission = try {\n                withContext(Dispatchers.IO) {\n                    BackupAssets.admission(file.name).also {\n                        check(it.exists) { \"SRS no longer installed: ${file.name}\" }\n                    }\n                }\n            } catch (e: CancellationException) {\n                throw e\n            } catch (e: Exception) {\n                if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()\n                return@launch\n            } finally {\n                endGlobalOperation(ticket)\n            }\n            if (isFinishing || isDestroyed || operations.busy) return@launch\n            MaterialAlertDialogBuilder(this@AssetsActivity)\n                .setTitle(\"Delete SRS database?\")\n                .setMessage(\"Delete ${file.name}? Rules referencing it may stop working.\")\n                .setPositiveButton(android.R.string.ok) { _, _ ->\n                    runSourceOperation {\n                        val operation = currentCoroutineContext()\n                        BackupAssets.withLock {\n                            operation.ensureActive()\n                            BackupAssets.requireCurrent(admission.ticket)\n                            BackupAssets.delete(file.name)\n                        }\n                        \"SRS deleted. Reconnect an active VPN/ROOT session to apply changes.\"\n                    }\n                }\n                .setNegativeButton(android.R.string.cancel, null)\n                .show()\n        }\n    }\n\n    override fun snackbarInternal(text: CharSequence): Snackbar ="),
+        ("    inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>(), UndoSnackbarManager.Interface<File> {", "    inner class AssetAdapter : RecyclerView.Adapter<AssetHolder>() {"),
+        ("        private var reloadId = 0L", "        private val publication = AssetListPublication()\n        fun close() = publication.close()"),
+        ("            val id = ++reloadId", "            val id = publication.begin()"),
+        ("            if (id != reloadId) return", "            if (isFinishing || isDestroyed || !publication.canPublish(id)) return"),
+        ("        fun remove(index: Int) { assets.removeAt(index); notifyItemRemoved(index) }\n        override fun undo(actions: List<Pair<Int, File>>) {\n            actions.forEach { (index, file) -> assets.add(index, file); notifyItemInserted(index) }\n        }\n        override fun commit(actions: List<Pair<Int, File>>) {\n            runOnDefaultDispatcher {\n                com.niefigger.hub.database.BackupAssets.withLock {\n                    actions.forEach { (_, file) ->\n                        com.niefigger.hub.database.BackupAssets.delete(file.name)\n                    }\n                }\n            }\n        }\n", ""),
+        ("    override fun onSupportNavigateUp(): Boolean { finish(); return true }", "    override fun onDestroy() {\n        if (::adapter.isInitialized) adapter.close()\n        super.onDestroy()\n    }\n\n    override fun onSupportNavigateUp(): Boolean { finish(); return true }"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical Assets publication anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt") != "package com.niefigger.hub.ui\n\n/** Latest requested list wins; destroyed screens never publish a result. */\ninternal class AssetListPublication {\n    private var generation = 0L\n    private var closed = false\n\n    fun begin(): Long = ++generation\n\n    fun canPublish(id: Long): Boolean = !closed && id == generation\n\n    fun close() {\n        closed = true\n    }\n}\n":
+        raise SystemExit("Assets publication differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3171,6 +3193,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_wireguard_file_session(expected, sources)
         elif relative == "ui/AssetsActivity.kt":
             expected = reconstruct_assets_admission(expected, sources)
+            expected = reconstruct_assets_publication(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -3211,7 +3234,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/CustomConfigEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt", "app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt", "app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
