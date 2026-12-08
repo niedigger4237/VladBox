@@ -2517,6 +2517,29 @@ def reconstruct_bound_rule_mutations(expected):
     return expected
 
 
+def reconstruct_profile_group_list_persistence(expected, relative, sources):
+    if relative == "ui/ConfigurationFragment.kt":
+        mappings = (
+            ("import com.niefigger.hub.database.ProfileManager\n", "import com.niefigger.hub.database.ProfileManager\nimport com.niefigger.hub.database.ProfileGroupListPersistence\n"),
+            ("                updated.forEach { HubDatabase.proxyDao.updateProxy(it) }\n                updated.clear()", "                ProfileGroupListPersistence.saveProfileOrder(updated)"),
+            ("                    // вернуть удалённые профили в базу с прежними id\n                    for ((_, item) in actions) {\n                        HubDatabase.proxyDao.addProxy(item)\n                    }", "                    // вернуть удалённые профили в базу с прежними id\n                    ProfileGroupListPersistence.restoreProfiles(actions)"),
+        )
+    elif relative == "ui/GroupFragment.kt":
+        mappings = (
+            ("            updated.forEach { HubDatabase.groupDao.updateGroup(it) }\n            updated.clear()", "            ProfileGroupListPersistence.saveGroupOrder(updated)"),
+        )
+    else:
+        raise SystemExit("Unexpected profile/group list source: " + relative)
+    for old, new in mappings:
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical profile/group list anchor: " + old)
+        expected = expected.replace(old, new, 1)
+    helper = "package com.niefigger.hub.database\n\n/** Persist list edits without manager events: the adapters own notification and undo delivery. */\ninternal object ProfileGroupListPersistence {\n    fun saveProfileOrder(updated: MutableSet<ProxyEntity>) =\n        savePendingOrder(updated) { HubDatabase.proxyDao.updateProxy(it) }\n\n    fun saveGroupOrder(updated: MutableSet<ProxyGroup>) =\n        savePendingOrder(updated) { HubDatabase.groupDao.updateGroup(it) }\n\n    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =\n        restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }\n\n    /** Preserve individual writes, iteration order and the pending set on failure. */\n    internal fun <T> savePendingOrder(updated: MutableSet<T>, write: (T) -> Unit) {\n        updated.forEach(write)\n        updated.clear()\n    }\n\n    /** Profiles were already deleted; restore the original entities without allocating new IDs. */\n    internal fun restoreProfileRows(actions: List<Pair<Int, ProxyEntity>>, insert: (ProxyEntity) -> Unit) {\n        for ((_, item) in actions) {\n            insert(item)\n        }\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt") != helper:
+        raise SystemExit("Profile/group list persistence differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2548,6 +2571,8 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
+        elif relative in ("ui/ConfigurationFragment.kt", "ui/GroupFragment.kt"):
+            expected = reconstruct_profile_group_list_persistence(expected, relative, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2555,7 +2580,8 @@ def verify_ui_entry_checkpoint(sources):
     for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt",
-                 "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt"):
+                 "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

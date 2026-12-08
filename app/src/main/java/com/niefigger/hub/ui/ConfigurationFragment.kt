@@ -56,6 +56,7 @@ import com.niefigger.hub.bg.proto.UrlTest
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
+import com.niefigger.hub.database.ProfileGroupListPersistence
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.HubDatabase
@@ -1404,8 +1405,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun commitMove() = runOnDefaultDispatcher {
-                updated.forEach { HubDatabase.proxyDao.updateProxy(it) }
-                updated.clear()
+                ProfileGroupListPersistence.saveProfileOrder(updated)
             }
 
             fun remove(pos: Int) {
@@ -1417,9 +1417,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             override fun undo(actions: List<Pair<Int, ProxyEntity>>) {
                 runOnDefaultDispatcher {
                     // вернуть удалённые профили в базу с прежними id
-                    for ((_, item) in actions) {
-                        HubDatabase.proxyDao.addProxy(item)
-                    }
+                    ProfileGroupListPersistence.restoreProfiles(actions)
                     NieFiggerHub.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
                     for ((index, item) in actions) {
                         configurationListView.post {

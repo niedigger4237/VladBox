@@ -240,8 +240,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         fun commitMove() = runOnDefaultDispatcher {
-            updated.forEach { HubDatabase.groupDao.updateGroup(it) }
-            updated.clear()
+            ProfileGroupListPersistence.saveGroupOrder(updated)
         }
 
         fun remove(index: Int) {

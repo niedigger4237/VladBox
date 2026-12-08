@@ -81,6 +81,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/GroupFragment.kt
+      - app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt
+      - app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/ui/RouteFragment.kt
       - app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt
       - app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt
