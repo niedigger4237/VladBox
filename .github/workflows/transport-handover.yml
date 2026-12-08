@@ -187,6 +187,8 @@ on:
       - app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt
       - app/src/main/java/com/niefigger/hub/database/ImportedChainInsertion.kt
       - app/src/test/java/com/niefigger/hub/database/ImportedChainInsertionTest.kt
+      - app/src/main/java/com/niefigger/hub/database/ProfileRemoval.kt
+      - app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt

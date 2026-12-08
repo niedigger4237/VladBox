@@ -131,21 +131,7 @@ object ProfileManager {
 
     /** Validate the complete removal set before touching any rows. */
     suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {
-        val removed = RouteProfiles.withDependencyFence {
-            val existing = HubDatabase.proxyDao.getEntities(ids.distinct())
-            ProxyRemovalGuard.check(existing)
-            if (existing.isNotEmpty()) {
-                com.niefigger.hub.bg.root.RootBootInputs.change {
-                    HubDatabase.instance.runInTransaction {
-                        check(HubDatabase.proxyDao.deleteProxy(existing) == existing.size) {
-                            "Proxy profiles changed during deletion"
-                        }
-                    }
-                }
-            }
-            if (existing.any { it.id == DataStore.selectedProxy }) DataStore.selectedProxy = 0L
-            existing
-        }
+        val removed = ProfileRemoval.remove(ids)
         if (removed.isEmpty()) return removed
         NieFiggerHub.notifySelectorChanged(removed.map { it.groupId }.distinct(), removed.map { it.id })
         if (notifyListeners) {

@@ -1975,6 +1975,31 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("created.map { it.id }", "insertion.created.map { it.id }", 1)
             expected = expected.replace("for (entity in created) iterator { onAdd(entity) }", "for (entity in insertion.created) iterator { onAdd(entity) }", 1)
             expected = expected.replace("import com.niefigger.hub.fmt.internal.ChainBean\n", "", 1)
+            # 12.8e4: move the exact protected deletion, retaining callback and commit boundaries.
+            begin = expected.index("        val removed = RouteProfiles.withDependencyFence {\n")
+            end = expected.index("\n        if (removed.isEmpty()) return removed", begin)
+            original = expected[begin:end]
+            body = original[len("        val removed = RouteProfiles.withDependencyFence {\n"):-len("\n        }")]
+            tx_begin = body.index("                com.niefigger.hub.bg.root.RootBootInputs.change {")
+            tx_end = body.index("\n            }\n            if (existing.any", tx_begin)
+            tx = body[tx_begin:tx_end]
+            count_begin = tx.index("                        check(HubDatabase.proxyDao.deleteProxy(existing) == existing.size) {")
+            count_end = tx.index("\n                    }", count_begin)
+            count_body = tx[count_begin:count_end]
+            moved = body
+            moved = moved.replace("HubDatabase.proxyDao.getEntities(ids.distinct())", "readProfiles(ids.distinct())", 1)
+            moved = moved.replace("ProxyRemovalGuard.check(existing)", "checkDependencies(existing)", 1)
+            moved = moved.replace(tx, "                deleteTransaction(existing)", 1)
+            moved = moved.replace("if (existing.any { it.id == DataStore.selectedProxy }) DataStore.selectedProxy = 0L", "if (existing.any { it.id == selectedProxy() }) clearSelectedProxy()", 1)
+            moved = moved.replace("\n            existing", "\n            return existing", 1)
+            moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
+            actual_tx = tx.replace(count_body, "                        requireDeletedCount(existing, HubDatabase.proxyDao.deleteProxy(existing))", 1)
+            count_body = count_body.replace("HubDatabase.proxyDao.deleteProxy(existing)", "deleted", 1)
+            count_body = "\n".join(line[16:] if line.startswith("                ") else line for line in count_body.split("\n"))
+            removal = "package com.niefigger.hub.database\n\n/** Remove profiles under the original dependency and boot fences, without publishing events. */\ninternal object ProfileRemoval {\n    fun remove(ids: List<Long>): List<ProxyEntity> = RouteProfiles.withDependencyFence {\n        removeWithinFence(ids,\n            readProfiles = { HubDatabase.proxyDao.getEntities(it) },\n            checkDependencies = { ProxyRemovalGuard.check(it) },\n            deleteTransaction = { existing ->\n" + actual_tx + "\n            },\n            selectedProxy = { DataStore.selectedProxy },\n            clearSelectedProxy = { DataStore.selectedProxy = 0L },\n        )\n    }\n\n    /** Called while the dependency fence is held; deletion callback owns commit. */\n    internal fun removeWithinFence(\n        ids: List<Long>,\n        readProfiles: (List<Long>) -> List<ProxyEntity>,\n        checkDependencies: (List<ProxyEntity>) -> Unit,\n        deleteTransaction: (List<ProxyEntity>) -> Unit,\n        selectedProxy: () -> Long,\n        clearSelectedProxy: () -> Unit,\n    ): List<ProxyEntity> {\n" + moved + "\n    }\n\n    internal fun requireDeletedCount(existing: List<ProxyEntity>, deleted: Int) {\n" + count_body + "\n    }\n}\n"
+            if sources.get(SOURCE + "database/ProfileRemoval.kt") != removal:
+                raise SystemExit("Profile removal differs from reviewed extraction")
+            expected = expected[:begin] + "        val removed = ProfileRemoval.remove(ids)" + expected[end:]
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2000,13 +2025,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ImportedChainInsertion.kt",
                  "app/src/test/java/com/niefigger/hub/database/ImportedChainInsertionTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileRemoval.kt",
+                 "app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison and imported chain insertion; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion and profile removal; Android JVM registration verified")
 
 
 def main():
