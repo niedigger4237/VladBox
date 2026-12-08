@@ -165,6 +165,9 @@ on:
       - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshLease.kt
+      - app/src/main/java/com/niefigger/hub/group/RawUpdater.kt
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
       - app/src/main/java/com/niefigger/hub/database/RouteSwitchJournal.kt

@@ -1803,9 +1803,31 @@ def verify_subscription_storage_entry(sources):
         "database/BackupRestore.kt",
     ):
         path = SOURCE + relative
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = git("show", ref + ":" + path)
+        if relative == "group/RawUpdater.kt":
+            # 12.8b1: preserve the public parser entry and the exact moved recursive body.
+            begin = expected.index("    fun parseJSON(json: Any, fileName: String = \"\"): List<AbstractBean> {")
+            original = expected[begin:-2]
+            parser = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.fmt.hysteria.parseHysteria1Json\nimport com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\nimport com.niefigger.hub.fmt.trojan_go.parseTrojanGo\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.ktx.*\nimport org.json.JSONArray\nimport org.json.JSONObject\n\n/** JSON profile parsing independent of subscription download and persistence. */\ninternal object SubscriptionJsonParser {\n" + original + "}\n"
+            if sources.get(SOURCE + "group/SubscriptionJsonParser.kt") != parser:
+                raise SystemExit("Subscription JSON parser differs from reviewed extraction")
+            expected = expected[:begin] + "    fun parseJSON(json: Any, fileName: String = \"\"): List<AbstractBean> =\n        SubscriptionJsonParser.parseJSON(json, fileName)\n" + "}\n"
+            expected = expected.replace("import com.niefigger.hub.fmt.hysteria.parseHysteria1Json\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.trojan_go.parseTrojanGo\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.config.ConfigBean\n", "", 1)
+        if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
-    print("Subscription/storage entry verified: 15 reviewed sources")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
+    for path in ("app/src/main/java/com/niefigger/hub/group/RawUpdater.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt"):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
+    if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
+        raise SystemExit("Missing Android Preview subscription JVM regression invocation")
+    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON parser; Android JVM registration verified")
 
 
 def main():
