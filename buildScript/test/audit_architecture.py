@@ -2405,6 +2405,29 @@ def verify_data_access_entry(sources):
     print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings/observer extraction")
 
 
+def verify_data_access_checkpoint(sources):
+    """12.9g: record the reviewed JVM fixture inventory and unchanged database owners."""
+    ref = "0f8bce00ff19d5df9a13721c2d56b7dd971dfb43"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path, count in (
+        ("app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt", 10),
+        ("app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt", 8),
+    ):
+        current = (ROOT / path).read_text(encoding="utf-8")
+        if current != git("show", ref + ":" + path):
+            raise SystemExit("Data access checkpoint fixture changed without review: " + path)
+        if len(re.findall(r"@Test\b", current)) != count or "- " + path not in workflow:
+            raise SystemExit("Data access checkpoint test registration changed: " + path)
+    for relative in ("database/HubDatabase.kt", "database/preference/PublicDatabase.kt",
+                     "TempDatabase.kt", "bg/root/RootBootInputs.kt"):
+        path = SOURCE + relative
+        if sources[path] != git("show", "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8:" + path):
+            raise SystemExit("Database owner or boot wrapper changed during data access refactor: " + path)
+    print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and boot wrappers unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -2461,6 +2484,7 @@ def main():
     verify_data_access_entry(sources)
     report_string_set_consumers(sources)
     verify_dao_ownership(sources)
+    verify_data_access_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
