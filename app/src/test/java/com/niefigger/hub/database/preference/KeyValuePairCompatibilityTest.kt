@@ -85,9 +85,26 @@ class KeyValuePairCompatibilityTest {
         BackupImportPlan.validateSetting(row)
     }
 
+    @Test fun unicodeStringSetWriterUsesByteLengthAndPreservesExistingReaderContract() {
+        val entries = linkedSetOf("я", "", "漢字", "😀", "ascii")
+        val row = KeyValuePair("set").put(entries)
+        val expected = byteArrayOf(
+            0, 0, 0, 2, 0xd1.toByte(), 0x8f.toByte(),
+            0, 0, 0, 0,
+            0, 0, 0, 6, 0xe6.toByte(), 0xbc.toByte(), 0xa2.toByte(),
+            0xe5.toByte(), 0xad.toByte(), 0x97.toByte(),
+            0, 0, 0, 4, 0xf0.toByte(), 0x9f.toByte(), 0x98.toByte(), 0x80.toByte(),
+            0, 0, 0, 5, 97, 115, 99, 105, 105
+        )
+        assertEquals(KeyValuePair.TYPE_STRING_SET, row.valueType)
+        assertArrayEquals(expected, row.value)
+        assertEquals(entries, row.stringSet)
+        BackupImportPlan.validateSetting(row)
+    }
+
     @Test fun malformedLegacyCharacterCountFixtureIsRejectedBeforeBackupWrites() {
         // Historical writer used one UTF-16 code unit for this two-byte UTF-8 character.
-        // Test the known malformed historical record, not the current writer's defect.
+        // Test the known malformed historical record, not a record written by the corrected writer.
         val row = KeyValuePair("set").apply {
             valueType = KeyValuePair.TYPE_STRING_SET
             value = byteArrayOf(0, 0, 0, 1, 0xd1.toByte(), 0x8f.toByte())

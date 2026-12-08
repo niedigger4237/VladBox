@@ -2324,6 +2324,13 @@ def verify_data_access_entry(sources):
             expected = reconstruct_global_settings(expected, sources)
         elif path == "app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt":
             expected = reconstruct_preference_observers(expected, sources)
+        elif path == "app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt":
+            # 12.9f1: the only approved codec change is the UTF-8 length prefix.
+            old = "            intBuffer.rewind()\n            stream.write(intBuffer.putInt(v.length).array())\n            stream.write(v.toByteArray())"
+            new = "            val bytes = v.toByteArray()\n            intBuffer.rewind()\n            stream.write(intBuffer.putInt(bytes.size).array())\n            stream.write(bytes)"
+            if expected.count(old) != 1:
+                raise SystemExit("Missing historical StringSet writer anchor")
+            expected = expected.replace(old, new, 1)
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
