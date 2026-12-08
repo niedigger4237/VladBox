@@ -2716,6 +2716,28 @@ def reconstruct_profile_test_result_persistence(expected, sources):
     return expected
 
 
+def reconstruct_legacy_ping_results(expected, sources):
+    for old, new in (
+        ("import java.util.concurrent.ConcurrentHashMap\n", ""),
+        ("        val results: MutableSet<ProxyEntity> = ConcurrentHashMap.newKeySet()", "        internal val results = LegacyPingResults()"),
+        ("        fun update(profile: ProxyEntity) {\n            if (dialogStatus.get() != 2) {\n                results.add(profile)\n            }", "        fun update(profile: ProxyEntity, testedBean: AbstractBean) {\n            results.record(profile, testedBean)"),
+        ("        val testJobs = mutableListOf<Job>()\n        val group = DataStore.currentGroup()", "        val group = DataStore.currentGroup()"),
+        ("        val mainJob = runOnDefaultDispatcher {\n            val profilesList = HubDatabase.proxyDao.getByGroup(group.id).filter {", "        val mainJob = runOnDefaultDispatcher {\n            val testJobs = mutableListOf<Job>()\n            val profilesList = HubDatabase.proxyDao.getByGroup(group.id).filter {"),
+        ("                        profile.status = 0\n                        var address = profile.requireBean().serverAddress", "                        val testedBean = profile.requireBean().clone()\n                        profile.status = 0\n                        var address = testedBean.serverAddress"),
+        ("                                            address, profile.requireBean().serverPort", "                                            address, testedBean.serverPort"),
+        ("        test.cancel = {\n            test.dialogStatus.set(2)\n            dialog.dismiss()\n            runOnDefaultDispatcher {\n                mainJob.cancel()\n                testJobs.forEach { it.cancel() }\n                test.results.forEach {\n                    try {\n                        ProfileManager.updateProfile(it)\n                    } catch (e: Exception) {\n                        Logs.w(e)\n                    }\n                }\n                GroupManager.postReload(DataStore.currentGroupId())\n                ProcessRuntimeState.runningTest = false\n            }\n        }", "        test.cancel = cancel@{\n            val completed = test.results.finish() ?: return@cancel\n            test.dialogStatus.set(2)\n            dialog.dismiss()\n            mainJob.cancel()\n            runOnDefaultDispatcher {\n                try {\n                    completed.forEach { result ->\n                        try {\n                            val stored = ProfileTestResultPersistence.store(\n                                result.profileId, result.groupId, result.type, result.testedBean,\n                                result.status, result.ping, result.error,\n                            )\n                            if (stored) ProfileManager.postUpdate(result.profileId)\n                        } catch (e: kotlinx.coroutines.CancellationException) {\n                            throw e\n                        } catch (e: Exception) {\n                            Logs.w(e)\n                        }\n                    }\n                    GroupManager.postReload(group.id)\n                } finally {\n                    ProcessRuntimeState.runningTest = false\n                }\n            }\n        }"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical legacy ping anchor")
+        expected = expected.replace(old, new, 1)
+    if expected.count("test.update(profile)") != 3:
+        raise SystemExit("Legacy ping result publication count changed")
+    expected = expected.replace("test.update(profile)", "test.update(profile, testedBean)")
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt") != "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.fmt.AbstractBean\n\n/** A single completion owner receives only results published before the batch closes. */\ninternal class LegacyPingResults {\n    data class Result(\n        val profileId: Long, val groupId: Long, val type: Int,\n        val testedBean: AbstractBean, val status: Int, val ping: Int, val error: String?,\n    )\n\n    private val completed = LinkedHashMap<Long, Result>()\n    private var closed = false\n\n    /** testedBean is the worker-owned clone captured before probing. */\n    @Synchronized\n    fun record(profile: ProxyEntity, testedBean: AbstractBean) {\n        if (closed) return\n        completed[profile.id] = Result(profile.id, profile.groupId, profile.type,\n            testedBean, profile.status, profile.ping, profile.error)\n    }\n\n    /** Null means another completion or cancellation already claimed the batch. */\n    @Synchronized\n    fun finish(): List<Result>? {\n        if (closed) return null\n        closed = true\n        return completed.values.toList().also { completed.clear() }\n    }\n}\n":
+        raise SystemExit("Legacy ping results differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2755,6 +2777,7 @@ def verify_ui_entry_checkpoint(sources):
                 expected = reconstruct_configuration_presentation(expected, sources)
                 expected = reconstruct_group_pager_selection(expected, sources)
                 expected = reconstruct_profile_test_result_persistence(expected, sources)
+                expected = reconstruct_legacy_ping_results(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2768,7 +2791,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt",
-                 "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt", "app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

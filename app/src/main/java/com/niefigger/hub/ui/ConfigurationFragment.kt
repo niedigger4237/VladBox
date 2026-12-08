@@ -125,7 +125,6 @@ import okhttp3.internal.closeQuietly
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.UnknownHostException
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
@@ -678,14 +677,12 @@ class ConfigurationFragment @JvmOverloads constructor(
         val dialogStatus = AtomicInteger(0) // 1: hidden 2: cancelled
         var notification: ConnectionTestNotification? = null
 
-        val results: MutableSet<ProxyEntity> = ConcurrentHashMap.newKeySet()
+        internal val results = LegacyPingResults()
         var proxyN = 0
         val finishedN = AtomicInteger(0)
 
-        fun update(profile: ProxyEntity) {
-            if (dialogStatus.get() != 2) {
-                results.add(profile)
-            }
+        fun update(profile: ProxyEntity, testedBean: AbstractBean) {
+            results.record(profile, testedBean)
             runOnMainDispatcher {
                 val context = context ?: return@runOnMainDispatcher
                 val progress = finishedN.addAndGet(1)
@@ -762,10 +759,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         if (ProcessRuntimeState.runningTest) return else ProcessRuntimeState.runningTest = true
         val test = TestDialog()
         val dialog = test.builder.show()
-        val testJobs = mutableListOf<Job>()
         val group = DataStore.currentGroup()
 
         val mainJob = runOnDefaultDispatcher {
+            val testJobs = mutableListOf<Job>()
             val profilesList = HubDatabase.proxyDao.getByGroup(group.id).filter {
                 if (icmpPing) {
                     if (it.requireBean().canICMPing()) {
@@ -785,8 +782,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     while (isActive) {
                         val profile = profiles.poll() ?: break
 
+                        val testedBean = profile.requireBean().clone()
                         profile.status = 0
-                        var address = profile.requireBean().serverAddress
+                        var address = testedBean.serverAddress
                         if (!address.isIpAddress()) {
                             try {
                                 NieFiggerHub.underlyingNetwork!!.getAllByName(address).apply {
@@ -801,7 +799,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         if (!address.isIpAddress()) {
                             profile.status = 2
                             profile.error = app.getString(R.string.connection_test_domain_not_found)
-                            test.update(profile)
+                            test.update(profile, testedBean)
                             continue
                         }
                         try {
@@ -817,13 +815,13 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     val start = SystemClock.elapsedRealtime()
                                     socket.connect(
                                         InetSocketAddress(
-                                            address, profile.requireBean().serverPort
+                                            address, testedBean.serverPort
                                         ), 3000
                                     )
                                     if (!isActive) break
                                     profile.status = 1
                                     profile.ping = (SystemClock.elapsedRealtime() - start).toInt()
-                                    test.update(profile)
+                                    test.update(profile, testedBean)
                                 } finally {
                                     socket.closeQuietly()
                                 }
@@ -859,7 +857,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     }
                                 }
                             }
-                            test.update(profile)
+                            test.update(profile, testedBean)
                         }
                     }
                 })
@@ -871,21 +869,30 @@ class ConfigurationFragment @JvmOverloads constructor(
                 test.cancel()
             }
         }
-        test.cancel = {
+        test.cancel = cancel@{
+            val completed = test.results.finish() ?: return@cancel
             test.dialogStatus.set(2)
             dialog.dismiss()
+            mainJob.cancel()
             runOnDefaultDispatcher {
-                mainJob.cancel()
-                testJobs.forEach { it.cancel() }
-                test.results.forEach {
-                    try {
-                        ProfileManager.updateProfile(it)
-                    } catch (e: Exception) {
-                        Logs.w(e)
+                try {
+                    completed.forEach { result ->
+                        try {
+                            val stored = ProfileTestResultPersistence.store(
+                                result.profileId, result.groupId, result.type, result.testedBean,
+                                result.status, result.ping, result.error,
+                            )
+                            if (stored) ProfileManager.postUpdate(result.profileId)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logs.w(e)
+                        }
                     }
+                    GroupManager.postReload(group.id)
+                } finally {
+                    ProcessRuntimeState.runningTest = false
                 }
-                GroupManager.postReload(DataStore.currentGroupId())
-                ProcessRuntimeState.runningTest = false
             }
         }
         test.minimize = {
