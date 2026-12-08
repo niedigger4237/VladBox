@@ -2144,6 +2144,21 @@ def verify_backup_serialization_boundary(sources):
         "app/src/main/java/com/niefigger/hub/fmt/v2ray/StandardV2RayBean.java",
         "app/src/main/java/com/niefigger/hub/fmt/v2ray/VMessBean.java",
         "app/src/main/java/com/niefigger/hub/fmt/trojan/TrojanBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/shadowsocks/ShadowsocksBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/hysteria/HysteriaBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/tuic/TuicBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/naive/NaiveBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/ssh/SSHBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/socks/SOCKSBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/http/HttpBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/shadowtls/ShadowTLSBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/anytls/AnyTLSBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/mieru/MieruBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/trojan_go/TrojanGoBean.java",
+        "app/src/main/java/com/niefigger/hub/proxy/legacy/LegacyPluginBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/internal/InternalBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",
+        "app/src/main/java/com/niefigger/hub/fmt/TypeMap.kt",
         "app/src/main/java/com/niefigger/hub/fmt/Serializable.kt",
         "app/src/main/java/com/niefigger/hub/fmt/AbstractBean.java",
         "app/src/main/java/com/niefigger/hub/fmt/internal/ChainBean.java",
@@ -2160,7 +2175,8 @@ def verify_backup_serialization_boundary(sources):
     for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",
                          "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt",
                          "app/src/test/java/com/niefigger/hub/fmt/SnProfileFieldAuditTest.kt",
-                         "app/src/test/java/com/niefigger/hub/fmt/v2ray/V2RayBackupMigrationTest.kt"):
+                         "app/src/test/java/com/niefigger/hub/fmt/v2ray/V2RayBackupMigrationTest.kt",
+                         "app/src/test/java/com/niefigger/hub/fmt/RemainingBackupMigrationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing backup serialization regression source or trigger: " + path)
     print("Backup serialization baseline and Android JVM regression registration verified")

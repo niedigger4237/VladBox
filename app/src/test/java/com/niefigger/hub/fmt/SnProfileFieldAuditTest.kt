@@ -1,10 +1,12 @@
 package com.niefigger.hub.fmt
 
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.fmt.mieru.MieruBean
 import com.niefigger.hub.fmt.ssh.SSHBean
+import com.niefigger.hub.fmt.socks.SOCKSBean
+import com.niefigger.hub.fmt.naive.NaiveBean
+import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
@@ -158,13 +160,30 @@ class SnProfileFieldAuditTest {
         assertEquals("fixture", restored.realityPubKey)
     }
 
-    @Test fun v2rayActiveFieldsSurviveRoomAndFullProfileBackup() {
+    @Test fun v2rayActiveFieldsSurviveRoomAndFullProfileBackup() = verifyBackupFields(true)
+
+    @Test fun remainingActiveFieldsSurviveRoomAndFullProfileBackup() = verifyBackupFields(false)
+
+    private fun verifyBackupFields(v2ray: Boolean) {
         for ((type, schema) in SnProfileSchema.entries) {
-            if (schema.newBean() !is StandardV2RayBean) continue
+            if (type == "wg" || (schema.newBean() is StandardV2RayBean) != v2ray) continue
             val covered = mutableSetOf<String>()
-            for (candidate in fixtures(schema)) {
-                val bean = candidate as StandardV2RayBean
-                val selectors = setOf("type", "security", "alterId")
+            val samples = when (schema.newBean()) {
+                is SOCKSBean -> (0..2).map { id -> (schema.newBean() as SOCKSBean).apply { initializeDefaultValues(); protocol = id } }
+                is NaiveBean -> listOf("https", "quic").map { p -> (schema.newBean() as NaiveBean).apply { initializeDefaultValues(); proto = p } }
+                is TuicBean -> (4..5).map { v -> (schema.newBean() as TuicBean).apply { initializeDefaultValues(); protocolVersion = v } }
+                else -> fixtures(schema)
+            }
+            for (bean in samples) {
+                val selectors = when (bean) {
+                    is StandardV2RayBean -> setOf("type", "security", "alterId")
+                    is SSHBean -> setOf("authType")
+                    is MieruBean, is SOCKSBean -> setOf("protocol")
+                    is TrojanGoBean -> setOf("type")
+                    is HysteriaBean, is TuicBean -> setOf("protocolVersion")
+                    is NaiveBean -> setOf("proto")
+                    else -> emptySet()
+                }
                 val activeFields = fields(bean).filter { active(bean, it.name) }
                 for (field in activeFields) {
                     if (field.name !in selectors) field.set(bean, value(field, bean))
@@ -177,15 +196,14 @@ class SnProfileFieldAuditTest {
                 assertEquals(17L, restored.id)
                 assertEquals(5L, restored.groupId)
                 assertEquals(9L, restored.userOrder)
-                val room = when (bean) {
-                    is VMessBean -> KryoConverters.vmessDeserialize(bytes)
-                    is TrojanBean -> KryoConverters.trojanDeserialize(bytes)
-                    else -> error("Unexpected V2Ray bean")
-                }
+                // Exercise the same per-type converter dispatch as nested profile decoding.
+                val room = ProxyEntity(type = row.type).apply { putByteArray(bytes) }.requireBean()
                 for (saved in listOf(room, restored.requireBean())) {
                     for (field in activeFields) {
-                        assertEquals("$type/${bean.type}/${bean.security}.${field.name}",
-                            field.get(bean), field.get(saved))
+                        val expected = field.get(bean)
+                        val actual = field.get(saved)
+                        if (expected is JSONObject) assertEquals("$type.${field.name}", expected.toString(), actual.toString())
+                        else assertEquals("$type.${field.name}", expected, actual)
                         covered.add(field.name)
                     }
                     assertArrayEquals(bytes, KryoConverters.serialize(saved))
