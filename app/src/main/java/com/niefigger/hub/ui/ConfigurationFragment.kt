@@ -33,7 +33,6 @@ import androidx.core.view.size
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.preference.PreferenceDataStore
@@ -89,7 +88,6 @@ import com.niefigger.hub.ktx.showAllowingStateLoss
 import com.niefigger.hub.ktx.snackbar
 import com.niefigger.hub.ktx.startFilesForResult
 import com.niefigger.hub.ktx.tryToShow
-import com.niefigger.hub.plugin.PluginManager
 import com.niefigger.hub.ui.profile.ChainSettingsActivity
 import com.niefigger.hub.ui.profile.settingIntent
 import com.niefigger.hub.ui.profile.HttpSettingsActivity
@@ -922,7 +920,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     HubDatabase.proxyDao.getByGroup(groupId)
                 }
                 urlTestPending.value = profiles.map { it.id }.toSet()
-                val queue = ConcurrentLinkedQueue(profiles)
+                val batch = UrlTestBatch(profiles)
                 // Freeze URL and concurrency for this batch instead of reading
                 // changing preferences independently in every worker.
                 val tester = UrlTest((activity as? MainActivity)?.connection?.service)
@@ -930,57 +928,35 @@ class ConfigurationFragment @JvmOverloads constructor(
                     DataStore.connectionTestConcurrent, profiles.size,
                     com.niefigger.hub.bg.proto.TestCoreAdmission.lowRamDevice
                 )
-                coroutineScope {
-                    repeat(workerCount) {
-                        launch {
-                            while (isActive) {
-                                val profile = queue.poll() ?: break
-                                try {
-                                    // Snapshot before the builder mutates runtime-only bean fields.
-                                    val testedBean = profile.requireBean().clone()
-                                    val result = withContext(Dispatchers.IO) {
-                                        try {
-                                            Triple(1, tester.doTest(profile), null)
-                                        } catch (e: com.niefigger.hub.bg.proto.ActiveProfileChangedException) {
-                                            null
-                                        } catch (e: PluginManager.PluginNotFoundException) {
-                                            Triple(2, 0, e.readableMessage)
-                                        } catch (e: kotlinx.coroutines.CancellationException) {
-                                            throw e
-                                        } catch (e: com.niefigger.hub.bg.proto.LatencyControlException) {
-                                            // A broken local controller says nothing about the server.
-                                            Logs.w(e)
-                                            null
-                                        } catch (e: Exception) {
-                                            when (com.niefigger.hub.bg.proto.LatencyPolicy.failure(e)) {
-                                                com.niefigger.hub.bg.proto.LatencyPolicy.Failure.TIMEOUT ->
-                                                    Triple(2, 0, app.getString(R.string.connection_test_timeout))
-                                                com.niefigger.hub.bg.proto.LatencyPolicy.Failure.REFUSED ->
-                                                    Triple(2, 0, app.getString(R.string.connection_test_refused))
-                                                else -> Triple(3, 0, e.readableMessage)
-                                            }
-                                        }
-                                    }
-                                    ensureActive()
-                                    if (result != null) withContext(Dispatchers.IO) {
-                                        val (status, ping, error) = result
-                                        // A subscription refresh or edit can replace the bean
-                                        // while a latency probe is running. Commit only against
-                                        // the same configuration, atomically with the comparison.
-                                        val stored = ProfileTestResultPersistence.store(
-                                            profile.id, groupId, profile.type, testedBean, status, ping, error
-                                        )
-                                        if (stored) ProfileManager.postUpdate(profile.id)
-                                    }
-                                } catch (e: kotlinx.coroutines.CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    Logs.w(e)
-                                } finally {
-                                    urlTestPending.value = urlTestPending.value - profile.id
-                                }
-                            }
+                batch.run(workerCount) { profile ->
+                    try {
+                        // Snapshot before the builder mutates runtime-only bean fields.
+                        val testedBean = profile.requireBean().clone()
+                        val result = withContext(Dispatchers.IO) {
+                            UrlTestOutcome.probe(
+                                timeoutMessage = { app.getString(R.string.connection_test_timeout) },
+                                refusedMessage = { app.getString(R.string.connection_test_refused) },
+                                readableMessage = { it.readableMessage },
+                                logControlFailure = { Logs.w(it) },
+                            ) { tester.doTest(profile) }
                         }
+                        ensureActive()
+                        if (result != null) withContext(Dispatchers.IO) {
+                            val (status, ping, error) = result
+                            // A subscription refresh or edit can replace the bean
+                            // while a latency probe is running. Commit only against
+                            // the same configuration, atomically with the comparison.
+                            val stored = ProfileTestResultPersistence.store(
+                                profile.id, groupId, profile.type, testedBean, status, ping, error
+                            )
+                            if (stored) ProfileManager.postUpdate(profile.id)
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.w(e)
+                    } finally {
+                        urlTestPending.value = urlTestPending.value - profile.id
                     }
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
