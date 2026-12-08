@@ -94,6 +94,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     internal val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
     private lateinit var editorSession: ProfileEditorSession
     internal val chainEditorState get() = editorSession.chainState
+    internal var customConfigEditorState: CustomConfigEditorState?
+        get() = editorSession.customConfigState
+        set(value) { editorSession.customConfigState = value }
     internal var v2RayEditorBean: com.niefigger.hub.fmt.v2ray.StandardV2RayBean?
         get() = editorSession.v2RayBean
         set(value) { editorSession.v2RayBean = value }

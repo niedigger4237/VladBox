@@ -7,7 +7,7 @@ import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.profile.ProfileSettingsActivity
-import com.niefigger.hub.ui.EditConfigPreference
+import com.niefigger.hub.ui.profile.CustomConfigEditorState
 
 class ConfigSettingActivity :
     ProfileSettingsActivity<ConfigBean>() {
@@ -21,13 +21,15 @@ class ConfigSettingActivity :
         DataStore.profileCacheStore.putBoolean(isOutboundOnlyKey, type == 1)
         DataStore.profileName = name
         DataStore.serverConfig = config
+        customConfigEditorState = CustomConfigEditorState(name.orEmpty(), type == 1, config.orEmpty())
     }
 
     override fun ConfigBean.serialize() {
-        // CustomBean from input
-        type = if (DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)) 1 else 0
-        name = DataStore.profileName
-        config = DataStore.serverConfig
+        // Use one coherent retained draft instead of mixing independent cache reads.
+        val draft = checkNotNull(customConfigEditorState).draft
+        type = if (draft.outbound) 1 else 0
+        name = draft.name
+        config = draft.json
     }
 
     override fun PreferenceFragmentCompat.createPreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -35,6 +37,7 @@ class ConfigSettingActivity :
     }
 
     override fun PreferenceFragmentCompat.viewCreated(view: android.view.View, savedInstanceState: Bundle?) {
+        val state = checkNotNull(customConfigEditorState)
         val legacyList = listView
         val parent = legacyList.parent as? android.view.ViewGroup ?: return
         val index = parent.indexOfChild(legacyList)
@@ -56,6 +59,20 @@ class ConfigSettingActivity :
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.CustomConfigProfileScreen(
+                    state = state,
+                    onEdit = { edit ->
+                        if (ownsEditorCache()) {
+                            val previous = state.draft
+                            if (state.edit()) {
+                                val next = state.draft
+                                if (previous.name != next.name) DataStore.profileName = next.name
+                                if (previous.outbound != next.outbound)
+                                    DataStore.profileCacheStore.putBoolean(isOutboundOnlyKey, next.outbound)
+                                if (previous.json != next.json) DataStore.serverConfig = next.json
+                                DataStore.dirty = true
+                            }
+                        }
+                    },
                     onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@ConfigSettingActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions

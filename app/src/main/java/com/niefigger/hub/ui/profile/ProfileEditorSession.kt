@@ -10,6 +10,7 @@ internal class ProfileEditorSession(val profileId: Long) {
     val chainState by lazy { ChainEditorState() }
     @Volatile var v2RayBean: StandardV2RayBean? = null
     var jsonRequest: ProfileJsonEditRequest? = null
+    @Volatile var customConfigState: CustomConfigEditorState? = null
     @Volatile var ready = false
         private set
     @Volatile var baseline: ProfileEditorPersistence.Baseline? = null

@@ -2893,7 +2893,7 @@ def reconstruct_profile_editor_session(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical editor session anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\n\n/** In-memory editor session retained across configuration changes, never written to Bundle. */\ninternal class ProfileEditorSession(val profileId: Long) {\n    val saveGate = ProfileEditorSaveGate()\n    val chainState by lazy { ChainEditorState() }\n    @Volatile var v2RayBean: StandardV2RayBean? = null\n    var jsonRequest: ProfileJsonEditRequest? = null\n    @Volatile var ready = false\n        private set\n    @Volatile var baseline: ProfileEditorPersistence.Baseline? = null\n        private set\n    private var resolved = false\n    private var row: ProxyEntity? = null\n\n    @Synchronized\n    fun resolve(read: (Long) -> ProxyEntity?): ProxyEntity? {\n        if (!resolved) {\n            val loaded = read(profileId)\n            baseline = loaded?.let { ProfileEditorPersistence.Baseline(it) }\n            row = loaded\n            resolved = true\n        }\n        return row\n    }\n\n    fun markReady() {\n        ready = true\n    }\n\n    fun canRestore(editorId: Long, cacheId: Long): Boolean =\n        ready && profileId == editorId && profileId == cacheId && !saveGate.isClaimed\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\n\n/** In-memory editor session retained across configuration changes, never written to Bundle. */\ninternal class ProfileEditorSession(val profileId: Long) {\n    val saveGate = ProfileEditorSaveGate()\n    val chainState by lazy { ChainEditorState() }\n    @Volatile var v2RayBean: StandardV2RayBean? = null\n    var jsonRequest: ProfileJsonEditRequest? = null\n    @Volatile var customConfigState: CustomConfigEditorState? = null\n    @Volatile var ready = false\n        private set\n    @Volatile var baseline: ProfileEditorPersistence.Baseline? = null\n        private set\n    private var resolved = false\n    private var row: ProxyEntity? = null\n\n    @Synchronized\n    fun resolve(read: (Long) -> ProxyEntity?): ProxyEntity? {\n        if (!resolved) {\n            val loaded = read(profileId)\n            baseline = loaded?.let { ProfileEditorPersistence.Baseline(it) }\n            row = loaded\n            resolved = true\n        }\n        return row\n    }\n\n    fun markReady() {\n        ready = true\n    }\n\n    fun canRestore(editorId: Long, cacheId: Long): Boolean =\n        ready && profileId == editorId && profileId == cacheId && !saveGate.isClaimed\n}\n":
         raise SystemExit("Profile editor session differs from reviewed implementation")
     return expected
 
@@ -2934,6 +2934,18 @@ def reconstruct_profile_json_request(expected, sources):
         expected = expected.replace(old, new, 1)
     if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequest.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport java.lang.ref.WeakReference\nimport java.util.UUID\n\n/** One parent-owned request; neither JSON nor credentials are sent in an Intent or Bundle. */\ninternal class ProfileJsonEditRequest private constructor(\n    val kind: Kind, initial: String,\n) {\n    enum class Kind { CONFIG, OUTBOUND }\n\n    val token: String = UUID.randomUUID().toString()\n    var draft: String = initial\n        private set\n    var dirty: Boolean = false\n        private set\n    private var accepted: String? = null\n\n    fun update(value: String) {\n        if (draft != value) {\n            draft = value\n            dirty = true\n        }\n    }\n\n    fun accept(formatted: String) {\n        accepted = formatted\n    }\n\n    fun applyResult(token: String?, ok: Boolean, bean: AbstractBean): Boolean {\n        if (!ok || token != this.token) return false\n        val value = accepted ?: return false\n        accepted = null\n        when (kind) {\n            Kind.CONFIG -> bean.customConfigJson = value\n            Kind.OUTBOUND -> bean.customOutboundJson = value\n        }\n        return true\n    }\n\n    companion object {\n        const val EXTRA_TOKEN = \"profileJsonRequestToken\"\n        private val requests = mutableMapOf<String, WeakReference<ProfileJsonEditRequest>>()\n\n        @Synchronized\n        fun open(kind: Kind, initial: String): ProfileJsonEditRequest {\n            requests.entries.removeAll { it.value.get() == null }\n            return ProfileJsonEditRequest(kind, initial).also { requests[it.token] = WeakReference(it) }\n        }\n\n        @Synchronized\n        fun find(token: String): ProfileJsonEditRequest? = requests[token]?.get()\n\n        @Synchronized\n        fun release(request: ProfileJsonEditRequest) {\n            requests.remove(request.token)\n        }\n    }\n}\n":
         raise SystemExit("Profile JSON request differs from reviewed implementation")
+    return expected
+
+
+def reconstruct_custom_config_session(expected, sources):
+    for old, new in (
+        ("    internal val chainEditorState get() = editorSession.chainState\n", "    internal val chainEditorState get() = editorSession.chainState\n    internal var customConfigEditorState: CustomConfigEditorState?\n        get() = editorSession.customConfigState\n        set(value) { editorSession.customConfigState = value }\n"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical custom config session anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/CustomConfigEditorState.kt") != "package com.niefigger.hub.ui.profile\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\n\n/** Full-config draft and bounded JSON history, owned only by the in-memory editor session. */\ninternal class CustomConfigEditorState(name: String, outbound: Boolean, json: String) {\n    data class Draft(val name: String, val outbound: Boolean, val json: String)\n    private data class State(val draft: Draft, val undo: List<String>, val redo: List<String>)\n    private var state by mutableStateOf(State(Draft(name, outbound, json), emptyList(), emptyList()))\n\n    val draft: Draft get() = state.draft\n    val canUndo: Boolean get() = state.undo.isNotEmpty()\n    val canRedo: Boolean get() = state.redo.isNotEmpty()\n\n    fun rename(value: String): Boolean {\n        val current = state\n        if (current.draft.name == value) return false\n        state = current.copy(draft = current.draft.copy(name = value))\n        return true\n    }\n\n    fun setOutbound(value: Boolean): Boolean {\n        val current = state\n        if (current.draft.outbound == value) return false\n        state = current.copy(draft = current.draft.copy(outbound = value))\n        return true\n    }\n\n    fun updateJson(value: String): Boolean {\n        val current = state\n        if (current.draft.json == value) return false\n        state = State(current.draft.copy(json = value),\n            (current.undo + current.draft.json).takeLast(HISTORY_LIMIT), emptyList())\n        return true\n    }\n\n    fun undo(): Boolean {\n        val current = state\n        val previous = current.undo.lastOrNull() ?: return false\n        state = State(current.draft.copy(json = previous), current.undo.dropLast(1),\n            (current.redo + current.draft.json).takeLast(HISTORY_LIMIT))\n        return true\n    }\n\n    fun redo(): Boolean {\n        val current = state\n        val next = current.redo.lastOrNull() ?: return false\n        state = State(current.draft.copy(json = next),\n            (current.undo + current.draft.json).takeLast(HISTORY_LIMIT), current.redo.dropLast(1))\n        return true\n    }\n\n    private companion object {\n        const val HISTORY_LIMIT = 50\n    }\n}\n":
+        raise SystemExit("Custom config editor state differs from reviewed implementation")
     return expected
 
 
@@ -2993,6 +3005,35 @@ def verify_profile_editor_inventory(sources, workflow):
                 if expected.count(old) != 1:
                     raise SystemExit("Missing custom config dirty listener anchor")
                 expected = expected.replace(old, new, 1)
+        if relative == "proxy/config/ConfigSettingActivity.kt":
+            for old, new in (
+                ("import com.niefigger.hub.ui.EditConfigPreference\n", "import com.niefigger.hub.ui.profile.CustomConfigEditorState\n"),
+                ("        DataStore.serverConfig = config\n", "        DataStore.serverConfig = config\n        customConfigEditorState = CustomConfigEditorState(name.orEmpty(), type == 1, config.orEmpty())\n"),
+                ("        // CustomBean from input\n        type = if (DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)) 1 else 0\n        name = DataStore.profileName\n        config = DataStore.serverConfig", "        // Use one coherent retained draft instead of mixing independent cache reads.\n        val draft = checkNotNull(customConfigEditorState).draft\n        type = if (draft.outbound) 1 else 0\n        name = draft.name\n        config = draft.json"),
+                ("        val legacyList = listView\n", "        val state = checkNotNull(customConfigEditorState)\n        val legacyList = listView\n"),
+                ("                com.niefigger.hub.ui.compose.CustomConfigProfileScreen(\n", "                com.niefigger.hub.ui.compose.CustomConfigProfileScreen(\n                    state = state,\n                    onEdit = { edit ->\n                        if (ownsEditorCache()) {\n                            val previous = state.draft\n                            if (state.edit()) {\n                                val next = state.draft\n                                if (previous.name != next.name) DataStore.profileName = next.name\n                                if (previous.outbound != next.outbound)\n                                    DataStore.profileCacheStore.putBoolean(isOutboundOnlyKey, next.outbound)\n                                if (previous.json != next.json) DataStore.serverConfig = next.json\n                                DataStore.dirty = true\n                            }\n                        }\n                    },\n"),
+            ):
+                if expected.count(old) != 1:
+                    raise SystemExit("Missing historical custom config draft anchor")
+                expected = expected.replace(old, new, 1)
+        if relative == "ui/compose/CustomConfigProfileScreen.kt":
+            for old, new in (
+                ("import androidx.compose.foundation.text.selection.SelectionContainer\n", ""),
+                ("import androidx.compose.runtime.saveable.rememberSaveable\n", ""),
+                ("import com.niefigger.hub.database.DataStore\n", "import com.niefigger.hub.ui.profile.CustomConfigEditorState\n"),
+                ("fun CustomConfigProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>>) {\n    var name by rememberSaveable { mutableStateOf(DataStore.profileName) }\n    var outbound by rememberSaveable { mutableStateOf(DataStore.profileCacheStore.getBoolean(\"isOutboundOnly\",false)) }\n    var json by rememberSaveable { mutableStateOf(DataStore.serverConfig) }", "internal fun CustomConfigProfileScreen(\n    state: CustomConfigEditorState,\n    onEdit: (CustomConfigEditorState.() -> Boolean) -> Unit,\n    onSave: () -> Unit,\n    onClose: () -> Unit,\n    menuItems: List<Pair<String, () -> Unit>>,\n) {\n    val (name, outbound, json) = state.draft"),
+                ("    val undo = remember { mutableStateListOf<String>() }\n    val redo = remember { mutableStateListOf<String>() }\n    fun update(value: String, record: Boolean = true) {\n        if (value == json) return\n        if (record) { undo.add(json); if (undo.size > 50) undo.removeAt(0); redo.clear() }\n        json = value\n        DataStore.serverConfig = value\n    }\n", ""),
+                ("SimpleField(\"Profile name\",name) { name = it; DataStore.profileName = it }", "SimpleField(\"Profile name\",name) { value -> onEdit { rename(value) } }"),
+                ("{ outbound = false; DataStore.profileCacheStore.putBoolean(\"isOutboundOnly\",false) }", "{ onEdit { setOutbound(false) } }"),
+                ("{ outbound = true; DataStore.profileCacheStore.putBoolean(\"isOutboundOnly\",true) }", "{ onEdit { setOutbound(true) } }"),
+                ("{ if (undo.isNotEmpty()) { redo.add(json); update(undo.removeAt(undo.lastIndex),false) } },enabled = undo.isNotEmpty()", "{ onEdit { undo() } },enabled = state.canUndo"),
+                ("{ if (redo.isNotEmpty()) { undo.add(json); update(redo.removeAt(redo.lastIndex),false) } },enabled = redo.isNotEmpty()", "{ onEdit { redo() } },enabled = state.canRedo"),
+                ("{ parsed.getOrNull()?.let { update(it.toString(2)) } }", "{ parsed.getOrNull()?.let { value -> onEdit { updateJson(value.toString(2)) } } }"),
+                ("onValueChange = { update(it) }", "onValueChange = { value -> onEdit { updateJson(value) } }"),
+            ):
+                if expected.count(old) != 1:
+                    raise SystemExit("Missing historical custom config Compose anchor")
+                expected = expected.replace(old, new, 1)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -3042,6 +3083,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_chain_editor_session(expected, sources)
             expected = reconstruct_v2ray_editor_session(expected)
             expected = reconstruct_profile_json_request(expected, sources)
+            expected = reconstruct_custom_config_session(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -3078,7 +3120,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSessionTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ChainEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ChainEditorStateTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequest.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequestTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequest.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequestTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/CustomConfigEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
