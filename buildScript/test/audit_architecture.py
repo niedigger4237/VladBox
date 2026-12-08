@@ -2893,7 +2893,7 @@ def reconstruct_profile_editor_session(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical editor session anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProxyEntity\n\n/** In-memory editor session retained across configuration changes, never written to Bundle. */\ninternal class ProfileEditorSession(val profileId: Long) {\n    val saveGate = ProfileEditorSaveGate()\n    val chainState by lazy { ChainEditorState() }\n    @Volatile var ready = false\n        private set\n    @Volatile var baseline: ProfileEditorPersistence.Baseline? = null\n        private set\n    private var resolved = false\n    private var row: ProxyEntity? = null\n\n    @Synchronized\n    fun resolve(read: (Long) -> ProxyEntity?): ProxyEntity? {\n        if (!resolved) {\n            val loaded = read(profileId)\n            baseline = loaded?.let { ProfileEditorPersistence.Baseline(it) }\n            row = loaded\n            resolved = true\n        }\n        return row\n    }\n\n    fun markReady() {\n        ready = true\n    }\n\n    fun canRestore(editorId: Long, cacheId: Long): Boolean =\n        ready && profileId == editorId && profileId == cacheId && !saveGate.isClaimed\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\n\n/** In-memory editor session retained across configuration changes, never written to Bundle. */\ninternal class ProfileEditorSession(val profileId: Long) {\n    val saveGate = ProfileEditorSaveGate()\n    val chainState by lazy { ChainEditorState() }\n    @Volatile var v2RayBean: StandardV2RayBean? = null\n    @Volatile var ready = false\n        private set\n    @Volatile var baseline: ProfileEditorPersistence.Baseline? = null\n        private set\n    private var resolved = false\n    private var row: ProxyEntity? = null\n\n    @Synchronized\n    fun resolve(read: (Long) -> ProxyEntity?): ProxyEntity? {\n        if (!resolved) {\n            val loaded = read(profileId)\n            baseline = loaded?.let { ProfileEditorPersistence.Baseline(it) }\n            row = loaded\n            resolved = true\n        }\n        return row\n    }\n\n    fun markReady() {\n        ready = true\n    }\n\n    fun canRestore(editorId: Long, cacheId: Long): Boolean =\n        ready && profileId == editorId && profileId == cacheId && !saveGate.isClaimed\n}\n":
         raise SystemExit("Profile editor session differs from reviewed implementation")
     return expected
 
@@ -2909,6 +2909,16 @@ def reconstruct_chain_editor_session(expected, sources):
         expected = expected.replace(old, new, 1)
     if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ChainEditorState.kt") != "package com.niefigger.hub.ui.profile\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateListOf\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\nimport androidx.compose.runtime.snapshots.Snapshot\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.ui.compose.ChainEditorEntry\n\n/** Retained draft: occurrence keys distinguish repeated references to the same profile. */\ninternal class ChainEditorState {\n    private val entries = mutableStateListOf<ChainEditorEntry>()\n    val profiles: List<ChainEditorEntry> get() = entries\n    private var nextKey = 0L\n    var missingIds by mutableStateOf<List<Long>>(emptyList())\n        private set\n    var loaded by mutableStateOf(false)\n        private set\n\n    class Pick(val replacementKey: Long?)\n    private var pendingPick: Pick? = null\n\n    private fun newEntry(profile: ProxyEntity) = ChainEditorEntry(nextKey++, profile)\n\n    fun load(ids: List<Long>, found: Map<Long, ProxyEntity>) {\n        if (loaded) return\n        Snapshot.withMutableSnapshot {\n            entries.addAll(ids.mapNotNull { found[it]?.let(::newEntry) })\n            missingIds = ids.filter { it !in found }\n            loaded = true\n        }\n    }\n\n    fun beginPick(index: Int): Pick? {\n        if (!loaded || pendingPick != null || (index != -1 && index !in entries.indices)) return null\n        return Pick(entries.getOrNull(index)?.key).also { pendingPick = it }\n    }\n\n    fun currentPick(): Pick? = pendingPick\n\n    fun cancelPick(pick: Pick) {\n        if (pendingPick === pick) pendingPick = null\n    }\n\n    fun applyPick(pick: Pick, profile: ProxyEntity): Boolean {\n        if (pendingPick !== pick) return false\n        pendingPick = null\n        if (pick.replacementKey == null) entries.add(newEntry(profile))\n        else {\n            val index = entries.indexOfFirst { it.key == pick.replacementKey }\n            if (index < 0) return false\n            entries[index] = newEntry(profile)\n        }\n        return true\n    }\n\n    fun discardMissing(): Boolean {\n        if (missingIds.isEmpty()) return false\n        missingIds = emptyList()\n        return true\n    }\n\n    fun restore(index: Int, entry: ChainEditorEntry): Boolean {\n        if (!loaded || entries.any { it.key == entry.key }) return false\n        entries.add(index.coerceIn(0, entries.size), entry)\n        return true\n    }\n\n    fun move(from: Int, to: Int): Boolean {\n        if (from !in entries.indices || to !in entries.indices || from == to) return false\n        Snapshot.withMutableSnapshot { entries.add(to, entries.removeAt(from)) }\n        return true\n    }\n\n    fun remove(index: Int): Boolean {\n        if (index !in entries.indices) return false\n        entries.removeAt(index)\n        return true\n    }\n\n    fun idsForSave(): List<Long> {\n        require(loaded && missingIds.isEmpty() && entries.isNotEmpty()) { \"Chain is incomplete\" }\n        return entries.map { it.profile.id }\n    }\n}\n":
         raise SystemExit("Chain editor state differs from reviewed implementation")
+    return expected
+
+
+def reconstruct_v2ray_editor_session(expected):
+    for old, new in (
+        ("    internal val chainEditorState get() = editorSession.chainState\n", "    internal val chainEditorState get() = editorSession.chainState\n    internal var v2RayEditorBean: com.niefigger.hub.fmt.v2ray.StandardV2RayBean?\n        get() = editorSession.v2RayBean\n        set(value) { editorSession.v2RayBean = value }\n"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical V2Ray session anchor")
+        expected = expected.replace(old, new, 1)
     return expected
 
 
@@ -2938,6 +2948,14 @@ def verify_profile_editor_inventory(sources, workflow):
             ):
                 if expected.count(old) != 1:
                     raise SystemExit("Missing historical chain editor draft anchor")
+                expected = expected.replace(old, new, 1)
+        if relative == "ui/profile/StandardV2RaySettingsActivity.kt":
+            for old, new in (
+                ("    var tmpBean: StandardV2RayBean? = null", "    var tmpBean: StandardV2RayBean?\n        get() = v2RayEditorBean\n        set(value) { v2RayEditorBean = value }"),
+                ("        tmpBean = this // copy bean", "        tmpBean = this // retain protocol identity with the editor session; do not reload cache on recreation"),
+            ):
+                if expected.count(old) != 1:
+                    raise SystemExit("Missing historical V2Ray editor bean anchor")
                 expected = expected.replace(old, new, 1)
         if relative == "proxy/config/ConfigSettingActivity.kt":
             for old, new in (
@@ -2997,6 +3015,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_profile_editor_dirty_state(expected, sources)
             expected = reconstruct_profile_editor_session(expected, sources)
             expected = reconstruct_chain_editor_session(expected, sources)
+            expected = reconstruct_v2ray_editor_session(expected)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)

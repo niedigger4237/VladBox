@@ -94,6 +94,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     internal val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
     private lateinit var editorSession: ProfileEditorSession
     internal val chainEditorState get() = editorSession.chainState
+    internal var v2RayEditorBean: com.niefigger.hub.fmt.v2ray.StandardV2RayBean?
+        get() = editorSession.v2RayBean
+        set(value) { editorSession.v2RayBean = value }
     val proxyEntity: ProxyEntity?
         get() = editorSession.resolve { HubDatabase.proxyDao.getById(it) }
     protected var isSubscription by Delegates.notNull<Boolean>()

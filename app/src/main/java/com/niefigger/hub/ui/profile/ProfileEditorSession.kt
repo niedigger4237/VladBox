@@ -2,11 +2,13 @@ package com.niefigger.hub.ui.profile
 
 import com.niefigger.hub.database.ProfileEditorPersistence
 import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 
 /** In-memory editor session retained across configuration changes, never written to Bundle. */
 internal class ProfileEditorSession(val profileId: Long) {
     val saveGate = ProfileEditorSaveGate()
     val chainState by lazy { ChainEditorState() }
+    @Volatile var v2RayBean: StandardV2RayBean? = null
     @Volatile var ready = false
         private set
     @Volatile var baseline: ProfileEditorPersistence.Baseline? = null

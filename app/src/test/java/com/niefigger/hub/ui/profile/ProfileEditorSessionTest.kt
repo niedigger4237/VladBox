@@ -2,6 +2,9 @@ package com.niefigger.hub.ui.profile
 
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.socks.SOCKSBean
+import com.niefigger.hub.fmt.http.HttpBean
+import com.niefigger.hub.fmt.trojan.TrojanBean
+import com.niefigger.hub.fmt.v2ray.VMessBean
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -62,4 +65,58 @@ class ProfileEditorSessionTest {
         assertSame(failure, runCatching { session.saveGate.run { throw failure } }.exceptionOrNull())
         assertTrue(session.canRestore(7L, 7L))
     }
+
+    @Test fun retainedVlessIdentityKeepsTransportAndSecurityWithoutReload() {
+        val bean = VMessBean().apply {
+            initializeDefaultValues()
+            alterId = -1
+            type = "xhttp"
+            security = "reality"
+            xhttpMode = "auto"
+            realityPubKey = "fixture"
+        }
+        val session = ProfileEditorSession(0L)
+        session.v2RayBean = bean
+        session.markReady()
+        assertTrue(session.canRestore(0L, 0L))
+        assertSame(bean, session.v2RayBean)
+        assertTrue(session.v2RayBean!!.isVLESS)
+        assertEquals("xhttp", session.v2RayBean!!.type)
+        assertEquals("reality", session.v2RayBean!!.security)
+        assertEquals("fixture", session.v2RayBean!!.realityPubKey)
+    }
+
+    @Test fun retainedVmessDoesNotBecomeVlessFromAnotherSession() {
+        val vmess = VMessBean().apply { initializeDefaultValues(); alterId = 0 }
+        val first = ProfileEditorSession(7L)
+        first.v2RayBean = vmess
+        first.markReady()
+        val second = ProfileEditorSession(8L)
+        second.v2RayBean = VMessBean().apply { initializeDefaultValues(); alterId = -1 }
+        assertFalse(first.v2RayBean!!.isVLESS)
+        assertTrue(second.v2RayBean!!.isVLESS)
+        assertSame(vmess, first.v2RayBean)
+    }
+
+    @Test fun httpAndTrojanRemainTheirOriginalBeanTypes() {
+        for (bean in listOf(HttpBean(), TrojanBean())) {
+            val session = ProfileEditorSession(0L)
+            session.v2RayBean = bean
+            session.markReady()
+            assertTrue(session.canRestore(0L, 0L))
+            assertSame(bean, session.v2RayBean)
+            assertEquals(bean.javaClass, session.v2RayBean!!.javaClass)
+            assertFalse(session.v2RayBean!!.isVLESS)
+        }
+    }
+
+    @Test fun newSessionNeverInheritsAnotherEditorsProtocolBean() {
+        val session = ProfileEditorSession(0L)
+        session.v2RayBean = VMessBean().apply { alterId = -1 }
+        session.markReady()
+        val fresh = ProfileEditorSession(0L)
+        assertNull(fresh.v2RayBean)
+        assertFalse(fresh.canRestore(0L, 0L))
+    }
+
 }

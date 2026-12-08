@@ -18,7 +18,9 @@ import com.niefigger.hub.ui.SimpleMenuPreference
 
 abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV2RayBean>() {
 
-    var tmpBean: StandardV2RayBean? = null
+    var tmpBean: StandardV2RayBean?
+        get() = v2RayEditorBean
+        set(value) { v2RayEditorBean = value }
 
     private fun editingVless(): Boolean = this is VMessSettingsActivity &&
         (tmpBean?.isVLESS ?: (com.niefigger.hub.database.DataStore.profileCacheStore.getString("alterId", "0") == "-1"))
@@ -119,7 +121,7 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
             this@StandardV2RaySettingsActivity.password.disable = true
         }
 
-        tmpBean = this // copy bean
+        tmpBean = this // retain protocol identity with the editor session; do not reload cache on recreation
         pbm.writeToCacheAll(this)
     }
 
