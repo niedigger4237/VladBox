@@ -55,14 +55,7 @@ object GroupManager {
     }
 
     suspend fun clearGroup(groupId: Long) {
-        val removed = RouteProfiles.withDependencyFence {
-            val profiles = HubDatabase.proxyDao.getByGroup(groupId)
-            ProxyRemovalGuard.check(profiles)
-            HubDatabase.proxyDao.deleteAll(groupId)
-            profiles.map { it.id }.also {
-                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
-            }
-        }
+        val removed = GroupRemoval.clear(groupId)
         NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupUpdated(groupId) }
     }
@@ -110,19 +103,7 @@ object GroupManager {
     }
 
     suspend fun deleteGroup(groupId: Long) {
-        val removed = RouteProfiles.withDependencyFence {
-            val profiles = HubDatabase.proxyDao.getByGroup(groupId)
-            ProxyRemovalGuard.check(profiles, setOf(groupId))
-            com.niefigger.hub.bg.root.RootBootInputs.change {
-                HubDatabase.instance.runInTransaction {
-                    HubDatabase.groupDao.deleteById(groupId)
-                    HubDatabase.proxyDao.deleteByGroup(groupId)
-                }
-            }
-            profiles.map { it.id }.also {
-                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
-            }
-        }
+        val removed = GroupRemoval.delete(groupId)
         NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
         iterator { groupRemoved(groupId) }
         SubscriptionUpdater.reconfigureUpdater()
@@ -130,19 +111,7 @@ object GroupManager {
 
     suspend fun deleteGroup(group: List<ProxyGroup>) {
         val groupIds = group.map { it.id }
-        val removed = RouteProfiles.withDependencyFence {
-            val profiles = groupIds.distinct().flatMap { HubDatabase.proxyDao.getByGroup(it) }
-            ProxyRemovalGuard.check(profiles, groupIds.toSet())
-            com.niefigger.hub.bg.root.RootBootInputs.change {
-                HubDatabase.instance.runInTransaction {
-                    HubDatabase.groupDao.deleteGroup(group)
-                    HubDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
-                }
-            }
-            profiles.map { it.id }.also {
-                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L
-            }
-        }
+        val removed = GroupRemoval.delete(group, groupIds)
         NieFiggerHub.notifySelectorChanged(groupIds, removed)
         for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
         SubscriptionUpdater.reconfigureUpdater()

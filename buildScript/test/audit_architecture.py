@@ -2000,6 +2000,23 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "database/ProfileRemoval.kt") != removal:
                 raise SystemExit("Profile removal differs from reviewed extraction")
             expected = expected[:begin] + "        val removed = ProfileRemoval.remove(ids)" + expected[end:]
+        elif relative == "database/GroupManager.kt":
+            # 12.8e5a: move distinct clear/single/bulk mutation boundaries, retaining event ownership.
+            selection = "            profiles.map { it.id }.also {\n                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L\n            }"
+            selection_call = "            removedIds(profiles, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })"
+            parts = []
+            for signature, helper_signature, call in [["suspend fun clearGroup(groupId: Long)","clear(groupId: Long)","clear(groupId)"],["suspend fun deleteGroup(groupId: Long)","delete(groupId: Long)","delete(groupId)"],["suspend fun deleteGroup(group: List<ProxyGroup>)","delete(group: List<ProxyGroup>, groupIds: List<Long>)","delete(group, groupIds)"]]:
+                begin = expected.index("        val removed = RouteProfiles.withDependencyFence {\n", expected.index(signature))
+                end = expected.index("\n        NieFiggerHub.notifySelectorChanged(", begin)
+                original = expected[begin:end]
+                moved = original.replace(selection, selection_call, 1)
+                moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
+                parts.append(moved.replace("    val removed = RouteProfiles.withDependencyFence {", "    fun " + helper_signature + ": List<Long> = RouteProfiles.withDependencyFence {", 1))
+                expected = expected[:begin] + "        val removed = GroupRemoval." + call + expected[end:]
+            selection_body = "\n".join(line[4:] for line in selection.split("\n")).replace("if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L", "if (selectedProxy() in it) clearSelectedProxy()", 1)
+            group_removal = "package com.niefigger.hub.database\n\n/** Guarded group mutations. The caller publishes events and updates subscription scheduling. */\ninternal object GroupRemoval {\n" + "\n\n".join(parts) + "\n" + "\n    /** The selection is read once after the deletion, including for an empty group. */\n    internal fun removedIds(\n        profiles: List<ProxyEntity>,\n        selectedProxy: () -> Long,\n        clearSelectedProxy: () -> Unit,\n    ): List<Long> =\n" + selection_body + "\n}\n"
+            if sources.get(SOURCE + "database/GroupRemoval.kt") != group_removal:
+                raise SystemExit("Group removal differs from reviewed extraction")
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2027,13 +2044,16 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/ImportedChainInsertionTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileRemoval.kt",
                  "app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/GroupManager.kt",
+                 "app/src/main/java/com/niefigger/hub/database/GroupRemoval.kt",
+                 "app/src/test/java/com/niefigger/hub/database/GroupRemovalTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion and profile removal; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal and group removal; Android JVM registration verified")
 
 
 def main():
