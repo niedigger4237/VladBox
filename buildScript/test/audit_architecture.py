@@ -2474,6 +2474,21 @@ def reconstruct_settings_visibility(expected, sources):
     return expected.replace("import com.niefigger.hub.IPv6Mode\n", "", 1)
 
 
+def reconstruct_route_reset(expected, sources):
+    for old, new in (
+        ("            R.id.action_reset_route -> {\n                MaterialAlertDialogBuilder(activity).setTitle(R.string.confirm)\n                    .setMessage(R.string.clear_profiles_message)\n                    .setPositiveButton(R.string.yes) { _, _ ->\n                        runOnDefaultDispatcher {\n                            HubDatabase.rulesDao.reset()\n                            DataStore.rulesFirstCreate = false\n                            ruleAdapter.reload()\n                        }\n                    }\n                    .setNegativeButton(R.string.no, null)\n                    .show()\n            }", "            R.id.action_reset_route -> {\n                val expectedProfile = try {\n                    if (showingRules) ruleAdapter.boundProfileId() else RouteProfiles.selectedId()\n                } catch (e: Exception) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(e.message ?: \"Unable to read routing profile\")\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true\n                }\n                if (expectedProfile == null) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(\"Routing profile changed. Reopen rules.\")\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true\n                }\n                MaterialAlertDialogBuilder(activity).setTitle(R.string.confirm)\n                    .setMessage(R.string.clear_profiles_message)\n                    .setPositiveButton(R.string.yes) { _, _ ->\n                        runOnDefaultDispatcher {\n                            try {\n                                RouteRuleReset.reset(expectedProfile)\n                            } catch (e: kotlinx.coroutines.CancellationException) {\n                                throw e\n                            } catch (e: Exception) {\n                                onMainDispatcher {\n                                    if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                        .setMessage(e.message ?: \"Unable to reset routing rules\")\n                                        .setPositiveButton(android.R.string.ok, null).show()\n                                }\n                            }\n                            ruleAdapter.reload()\n                        }\n                    }\n                    .setNegativeButton(R.string.no, null)\n                    .show()\n            }"),
+        ("        fun deleteBoundRule(rule: RuleEntity): Int {", "        fun boundProfileId(): String? = loadedProfileId\n\n        fun deleteBoundRule(rule: RuleEntity): Int {"),
+        ("import com.niefigger.hub.database.RouteProfiles\n", "import com.niefigger.hub.database.RouteProfiles\nimport com.niefigger.hub.database.RouteRuleReset\n"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical route reset anchor: " + old)
+        expected = expected.replace(old, new, 1)
+    helper = "package com.niefigger.hub.database\n\n/** Reset only the routing profile for which the user confirmed the operation. */\ninternal object RouteRuleReset {\n    fun reset(expectedProfile: String) = RouteProfiles.withDependencyFence {\n        resetWithinFence(\n            expectedProfile,\n            selectedId = { RouteProfiles.selectedId() },\n            resetRules = { HubDatabase.rulesDao.reset() },\n            markRulesNotCreated = { DataStore.rulesFirstCreate = false },\n        )\n    }\n\n    /** The caller holds the dependency fence through both writes. */\n    internal fun resetWithinFence(\n        expectedProfile: String,\n        selectedId: () -> String,\n        resetRules: () -> Unit,\n        markRulesNotCreated: () -> Unit,\n    ) {\n        RoutingRulePersistence.requireProfile(expectedProfile, selectedId)\n        resetRules()\n        markRulesNotCreated()\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt") != helper:
+        raise SystemExit("Route reset protection differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2502,12 +2517,15 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_connection_reducer(expected, sources)
         elif relative == "ui/compose/SettingsViewModel.kt":
             expected = reconstruct_settings_visibility(expected, sources)
+        elif relative == "ui/RouteFragment.kt":
+            expected = reconstruct_route_reset(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
     for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

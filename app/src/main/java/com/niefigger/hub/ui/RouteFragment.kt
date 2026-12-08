@@ -29,6 +29,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RouteProfiles
+import com.niefigger.hub.database.RouteRuleReset
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.database.RuleOrderPolicy
 import com.niefigger.hub.database.HubDatabase
@@ -275,12 +276,35 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 startActivity(Intent(context, RouteSettingsActivity::class.java))
             }
             R.id.action_reset_route -> {
+                val expectedProfile = try {
+                    if (showingRules) ruleAdapter.boundProfileId() else RouteProfiles.selectedId()
+                } catch (e: Exception) {
+                    MaterialAlertDialogBuilder(activity)
+                        .setMessage(e.message ?: "Unable to read routing profile")
+                        .setPositiveButton(android.R.string.ok, null).show()
+                    return true
+                }
+                if (expectedProfile == null) {
+                    MaterialAlertDialogBuilder(activity)
+                        .setMessage("Routing profile changed. Reopen rules.")
+                        .setPositiveButton(android.R.string.ok, null).show()
+                    return true
+                }
                 MaterialAlertDialogBuilder(activity).setTitle(R.string.confirm)
                     .setMessage(R.string.clear_profiles_message)
                     .setPositiveButton(R.string.yes) { _, _ ->
                         runOnDefaultDispatcher {
-                            HubDatabase.rulesDao.reset()
-                            DataStore.rulesFirstCreate = false
+                            try {
+                                RouteRuleReset.reset(expectedProfile)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                onMainDispatcher {
+                                    if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
+                                        .setMessage(e.message ?: "Unable to reset routing rules")
+                                        .setPositiveButton(android.R.string.ok, null).show()
+                                }
+                            }
                             ruleAdapter.reload()
                         }
                     }
@@ -298,6 +322,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         private var dragStart: List<RuleOrderPolicy.Entry>? = null
         private var committing = false
         private val undoOwners = mutableMapOf<Long, String>()
+
+        fun boundProfileId(): String? = loadedProfileId
 
         fun deleteBoundRule(rule: RuleEntity): Int {
             val profile = loadedProfileId ?: return 0
