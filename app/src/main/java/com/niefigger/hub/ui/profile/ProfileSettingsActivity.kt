@@ -33,7 +33,7 @@ import com.niefigger.hub.*
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
-import com.niefigger.hub.database.ProfileEditorPersistence
+import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.ProfileEditConflict
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
@@ -92,20 +92,27 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     abstract fun T.serialize()
 
     private val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
-    private var editBaseline: ProfileEditorPersistence.Baseline? = null
-    val proxyEntity by lazy {
-        HubDatabase.proxyDao.getById(editorProfileId)?.also {
-            editBaseline = ProfileEditorPersistence.Baseline(it)
-        }
-    }
+    private lateinit var editorSession: ProfileEditorSession
+    val proxyEntity: ProxyEntity?
+        get() = editorSession.resolve { HubDatabase.proxyDao.getById(it) }
     protected var isSubscription by Delegates.notNull<Boolean>()
-    private val saveGate = ProfileEditorSaveGate()
+    private val saveGate get() = editorSession.saveGate
     private val dirtyState = ProfileEditorDirtyState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        dirtyState.prepare(restored = savedInstanceState != null)
+        val restored = savedInstanceState != null
+        val retained = lastCustomNonConfigurationInstance as? ProfileEditorSession
+        val canRestore = restored && retained?.canRestore(editorProfileId, DataStore.editingId) == true
+        editorSession = if (canRestore) retained!! else ProfileEditorSession(editorProfileId)
+        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
+        dirtyState.prepare(restored = restored)
         super.onCreate(savedInstanceState)
-        installBackGuard({ DataStore.dirty }) {
+        if (restored && !canRestore) {
+            Toast.makeText(this, "Editor session lost. Reopen the profile.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
+        installBackGuard({ ownsEditorCache() && DataStore.dirty }) {
             UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
         }
         setSupportActionBar(findViewById(R.id.toolbar))
@@ -115,11 +122,11 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
-        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
-        if (savedInstanceState == null) {
+        if (!restored) {
             val editingId = editorProfileId
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
+                if (isFinishing || isDestroyed || DataStore.editingId != editingId) return@runOnDefaultDispatcher
                 if (editingId == 0L) {
                     DataStore.editingGroup = DataStore.selectedGroupForImport()
                     createEntity().applyDefaultValues().init()
@@ -135,6 +142,8 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                 }
 
                 onMainDispatcher {
+                    if (isFinishing || isDestroyed || DataStore.editingId != editingId) return@onMainDispatcher
+                    editorSession.markReady()
                     supportFragmentManager.beginTransaction()
                         .replace(R.id.settings, MyPreferenceFragmentCompat())
                         .commit()
@@ -146,11 +155,15 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
     }
 
+    @Suppress("DEPRECATION")
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        editorSession.takeIf { it.ready }
+
     open suspend fun saveAndExit() {
         try {
             saveGate.run {
                 val editingId = editorProfileId
-                if (DataStore.editingId != editingId) throw ProfileEditConflict()
+                if (!ownsEditorCache()) throw ProfileEditConflict()
                 if (editingId == 0L) {
                     val editingGroup = DataStore.editingGroup
                     ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
@@ -160,7 +173,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         finish()
                         return@run
                     }
-                    val baseline = editBaseline ?: throw ProfileEditConflict()
+                    val baseline = editorSession.baseline ?: throw ProfileEditConflict()
                     if (baseline.id != editingId) throw ProfileEditConflict()
                     if (profile.id == DataStore.selectedProxy) {
                         NieFiggerHub.stopService()
@@ -176,7 +189,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
 
     private fun ownsEditorCache(): Boolean =
-        ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)
+        editorSession.ready && ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)
 
     private suspend fun deleteProfileAndExit(confirmed: ProfileIdArg) {
         try {
@@ -220,7 +233,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     private suspend fun moveProfileAndExit(sourceGroupId: Long, targetGroupId: Long) {
         try {
             saveGate.run {
-                if (editorProfileId == 0L || DataStore.editingId != editorProfileId)
+                if (editorProfileId == 0L || !ownsEditorCache())
                     throw ProfileEditConflict()
                 ProfileManager.moveEditedProfile(editorProfileId, sourceGroupId, targetGroupId)
                 GroupManager.postUpdate(sourceGroupId) // reload
@@ -258,7 +271,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem) = child.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem): Boolean =
+        (supportFragmentManager.findFragmentById(R.id.settings) as? MyPreferenceFragmentCompat)
+            ?.onOptionsItemSelected(item) ?: false
 
 
     override fun onSupportNavigateUp(): Boolean {
@@ -295,9 +310,11 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         var activity: ProfileSettingsActivity<*>? = null
 
         override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
+            val host = requireActivity() as ProfileSettingsActivity<*>
+            if (!host.ownsEditorCache()) return
             preferenceManager.preferenceDataStore = DataStore.profileCacheStore
             try {
-                activity = (requireActivity() as ProfileSettingsActivity<*>).apply {
+                activity = host.apply {
                     createPreferences(savedInstanceState, rootKey)
                 }
             } catch (e: Exception) {
@@ -312,6 +329,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
         override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
             super.onViewCreated(view, savedInstanceState)
+            if (activity?.ownsEditorCache() != true) return
 
             ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
 

@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 /** One admitted save per editor instance; a failed attempt may be retried. */
 internal class ProfileEditorSaveGate {
     private val claimed = AtomicBoolean(false)
+    val isClaimed: Boolean get() = claimed.get()
 
     suspend fun run(save: suspend () -> Unit) {
         if (!claimed.compareAndSet(false, true)) return

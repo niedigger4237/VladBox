@@ -2798,7 +2798,7 @@ def reconstruct_profile_editor_save_gate(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical profile editor save anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt") != "package com.niefigger.hub.ui.profile\n\nimport java.util.concurrent.atomic.AtomicBoolean\n\n/** One admitted save per editor instance; a failed attempt may be retried. */\ninternal class ProfileEditorSaveGate {\n    private val claimed = AtomicBoolean(false)\n\n    suspend fun run(save: suspend () -> Unit) {\n        if (!claimed.compareAndSet(false, true)) return\n        try {\n            save()\n        } catch (failure: Throwable) {\n            claimed.set(false)\n            throw failure\n        }\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt") != "package com.niefigger.hub.ui.profile\n\nimport java.util.concurrent.atomic.AtomicBoolean\n\n/** One admitted save per editor instance; a failed attempt may be retried. */\ninternal class ProfileEditorSaveGate {\n    private val claimed = AtomicBoolean(false)\n    val isClaimed: Boolean get() = claimed.get()\n\n    suspend fun run(save: suspend () -> Unit) {\n        if (!claimed.compareAndSet(false, true)) return\n        try {\n            save()\n        } catch (failure: Throwable) {\n            claimed.set(false)\n            throw failure\n        }\n    }\n}\n":
         raise SystemExit("Profile editor save gate differs from reviewed implementation")
     return expected
 
@@ -2873,6 +2873,31 @@ def reconstruct_profile_editor_dirty_state(expected, sources):
     return expected
 
 
+def reconstruct_profile_editor_session(expected, sources):
+    for old, new in (
+        ("import com.niefigger.hub.database.ProfileEditorPersistence\n", "import com.niefigger.hub.database.ProxyEntity\n"),
+        ("    private val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }\n    private var editBaseline: ProfileEditorPersistence.Baseline? = null\n    val proxyEntity by lazy {\n        HubDatabase.proxyDao.getById(editorProfileId)?.also {\n            editBaseline = ProfileEditorPersistence.Baseline(it)\n        }\n    }\n    protected var isSubscription by Delegates.notNull<Boolean>()\n    private val saveGate = ProfileEditorSaveGate()", "    private val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }\n    private lateinit var editorSession: ProfileEditorSession\n    val proxyEntity: ProxyEntity?\n        get() = editorSession.resolve { HubDatabase.proxyDao.getById(it) }\n    protected var isSubscription by Delegates.notNull<Boolean>()\n    private val saveGate get() = editorSession.saveGate"),
+        ("        dirtyState.prepare(restored = savedInstanceState != null)\n        super.onCreate(savedInstanceState)\n        installBackGuard({ DataStore.dirty }) {", "        val restored = savedInstanceState != null\n        val retained = lastCustomNonConfigurationInstance as? ProfileEditorSession\n        val canRestore = restored && retained?.canRestore(editorProfileId, DataStore.editingId) == true\n        editorSession = if (canRestore) retained!! else ProfileEditorSession(editorProfileId)\n        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)\n        dirtyState.prepare(restored = restored)\n        super.onCreate(savedInstanceState)\n        if (restored && !canRestore) {\n            Toast.makeText(this, \"Editor session lost. Reopen the profile.\", Toast.LENGTH_LONG).show()\n            finish()\n            return\n        }\n        installBackGuard({ ownsEditorCache() && DataStore.dirty }) {"),
+        ("        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)\n        if (savedInstanceState == null) {", "        if (!restored) {"),
+        ("            runOnDefaultDispatcher {\n                if (editingId == 0L) {", "            runOnDefaultDispatcher {\n                if (isFinishing || isDestroyed || DataStore.editingId != editingId) return@runOnDefaultDispatcher\n                if (editingId == 0L) {"),
+        ("                onMainDispatcher {\n                    supportFragmentManager.beginTransaction()", "                onMainDispatcher {\n                    if (isFinishing || isDestroyed || DataStore.editingId != editingId) return@onMainDispatcher\n                    editorSession.markReady()\n                    supportFragmentManager.beginTransaction()"),
+        ("    open suspend fun saveAndExit() {", "    @Suppress(\"DEPRECATION\")\n    override fun onRetainCustomNonConfigurationInstance(): Any? =\n        editorSession.takeIf { it.ready }\n\n    open suspend fun saveAndExit() {"),
+        ("                if (DataStore.editingId != editingId) throw ProfileEditConflict()", "                if (!ownsEditorCache()) throw ProfileEditConflict()"),
+        ("                    val baseline = editBaseline ?: throw ProfileEditConflict()", "                    val baseline = editorSession.baseline ?: throw ProfileEditConflict()"),
+        ("        ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)", "        editorSession.ready && ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)"),
+        ("                if (editorProfileId == 0L || DataStore.editingId != editorProfileId)", "                if (editorProfileId == 0L || !ownsEditorCache())"),
+        ("    override fun onOptionsItemSelected(item: MenuItem) = child.onOptionsItemSelected(item)", "    override fun onOptionsItemSelected(item: MenuItem): Boolean =\n        (supportFragmentManager.findFragmentById(R.id.settings) as? MyPreferenceFragmentCompat)\n            ?.onOptionsItemSelected(item) ?: false"),
+        ("            preferenceManager.preferenceDataStore = DataStore.profileCacheStore\n            try {\n                activity = (requireActivity() as ProfileSettingsActivity<*>).apply {", "            val host = requireActivity() as ProfileSettingsActivity<*>\n            if (!host.ownsEditorCache()) return\n            preferenceManager.preferenceDataStore = DataStore.profileCacheStore\n            try {\n                activity = host.apply {"),
+        ("            super.onViewCreated(view, savedInstanceState)\n\n            ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)", "            super.onViewCreated(view, savedInstanceState)\n            if (activity?.ownsEditorCache() != true) return\n\n            ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical editor session anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt") != "package com.niefigger.hub.ui.profile\n\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProxyEntity\n\n/** In-memory editor session retained across configuration changes, never written to Bundle. */\ninternal class ProfileEditorSession(val profileId: Long) {\n    val saveGate = ProfileEditorSaveGate()\n    @Volatile var ready = false\n        private set\n    @Volatile var baseline: ProfileEditorPersistence.Baseline? = null\n        private set\n    private var resolved = false\n    private var row: ProxyEntity? = null\n\n    @Synchronized\n    fun resolve(read: (Long) -> ProxyEntity?): ProxyEntity? {\n        if (!resolved) {\n            val loaded = read(profileId)\n            baseline = loaded?.let { ProfileEditorPersistence.Baseline(it) }\n            row = loaded\n            resolved = true\n        }\n        return row\n    }\n\n    fun markReady() {\n        ready = true\n    }\n\n    fun canRestore(editorId: Long, cacheId: Long): Boolean =\n        ready && profileId == editorId && profileId == cacheId && !saveGate.isClaimed\n}\n":
+        raise SystemExit("Profile editor session differs from reviewed implementation")
+    return expected
+
+
 def verify_profile_editor_inventory(sources, workflow):
     ref = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
     for relative in (
@@ -2944,6 +2969,7 @@ def verify_ui_entry_checkpoint(sources):
                 raise SystemExit("Missing confirmed editor deletion anchor")
             expected = expected.replace(old, "                ProfileManager.deleteEditedProfile(confirmed.groupId, confirmed.profileId)", 1)
             expected = reconstruct_profile_editor_dirty_state(expected, sources)
+            expected = reconstruct_profile_editor_session(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -2977,7 +3003,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileEditorPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileEditorPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSessionTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
