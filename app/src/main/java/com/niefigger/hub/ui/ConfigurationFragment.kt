@@ -56,6 +56,7 @@ import com.niefigger.hub.bg.proto.UrlTest
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
+import com.niefigger.hub.database.ProfileTestResultPersistence
 import com.niefigger.hub.database.ProfileGroupListPersistence
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.ProxyGroup
@@ -959,12 +960,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         // A subscription refresh or edit can replace the bean
                                         // while a latency probe is running. Commit only against
                                         // the same configuration, atomically with the comparison.
-                                        val stored = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {
-                                            val latest = HubDatabase.proxyDao.getById(profile.id)
-                                            latest != null && latest.groupId == groupId &&
-                                                latest.type == profile.type && latest.requireBean() == testedBean &&
-                                                HubDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0
-                                        })
+                                        val stored = ProfileTestResultPersistence.store(
+                                            profile.id, groupId, profile.type, testedBean, status, ping, error
+                                        )
                                         if (stored) ProfileManager.postUpdate(profile.id)
                                     }
                                 } catch (e: kotlinx.coroutines.CancellationException) {

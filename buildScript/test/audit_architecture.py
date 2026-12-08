@@ -2433,6 +2433,13 @@ def verify_dao_ownership(sources):
         raise SystemExit("Missing historical route undo transaction")
     expected_transactions[old_owner] -= 1
     expected_transactions[new_owner] += 1
+    # 12.10e4a: move exactly one URL test metadata transaction to storage.
+    old_test_owner = (SOURCE + "ui/ConfigurationFragment.kt", "runInTransaction")
+    new_test_owner = (SOURCE + "database/ProfileTestResultPersistence.kt", "runInTransaction")
+    if expected_transactions[old_test_owner] < 1:
+        raise SystemExit("Missing historical URL test transaction")
+    expected_transactions[old_test_owner] -= 1
+    expected_transactions[new_test_owner] += 1
     if inventory(sources, tx) != expected_transactions:
         raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
     print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")
@@ -2696,6 +2703,19 @@ def reconstruct_async_drag_commit(expected, relative, sources):
     return expected
 
 
+def reconstruct_profile_test_result_persistence(expected, sources):
+    for old, new in (
+        ("                                        val stored = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {\n                                            val latest = HubDatabase.proxyDao.getById(profile.id)\n                                            latest != null && latest.groupId == groupId &&\n                                                latest.type == profile.type && latest.requireBean() == testedBean &&\n                                                HubDatabase.proxyDao.updateTestResult(profile.id, groupId, status, ping, error) > 0\n                                        })", "                                        val stored = ProfileTestResultPersistence.store(\n                                            profile.id, groupId, profile.type, testedBean, status, ping, error\n                                        )"),
+        ("import com.niefigger.hub.database.ProfileManager\n", "import com.niefigger.hub.database.ProfileManager\nimport com.niefigger.hub.database.ProfileTestResultPersistence\n"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical URL test persistence anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt") != "package com.niefigger.hub.database\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport java.util.concurrent.Callable\n\n/** Test metadata is committed only against the configuration actually tested. */\ninternal object ProfileTestResultPersistence {\n    fun store(\n        profileId: Long, groupId: Long, type: Int, testedBean: AbstractBean,\n        status: Int, ping: Int, error: String?,\n    ): Boolean = HubDatabase.instance.runInTransaction(Callable {\n        storeIfCurrent(profileId, groupId, type, testedBean, status, ping, error,\n            read = { HubDatabase.proxyDao.getById(it) },\n            write = { id, group, state, delay, message ->\n                HubDatabase.proxyDao.updateTestResult(id, group, state, delay, message)\n            })\n    })\n\n    /** Caller owns the transaction encompassing the comparison and metadata write. */\n    internal fun storeIfCurrent(\n        profileId: Long, groupId: Long, type: Int, testedBean: AbstractBean,\n        status: Int, ping: Int, error: String?,\n        read: (Long) -> ProxyEntity?,\n        write: (Long, Long, Int, Int, String?) -> Int,\n    ): Boolean {\n        val latest = read(profileId)\n        return latest != null && latest.groupId == groupId &&\n            latest.type == type && latest.requireBean() == testedBean &&\n            write(profileId, groupId, status, ping, error) > 0\n    }\n}\n":
+        raise SystemExit("Profile test result persistence differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2734,6 +2754,7 @@ def verify_ui_entry_checkpoint(sources):
             if relative == "ui/ConfigurationFragment.kt":
                 expected = reconstruct_configuration_presentation(expected, sources)
                 expected = reconstruct_group_pager_selection(expected, sources)
+                expected = reconstruct_profile_test_result_persistence(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2746,7 +2767,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.
