@@ -1,6 +1,7 @@
 package com.niefigger.hub.fmt
 
 import com.google.gson.JsonParser
+import com.niefigger.hub.IPv6Mode
 import com.niefigger.hub.SingBoxOptions.MyOptions
 import com.niefigger.hub.fmt.ChainTrafficMappingPolicy.DialHop
 import com.niefigger.hub.fmt.ChainTrafficMappingPolicy.Draft
@@ -65,5 +66,37 @@ class ManagedConfigSerializationTest {
             """{"outbounds":[{"tag":"proxy","type":"socks"},{"tag":"hop","type":"direct"}]}"""
         }
         assertTrue(ChainTrafficMappingPolicy.finish(listOf(draft), parse(rewired)).isEmpty())
+    }
+
+    @Test fun validationConsumesActualProfileOverrideAndReportsShadowedHijackPrefix() {
+        val options = options().apply {
+            _hack_custom_config = """{
+                "inbounds":[{"type":"mixed","tag":"mixed-in","listen_port":2080}],
+                "route":{"+rules":[{"action":"hijack-dns","port":[53]}]}
+            }"""
+        }
+        val plan = ManagedInboundPolicy.Plan(vpn = false, rootTun = false, tproxy = false,
+            socksHelper = false, test = false, mixedPort = 2080, socksPort = 2081, tproxyPort = 2082)
+        val prefix = JsonParser.parseString("""[{"action":"hijack-dns","port":[53]}]""").asJsonArray
+        val calls = mutableListOf<String>()
+        fun check(json: String) = validateManagedConfig(json, false, false, plan, prefix, null,
+            IPv6Mode.ENABLE, { calls += "hijack" }) { calls += "srs" }
+
+        val unchanged = serializeManagedConfig(options) { "" }
+        assertEquals(parse(unchanged), check(unchanged))
+        assertEquals(listOf("srs"), calls)
+
+        calls.clear()
+        val shadowed = serializeManagedConfig(options) {
+            """{"route":{"+rules":[{"domain_suffix":["profile.example"],"outbound":"hop"}]}}"""
+        }
+        assertEquals(parse(shadowed), check(shadowed))
+        assertEquals(listOf("hijack", "srs"), calls)
+
+        calls.clear()
+        val invalid = serializeManagedConfig(options) { """{"dns":{"final":"absent"}}""" }
+        val failure = runCatching { check(invalid) }.exceptionOrNull()
+        assertTrue(failure?.message.orEmpty().contains("dns.final"))
+        assertTrue(calls.isEmpty())
     }
 }
