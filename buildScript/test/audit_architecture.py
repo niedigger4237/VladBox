@@ -1862,6 +1862,22 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("import org.json.JSONObject\n", "", 1)
             expected = expected.replace("import org.json.JSONTokener\n", "", 1)
             expected = expected.replace("import org.yaml.snakeyaml.error.YAMLException\n", "", 1)
+            # 12.8c1: extract acquisition only; retain previous name/link capture, preparation and transaction.
+            begin = expected.index("        var proxies: List<AbstractBean>\n")
+            end = expected.index("\n\n        require(proxies.isNotEmpty())", begin)
+            original = expected[begin:end]
+            moved = original.replace("parseRaw(contentText)", "SubscriptionFormatParser.parseRaw(contentText)", 1)
+            moved = moved.replace("parseRaw(Util.getStringBox(response.contentString))", "SubscriptionFormatParser.parseRaw(Util.getStringBox(response.contentString))", 1)
+            acquisition = "package com.niefigger.hub.group\n\nimport android.annotation.SuppressLint\nimport androidx.core.net.toUri\nimport com.niefigger.hub.R\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.utils.Util\nimport libcore.Libcore\n\n/** Acquire and parse subscription content before refresh preparation or persistence. */\ninternal object SubscriptionAcquisition {\n    @SuppressLint(\"Recycle\")\n    suspend fun load(\n        proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,\n    ): List<AbstractBean> {\n" + moved + "\n        return proxies\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != acquisition:
+                raise SystemExit("Subscription acquisition differs from reviewed extraction")
+            expected = expected[:begin] + "        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)" + expected[end:]
+            expected = expected.replace("    @SuppressLint(\"Recycle\")\n", "", 1)
+            expected = expected.replace("import android.annotation.SuppressLint\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.R\n", "", 1)
+            expected = expected.replace("import libcore.Libcore\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
+            expected = expected.replace("import androidx.core.net.toUri\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1871,13 +1887,14 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON/Clash/format parsers; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers and acquisition; Android JVM registration verified")
 
 
 def main():

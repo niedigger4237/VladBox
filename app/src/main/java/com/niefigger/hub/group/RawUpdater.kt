@@ -1,24 +1,18 @@
 package com.niefigger.hub.group
 
 import com.niefigger.hub.bg.ProcessRuntimeState
-import android.annotation.SuppressLint
-import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.ktx.*
-import libcore.Libcore
-import com.niefigger.hub.utils.Util
-import androidx.core.net.toUri
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
 
-    @SuppressLint("Recycle")
     override suspend fun doUpdate(
         proxyGroup: ProxyGroup,
         subscription: SubscriptionBean,
@@ -28,45 +22,7 @@ object RawUpdater : GroupUpdater() {
 
         val previousGroupName = proxyGroup.name
         val link = subscription.link
-        var proxies: List<AbstractBean>
-        if (link.startsWith("content://")) {
-            val contentText = app.contentResolver.openInputStream(link.toUri())
-                ?.bufferedReader()?.use { it.readText() }
-
-            proxies = contentText?.let { parseRaw(contentText) }
-                ?: error(app.getString(R.string.no_proxies_found_in_subscription))
-        } else {
-
-            val response = Libcore.newHttpClient().apply {
-                trySocks5(DataStore.mixedPort)
-                tryH3Direct()
-                when (DataStore.appTLSVersion) {
-                    "1.3" -> restrictedTLS()
-                }
-            }.newRequest().apply {
-                if (DataStore.allowInsecureOnRequest) {
-                    allowInsecure()
-                }
-                setURL(subscription.link)
-                setUserAgent(subscription.customUserAgent.takeIf { it.isNotBlank() } ?: USER_AGENT)
-            }.execute()
-            proxies = parseRaw(Util.getStringBox(response.contentString))
-                ?: error(app.getString(R.string.no_proxies_found))
-
-            subscription.subscriptionUserinfo =
-                Util.getStringBox(response.getHeader("Subscription-Userinfo"))
-
-            // 修改默认名字
-            if (proxyGroup.name?.startsWith("Subscription #") == true) {
-                var remoteName = Util.getStringBox(response.getHeader("content-disposition"))
-                if (remoteName.isNotBlank()) {
-                    remoteName = Util.decodeFilename(remoteName)
-                    if (remoteName.isNotBlank()) {
-                        proxyGroup.name = remoteName
-                    }
-                }
-            }
-        }
+        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)
 
         require(proxies.isNotEmpty()) { "Subscription contains no valid profiles" }
         proxies.forEach { it.initializeDefaultValues() }
