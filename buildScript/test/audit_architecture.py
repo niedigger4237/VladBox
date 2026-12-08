@@ -2554,6 +2554,20 @@ def reconstruct_configuration_presentation(expected, sources):
     return expected
 
 
+def reconstruct_group_pager_selection(expected, sources):
+    for old, new in (
+        ("                var newGroupList = ArrayList(HubDatabase.groupDao.allGroups())\n                if (newGroupList.isEmpty()) {\n                    HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))\n                    newGroupList = ArrayList(HubDatabase.groupDao.allGroups())\n                }\n                newGroupList.find { it.ungrouped }?.let {\n                    if (HubDatabase.proxyDao.countByGroup(it.id) == 0L) {\n                        newGroupList.remove(it)\n                    }\n                }", "                val newGroupList = GroupPagerSelectionPolicy.loadGroups(\n                    allGroups = { HubDatabase.groupDao.allGroups() },\n                    createGroup = { HubDatabase.groupDao.createGroup(it) },\n                    countByGroup = { HubDatabase.proxyDao.countByGroup(it) },\n                )"),
+        ("                var selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()\n                var set = false\n                if (selectedGroup > 0L) {\n                    selectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }\n                    set = true\n                } else if (groupList.size == 1) {\n                    selectedGroup = groupList[0].id\n                    if (DataStore.selectedGroup != selectedGroup) {\n                        DataStore.selectedGroup = selectedGroup\n                    }\n                }", "                val set = GroupPagerSelectionPolicy.selectPage(\n                    newGroupList,\n                    readSelected = { selectedItem?.groupId ?: DataStore.currentGroupId() },\n                    previousGroups = { groupList },\n                    readStoredSelection = { DataStore.selectedGroup },\n                    writeStoredSelection = { DataStore.selectedGroup = it },\n                    updateIndex = { selectedGroupIndex = it },\n                )"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical group pager anchor")
+        expected = expected.replace(old, new, 1)
+    helper = "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Pager-specific group visibility and selection; view callbacks remain with the adapter. */\ninternal object GroupPagerSelectionPolicy {\n    fun loadGroups(\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Unit,\n        countByGroup: (Long) -> Long,\n    ): ArrayList<ProxyGroup> {\n        var groups = ArrayList(allGroups())\n        if (groups.isEmpty()) {\n            createGroup(ProxyGroup(ungrouped = true))\n            groups = ArrayList(allGroups())\n        }\n        groups.find { it.ungrouped }?.let {\n            if (countByGroup(it.id) == 0L) {\n                groups.remove(it)\n            }\n        }\n        return groups\n    }\n\n    /** Return whether the pager should set its current item, preserving the old-list fallback. */\n    fun selectPage(\n        groups: List<ProxyGroup>,\n        readSelected: () -> Long,\n        previousGroups: () -> List<ProxyGroup>,\n        readStoredSelection: () -> Long,\n        writeStoredSelection: (Long) -> Unit,\n        updateIndex: (Int) -> Unit,\n    ): Boolean {\n        var selectedGroup = readSelected()\n        if (selectedGroup > 0L) {\n            updateIndex(groups.indexOfFirst { it.id == selectedGroup })\n            return true\n        } else if (previousGroups().size == 1) {\n            selectedGroup = previousGroups()[0].id\n            if (readStoredSelection() != selectedGroup) {\n                writeStoredSelection(selectedGroup)\n            }\n        }\n        return false\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt") != helper:
+        raise SystemExit("Group pager selection differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2589,6 +2603,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_profile_group_list_persistence(expected, relative, sources)
             if relative == "ui/ConfigurationFragment.kt":
                 expected = reconstruct_configuration_presentation(expected, sources)
+                expected = reconstruct_group_pager_selection(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2598,7 +2613,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt",
                  "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

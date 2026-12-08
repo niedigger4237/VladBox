@@ -1005,28 +1005,20 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             runOnDefaultDispatcher {
-                var newGroupList = ArrayList(HubDatabase.groupDao.allGroups())
-                if (newGroupList.isEmpty()) {
-                    HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
-                    newGroupList = ArrayList(HubDatabase.groupDao.allGroups())
-                }
-                newGroupList.find { it.ungrouped }?.let {
-                    if (HubDatabase.proxyDao.countByGroup(it.id) == 0L) {
-                        newGroupList.remove(it)
-                    }
-                }
+                val newGroupList = GroupPagerSelectionPolicy.loadGroups(
+                    allGroups = { HubDatabase.groupDao.allGroups() },
+                    createGroup = { HubDatabase.groupDao.createGroup(it) },
+                    countByGroup = { HubDatabase.proxyDao.countByGroup(it) },
+                )
 
-                var selectedGroup = selectedItem?.groupId ?: DataStore.currentGroupId()
-                var set = false
-                if (selectedGroup > 0L) {
-                    selectedGroupIndex = newGroupList.indexOfFirst { it.id == selectedGroup }
-                    set = true
-                } else if (groupList.size == 1) {
-                    selectedGroup = groupList[0].id
-                    if (DataStore.selectedGroup != selectedGroup) {
-                        DataStore.selectedGroup = selectedGroup
-                    }
-                }
+                val set = GroupPagerSelectionPolicy.selectPage(
+                    newGroupList,
+                    readSelected = { selectedItem?.groupId ?: DataStore.currentGroupId() },
+                    previousGroups = { groupList },
+                    readStoredSelection = { DataStore.selectedGroup },
+                    writeStoredSelection = { DataStore.selectedGroup = it },
+                    updateIndex = { selectedGroupIndex = it },
+                )
 
                 val runFunc = if (now) activity?.let { it::runOnUiThread } else groupPager::post
                 if (runFunc != null) {
