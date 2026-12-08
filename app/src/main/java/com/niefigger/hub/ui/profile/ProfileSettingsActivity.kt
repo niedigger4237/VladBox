@@ -100,8 +100,10 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
     protected var isSubscription by Delegates.notNull<Boolean>()
     private val saveGate = ProfileEditorSaveGate()
+    private val dirtyState = ProfileEditorDirtyState()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        dirtyState.prepare(restored = savedInstanceState != null)
         super.onCreate(savedInstanceState)
         installBackGuard({ DataStore.dirty }) {
             UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
@@ -265,12 +267,13 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
 
     override fun onDestroy() {
-        DataStore.profileCacheStore.unregisterChangeListener(this)
+        dirtyState.destroy { DataStore.profileCacheStore.unregisterChangeListener(this) }
         super.onDestroy()
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-        if (key != Key.PROFILE_DIRTY) {
+        if (store === DataStore.profileCacheStore &&
+            dirtyState.shouldMarkDirty(key == Key.PROFILE_DIRTY, ::ownsEditorCache)) {
             DataStore.dirty = true
         }
     }
@@ -314,8 +317,10 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)
-                DataStore.dirty = false
-                DataStore.profileCacheStore.registerChangeListener(this)
+                dirtyState.viewReady(ownsEditorCache(),
+                    resetDirty = { DataStore.dirty = false },
+                    register = { DataStore.profileCacheStore.registerChangeListener(this) },
+                )
             }
         }
 

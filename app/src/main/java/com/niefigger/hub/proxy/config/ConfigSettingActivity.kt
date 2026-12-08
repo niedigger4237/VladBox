@@ -3,18 +3,14 @@ package com.niefigger.hub.proxy.config
 import com.niefigger.hub.fmt.config.ConfigBean
 
 import android.os.Bundle
-import androidx.preference.PreferenceDataStore
 import androidx.preference.PreferenceFragmentCompat
-import com.niefigger.hub.Key
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.ui.profile.ProfileSettingsActivity
 import com.niefigger.hub.ui.EditConfigPreference
 
 class ConfigSettingActivity :
-    ProfileSettingsActivity<ConfigBean>(),
-    OnPreferenceDataStoreChangeListener {
+    ProfileSettingsActivity<ConfigBean>() {
 
     private val isOutboundOnlyKey = "isOutboundOnly"
 
@@ -32,12 +28,6 @@ class ConfigSettingActivity :
         type = if (DataStore.profileCacheStore.getBoolean(isOutboundOnlyKey, false)) 1 else 0
         name = DataStore.profileName
         config = DataStore.serverConfig
-    }
-
-    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-        if (key != Key.PROFILE_DIRTY) {
-            DataStore.dirty = true
-        }
     }
 
     override fun PreferenceFragmentCompat.createPreferences(savedInstanceState: Bundle?, rootKey: String?) {

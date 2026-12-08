@@ -2857,6 +2857,22 @@ def reconstruct_profile_editor_actions(expected, sources):
     return expected
 
 
+def reconstruct_profile_editor_dirty_state(expected, sources):
+    for old, new in (
+        ("    private val saveGate = ProfileEditorSaveGate()\n", "    private val saveGate = ProfileEditorSaveGate()\n    private val dirtyState = ProfileEditorDirtyState()\n"),
+        ("    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)", "    override fun onCreate(savedInstanceState: Bundle?) {\n        dirtyState.prepare(restored = savedInstanceState != null)\n        super.onCreate(savedInstanceState)"),
+        ("        DataStore.profileCacheStore.unregisterChangeListener(this)\n        super.onDestroy()", "        dirtyState.destroy { DataStore.profileCacheStore.unregisterChangeListener(this) }\n        super.onDestroy()"),
+        ("        if (key != Key.PROFILE_DIRTY) {\n            DataStore.dirty = true\n        }", "        if (store === DataStore.profileCacheStore &&\n            dirtyState.shouldMarkDirty(key == Key.PROFILE_DIRTY, ::ownsEditorCache)) {\n            DataStore.dirty = true\n        }"),
+        ("                DataStore.dirty = false\n                DataStore.profileCacheStore.registerChangeListener(this)", "                dirtyState.viewReady(ownsEditorCache(),\n                    resetDirty = { DataStore.dirty = false },\n                    register = { DataStore.profileCacheStore.registerChangeListener(this) },\n                )"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical editor dirty state anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyState.kt") != "package com.niefigger.hub.ui.profile\n\n/** Activity-owned listener lifetime. View callbacks run on Main, preference callbacks may not. */\ninternal class ProfileEditorDirtyState {\n    private var resetOnFirstView = false\n    @Volatile private var observing = false\n\n    fun prepare(restored: Boolean) {\n        resetOnFirstView = !restored\n    }\n\n    fun viewReady(ownsCache: Boolean, resetDirty: () -> Unit, register: () -> Unit) {\n        if (!ownsCache || observing) return\n        if (resetOnFirstView) {\n            resetDirty()\n            resetOnFirstView = false\n        }\n        observing = true\n        register()\n    }\n\n    fun shouldMarkDirty(isDirtyKey: Boolean, ownsCache: () -> Boolean): Boolean =\n        observing && !isDirtyKey && ownsCache()\n\n    fun destroy(unregister: () -> Unit) {\n        if (!observing) return\n        observing = false\n        unregister()\n    }\n}\n":
+        raise SystemExit("Profile editor dirty state differs from reviewed implementation")
+    return expected
+
+
 def verify_profile_editor_inventory(sources, workflow):
     ref = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
     for relative in (
@@ -2871,7 +2887,19 @@ def verify_profile_editor_inventory(sources, workflow):
         "ui/ThemedActivity.kt",
     ):
         path = SOURCE + relative
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = git("show", ref + ":" + path)
+        if relative == "proxy/config/ConfigSettingActivity.kt":
+            for old, new in (
+                ("import androidx.preference.PreferenceDataStore\n", ""),
+                ("import com.niefigger.hub.Key\n", ""),
+                ("import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener\n", ""),
+                ("    ProfileSettingsActivity<ConfigBean>(),\n    OnPreferenceDataStoreChangeListener {", "    ProfileSettingsActivity<ConfigBean>() {"),
+                ("    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {\n        if (key != Key.PROFILE_DIRTY) {\n            DataStore.dirty = true\n        }\n    }\n\n", ""),
+            ):
+                if expected.count(old) != 1:
+                    raise SystemExit("Missing custom config dirty listener anchor")
+                expected = expected.replace(old, new, 1)
+        if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing profile editor regression trigger: " + path)
@@ -2915,6 +2943,7 @@ def verify_ui_entry_checkpoint(sources):
             if expected.count(old) != 1:
                 raise SystemExit("Missing confirmed editor deletion anchor")
             expected = expected.replace(old, "                ProfileManager.deleteEditedProfile(confirmed.groupId, confirmed.profileId)", 1)
+            expected = reconstruct_profile_editor_dirty_state(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -2947,7 +2976,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileEditorPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileEditorPersistenceTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
