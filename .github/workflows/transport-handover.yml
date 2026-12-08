@@ -172,6 +172,8 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionResponseMetadata.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionResponseMetadataTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt

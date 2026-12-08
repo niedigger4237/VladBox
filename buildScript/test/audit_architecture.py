@@ -1869,6 +1869,17 @@ def verify_subscription_storage_entry(sources):
             moved = original.replace("parseRaw(contentText)", "SubscriptionFormatParser.parseRaw(contentText)", 1)
             moved = moved.replace("parseRaw(Util.getStringBox(response.contentString))", "SubscriptionFormatParser.parseRaw(Util.getStringBox(response.contentString))", 1)
             acquisition = "package com.niefigger.hub.group\n\nimport android.annotation.SuppressLint\nimport androidx.core.net.toUri\nimport com.niefigger.hub.R\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.utils.Util\nimport libcore.Libcore\n\n/** Acquire and parse subscription content before refresh preparation or persistence. */\ninternal object SubscriptionAcquisition {\n    @SuppressLint(\"Recycle\")\n    suspend fun load(\n        proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,\n    ): List<AbstractBean> {\n" + moved + "\n        return proxies\n    }\n}\n"
+            # 12.8c2: preserve lazy header reads and the original metadata mutation order.
+            metadata_begin = acquisition.index("            subscription.subscriptionUserinfo =\n")
+            metadata_end = acquisition.index("\n        }\n        return proxies", metadata_begin)
+            metadata_original = acquisition[metadata_begin:metadata_end]
+            metadata_body = "\n".join(line[4:] if line.startswith("            ") else line for line in metadata_original.split("\n"))
+            metadata_body = metadata_body.replace("Util.getStringBox(response.getHeader(\"Subscription-Userinfo\"))", "readHeader(\"Subscription-Userinfo\")", 1)
+            metadata_body = metadata_body.replace("Util.getStringBox(response.getHeader(\"content-disposition\"))", "readHeader(\"content-disposition\")", 1)
+            metadata = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.utils.Util\n\n/** Apply HTTP metadata after parsing, reading optional headers only when needed. */\ninternal object SubscriptionResponseMetadata {\n    fun apply(\n        proxyGroup: ProxyGroup,\n        subscription: SubscriptionBean,\n        readHeader: (String) -> String,\n    ) {\n" + metadata_body + "\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionResponseMetadata.kt") != metadata:
+                raise SystemExit("Subscription response metadata differs from reviewed extraction")
+            acquisition = acquisition[:metadata_begin] + "            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->\n                Util.getStringBox(response.getHeader(header))\n            }" + acquisition[metadata_end:]
             if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != acquisition:
                 raise SystemExit("Subscription acquisition differs from reviewed extraction")
             expected = expected[:begin] + "        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)" + expected[end:]
@@ -1888,6 +1899,8 @@ def verify_subscription_storage_entry(sources):
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionResponseMetadata.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionResponseMetadataTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:

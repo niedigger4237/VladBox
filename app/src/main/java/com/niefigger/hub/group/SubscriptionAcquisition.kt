@@ -42,18 +42,8 @@ internal object SubscriptionAcquisition {
             proxies = SubscriptionFormatParser.parseRaw(Util.getStringBox(response.contentString))
                 ?: error(app.getString(R.string.no_proxies_found))
 
-            subscription.subscriptionUserinfo =
-                Util.getStringBox(response.getHeader("Subscription-Userinfo"))
-
-            // 修改默认名字
-            if (proxyGroup.name?.startsWith("Subscription #") == true) {
-                var remoteName = Util.getStringBox(response.getHeader("content-disposition"))
-                if (remoteName.isNotBlank()) {
-                    remoteName = Util.decodeFilename(remoteName)
-                    if (remoteName.isNotBlank()) {
-                        proxyGroup.name = remoteName
-                    }
-                }
+            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->
+                Util.getStringBox(response.getHeader(header))
             }
         }
         return proxies
