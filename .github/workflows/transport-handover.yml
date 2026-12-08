@@ -239,6 +239,8 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/TypeMap.kt
       - app/src/test/java/com/niefigger/hub/fmt/RemainingBackupMigrationTest.kt
       - app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt
+      - app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt
+      - app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt
       - app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt
       - app/src/main/java/com/niefigger/hub/database/preference/PublicDatabase.kt
       - app/src/main/java/com/niefigger/hub/TempDatabase.kt

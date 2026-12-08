@@ -1,8 +1,6 @@
 package com.niefigger.hub.database.preference
 
 import androidx.preference.PreferenceDataStore
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.snapshots.Snapshot
 
 @Suppress("MemberVisibilityCanBePrivate", "unused")
 open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao, private val observable: Boolean = false) :
@@ -14,23 +12,16 @@ open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao, priv
     fun getLong(key: String) = observed { kvPairDao[key]?.long }
     fun getString(key: String) = observed { kvPairDao[key]?.string }
     fun getStringSet(key: String) = observed { kvPairDao[key]?.stringSet }
-    private val revision = mutableStateOf(0L)
-    private val revisionLock = Any()
+    private val observers = PreferenceStoreObservers(observable)
 
-    // Reading from a composable subscribes that exact composition scope.
-    val observableRevision: Long get() = if (observable) revision.value else 0L
+    val observableRevision: Long get() = observers.observableRevision
 
     private inline fun <T> observed(read: () -> T): T {
-        if (observable) revision.value
+        observers.observeRead()
         return read()
     }
 
-    private fun invalidate() {
-        if (!observable) return
-        synchronized(revisionLock) {
-            Snapshot.withMutableSnapshot { revision.value = revision.value + 1 }
-        }
-    }
+    private fun invalidate() = observers.invalidate()
 
     fun reset() = kvPairDao.reset().also { invalidate() }
 
@@ -88,24 +79,11 @@ open class RoomPreferenceDataStore(private val kvPairDao: KeyValuePair.Dao, priv
         fireChangeListener(key)
     }
 
-    private val listeners = HashSet<OnPreferenceDataStoreChangeListener>()
-    private fun fireChangeListener(key: String) {
-        invalidate()
-        val listeners = synchronized(listeners) {
-            listeners.toList()
-        }
-        listeners.forEach { it.onPreferenceDataStoreChanged(this, key) }
-    }
+    private fun fireChangeListener(key: String) = observers.fireChangeListener(this, key)
 
-    fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.add(listener)
-        }
-    }
+    fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) =
+        observers.registerChangeListener(listener)
 
-    fun unregisterChangeListener(listener: OnPreferenceDataStoreChangeListener) {
-        synchronized(listeners) {
-            listeners.remove(listener)
-        }
-    }
+    fun unregisterChangeListener(listener: OnPreferenceDataStoreChangeListener) =
+        observers.unregisterChangeListener(listener)
 }

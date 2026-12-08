@@ -2264,6 +2264,30 @@ def verify_backup_storage_checkpoint(sources):
     print("Backup storage checkpoint: 6 unchanged policy/asset sources and 8 existing JVM regression classes registered")
 
 
+def reconstruct_preference_observers(expected, sources):
+    start = expected.index("    private val revision = mutableStateOf(0L)")
+    end = expected.index("    fun reset()", start)
+    tail = expected.index("    private val listeners = HashSet<OnPreferenceDataStoreChangeListener>()", end)
+    moved = expected[start:end] + expected[tail:-2]
+    for old, new in (
+        ("private inline fun <T> observed(read: () -> T): T {", "fun observeRead() {"),
+        ("        return read()\n", ""),
+        ("private fun invalidate()", "fun invalidate()"),
+        ("private fun fireChangeListener(key: String)", "fun fireChangeListener(store: PreferenceDataStore, key: String)"),
+        ("onPreferenceDataStoreChanged(this, key)", "onPreferenceDataStoreChanged(store, key)"),
+    ):
+        if old not in moved:
+            raise SystemExit("Missing historical preference observer anchor: " + old)
+        moved = moved.replace(old, new, 1)
+    helper = "package com.niefigger.hub.database.preference\n\nimport androidx.preference.PreferenceDataStore\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.snapshots.Snapshot\n\n/** Compose observation and synchronous listener delivery for one preference store. */\ninternal class PreferenceStoreObservers(private val observable: Boolean) {\n" + moved + "}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt") != helper:
+        raise SystemExit("Preference observers differ from exact reviewed extraction")
+    expected = expected[:start] + "    private val observers = PreferenceStoreObservers(observable)\n\n    val observableRevision: Long get() = observers.observableRevision\n\n    private inline fun <T> observed(read: () -> T): T {\n        observers.observeRead()\n        return read()\n    }\n\n    private fun invalidate() = observers.invalidate()\n\n" + expected[end:tail] + "    private fun fireChangeListener(key: String) = observers.fireChangeListener(this, key)\n\n    fun registerChangeListener(listener: OnPreferenceDataStoreChangeListener) =\n        observers.registerChangeListener(listener)\n\n    fun unregisterChangeListener(listener: OnPreferenceDataStoreChangeListener) =\n        observers.unregisterChangeListener(listener)\n" + "}\n"
+    for old in ("import androidx.compose.runtime.mutableStateOf\n", "import androidx.compose.runtime.snapshots.Snapshot\n"):
+        expected = expected.replace(old, "", 1)
+    return expected
+
+
 def verify_data_access_entry(sources):
     """12.9a: freeze preference/storage entry until each extraction is reviewed."""
     ref = "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8"
@@ -2281,15 +2305,18 @@ def verify_data_access_entry(sources):
         if path == "app/src/main/java/com/niefigger/hub/database/DataStore.kt":
             expected = reconstruct_group_selection(expected, sources)
             expected = reconstruct_global_settings(expected, sources)
+        elif path == "app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt":
+            expected = reconstruct_preference_observers(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing data access regression trigger: " + path)
     for path in ("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt", "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing group selection regression source or trigger: " + path)
-    print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings extraction")
+    print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings/observer extraction")
 
 
 def main():
