@@ -222,6 +222,26 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         }
     }
 
+    private fun beginJsonEdit(kind: ProfileJsonEditRequest.Kind): ProfileJsonEditRequest? {
+        if (!ownsEditorCache() || editorSession.jsonRequest != null) return null
+        val bean = proxyEntity?.requireBean() ?: return null
+        val initial = when (kind) {
+            ProfileJsonEditRequest.Kind.CONFIG -> bean.customConfigJson
+            ProfileJsonEditRequest.Kind.OUTBOUND -> bean.customOutboundJson
+        }
+        return ProfileJsonEditRequest.open(kind, initial.orEmpty()).also { editorSession.jsonRequest = it }
+    }
+
+    private fun finishJsonEdit(kind: ProfileJsonEditRequest.Kind, token: String?, ok: Boolean) {
+        val request = editorSession.jsonRequest ?: return
+        if (request.kind != kind || (ok && request.token != token)) return
+        editorSession.jsonRequest = null
+        ProfileJsonEditRequest.release(request)
+        if (!ownsEditorCache()) return
+        val bean = proxyEntity?.requireBean() ?: return
+        if (request.applyResult(token, ok, bean)) DataStore.dirty = true
+    }
+
     private suspend fun showEditConflict(e: ProfileEditConflict) {
         onMainDispatcher {
             if (!isFinishing && !isDestroyed) {
@@ -346,19 +366,18 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             }
         }
 
-        var callbackCustom: ((String) -> Unit)? = null
-        var callbackCustomOutbound: ((String) -> Unit)? = null
-
         val resultCallbackCustom = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
-        ) { (_, _) ->
-            if (activity?.ownsEditorCache() == true) callbackCustom?.let { it(DataStore.serverCustom) }
+        ) { (code, data) ->
+            activity?.finishJsonEdit(ProfileJsonEditRequest.Kind.CONFIG,
+                data?.getStringExtra(ProfileJsonEditRequest.EXTRA_TOKEN), code == android.app.Activity.RESULT_OK)
         }
 
         val resultCallbackCustomOutbound = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
-        ) { (_, _) ->
-            if (activity?.ownsEditorCache() == true) callbackCustomOutbound?.let { it(DataStore.serverCustomOutbound) }
+        ) { (code, data) ->
+            activity?.finishJsonEdit(ProfileJsonEditRequest.Kind.OUTBOUND,
+                data?.getStringExtra(ProfileJsonEditRequest.EXTRA_TOKEN), code == android.app.Activity.RESULT_OK)
         }
 
         @SuppressLint("CheckResult")
@@ -399,33 +418,31 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             }
 
             R.id.action_custom_outbound_json -> {
-                activity?.proxyEntity?.apply {
-                    val bean = requireBean()
-                    DataStore.serverCustomOutbound = bean.customOutboundJson
-                    callbackCustomOutbound = { bean.customOutboundJson = it }
-                    resultCallbackCustomOutbound.launch(
-                        Intent(
-                            requireContext(),
-                            ConfigEditActivity::class.java
-                        ).apply {
-                            putExtra("key", Key.SERVER_CUSTOM_OUTBOUND)
+                val host = activity
+                host?.beginJsonEdit(ProfileJsonEditRequest.Kind.OUTBOUND)?.let { request ->
+                    try {
+                        resultCallbackCustomOutbound.launch(Intent(requireContext(), ConfigEditActivity::class.java).apply {
+                            putExtra(ProfileJsonEditRequest.EXTRA_TOKEN, request.token)
                         })
+                    } catch (e: Exception) {
+                        host.finishJsonEdit(request.kind, request.token, false)
+                        throw e
+                    }
                 }
                 true
             }
 
             R.id.action_custom_config_json -> {
-                activity?.proxyEntity?.apply {
-                    val bean = requireBean()
-                    DataStore.serverCustom = bean.customConfigJson
-                    callbackCustom = { bean.customConfigJson = it }
-                    resultCallbackCustom.launch(
-                        Intent(
-                            requireContext(),
-                            ConfigEditActivity::class.java
-                        ).apply {
-                            putExtra("key", Key.SERVER_CUSTOM)
+                val host = activity
+                host?.beginJsonEdit(ProfileJsonEditRequest.Kind.CONFIG)?.let { request ->
+                    try {
+                        resultCallbackCustom.launch(Intent(requireContext(), ConfigEditActivity::class.java).apply {
+                            putExtra(ProfileJsonEditRequest.EXTRA_TOKEN, request.token)
                         })
+                    } catch (e: Exception) {
+                        host.finishJsonEdit(request.kind, request.token, false)
+                        throw e
+                    }
                 }
                 true
             }

@@ -34,6 +34,7 @@ class ConfigEditActivity : ThemedActivity() {
     var dirty = false
     var key = Key.SERVER_CONFIG
     var useConfigStore = false
+    private var profileRequest: ProfileJsonEditRequest? = null
 
     class UnsavedChangesDialogFragment : AlertDialogFragment<Empty, Empty>() {
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
@@ -62,6 +63,16 @@ class ConfigEditActivity : ThemedActivity() {
             getString("useConfigStore")?.let { useConfigStore = true }
         }
 
+        val requestToken = intent?.getStringExtra(ProfileJsonEditRequest.EXTRA_TOKEN)
+        if (requestToken != null) {
+            profileRequest = ProfileJsonEditRequest.find(requestToken)
+            if (profileRequest == null) {
+                android.widget.Toast.makeText(this, "Editor session lost. Reopen the profile.", android.widget.Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
+        }
+
         binding = LayoutEditConfigBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
@@ -75,13 +86,21 @@ class ConfigEditActivity : ThemedActivity() {
         binding.editor.apply {
             language = JsonLanguage()
             setHorizontallyScrolling(true)
-            if (useConfigStore) {
+            val request = profileRequest
+            if (request != null) {
+                isSaveEnabled = false
+                setTextContent(request.draft)
+                dirty = request.dirty
+            } else if (useConfigStore) {
                 setTextContent(DataStore.configurationStore.getString(key) ?: "")
             } else {
                 setTextContent(DataStore.profileCacheStore.getString(key) ?: "")
             }
             addTextChangedListener {
-                if (!dirty) {
+                if (request != null) {
+                    request.update(text.toString())
+                    dirty = request.dirty
+                } else if (!dirty) {
                     dirty = true
                     DataStore.dirty = true
                 }
@@ -159,7 +178,13 @@ class ConfigEditActivity : ThemedActivity() {
 
     fun saveAndExit() {
         formatText()?.let {
-            if (useConfigStore) {
+            val request = profileRequest
+            if (request != null) {
+                request.accept(it)
+                setResult(android.app.Activity.RESULT_OK, android.content.Intent().apply {
+                    putExtra(ProfileJsonEditRequest.EXTRA_TOKEN, request.token)
+                })
+            } else if (useConfigStore) {
                 DataStore.configurationStore.putString(key, it)
             } else {
                 DataStore.profileCacheStore.putString(key, it)
