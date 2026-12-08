@@ -55,20 +55,17 @@ object RawUpdater : GroupUpdater() {
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
-            if (plan.removed.isNotEmpty()) {
-                val routes = RouteProfiles.backupSnapshot()
-                val routeRules = routes.profiles.flatMap { snapshot ->
-                    snapshot.rules.map { snapshot.name to it }
-                }
-                val conflicts = SubscriptionDependencyPolicy.conflicts(
-                    plan.removed, HubDatabase.proxyDao.getAll(), HubDatabase.groupDao.allGroups(),
-                    routeRules)
-                require(conflicts.isEmpty()) {
-                    "Subscription update would remove referenced profiles. Change these dependencies first: " +
-                        conflicts.take(8).joinToString("; ") +
-                        if (conflicts.size > 8) " (+${conflicts.size - 8} more)" else ""
-                }
-            }
+            SubscriptionRemovalValidation.requireSafe(
+                plan.removed,
+                readRouteRules = {
+                    val routes = RouteProfiles.backupSnapshot()
+                    routes.profiles.flatMap { snapshot ->
+                        snapshot.rules.map { snapshot.name to it }
+                    }
+                },
+                readProfiles = { HubDatabase.proxyDao.getAll() },
+                readGroups = { HubDatabase.groupDao.allGroups() },
+            )
             val toUpdate = ArrayList<ProxyEntity>()
             for ((index, entry) in plan.entries.withIndex()) {
                 val order = index + 1L

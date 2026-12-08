@@ -178,6 +178,8 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshAdmissionTest.kt
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionRemovalValidation.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt

@@ -1908,6 +1908,20 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "group/SubscriptionRefreshAdmission.kt") != admission:
                 raise SystemExit("Subscription refresh admission differs from reviewed extraction")
             expected = expected[:begin] + "            val (current, settings) = SubscriptionRefreshAdmission.requireCurrent(\n                HubDatabase.groupDao.getById(proxyGroup.id), subscription, link, byUser\n            ) { ProcessRuntimeState.serviceState.connected }" + expected[end:]
+            # 12.8d2: retain lazy snapshots and dependency validation before the first write.
+            begin = expected.index("            if (plan.removed.isNotEmpty()) {\n")
+            end = expected.index("\n            val toUpdate = ArrayList<ProxyEntity>()", begin)
+            original = expected[begin:end]
+            moved = original
+            moved = moved.replace("if (plan.removed.isNotEmpty())", "if (removed.isNotEmpty())", 1)
+            moved = moved.replace("plan.removed, HubDatabase.proxyDao.getAll()", "removed, readProfiles()", 1)
+            moved = moved.replace("                val routes = RouteProfiles.backupSnapshot()\n                val routeRules = routes.profiles.flatMap { snapshot ->\n                    snapshot.rules.map { snapshot.name to it }\n                }", "                val routeRules = readRouteRules()", 1)
+            moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
+            moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
+            removal = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.RuleEntity\n\n/** Validate removals before mutations, using snapshots read under the caller's fences. */\ninternal object SubscriptionRemovalValidation {\n    fun requireSafe(\n        removed: List<ProxyEntity>,\n        readRouteRules: () -> List<Pair<String, RuleEntity>>,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ) {\n" + moved + "\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionRemovalValidation.kt") != removal:
+                raise SystemExit("Subscription removal validation differs from reviewed extraction")
+            expected = expected[:begin] + "            SubscriptionRemovalValidation.requireSafe(\n                plan.removed,\n                readRouteRules = {\n                    val routes = RouteProfiles.backupSnapshot()\n                    routes.profiles.flatMap { snapshot ->\n                        snapshot.rules.map { snapshot.name to it }\n                    }\n                },\n                readProfiles = { HubDatabase.proxyDao.getAll() },\n                readGroups = { HubDatabase.groupDao.allGroups() },\n            )" + expected[end:]
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1924,13 +1938,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshAdmissionTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionRemovalValidation.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation and admission; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission and removal validation; Android JVM registration verified")
 
 
 def main():
