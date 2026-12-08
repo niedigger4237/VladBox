@@ -86,6 +86,17 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt
       - app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt
       - app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ChainSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/StandardV2RaySettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/SocksSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/VMessSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/proxy/config/ConfigSettingActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/CustomConfigProfileScreen.kt
+      - app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt
       - app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt

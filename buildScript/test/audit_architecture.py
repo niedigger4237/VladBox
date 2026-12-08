@@ -2753,6 +2753,39 @@ def reconstruct_url_test_batch(expected, sources):
     return expected
 
 
+def reconstruct_profile_editor_menu(expected, sources):
+    for old, new in (
+        ("            if (DataStore.editingId != 0L // not new profile\n                && HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group\n                && HubDatabase.groupDao.allGroups()\n                    .filter { it.type == GroupType.BASIC }.size > 1 // have other basic group\n            ) isVisible = true", "            if (ProfileEditorMenuPolicy.canMove(\n                    editingId = { DataStore.editingId },\n                    isBasicEditingGroup = { HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC },\n                    basicGroupCount = { HubDatabase.groupDao.allGroups().filter { it.type == GroupType.BASIC }.size },\n                )\n            ) isVisible = true"),
+        ("            if (Build.VERSION.SDK_INT >= 26 && DataStore.editingId != 0L) {", "            if (ProfileEditorMenuPolicy.canCreateShortcut(Build.VERSION.SDK_INT) { DataStore.editingId }) {"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical profile editor menu anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt") != "package com.niefigger.hub.ui.profile\n\n/** Keep preference and database reads lazy; unavailable actions must not query storage. */\ninternal object ProfileEditorMenuPolicy {\n    fun canMove(\n        editingId: () -> Long,\n        isBasicEditingGroup: () -> Boolean,\n        basicGroupCount: () -> Int,\n    ): Boolean = editingId() != 0L && isBasicEditingGroup() && basicGroupCount() > 1\n\n    fun canCreateShortcut(sdk: Int, editingId: () -> Long): Boolean =\n        sdk >= 26 && editingId() != 0L\n}\n":
+        raise SystemExit("Profile editor menu policy differs from reviewed implementation")
+    return expected
+
+
+def verify_profile_editor_inventory(sources, workflow):
+    ref = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
+    for relative in (
+        "ui/profile/ConfigEditActivity.kt",
+        "ui/profile/ChainSettingsActivity.kt",
+        "ui/profile/StandardV2RaySettingsActivity.kt",
+        "ui/profile/SocksSettingsActivity.kt",
+        "ui/profile/WireGuardSettingsActivity.kt",
+        "ui/profile/VMessSettingsActivity.kt",
+        "proxy/config/ConfigSettingActivity.kt",
+        "ui/compose/CustomConfigProfileScreen.kt",
+        "ui/ThemedActivity.kt",
+    ):
+        path = SOURCE + relative
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("Profile editor source changed without review: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing profile editor regression trigger: " + path)
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2781,6 +2814,8 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_connection_reducer(expected, sources)
         elif relative == "ui/compose/SettingsViewModel.kt":
             expected = reconstruct_settings_visibility(expected, sources)
+        elif relative == "ui/profile/ProfileSettingsActivity.kt":
+            expected = reconstruct_profile_editor_menu(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -2809,9 +2844,11 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt", "app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt", "app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt", "app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
+    verify_profile_editor_inventory(sources, workflow)
     # Inventory references, not resolved lifecycle ownership or a call graph.
     pattern = re.compile(r"\b(?:ViewModelProvider|viewModels|activityViewModels|lifecycleScope|viewLifecycleOwner|repeatOnLifecycle|registerChangeListener|unregisterChangeListener|onDestroyView|onDestroy|onStart|onStop)\b")
     ui_sources = {p: s for p, s in sources.items() if p.startswith(SOURCE + "ui/")}

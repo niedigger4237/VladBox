@@ -169,14 +169,15 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_config_menu, menu)
         menu.findItem(R.id.action_move)?.apply {
-            if (DataStore.editingId != 0L // not new profile
-                && HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC // not in subscription group
-                && HubDatabase.groupDao.allGroups()
-                    .filter { it.type == GroupType.BASIC }.size > 1 // have other basic group
+            if (ProfileEditorMenuPolicy.canMove(
+                    editingId = { DataStore.editingId },
+                    isBasicEditingGroup = { HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC },
+                    basicGroupCount = { HubDatabase.groupDao.allGroups().filter { it.type == GroupType.BASIC }.size },
+                )
             ) isVisible = true
         }
         menu.findItem(R.id.action_create_shortcut)?.apply {
-            if (Build.VERSION.SDK_INT >= 26 && DataStore.editingId != 0L) {
+            if (ProfileEditorMenuPolicy.canCreateShortcut(Build.VERSION.SDK_INT) { DataStore.editingId }) {
                 isVisible = true // not new profile
             }
         }
