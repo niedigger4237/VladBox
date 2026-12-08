@@ -2305,6 +2305,67 @@ def report_string_set_consumers(sources):
     print("StringSet lexical inventory:", matches, "references; not a resolved call graph")
 
 
+def verify_dao_ownership(sources):
+    """Check raw DAO access and wrapper coverage; report direct call ownership lexically."""
+    ref = "31372a5c23920ebd73946cfffe4d9f87afa8c5e5"
+    # Include declarations and wrapper construction as well as call sites.
+    raw = re.compile(r"\b(groupDao|proxyDao|rulesDao|keyValuePairDao)\s*\(")
+    direct = re.compile(r"\b(groupDao|proxyDao|rulesDao|kvPairDao|profileCacheDao)\s*\.\s*(\w+)\s*\(")
+    tx = re.compile(r"\b(?:runInTransaction|withTransaction|beginTransaction|setTransactionSuccessful|endTransaction)\s*(?:\(|\{)")
+    def inventory(mapping, pattern):
+        return collections.Counter((path, match.group(0).split("(")[0].strip())
+                                   for path, source in mapping.items()
+                                   for match in pattern.finditer(source))
+    # Fetch only the historical sources containing relevant lexical tokens.
+    candidates = git("grep", "-l", "-E", "groupDao|proxyDao|rulesDao|keyValuePairDao|kvPairDao|profileCacheDao|runInTransaction|withTransaction|beginTransaction|setTransactionSuccessful|endTransaction", ref, "--", SOURCE).splitlines()
+    historical = {}
+    for entry in candidates:
+        path = entry.removeprefix(ref + ":")
+        if path.endswith((".kt", ".java")):
+            historical[path] = git("show", ref + ":" + path)
+    old_raw = inventory(historical, raw)
+    new_raw = inventory(sources, raw)
+    if new_raw != old_raw:
+        raise SystemExit("Raw DAO access inventory changed: " + repr(dict(new_raw - old_raw)) +
+                         "; removed: " + repr(dict(old_raw - new_raw)))
+    # Compare reviewed write signatures with each corresponding wrapper block.
+    root_path = SOURCE + "bg/root/RootBootInputs.kt"
+    root = sources[root_path]
+    for owner, source_path, excluded in (
+        ("preferences", "database/preference/KeyValuePair.kt", set()),
+        ("rules", "database/RuleEntity.kt", set()),
+        ("profiles", "database/ProxyEntity.kt", {"updateTestResult", "addTraffic"}),
+        ("groups", "database/ProxyGroup.kt", set()),
+    ):
+        entity = sources[SOURCE + source_path]
+        dao_start = entity.index("interface Dao {")
+        dao_end = entity.index("\n    }", dao_start)
+        dao = entity[dao_start:dao_end]
+        mutations = collections.Counter()
+        for match in re.finditer(r'(?m)^\s*@(?:Insert|Update|Delete|Query)\b[^\n]*\n\s*fun\s+(\w+)\s*\(', dao):
+            annotation = match.group(0)
+            if "@Query" in annotation and not re.search(r'@Query\("(?:DELETE|UPDATE|INSERT)\b', annotation, re.I):
+                continue
+            mutations[match.group(1)] += 1
+        block_start = root.index("    fun " + owner + "(delegate:")
+        block_end = root.index("\n        }", block_start)
+        wrapped = collections.Counter(re.findall(r"\boverride fun (\w+)\s*\(", root[block_start:block_end]))
+        expected = collections.Counter({name: count for name, count in mutations.items() if name not in excluded})
+        if wrapped != expected or not excluded.issubset(mutations):
+            raise SystemExit("DAO mutation wrapper coverage changed: " + owner + ": " +
+                             repr(dict(expected)) + " vs " + repr(dict(wrapped)))
+        print("DAO_WRAPPER_COVERAGE", owner, sum(wrapped.values()), "metadata exceptions", sorted(excluded))
+    for path, source in sorted(sources.items()):
+        methods = collections.Counter((m.group(1) + "." + m.group(2)) for m in direct.finditer(source))
+        transactions = len(list(tx.finditer(source)))
+        if methods or transactions:
+            print("DAO_OWNER", path.removeprefix(SOURCE), dict(sorted(methods.items())), "transactions", transactions)
+    # A change in explicit transaction ownership needs review, not a generic repository shim.
+    if inventory(sources, tx) != inventory(historical, tx):
+        raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
+    print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")
+
+
 def verify_data_access_entry(sources):
     """12.9a: freeze preference/storage entry until each extraction is reviewed."""
     ref = "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8"
@@ -2399,6 +2460,7 @@ def main():
     verify_backup_storage_checkpoint(sources)
     verify_data_access_entry(sources)
     report_string_set_consumers(sources)
+    verify_dao_ownership(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

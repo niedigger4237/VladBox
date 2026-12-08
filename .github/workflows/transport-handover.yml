@@ -243,6 +243,9 @@ on:
       - app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt
       - app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt
       - app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt
+      - app/src/main/java/com/niefigger/hub/database/HubDatabase.kt
+      - app/src/main/java/com/niefigger/hub/database/RuleEntity.kt
+      - app/src/main/java/com/niefigger/hub/database/RouteProfiles.kt
       - app/src/main/java/com/niefigger/hub/database/preference/PublicDatabase.kt
       - app/src/main/java/com/niefigger/hub/TempDatabase.kt
       - app/src/main/java/com/niefigger/hub/ktx/Preferences.kt
