@@ -1,7 +1,6 @@
 package com.niefigger.hub.database
 
 import android.database.sqlite.SQLiteCantOpenDatabaseException
-import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
@@ -96,37 +95,18 @@ object ProfileManager {
     suspend fun createImportedChains(
         groupId: Long, beans: List<AbstractBean>, chains: List<XrayJsonImport.ImportedChain>
     ) {
-        val ids = java.util.IdentityHashMap<AbstractBean, Long>()
-        val created = ArrayList<ProxyEntity>()
+        val insertion = ImportedChainInsertion()
         com.niefigger.hub.bg.root.RootBootInputs.change {
             HubDatabase.instance.runInTransaction {
-                val group = HubDatabase.groupDao.getById(groupId) ?: error("Import group not found")
-                require(chains.isEmpty() || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
-                    "Import chains into a group without front or landing proxies"
-                }
-                fun insert(bean: AbstractBean): ProxyEntity {
-                    bean.applyDefaultValues()
-                    val entity = ProxyEntity(groupId = groupId).apply {
-                        putBean(bean)
-                        userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
-                    }
-                    entity.id = HubDatabase.proxyDao.addProxy(entity)
-                    created.add(entity)
-                    return entity
-                }
-                for (bean in beans) ids[bean] = insert(bean).id
-                for (chain in chains) {
-                    require(chain.hops.size >= 2) { "Incomplete imported proxy chain" }
-                    val entity = insert(ChainBean().apply {
-                        name = chain.name
-                        proxies = chain.hops.map { ids[it] ?: error("Missing imported proxy hop") }
-                    })
-                    chain.source?.let { ids[it] = entity.id }
-                }
+                insertion.insertAll(groupId, beans, chains,
+                    readGroup = { HubDatabase.groupDao.getById(it) },
+                    nextOrder = { HubDatabase.proxyDao.nextOrder(it) },
+                    addProxy = { HubDatabase.proxyDao.addProxy(it) },
+                )
             }
         }
-        NieFiggerHub.notifySelectorChanged(listOf(groupId), created.map { it.id })
-        for (entity in created) iterator { onAdd(entity) }
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), insertion.created.map { it.id })
+        for (entity in insertion.created) iterator { onAdd(entity) }
     }
 
     suspend fun updateProfile(profile: ProxyEntity) {

@@ -1956,6 +1956,25 @@ def verify_subscription_storage_entry(sources):
             expected = expected[:begin] + expected[end + 2:]
             expected = expected.replace("if (configurationChanged(old, profile))", "if (ProfileConfigurationChange.configurationChanged(old, profile))", 1)
             expected = expected.replace("profiles.filter { configurationChanged(old[it.id], it) }", "profiles.filter { ProfileConfigurationChange.configurationChanged(old[it.id], it) }", 1)
+            # 12.8e3: preserve identity-based insertion and caller-owned transaction.
+            fields = "        val ids = java.util.IdentityHashMap<AbstractBean, Long>()\n        val created = ArrayList<ProxyEntity>()"
+            begin = expected.index("                val group = HubDatabase.groupDao.getById(groupId) ?: error(\"Import group not found\")")
+            end = expected.index("\n            }\n        }\n        NieFiggerHub.notifySelectorChanged(listOf(groupId), created.map { it.id })", begin)
+            original = expected[begin:end]
+            moved = original
+            moved = moved.replace("HubDatabase.groupDao.getById(groupId)", "readGroup(groupId)", 1)
+            moved = moved.replace("HubDatabase.proxyDao.nextOrder(groupId)", "nextOrder(groupId)", 1)
+            moved = moved.replace("HubDatabase.proxyDao.addProxy(entity)", "addProxy(entity)", 1)
+            moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
+            import_fields = "\n".join(line[4:] if line.startswith("    ") else line for line in fields.split("\n")).replace("    val ids", "    private val ids", 1)
+            imported = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.internal.ChainBean\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.ktx.applyDefaultValues\n\n/** One import session; the caller owns the boot fence, Room transaction and notifications. */\ninternal class ImportedChainInsertion {\n" + import_fields + "\n\n    fun insertAll(\n        groupId: Long,\n        beans: List<AbstractBean>,\n        chains: List<XrayJsonImport.ImportedChain>,\n        readGroup: (Long) -> ProxyGroup?,\n        nextOrder: (Long) -> Long?,\n        addProxy: (ProxyEntity) -> Long,\n    ) {\n" + moved + "\n    }\n}\n"
+            if sources.get(SOURCE + "database/ImportedChainInsertion.kt") != imported:
+                raise SystemExit("Imported chain insertion differs from reviewed extraction")
+            expected = expected[:begin] + "                insertion.insertAll(groupId, beans, chains,\n                    readGroup = { HubDatabase.groupDao.getById(it) },\n                    nextOrder = { HubDatabase.proxyDao.nextOrder(it) },\n                    addProxy = { HubDatabase.proxyDao.addProxy(it) },\n                )" + expected[end:]
+            expected = expected.replace("        val ids = java.util.IdentityHashMap<AbstractBean, Long>()\n        val created = ArrayList<ProxyEntity>()", "        val insertion = ImportedChainInsertion()", 1)
+            expected = expected.replace("created.map { it.id }", "insertion.created.map { it.id }", 1)
+            expected = expected.replace("for (entity in created) iterator { onAdd(entity) }", "for (entity in insertion.created) iterator { onAdd(entity) }", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.internal.ChainBean\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1979,13 +1998,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/main/java/com/niefigger/hub/database/ProfileManager.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileConfigurationChange.kt",
                  "app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ImportedChainInsertion.kt",
+                 "app/src/test/java/com/niefigger/hub/database/ImportedChainInsertionTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation and profile comparison; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison and imported chain insertion; Android JVM registration verified")
 
 
 def main():
