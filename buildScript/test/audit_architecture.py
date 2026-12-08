@@ -1789,6 +1789,25 @@ def verify_config_finalization_regression_registration():
     print("Managed config finalization regression registration verified")
 
 
+def verify_subscription_storage_entry(sources):
+    """Freeze the inventory until each subscription/storage extraction is reviewed."""
+    ref = "0e0afe281743dca8c74ee35e2450123c1c3f8f29"
+    for relative in (
+        "group/RawUpdater.kt", "group/GroupUpdater.kt",
+        "group/SubscriptionDependencyPolicy.kt", "group/SubscriptionRefreshLease.kt",
+        "group/SubscriptionRefreshPolicy.kt", "group/SubscriptionSchedulePolicy.kt",
+        "bg/SubscriptionUpdater.kt", "database/ProfileManager.kt",
+        "database/GroupManager.kt", "database/ProxyRemovalGuard.kt",
+        "database/ProxyEntity.kt", "database/ProxyGroup.kt",
+        "database/SubscriptionBean.java", "database/HubDatabase.kt",
+        "database/BackupRestore.kt",
+    ):
+        path = SOURCE + relative
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
+    print("Subscription/storage entry verified: 15 reviewed sources")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1839,6 +1858,7 @@ def main():
     verify_dns_regression_registration()
     verify_route_regression_registration()
     verify_config_finalization_regression_registration()
+    verify_subscription_storage_entry(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
