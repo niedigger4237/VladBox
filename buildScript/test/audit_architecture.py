@@ -187,6 +187,32 @@ def verify_ui_boundary(sources, back_edges):
 
 
 
+def reconstruct_group_selection(expected, sources):
+    begin = expected.index("    fun currentGroupId(): Long {")
+    end = expected.index("    var appTLSVersion", begin)
+    moved = expected[begin:end].rstrip()
+    for old, new in (
+        ("fun currentGroupId(): Long {", "fun currentGroupId(\n        readSelected: () -> Long,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): Long {"),
+        ("fun currentGroup(): ProxyGroup {", "fun currentGroup(\n        readSelected: () -> Long,\n        getById: (Long) -> ProxyGroup?,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): ProxyGroup {"),
+        ("fun selectedGroupForImport(): Long {", "fun selectedGroupForImport(\n        currentGroup: () -> ProxyGroup,\n        allGroups: () -> List<ProxyGroup>,\n    ): Long {"),
+        ("configurationStore.getLong(Key.PROFILE_GROUP, -1)", "readSelected()"),
+        ("HubDatabase.groupDao.allGroups()", "allGroups()"),
+        ("HubDatabase.groupDao.createGroup(", "createGroup("),
+        ("HubDatabase.groupDao.getById(", "getById("),
+        ("selectedGroup = groupId", "selectGroup(groupId)"),
+        ("selectedGroup = group.id", "selectGroup(group.id)"),
+    ):
+        if old not in moved:
+            raise SystemExit("Missing historical group selection anchor: " + old)
+        moved = moved.replace(old, new)
+    helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.GroupType\n\n/** Group selection and fallback policy; DAO and preference ownership stays with DataStore. */\ninternal object GroupSelectionPolicy {\n" + moved + "\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt") != helper:
+        raise SystemExit("Group selection policy differs from exact reviewed extraction")
+    expected = expected[:begin] + "    fun currentGroupId(): Long = GroupSelectionPolicy.currentGroupId(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun currentGroup(): ProxyGroup = GroupSelectionPolicy.currentGroup(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        getById = { HubDatabase.groupDao.getById(it) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun selectedGroupForImport(): Long = GroupSelectionPolicy.selectedGroupForImport(\n        currentGroup = { currentGroup() },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n    )\n\n" + expected[end:]
+    expected = expected.replace("import com.niefigger.hub.GroupType\n", "", 1)
+    return expected
+
+
 def verify_runtime_state_boundary(sources):
     """DataStore must match the persisted-settings baseline minus runtime fields."""
     path = SOURCE + "database/DataStore.kt"
@@ -202,6 +228,7 @@ def verify_runtime_state_boundary(sources):
         if expected.count(fragment) != 1:
             raise SystemExit("Unexpected baseline DataStore runtime declaration")
         expected = expected.replace(fragment, "")
+    expected = reconstruct_group_selection(expected, sources)
     if sources[path] != expected:
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
@@ -221,7 +248,7 @@ def verify_runtime_state_boundary(sources):
         raise SystemExit("Runtime field types, defaults or volatility changed")
     if re.search(r"\b(?:DataStore|RoomPreferenceDataStore|configurationStore|profileCacheStore)\b", runtime):
         raise SystemExit("Runtime owner must not access persistent storage")
-    print("Runtime boundary verified: four process-local fields, persistent DataStore unchanged")
+    print("Runtime boundary verified: four process-local fields, persistent DataStore exact after reviewed group extraction")
 
 
 def report_runtime_state_references(sources):
@@ -2227,28 +2254,7 @@ def verify_data_access_entry(sources):
     for path in paths:
         expected = git("show", ref + ":" + path)
         if path == "app/src/main/java/com/niefigger/hub/database/DataStore.kt":
-            begin = expected.index("    fun currentGroupId(): Long {")
-            end = expected.index("    var appTLSVersion", begin)
-            moved = expected[begin:end].rstrip()
-            for old, new in (
-                ("fun currentGroupId(): Long {", "fun currentGroupId(\n        readSelected: () -> Long,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): Long {"),
-                ("fun currentGroup(): ProxyGroup {", "fun currentGroup(\n        readSelected: () -> Long,\n        getById: (Long) -> ProxyGroup?,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): ProxyGroup {"),
-                ("fun selectedGroupForImport(): Long {", "fun selectedGroupForImport(\n        currentGroup: () -> ProxyGroup,\n        allGroups: () -> List<ProxyGroup>,\n    ): Long {"),
-                ("configurationStore.getLong(Key.PROFILE_GROUP, -1)", "readSelected()"),
-                ("HubDatabase.groupDao.allGroups()", "allGroups()"),
-                ("HubDatabase.groupDao.createGroup(", "createGroup("),
-                ("HubDatabase.groupDao.getById(", "getById("),
-                ("selectedGroup = groupId", "selectGroup(groupId)"),
-                ("selectedGroup = group.id", "selectGroup(group.id)"),
-            ):
-                if old not in moved:
-                    raise SystemExit("Missing historical group selection anchor: " + old)
-                moved = moved.replace(old, new)
-            helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.GroupType\n\n/** Group selection and fallback policy; DAO and preference ownership stays with DataStore. */\ninternal object GroupSelectionPolicy {\n" + moved + "\n}\n"
-            if sources.get("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt") != helper:
-                raise SystemExit("Group selection policy differs from exact reviewed extraction")
-            expected = expected[:begin] + "    fun currentGroupId(): Long = GroupSelectionPolicy.currentGroupId(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun currentGroup(): ProxyGroup = GroupSelectionPolicy.currentGroup(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        getById = { HubDatabase.groupDao.getById(it) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun selectedGroupForImport(): Long = GroupSelectionPolicy.selectedGroupForImport(\n        currentGroup = { currentGroup() },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n    )\n\n" + expected[end:]
-            expected = expected.replace("import com.niefigger.hub.GroupType\n", "", 1)
+            expected = reconstruct_group_selection(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
