@@ -580,16 +580,7 @@ fun buildConfig(
             )
         }
 
-        // ROOT TUN kernel bypass must register its SRS even when no ordinary route rule uses it.
-        if (isRootTun) {
-            val tags = inbounds.filterIsInstance<Inbound_TunOptions>().flatMap { it.route_exclude_address_set.orEmpty() }
-            if (tags.isNotEmpty()) generateRuleSet(tags.distinct(), route.rule_set)
-        }
-
-        // 对 rule_set tag 去重
-        if (route.rule_set != null) {
-            route.rule_set = route.rule_set.distinctBy { it.tag }
-        }
+        finalizeManagedRouteSrs(route, inbounds, isRootTun, ::generateRuleSet)
 
         // WireGuard/AmneziaWG are endpoints, not outbounds: without an explicit final the first
         // outbound (direct) would carry all unmatched traffic

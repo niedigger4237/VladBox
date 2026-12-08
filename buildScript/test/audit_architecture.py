@@ -1624,9 +1624,20 @@ def verify_config_builder_entry(sources):
         raise SystemExit("Managed route compilation differs from reviewed extraction")
     expected = expected[:begin] + "            appendCompiledRouteRule(\n                route, userDNSRuleList, rule, ruleObj, logicalMode, resolvedOutboundTag,\n                pendingDnsRules, ::generateRuleSet,\n            )" + expected[end:]
     expected = expected.replace("            val ruleSets = mutableListOf<RuleSet>()\n", "", 1)
+    # 12.7e5: preserve ROOT TUN bypass registration and subsequent first-tag deduplication.
+    begin = expected.index("        // ROOT TUN kernel bypass must register its SRS even when no ordinary route rule uses it.")
+    end = expected.index("\n\n        // WireGuard/AmneziaWG are endpoints", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[4:] if line.startswith("    ") else line for line in original.split("\n"))
+    moved = moved.replace("generateRuleSet(tags.distinct(), route.rule_set)", "registerRuleSets(tags.distinct(), route.rule_set)", 1)
+    moved = moved.replace("    // 对 rule_set tag 去重", "    // Deduplicate by tag, keeping the first registration.", 1)
+    route_srs = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.Inbound\nimport com.niefigger.hub.SingBoxOptions.Inbound_TunOptions\nimport com.niefigger.hub.SingBoxOptions.RouteOptions\nimport com.niefigger.hub.SingBoxOptions.RuleSet\n\n/** Register kernel bypass assets before deduplicating route SRS in first-occurrence order. */\ninternal fun finalizeManagedRouteSrs(\n    route: RouteOptions, inbounds: List<Inbound>, isRootTun: Boolean,\n    registerRuleSets: (List<String>, MutableList<RuleSet>) -> Unit,\n) {\n" + moved + "\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedRouteSrs.kt") != route_srs:
+        raise SystemExit("ROOT TUN bypass SRS finalization differs from reviewed extraction")
+    expected = expected[:begin] + "        finalizeManagedRouteSrs(route, inbounds, isRootTun, ::generateRuleSet)" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS and effective route compilation extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation and ROOT TUN SRS finalization extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1708,7 +1719,8 @@ def verify_route_regression_registration():
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
     for kind, name in (("main", "ManagedRouteConditions"), ("test", "ManagedRouteConditionsTest"),
                        ("main", "RouteDerivedDnsRules"), ("test", "RouteDerivedDnsRulesTest"),
-                       ("main", "ManagedRouteCompilation"), ("test", "ManagedRouteCompilationTest")):
+                       ("main", "ManagedRouteCompilation"), ("test", "ManagedRouteCompilationTest"),
+                       ("main", "ManagedRouteSrs"), ("test", "ManagedRouteSrsTest")):
         relative = "com/niefigger/hub/fmt/" + name + ".kt"
         path = "app/src/" + kind + "/java/" + relative
         if not (ROOT / path).is_file() or "- " + path not in workflow:
@@ -1717,7 +1729,7 @@ def verify_route_regression_registration():
             raise SystemExit("Typed Android route source incorrectly assigned to host suite: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview route JVM regression invocation")
-    print("Typed route conditions, route-derived DNS and effective route compilation regression registration verified")
+    print("Typed route conditions, route-derived DNS effective route compilation and ROOT TUN SRS regression registration verified")
 
 
 def main():
