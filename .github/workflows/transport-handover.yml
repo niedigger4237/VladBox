@@ -70,6 +70,8 @@ on:
       - app/src/main/java/com/niefigger/hub/database/DataStore.kt
       - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt
       - app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt
+      - app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/HubConnection.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnService.kt
       - app/src/main/java/com/niefigger/hub/bg/RootService.kt

@@ -12,7 +12,6 @@ import com.niefigger.hub.database.preference.RoomPreferenceDataStore
 import com.niefigger.hub.ktx.boolean
 import com.niefigger.hub.ktx.int
 import com.niefigger.hub.ktx.long
-import com.niefigger.hub.ktx.parsePort
 import com.niefigger.hub.ktx.string
 import com.niefigger.hub.ktx.stringToInt
 import com.niefigger.hub.ktx.stringToIntIfExists
@@ -141,23 +140,23 @@ object DataStore : OnPreferenceDataStoreChangeListener {
         get() = getLocalPort(Key.MIXED_PORT, 10808)
         set(value) = saveLocalPort(Key.MIXED_PORT, value)
 
-    fun initGlobal() {
-        if (configurationStore.getString(Key.SPEED_INTERVAL) == null) {
-            speedInterval = 1000
-        }
-        if (configurationStore.getString(Key.MIXED_PORT) == null) {
-            mixedPort = mixedPort
-        }
-    }
+    fun initGlobal() = GlobalSettingsPolicy.initGlobal(
+        readString = { configurationStore.getString(it) },
+        writeSpeedInterval = { speedInterval = it },
+        readMixedPort = { mixedPort },
+        writeMixedPort = { mixedPort = it },
+    )
 
+    private fun getLocalPort(key: String, default: Int): Int = GlobalSettingsPolicy.getLocalPort(
+        key, default,
+        readString = { configurationStore.getString(it) },
+        readUserIndex = { userIndex },
+    )
 
-    private fun getLocalPort(key: String, default: Int): Int {
-        return parsePort(configurationStore.getString(key), default + userIndex)
-    }
-
-    private fun saveLocalPort(key: String, value: Int) {
-        configurationStore.putString(key, "$value")
-    }
+    private fun saveLocalPort(key: String, value: Int) = GlobalSettingsPolicy.saveLocalPort(
+        key, value,
+        writeString = { name, encoded -> configurationStore.putString(name, encoded) },
+    )
 
     var ipv6Mode by configurationStore.stringToInt(Key.IPV6_MODE) { IPv6Mode.DISABLE }
 

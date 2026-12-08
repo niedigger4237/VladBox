@@ -213,6 +213,30 @@ def reconstruct_group_selection(expected, sources):
     return expected
 
 
+def reconstruct_global_settings(expected, sources):
+    begin = expected.index("    fun initGlobal() {")
+    end = expected.index("    var ipv6Mode", begin)
+    moved = expected[begin:end].rstrip()
+    for old, new in (
+        ("fun initGlobal() {", "fun initGlobal(\n        readString: (String) -> String?,\n        writeSpeedInterval: (Int) -> Unit,\n        readMixedPort: () -> Int,\n        writeMixedPort: (Int) -> Unit,\n    ) {"),
+        ("configurationStore.getString(", "readString("),
+        ("speedInterval = 1000", "writeSpeedInterval(1000)"),
+        ("mixedPort = mixedPort", "writeMixedPort(readMixedPort())"),
+        ("private fun getLocalPort(key: String, default: Int): Int {", "fun getLocalPort(\n        key: String,\n        default: Int,\n        readString: (String) -> String?,\n        readUserIndex: () -> Int,\n    ): Int {"),
+        ("default + userIndex", "default + readUserIndex()"),
+        ("private fun saveLocalPort(key: String, value: Int) {", "fun saveLocalPort(\n        key: String,\n        value: Int,\n        writeString: (String, String) -> Unit,\n    ) {"),
+        ("configurationStore.putString(key, \"$value\")", "writeString(key, \"$value\")"),
+    ):
+        if old not in moved:
+            raise SystemExit("Missing historical global settings anchor: " + old)
+        moved = moved.replace(old, new)
+    helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.ktx.parsePort\n\n/** Global preference initialization and local port encoding; storage remains owned by DataStore. */\ninternal object GlobalSettingsPolicy {\n" + moved + "\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt") != helper:
+        raise SystemExit("Global settings policy differs from exact reviewed extraction")
+    expected = expected[:begin] + "    fun initGlobal() = GlobalSettingsPolicy.initGlobal(\n        readString = { configurationStore.getString(it) },\n        writeSpeedInterval = { speedInterval = it },\n        readMixedPort = { mixedPort },\n        writeMixedPort = { mixedPort = it },\n    )\n\n    private fun getLocalPort(key: String, default: Int): Int = GlobalSettingsPolicy.getLocalPort(\n        key, default,\n        readString = { configurationStore.getString(it) },\n        readUserIndex = { userIndex },\n    )\n\n    private fun saveLocalPort(key: String, value: Int) = GlobalSettingsPolicy.saveLocalPort(\n        key, value,\n        writeString = { name, encoded -> configurationStore.putString(name, encoded) },\n    )\n\n" + expected[end:]
+    return expected.replace("import com.niefigger.hub.ktx.parsePort\n", "", 1)
+
+
 def verify_runtime_state_boundary(sources):
     """DataStore must match the persisted-settings baseline minus runtime fields."""
     path = SOURCE + "database/DataStore.kt"
@@ -229,6 +253,7 @@ def verify_runtime_state_boundary(sources):
             raise SystemExit("Unexpected baseline DataStore runtime declaration")
         expected = expected.replace(fragment, "")
     expected = reconstruct_group_selection(expected, sources)
+    expected = reconstruct_global_settings(expected, sources)
     if sources[path] != expected:
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
@@ -248,7 +273,7 @@ def verify_runtime_state_boundary(sources):
         raise SystemExit("Runtime field types, defaults or volatility changed")
     if re.search(r"\b(?:DataStore|RoomPreferenceDataStore|configurationStore|profileCacheStore)\b", runtime):
         raise SystemExit("Runtime owner must not access persistent storage")
-    print("Runtime boundary verified: four process-local fields, persistent DataStore exact after reviewed group extraction")
+    print("Runtime boundary verified: four process-local fields, persistent DataStore exact after reviewed group/global settings extraction")
 
 
 def report_runtime_state_references(sources):
@@ -2255,14 +2280,16 @@ def verify_data_access_entry(sources):
         expected = git("show", ref + ":" + path)
         if path == "app/src/main/java/com/niefigger/hub/database/DataStore.kt":
             expected = reconstruct_group_selection(expected, sources)
+            expected = reconstruct_global_settings(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing data access regression trigger: " + path)
-    for path in ("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt"):
+    for path in ("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing group selection regression source or trigger: " + path)
-    print("Data access entry verified: six reviewed preference/storage sources and exact group selection extraction")
+    print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings extraction")
 
 
 def main():
