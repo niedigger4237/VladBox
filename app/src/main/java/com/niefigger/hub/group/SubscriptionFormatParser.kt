@@ -1,0 +1,104 @@
+package com.niefigger.hub.group
+
+import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.fmt.v2ray.XrayJsonImport
+import com.niefigger.hub.fmt.wireguard.WireGuardBean
+import com.niefigger.hub.fmt.ProfileJsonNames
+import com.niefigger.hub.fmt.v2ray.parseV2Ray
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+import org.yaml.snakeyaml.error.YAMLException
+import com.niefigger.hub.ktx.*
+
+/** Format dispatch shared by subscription refresh and manual profile import. */
+internal object SubscriptionFormatParser {
+    @Suppress("UNCHECKED_CAST")
+    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? {
+
+        val proxies = mutableListOf<AbstractBean>()
+
+        val normalized = text.trim().removePrefix("\uFEFF").trim()
+        if (normalized.startsWith(com.niefigger.hub.fmt.PortableChainBundle.PREFIX)) {
+            require(onXrayChains != null) { "SN chain bundles require managed profile import" }
+            val bundle = com.niefigger.hub.fmt.PortableChainBundle.parse(normalized)
+            onXrayChains(bundle.chains)
+            return bundle.beans
+        }
+        require(!normalized.lineSequence().any { it.trim().startsWith(com.niefigger.hub.fmt.PortableChainBundle.PREFIX) }) {
+            "Import SN chain bundles separately"
+        }
+        // Preserve errors for a single SN profile instead of falling back
+        // to generic link parsing, which intentionally tolerates bad list entries.
+        if (normalized.startsWith("sn://") && !normalized.startsWith("sn://subscription?") &&
+            normalized.none { it.isWhitespace() }) {
+            return listOf(com.niefigger.hub.fmt.parseUniversal(normalized))
+        }
+        // A single VLESS URI is unambiguous. Keep its parse error instead of
+        // letting lenient JSONTokener interpret a URI prefix as a JSON scalar.
+        if (normalized.startsWith("vless://", ignoreCase = true) &&
+            !normalized.contains('\n') && !normalized.contains('\r') &&
+            !Regex("\\s+[A-Za-z][A-Za-z0-9+.-]*://").containsMatchIn(normalized)) {
+            val bean = parseV2Ray(normalized)
+            bean.initializeDefaultValues()
+            return listOf(bean)
+        }
+
+        // Detect Xray before generic JSON/YAML and preserve its validation errors.
+        // JSONTokener also accepts bare words; only structured JSON is a config.
+        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized) else null
+        val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
+        if (XrayJsonImport.recognizes(jsonCandidate)) {
+            require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
+            return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
+        }
+
+        if (text.contains("proxies:")) {
+
+            // clash & meta
+
+            try {
+
+                return SubscriptionClashParser.parse(text, proxies)
+            } catch (e: YAMLException) {
+                Logs.w(e)
+            }
+        } else if (text.contains("[Interface]", ignoreCase = true)) {
+            // wireguard
+            try {
+                proxies.addAll(parseWireGuard(text).map {
+                    if (it.name.isNullOrBlank()) it.name = ProfileJsonNames.fileName(fileName).orEmpty()
+                    it
+                })
+                return proxies
+            } catch (e: Exception) {
+                Logs.w(e)
+            }
+        }
+
+        if (jsonCandidate is JSONObject || jsonCandidate is JSONArray) {
+            try {
+                SubscriptionJsonParser.parseJSON(jsonCandidate, fileName).takeIf { it.isNotEmpty() }?.let { return it }
+            } catch (ignored: Exception) {
+            }
+        }
+
+        // Plain share links must not depend on Base64 decoding. Only try
+        // decoding when the original text did not contain importable links.
+        parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
+
+        val decoded = runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
+        if (!decoded.isNullOrBlank() && decoded != normalized) {
+            parseProxies(decoded.trim().removePrefix("\uFEFF").trim())
+                .takeIf { it.isNotEmpty() }?.let { return it }
+        }
+
+        return null
+    }
+
+    fun parseWireGuard(conf: String): List<WireGuardBean> {
+        val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(conf)
+        result.warnings.forEach { Logs.w(it) }
+        return listOf(result.bean)
+    }
+}

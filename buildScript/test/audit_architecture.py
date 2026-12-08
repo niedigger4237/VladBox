@@ -1843,6 +1843,25 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("import org.yaml.snakeyaml.TypeDescription\n", "", 1)
             expected = expected.replace("import org.yaml.snakeyaml.Yaml\n", "", 1)
             expected = expected.replace("import com.niefigger.hub.fmt.naive.NaiveBean\n", "", 1)
+            # 12.8b3: move the format dispatch and WireGuard entry, keeping the public facade.
+            begin = expected.index("    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(")
+            end = expected.index("\n\n    fun clashCipher", begin)
+            original = expected[begin:end]
+            moved = original.replace("parseJSON(jsonCandidate, fileName)", "SubscriptionJsonParser.parseJSON(jsonCandidate, fileName)", 1)
+            wg_begin = expected.index("    fun parseWireGuard(conf: String): List<WireGuardBean> {")
+            wg_end = expected.index("\n\n    fun parseJSON", wg_begin)
+            wg = expected[wg_begin:wg_end]
+            dispatch = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.fmt.wireguard.WireGuardBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.v2ray.parseV2Ray\nimport org.json.JSONArray\nimport org.json.JSONObject\nimport org.json.JSONTokener\nimport org.yaml.snakeyaml.error.YAMLException\nimport com.niefigger.hub.ktx.*\n\n/** Format dispatch shared by subscription refresh and manual profile import. */\ninternal object SubscriptionFormatParser {\n" + moved + "\n\n" + wg + "\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != dispatch:
+                raise SystemExit("Subscription format dispatch differs from reviewed extraction")
+            expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
+            expected = expected.replace(wg, "    fun parseWireGuard(conf: String): List<WireGuardBean> = SubscriptionFormatParser.parseWireGuard(conf)", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.ProfileJsonNames\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.v2ray.parseV2Ray\n", "", 1)
+            expected = expected.replace("import org.json.JSONArray\n", "", 1)
+            expected = expected.replace("import org.json.JSONObject\n", "", 1)
+            expected = expected.replace("import org.json.JSONTokener\n", "", 1)
+            expected = expected.replace("import org.yaml.snakeyaml.error.YAMLException\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1851,12 +1870,14 @@ def verify_subscription_storage_entry(sources):
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt",
-                 "app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt"):
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON/Clash parsers; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON/Clash/format parsers; Android JVM registration verified")
 
 
 def main():
