@@ -1,5 +1,9 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.fmt.PortableChainBundle
+import com.niefigger.hub.fmt.internal.ChainBean
+import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.ktx.SubscriptionFoundException
@@ -64,5 +68,37 @@ class SubscriptionFormatParserTest {
             RawUpdater.parseRaw("clash://install-config?url=https%3A%2F%2Fexample.org%2Fsub")
         }.exceptionOrNull()
         assertTrue(subscription is SubscriptionFoundException)
+    }
+
+    @Test fun validBundlePublishesChainIdentityOnceWithoutXrayProfileCallback() = runBlocking {
+        fun leaf(id: Long, host: String) = ProxyEntity(id = id).putBean(VMessBean().apply {
+            alterId = -1
+            uuid = "00000000-0000-4000-8000-000000000001"
+            serverAddress = host
+            serverPort = 443
+            name = host
+            initializeDefaultValues()
+        })
+        val a = leaf(1, "entry.example.org")
+        val b = leaf(2, "exit.example.org")
+        val chain = ProxyEntity(id = 3).putBean(ChainBean().apply {
+            name = "Fixture chain"
+            proxies = listOf(1L, 2L, 1L)
+            initializeDefaultValues()
+        })
+        val all = listOf(a, b, chain).associateBy { it.id }
+        val link = PortableChainBundle.export(listOf(chain)) { all[it] }
+        var callbacks = 0
+        var imported: List<XrayJsonImport.ImportedChain> = emptyList()
+        val beans = requireNotNull(RawUpdater.parseRaw(" \uFEFF$link\n",
+            onXrayChains = { callbacks++; imported = it },
+            onXrayProfiles = { error("SN bundle must not report Xray profiles") }))
+        assertEquals(1, callbacks)
+        assertEquals(listOf("entry.example.org", "exit.example.org"), beans.map { it.serverAddress })
+        val hops = imported.single().hops
+        assertEquals(3, hops.size)
+        assertSame(beans[0], hops[0])
+        assertSame(beans[1], hops[1])
+        assertSame(beans[0], hops[2])
     }
 }
