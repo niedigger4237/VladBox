@@ -2135,6 +2135,30 @@ def verify_subscription_storage_entry(sources):
     print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence, rule persistence, default template and backup preference merge; Android JVM registration verified")
 
 
+def verify_backup_serialization_boundary(sources):
+    """12.8f3a: freeze the reviewed binary codec sources, not just their version markers."""
+    ref = "ba241ed0637d2835f7d9a5ba6d1e899ddc8d7cf9"
+    paths = (
+        "app/src/main/java/com/niefigger/hub/fmt/KryoConverters.java",
+        "app/src/main/java/com/niefigger/hub/fmt/Serializable.kt",
+        "app/src/main/java/com/niefigger/hub/fmt/AbstractBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/internal/ChainBean.java",
+        "app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java",
+        "app/src/main/java/com/niefigger/hub/ktx/Kryos.kt",
+        "app/src/main/java/com/niefigger/hub/database/ProxyEntity.kt",
+        "app/src/main/java/com/niefigger/hub/database/ProxyGroup.kt",
+        "app/src/main/java/com/niefigger/hub/database/SubscriptionBean.java",
+    )
+    for path in paths:
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("Backup serialization changed without compatibility review: " + path)
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Missing backup serialization regression source or trigger: " + path)
+    print("Backup serialization baseline and Android JVM regression registration verified")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -2186,6 +2210,7 @@ def main():
     verify_route_regression_registration()
     verify_config_finalization_regression_registration()
     verify_subscription_storage_entry(sources)
+    verify_backup_serialization_boundary(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
