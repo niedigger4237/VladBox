@@ -2535,6 +2535,17 @@ def reconstruct_profile_group_list_persistence(expected, relative, sources):
             raise SystemExit("Missing historical profile/group list anchor: " + old)
         expected = expected.replace(old, new, 1)
     helper = "package com.niefigger.hub.database\n\n/** Persist list edits without manager events: the adapters own notification and undo delivery. */\ninternal object ProfileGroupListPersistence {\n    fun saveProfileOrder(updated: MutableSet<ProxyEntity>) =\n        savePendingOrder(updated) { HubDatabase.proxyDao.updateProxy(it) }\n\n    fun saveGroupOrder(updated: MutableSet<ProxyGroup>) =\n        savePendingOrder(updated) { HubDatabase.groupDao.updateGroup(it) }\n\n    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =\n        restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }\n\n    /** Preserve individual writes, iteration order and the pending set on failure. */\n    internal fun <T> savePendingOrder(updated: MutableSet<T>, write: (T) -> Unit) {\n        updated.forEach(write)\n        updated.clear()\n    }\n\n    /** Profiles were already deleted; restore the original entities without allocating new IDs. */\n    internal fun restoreProfileRows(actions: List<Pair<Int, ProxyEntity>>, insert: (ProxyEntity) -> Unit) {\n        for ((_, item) in actions) {\n            insert(item)\n        }\n    }\n}\n"
+    # 12.10e3a: stable ID pending map replaces mutable entity HashSet.
+    for old, new in (
+        ("MutableSet<ProxyEntity>", "MutableMap<Long, ProxyEntity>"),
+        ("MutableSet<ProxyGroup>", "MutableMap<Long, ProxyGroup>"),
+        ("/** Preserve individual writes, iteration order and the pending set on failure. */", "/** Write each stable ID once in first-touch order; keep pending entries on failure. */"),
+        ("updated: MutableSet<T>", "updated: MutableMap<Long, T>"),
+        ("updated.forEach(write)", "updated.values.forEach(write)"),
+    ):
+        if helper.count(old) != 1:
+            raise SystemExit("Missing historical list persistence anchor")
+        helper = helper.replace(old, new, 1)
     if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt") != helper:
         raise SystemExit("Profile/group list persistence differs from reviewed implementation")
     return expected
@@ -2565,6 +2576,28 @@ def reconstruct_group_pager_selection(expected, sources):
     helper = "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Pager-specific group visibility and selection; view callbacks remain with the adapter. */\ninternal object GroupPagerSelectionPolicy {\n    fun loadGroups(\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Unit,\n        countByGroup: (Long) -> Long,\n    ): ArrayList<ProxyGroup> {\n        var groups = ArrayList(allGroups())\n        if (groups.isEmpty()) {\n            createGroup(ProxyGroup(ungrouped = true))\n            groups = ArrayList(allGroups())\n        }\n        groups.find { it.ungrouped }?.let {\n            if (countByGroup(it.id) == 0L) {\n                groups.remove(it)\n            }\n        }\n        return groups\n    }\n\n    /** Return whether the pager should set its current item, preserving the old-list fallback. */\n    fun selectPage(\n        groups: List<ProxyGroup>,\n        readSelected: () -> Long,\n        previousGroups: () -> List<ProxyGroup>,\n        readStoredSelection: () -> Long,\n        writeStoredSelection: (Long) -> Unit,\n        updateIndex: (Int) -> Unit,\n    ): Boolean {\n        var selectedGroup = readSelected()\n        if (selectedGroup > 0L) {\n            updateIndex(groups.indexOfFirst { it.id == selectedGroup })\n            return true\n        } else if (previousGroups().size == 1) {\n            selectedGroup = previousGroups()[0].id\n            if (readStoredSelection() != selectedGroup) {\n                writeStoredSelection(selectedGroup)\n            }\n        }\n        return false\n    }\n}\n"
     if sources.get("app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt") != helper:
         raise SystemExit("Group pager selection differs from reviewed implementation")
+    return expected
+
+
+def reconstruct_drag_order(expected, relative, sources):
+    if relative == "ui/ConfigurationFragment.kt":
+        mappings = (
+            ("private val updated = HashSet<ProxyEntity>()", "private val updated = LinkedHashMap<Long, ProxyEntity>()"),
+            ("            fun move(from: Int, to: Int) {\n                val first = getItemAt(from)\n                var previousOrder = first.userOrder\n                val (step, range) = if (from < to) Pair(1, from until to) else Pair(\n                    -1, to + 1 downTo from\n                )\n                for (i in range) {\n                    val next = getItemAt(i + step)\n                    val order = next.userOrder\n                    next.userOrder = previousOrder\n                    previousOrder = order\n                    configurationIdList[i] = next.id\n                    updated.add(next)\n                }\n                first.userOrder = previousOrder\n                configurationIdList[to] = first.id\n                updated.add(first)\n                notifyItemMoved(from, to)\n            }\n", "            fun move(from: Int, to: Int) {\n                DragOrderPolicy.move(from, to,\n                    itemAt = { getItemAt(it) },\n                    placeAt = { index, item -> configurationIdList[index] = item.id },\n                    readOrder = { it.userOrder },\n                    writeOrder = { item, order -> item.userOrder = order },\n                    markUpdated = { updated[it.id] = it },\n                )\n                notifyItemMoved(from, to)\n            }\n"),
+        )
+    elif relative == "ui/GroupFragment.kt":
+        mappings = (
+            ("private val updated = HashSet<ProxyGroup>()", "private val updated = LinkedHashMap<Long, ProxyGroup>()"),
+            ("        fun move(from: Int, to: Int) {\n            val first = groupList[from]\n            var previousOrder = first.userOrder\n            val (step, range) = if (from < to) Pair(1, from until to) else Pair(\n                -1, to + 1 downTo from\n            )\n            for (i in range) {\n                val next = groupList[i + step]\n                val order = next.userOrder\n                next.userOrder = previousOrder\n                previousOrder = order\n                groupList[i] = next\n                updated.add(next)\n            }\n            first.userOrder = previousOrder\n            groupList[to] = first\n            updated.add(first)\n            notifyItemMoved(from, to)\n        }\n", "        fun move(from: Int, to: Int) {\n            DragOrderPolicy.move(from, to,\n                itemAt = { groupList[it] },\n                placeAt = { index, item -> groupList[index] = item },\n                readOrder = { it.userOrder },\n                writeOrder = { item, order -> item.userOrder = order },\n                markUpdated = { updated[it.id] = it },\n            )\n            notifyItemMoved(from, to)\n        }\n"),
+        )
+    else:
+        raise SystemExit("Unexpected drag source: " + relative)
+    for old, new in mappings:
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical drag order anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt") != "package com.niefigger.hub.ui\n\n/** Rotate existing order slots; the adapter owns its list and pending stable-ID map. */\ninternal object DragOrderPolicy {\n    fun <T> move(\n        from: Int, to: Int,\n        itemAt: (Int) -> T,\n        placeAt: (Int, T) -> Unit,\n        readOrder: (T) -> Long,\n        writeOrder: (T, Long) -> Unit,\n        markUpdated: (T) -> Unit,\n    ) {\n        val first = itemAt(from)\n        var previousOrder = readOrder(first)\n        val (step, range) = if (from < to) Pair(1, from until to) else Pair(\n            -1, to + 1 downTo from\n        )\n        for (i in range) {\n            val next = itemAt(i + step)\n            val order = readOrder(next)\n            writeOrder(next, previousOrder)\n            previousOrder = order\n            placeAt(i, next)\n            markUpdated(next)\n        }\n        writeOrder(first, previousOrder)\n        placeAt(to, first)\n        markUpdated(first)\n    }\n}\n":
+        raise SystemExit("Drag order policy differs from reviewed implementation")
     return expected
 
 
@@ -2601,6 +2634,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_bound_rule_mutations(expected)
         elif relative in ("ui/ConfigurationFragment.kt", "ui/GroupFragment.kt"):
             expected = reconstruct_profile_group_list_persistence(expected, relative, sources)
+            expected = reconstruct_drag_order(expected, relative, sources)
             if relative == "ui/ConfigurationFragment.kt":
                 expected = reconstruct_configuration_presentation(expected, sources)
                 expected = reconstruct_group_pager_selection(expected, sources)
@@ -2614,7 +2648,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

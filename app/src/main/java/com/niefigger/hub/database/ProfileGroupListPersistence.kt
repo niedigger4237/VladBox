@@ -2,18 +2,18 @@ package com.niefigger.hub.database
 
 /** Persist list edits without manager events: the adapters own notification and undo delivery. */
 internal object ProfileGroupListPersistence {
-    fun saveProfileOrder(updated: MutableSet<ProxyEntity>) =
+    fun saveProfileOrder(updated: MutableMap<Long, ProxyEntity>) =
         savePendingOrder(updated) { HubDatabase.proxyDao.updateProxy(it) }
 
-    fun saveGroupOrder(updated: MutableSet<ProxyGroup>) =
+    fun saveGroupOrder(updated: MutableMap<Long, ProxyGroup>) =
         savePendingOrder(updated) { HubDatabase.groupDao.updateGroup(it) }
 
     fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =
         restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }
 
-    /** Preserve individual writes, iteration order and the pending set on failure. */
-    internal fun <T> savePendingOrder(updated: MutableSet<T>, write: (T) -> Unit) {
-        updated.forEach(write)
+    /** Write each stable ID once in first-touch order; keep pending entries on failure. */
+    internal fun <T> savePendingOrder(updated: MutableMap<Long, T>, write: (T) -> Unit) {
+        updated.values.forEach(write)
         updated.clear()
     }
 

@@ -4,10 +4,10 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProfileGroupListPersistenceTest {
-    @Test fun profileDragWritesOriginalRowsInIterationOrderThenClearsPendingSet() {
+    @Test fun profileDragWritesOriginalRowsInIterationOrderThenClearsPendingMap() {
         val first = ProxyEntity(id = 7L, groupId = 2L, userOrder = 4L)
         val second = ProxyEntity(id = 3L, groupId = 2L, userOrder = 1L)
-        val pending = linkedSetOf(first, second)
+        val pending = linkedMapOf(first.id to first, second.id to second)
         val written = mutableListOf<ProxyEntity>()
         ProfileGroupListPersistence.savePendingOrder(pending) {
             assertEquals(2, pending.size)
@@ -22,7 +22,7 @@ class ProfileGroupListPersistenceTest {
     @Test fun groupDragWritesExistingRowsWithoutReassigningOrderOrIds() {
         val first = ProxyGroup(id = 9L, userOrder = 8L)
         val second = ProxyGroup(id = 4L, userOrder = 2L)
-        val pending = linkedSetOf(first, second)
+        val pending = linkedMapOf(first.id to first, second.id to second)
         val written = mutableListOf<ProxyGroup>()
         ProfileGroupListPersistence.savePendingOrder(pending) { written.add(it) }
         assertEquals(listOf(9L, 4L), written.map { it.id })
@@ -30,8 +30,8 @@ class ProfileGroupListPersistenceTest {
         assertTrue(pending.isEmpty())
     }
 
-    @Test fun failedOrderWriteKeepsPendingSetAndStopsFurtherWrites() {
-        val pending = linkedSetOf(7L, 3L, 9L)
+    @Test fun failedOrderWriteKeepsPendingMapAndStopsFurtherWrites() {
+        val pending = linkedMapOf(7L to 7L, 3L to 3L, 9L to 9L)
         val calls = mutableListOf<Long>()
         val failure = IllegalStateException("fixture")
         val result = runCatching {
@@ -42,7 +42,7 @@ class ProfileGroupListPersistenceTest {
         }
         assertSame(failure, result.exceptionOrNull())
         assertEquals(listOf(7L, 3L), calls)
-        assertEquals(listOf(7L, 3L, 9L), pending.toList())
+        assertEquals(listOf(7L, 3L, 9L), pending.values.toList())
     }
 
     @Test fun profileUndoPreservesOriginalIdsGroupOrderAndInputSequence() {
@@ -72,7 +72,7 @@ class ProfileGroupListPersistenceTest {
     }
 
     @Test fun emptyOrderAndUndoHaveNoWrites() {
-        ProfileGroupListPersistence.savePendingOrder(mutableSetOf<ProxyGroup>()) { error("unexpected write") }
+        ProfileGroupListPersistence.savePendingOrder(mutableMapOf<Long, ProxyGroup>()) { error("unexpected write") }
         ProfileGroupListPersistence.restoreProfileRows(emptyList()) { error("unexpected insert") }
     }
 }

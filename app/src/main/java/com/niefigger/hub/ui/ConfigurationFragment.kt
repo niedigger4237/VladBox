@@ -1359,7 +1359,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return configurationIdList.size
             }
 
-            private val updated = HashSet<ProxyEntity>()
+            private val updated = LinkedHashMap<Long, ProxyEntity>()
 
             fun filter(name: String) {
                 if (name.isEmpty()) {
@@ -1374,22 +1374,13 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun move(from: Int, to: Int) {
-                val first = getItemAt(from)
-                var previousOrder = first.userOrder
-                val (step, range) = if (from < to) Pair(1, from until to) else Pair(
-                    -1, to + 1 downTo from
+                DragOrderPolicy.move(from, to,
+                    itemAt = { getItemAt(it) },
+                    placeAt = { index, item -> configurationIdList[index] = item.id },
+                    readOrder = { it.userOrder },
+                    writeOrder = { item, order -> item.userOrder = order },
+                    markUpdated = { updated[it.id] = it },
                 )
-                for (i in range) {
-                    val next = getItemAt(i + step)
-                    val order = next.userOrder
-                    next.userOrder = previousOrder
-                    previousOrder = order
-                    configurationIdList[i] = next.id
-                    updated.add(next)
-                }
-                first.userOrder = previousOrder
-                configurationIdList[to] = first.id
-                updated.add(first)
                 notifyItemMoved(from, to)
             }
 

@@ -217,25 +217,16 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             return groupList[position].id
         }
 
-        private val updated = HashSet<ProxyGroup>()
+        private val updated = LinkedHashMap<Long, ProxyGroup>()
 
         fun move(from: Int, to: Int) {
-            val first = groupList[from]
-            var previousOrder = first.userOrder
-            val (step, range) = if (from < to) Pair(1, from until to) else Pair(
-                -1, to + 1 downTo from
+            DragOrderPolicy.move(from, to,
+                itemAt = { groupList[it] },
+                placeAt = { index, item -> groupList[index] = item },
+                readOrder = { it.userOrder },
+                writeOrder = { item, order -> item.userOrder = order },
+                markUpdated = { updated[it.id] = it },
             )
-            for (i in range) {
-                val next = groupList[i + step]
-                val order = next.userOrder
-                next.userOrder = previousOrder
-                previousOrder = order
-                groupList[i] = next
-                updated.add(next)
-            }
-            first.userOrder = previousOrder
-            groupList[to] = first
-            updated.add(first)
             notifyItemMoved(from, to)
         }
 
