@@ -2014,6 +2014,27 @@ def verify_subscription_storage_entry(sources):
             rule_persistence = "package com.niefigger.hub.database\n\n/** Protected rule mutations; ProfileManager retains public API and event delivery. */\ninternal object RoutingRulePersistence {\n" + "\n\n".join(parts) + "\n\n    internal fun requireProfile(expectedProfile: String?, selectedId: () -> String) {\n        check(expectedProfile == null || expectedProfile == selectedId()) { \"Routing profile changed. Reopen rules.\" }\n    }\n\n    internal fun requireRule(expectedRule: RuleEntity?, readRule: () -> RuleEntity?) {\n        check(expectedRule == null || readRule() == expectedRule) { \"Routing rule changed. Reopen the editor.\" }\n    }\n}\n"
             if sources.get(SOURCE + "database/RoutingRulePersistence.kt") != rule_persistence:
                 raise SystemExit("Routing rule persistence differs from reviewed extraction")
+            # 12.8e6b: keep the template marker, transaction and exact migration admission.
+            begin = expected.index("    /** One-time replacement requested for the Default routing template. */")
+            end = expected.index("\n    suspend fun getRules()", begin)
+            original = expected[begin:end]
+            defaults_begin = original.index("                val defaults = listOf(")
+            defaults_end = original.index("\n                HubDatabase.rulesDao.insert(defaults)", defaults_begin)
+            defaults = original[defaults_begin:defaults_end]
+            defaults_helper = "\n".join(line[12:] for line in defaults.split("\n")).replace("    val defaults = listOf(", "    internal fun defaultRules(): List<RuleEntity> = listOf(", 1)
+            migration_begin = original.index("        if (RouteProfiles.selectedId() != \"default\") return")
+            migration_end = original.index("\n    }\n", migration_begin)
+            migration = original[migration_begin:migration_end]
+            moved_migration = migration
+            moved_migration = moved_migration.replace("RouteProfiles.selectedId()", "selectedId()", 1)
+            moved_migration = moved_migration.replace("HubDatabase.rulesDao.allRules()", "readRules()", 1)
+            moved_migration = moved_migration.replace("HubDatabase.rulesDao.updateRule(rule)", "writeRule(rule)", 1)
+            moved = original.replace(defaults, "                val defaults = defaultRules()", 1)
+            moved = moved.replace(migration, "        migrateAnalysis(\n            selectedId = { RouteProfiles.selectedId() },\n            readRules = { HubDatabase.rulesDao.allRules() },\n            writeRule = { HubDatabase.rulesDao.updateRule(it) },\n        )", 1)
+            template = "package com.niefigger.hub.database\n\n/** One-time default routing installation and narrow legacy Analysis migration. */\ninternal object DefaultRouteTemplate {\n" + moved + defaults_helper + "\n\n" + "    internal fun migrateAnalysis(\n        selectedId: () -> String,\n        readRules: () -> List<RuleEntity>,\n        writeRule: (RuleEntity) -> Unit,\n    ) {\n" + moved_migration + "\n    }\n}\n"
+            if sources.get(SOURCE + "database/DefaultRouteTemplate.kt") != template:
+                raise SystemExit("Default route template differs from reviewed extraction")
+            expected = expected[:begin] + "    /** One-time replacement requested for the Default routing template. */\n    fun installDefaultRouteTemplate() {\n        DefaultRouteTemplate.installDefaultRouteTemplate()\n    }\n\n    /** Update existing Default Analysis rules without resetting user customizations. */\n    fun migrateDefaultAnalysisDomains() {\n        DefaultRouteTemplate.migrateDefaultAnalysisDomains()\n    }\n\n" + expected[end:]
         elif relative == "database/GroupManager.kt":
             # 12.8e5a: move distinct clear/single/bulk mutation boundaries, retaining event ownership.
             selection = "            profiles.map { it.id }.also {\n                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L\n            }"
@@ -2080,13 +2101,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/RoutingRulePersistence.kt",
                  "app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/DefaultRouteTemplate.kt",
+                 "app/src/test/java/com/niefigger/hub/database/DefaultRouteTemplateTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence and rule persistence; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence, rule persistence and default template; Android JVM registration verified")
 
 
 def main():
