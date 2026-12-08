@@ -54,8 +54,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.unsaved_changes_prompt)
             setPositiveButton(R.string.yes) { _, _ ->
+                val host = requireActivity() as ProfileSettingsActivity<*>
                 runOnDefaultDispatcher {
-                    (requireActivity() as ProfileSettingsActivity<*>).saveAndExit()
+                    host.saveAndExit()
                 }
             }
             setNegativeButton(R.string.no) { _, _ ->
@@ -71,19 +72,10 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         override fun AlertDialog.Builder.prepare(listener: DialogInterface.OnClickListener) {
             setTitle(R.string.delete_confirm_prompt)
             setPositiveButton(R.string.yes) { _, _ ->
-                val host = requireActivity()
+                val host = requireActivity() as ProfileSettingsActivity<*>
+                val confirmed = arg
                 runOnDefaultDispatcher {
-                    try {
-                        ProfileManager.deleteProfile(arg.groupId, arg.profileId)
-                        onMainDispatcher { if (!host.isFinishing) host.finish() }
-                    } catch (e: Exception) {
-                        onMainDispatcher {
-                            if (!host.isFinishing && !host.isDestroyed)
-                                com.google.android.material.dialog.MaterialAlertDialogBuilder(host)
-                                    .setMessage(e.message ?: "Unable to delete")
-                                    .setPositiveButton(android.R.string.ok, null).show()
-                        }
-                    }
+                    host.deleteProfileAndExit(confirmed)
                 }
             }
             setNegativeButton(R.string.no, null)
@@ -121,9 +113,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             setHomeAsUpIndicator(R.drawable.ic_navigation_close)
         }
 
+        isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
         if (savedInstanceState == null) {
             val editingId = editorProfileId
-            isSubscription = intent.getBooleanExtra(EXTRA_IS_SUBSCRIPTION, false)
             DataStore.editingId = editingId
             runOnDefaultDispatcher {
                 if (editingId == 0L) {
@@ -181,6 +173,36 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         }
     }
 
+    private fun ownsEditorCache(): Boolean =
+        ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)
+
+    private suspend fun deleteProfileAndExit(confirmed: ProfileIdArg) {
+        try {
+            saveGate.run {
+                if (!ownsEditorCache() || confirmed.profileId != editorProfileId || editorProfileId == 0L)
+                    throw ProfileEditConflict()
+                val current = HubDatabase.proxyDao.getById(editorProfileId)
+                if (!ProfileEditorActionPolicy.matchesDeleteTarget(
+                        editorProfileId, DataStore.editingId, confirmed.profileId, confirmed.groupId,
+                        current?.id, current?.groupId,
+                    )) throw ProfileEditConflict()
+                ProfileManager.deleteProfile(confirmed.groupId, confirmed.profileId)
+                onMainDispatcher { if (!isFinishing) finish() }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: ProfileEditConflict) {
+            showEditConflict(e)
+        } catch (e: Exception) {
+            onMainDispatcher {
+                if (!isFinishing && !isDestroyed)
+                    MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
+                        .setMessage(e.message ?: "Unable to delete")
+                        .setPositiveButton(android.R.string.ok, null).show()
+            }
+        }
+    }
+
     private suspend fun showEditConflict(e: ProfileEditConflict) {
         onMainDispatcher {
             if (!isFinishing && !isDestroyed) {
@@ -216,15 +238,15 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_config_menu, menu)
         menu.findItem(R.id.action_move)?.apply {
-            if (ProfileEditorMenuPolicy.canMove(
-                    editingId = { DataStore.editingId },
-                    isBasicEditingGroup = { HubDatabase.groupDao.getById(DataStore.editingGroup)?.type == GroupType.BASIC },
+            if (ownsEditorCache() && ProfileEditorMenuPolicy.canMove(
+                    editingId = { editorProfileId },
+                    isBasicEditingGroup = { proxyEntity?.let { HubDatabase.groupDao.getById(it.groupId)?.type == GroupType.BASIC } == true },
                     basicGroupCount = { HubDatabase.groupDao.allGroups().filter { it.type == GroupType.BASIC }.size },
                 )
             ) isVisible = true
         }
         menu.findItem(R.id.action_create_shortcut)?.apply {
-            if (ProfileEditorMenuPolicy.canCreateShortcut(Build.VERSION.SDK_INT) { DataStore.editingId }) {
+            if (ownsEditorCache() && ProfileEditorMenuPolicy.canCreateShortcut(Build.VERSION.SDK_INT) { editorProfileId }) {
                 isVisible = true // not new profile
             }
         }
@@ -303,36 +325,48 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         val resultCallbackCustom = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { (_, _) ->
-            callbackCustom?.let { it(DataStore.serverCustom) }
+            if (activity?.ownsEditorCache() == true) callbackCustom?.let { it(DataStore.serverCustom) }
         }
 
         val resultCallbackCustomOutbound = registerForActivityResult(
             ActivityResultContracts.StartActivityForResult()
         ) { (_, _) ->
-            callbackCustomOutbound?.let { it(DataStore.serverCustomOutbound) }
+            if (activity?.ownsEditorCache() == true) callbackCustomOutbound?.let { it(DataStore.serverCustomOutbound) }
         }
 
         @SuppressLint("CheckResult")
-        override fun onOptionsItemSelected(item: MenuItem) = when (item.itemId) {
+        override fun onOptionsItemSelected(item: MenuItem): Boolean {
+            val host = activity ?: return false
+            if (item.itemId in setOf(R.id.action_delete, R.id.action_apply, R.id.action_custom_outbound_json,
+                    R.id.action_custom_config_json, R.id.action_create_shortcut, R.id.action_move) &&
+                !host.ownsEditorCache()) {
+                runOnDefaultDispatcher { host.showEditConflict(ProfileEditConflict()) }
+                return true
+            }
+            return handleEditorAction(item)
+        }
+
+        private fun handleEditorAction(item: MenuItem): Boolean = when (item.itemId) {
             R.id.action_delete -> {
-                if (DataStore.editingId == 0L) {
-                    requireActivity().finish()
+                val host = requireActivity() as ProfileSettingsActivity<*>
+                if (host.editorProfileId == 0L) {
+                    host.finish()
                 } else {
-                    DeleteConfirmationDialogFragment().apply {
-                        arg(
-                            ProfileIdArg(
-                                DataStore.editingId, DataStore.editingGroup
-                            )
-                        )
-                        key()
-                    }.show(parentFragmentManager, null)
+                    val profile = host.proxyEntity
+                    if (profile != null) {
+                        DeleteConfirmationDialogFragment().apply {
+                            arg(ProfileIdArg(profile.id, profile.groupId))
+                            key()
+                        }.show(parentFragmentManager, null)
+                    }
                 }
                 true
             }
 
             R.id.action_apply -> {
+                val host = activity
                 runOnDefaultDispatcher {
-                    activity?.saveAndExit()
+                    host?.saveAndExit()
                 }
                 true
             }
@@ -371,7 +405,11 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
             R.id.action_create_shortcut -> {
                 val activity = requireActivity() as ProfileSettingsActivity<*>
-                val ent = activity.proxyEntity!!
+                val ent = activity.proxyEntity
+                if (ent == null) {
+                    runOnDefaultDispatcher { activity.showEditConflict(ProfileEditConflict()) }
+                    true
+                } else {
                 val shortcut = ShortcutInfoCompat.Builder(activity, "shortcut-profile-${ent.id}")
                     .setShortLabel(ent.displayName())
                     .setLongLabel(ent.displayName())
@@ -386,6 +424,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         putExtra("profile", ent.id)
                     }).build()
                 ShortcutManagerCompat.requestPinShortcut(activity, shortcut, null)
+                }
             }
 
             R.id.action_move -> {
