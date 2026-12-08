@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.SingBoxOptions.DNSOptions
+import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions
 import com.niefigger.hub.SingBoxOptions.Inbound_MixedOptions
 import com.niefigger.hub.SingBoxOptions.Inbound_TunOptions
 import com.niefigger.hub.SingBoxOptions.RouteOptions
@@ -78,5 +80,34 @@ class ManagedRouteSrsTest {
         }.exceptionOrNull()
         assertSame(failure, caught)
         assertEquals(listOf("geoip:ru", "geoip:ru", "geoip:cn"), route.rule_set.map { it.tag })
+    }
+
+    @Test fun managedDnsRegistersOnlyMissingAssetsAfterKernelBypassFinalization() {
+        val existing = asset("geosite:ru")
+        val route = RouteOptions().apply {
+            rule_set = mutableListOf(existing)
+        }
+        val dns = DNSOptions().apply { rules = mutableListOf() }
+        val calls = mutableListOf<List<String>>()
+        val register: (List<String>, MutableList<RuleSet>) -> Unit = { tags, additions ->
+            calls.add(tags)
+            assertTrue(dns.rules.isEmpty())
+            tags.forEach { additions.add(asset(it)) }
+        }
+        finalizeManagedRouteSrs(route, listOf(tun("geoip:ru")), true, register)
+        val bypass = route.rule_set.last()
+        val evaluate = ManagedDnsRules.Rule(id = "entry", name = "Evaluate", operation = "evaluate",
+            srs = listOf("geosite:ru", "geosite:private"))
+        val respond = ManagedDnsRules.Rule(id = "reply", name = "Respond", operation = "respond",
+            responseFrom = evaluate.id, responseSrs = listOf("geoip:ru", "geoip:cn"))
+        ManagedDnsRules.appendTo(dns, route, ManagedDnsRules.encode(listOf(evaluate, respond)),
+            true, true, register) { _, _ -> error("Unexpected pause") }
+        assertEquals(listOf(listOf("geoip:ru"), listOf("geosite:private", "geoip:cn")), calls)
+        assertEquals(listOf("geosite:ru", "geoip:ru", "geosite:private", "geoip:cn"),
+            route.rule_set.map { it.tag })
+        assertSame(existing, route.rule_set[0])
+        assertSame(bypass, route.rule_set[1])
+        assertEquals(listOf("evaluate", "respond"),
+            dns.rules.filterIsInstance<DNSRule_DefaultOptions>().map { it.action })
     }
 }
