@@ -132,4 +132,81 @@ class SubscriptionRefreshMutationTest {
         }.exceptionOrNull()
         assertSame(failure, actual)
     }
+
+    @Test fun matchedRenameAndUnreferencedRemovalPreserveLocalChain() {
+        val existing = row(10, 1, "Old").apply {
+            uuid = "stable"
+            status = 1
+            ping = 123
+            requireBean().customConfigJson = """{"local":true}"""
+        }
+        val removed = row(20, 2, "Removed").apply {
+            requireBean().serverAddress = "removed.example.org"
+        }
+        val local = chain(3)
+        val all = listOf(existing, removed, local)
+        val group = ProxyGroup(id = 7)
+        val plan = SubscriptionRefreshPolicy.match(
+            all.filter { it.chainBean == null }, listOf(bean("Renamed")))
+        assertSame(existing, plan.entries.single().previous)
+        assertSame(removed, plan.removed.single())
+
+        SubscriptionRemovalValidation.requireSafe(plan.removed,
+            { emptyList() }, { all }, { listOf(group) })
+
+        val report = SubscriptionRefreshMutation()
+        val calls = mutableListOf<String>()
+        report.apply(group, plan, all.filter { it.chainBean != null },
+            addProxy = { error("Rename must not insert") },
+            updateProxy = {
+                calls.add("update")
+                assertEquals(listOf(10L, 30L), it.map { row -> row.id })
+                assertSame(existing, it[0])
+                assertSame(local, it[1])
+            },
+            deleteProxy = { calls.add("delete"); assertSame(removed, it.single()) },
+            countByGroup = { calls.add("count"); 2L })
+        assertEquals(listOf("update", "delete", "count"), calls)
+        assertEquals(mapOf("Old" to "Renamed"), report.updated)
+        assertEquals(listOf(10L, 20L), report.changedIds)
+        assertEquals(setOf(20L), report.deletedIds)
+        assertEquals(2, report.changed)
+        assertTrue(report.reordered)
+        assertEquals("stable", existing.uuid)
+        assertEquals(123L, existing.tx)
+        assertEquals(456L, existing.rx)
+        assertEquals(1, existing.status)
+        assertEquals(123, existing.ping)
+        assertEquals("""{"local":true}""", existing.requireBean().customConfigJson)
+        assertEquals(listOf(10L, 10L), local.chainBean!!.proxies)
+        assertEquals(2L, local.userOrder)
+    }
+
+    @Test fun matchedPlanCannotRemoveReferencedChainMember() {
+        val existing = row(10, 1, "Referenced")
+        val retained = row(20, 2, "Retained").apply {
+            requireBean().serverAddress = "retained.example.org"
+        }
+        val local = chain(3)
+        val all = listOf(existing, retained, local)
+        val group = ProxyGroup(id = 7)
+        val plan = SubscriptionRefreshPolicy.match(
+            all.filter { it.chainBean == null }, listOf(bean("Retained", "retained.example.org")))
+        assertSame(retained, plan.entries.single().previous)
+        assertSame(existing, plan.removed.single())
+        val report = SubscriptionRefreshMutation()
+        val failure = runCatching {
+            SubscriptionRemovalValidation.requireSafe(plan.removed,
+                { emptyList() }, { all }, { listOf(group) })
+            report.apply(group, plan, listOf(local),
+                { error("Unexpected insert") }, { error("Unexpected update") },
+                { error("Unexpected delete") }, { error("Unexpected count") })
+        }.exceptionOrNull()
+        assertTrue(failure is IllegalArgumentException)
+        assertTrue(failure!!.message!!.contains("Referenced -> Proxy Chain: Local chain"))
+        assertEquals(0, report.changed)
+        assertTrue(report.changedIds.isEmpty())
+        assertEquals(2L, retained.userOrder)
+        assertEquals(3L, local.userOrder)
+    }
 }
