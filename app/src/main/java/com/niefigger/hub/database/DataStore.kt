@@ -3,7 +3,6 @@ package com.niefigger.hub.database
 import android.os.Binder
 import androidx.preference.PreferenceDataStore
 import com.niefigger.hub.CONNECTION_TEST_URL
-import com.niefigger.hub.GroupType
 import com.niefigger.hub.IPv6Mode
 import com.niefigger.hub.Key
 import com.niefigger.hub.TunImplementation
@@ -30,45 +29,25 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var selectedProxy by configurationStore.long(Key.PROFILE_ID)
     var selectedGroup by configurationStore.long(Key.PROFILE_GROUP) { currentGroupId() } // "ungrouped" group id = 1
 
-    fun currentGroupId(): Long {
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
-        if (currentSelected > 0L) return currentSelected
-        val groups = HubDatabase.groupDao.allGroups()
-        if (groups.isNotEmpty()) {
-            val groupId = groups[0].id
-            selectedGroup = groupId
-            return groupId
-        }
-        val groupId = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
-        selectedGroup = groupId
-        return groupId
-    }
+    fun currentGroupId(): Long = GroupSelectionPolicy.currentGroupId(
+        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },
+        allGroups = { HubDatabase.groupDao.allGroups() },
+        createGroup = { HubDatabase.groupDao.createGroup(it) },
+        selectGroup = { selectedGroup = it },
+    )
 
-    fun currentGroup(): ProxyGroup {
-        var group: ProxyGroup? = null
-        val currentSelected = configurationStore.getLong(Key.PROFILE_GROUP, -1)
-        if (currentSelected > 0L) {
-            group = HubDatabase.groupDao.getById(currentSelected)
-        }
-        if (group != null) return group
-        val groups = HubDatabase.groupDao.allGroups()
-        if (groups.isEmpty()) {
-            group = ProxyGroup(ungrouped = true).apply {
-                id = HubDatabase.groupDao.createGroup(this)
-            }
-        } else {
-            group = groups[0]
-        }
-        selectedGroup = group.id
-        return group
-    }
+    fun currentGroup(): ProxyGroup = GroupSelectionPolicy.currentGroup(
+        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },
+        getById = { HubDatabase.groupDao.getById(it) },
+        allGroups = { HubDatabase.groupDao.allGroups() },
+        createGroup = { HubDatabase.groupDao.createGroup(it) },
+        selectGroup = { selectedGroup = it },
+    )
 
-    fun selectedGroupForImport(): Long {
-        val current = currentGroup()
-        if (current.type == GroupType.BASIC) return current.id
-        val groups = HubDatabase.groupDao.allGroups()
-        return groups.find { it.type == GroupType.BASIC }!!.id
-    }
+    fun selectedGroupForImport(): Long = GroupSelectionPolicy.selectedGroupForImport(
+        currentGroup = { currentGroup() },
+        allGroups = { HubDatabase.groupDao.allGroups() },
+    )
 
     var appTLSVersion by configurationStore.string(Key.APP_TLS_VERSION)
     var enableClashAPI by configurationStore.boolean(Key.ENABLE_CLASH_API)

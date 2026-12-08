@@ -2225,11 +2225,38 @@ def verify_data_access_entry(sources):
     )
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in paths:
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = git("show", ref + ":" + path)
+        if path == "app/src/main/java/com/niefigger/hub/database/DataStore.kt":
+            begin = expected.index("    fun currentGroupId(): Long {")
+            end = expected.index("    var appTLSVersion", begin)
+            moved = expected[begin:end].rstrip()
+            for old, new in (
+                ("fun currentGroupId(): Long {", "fun currentGroupId(\n        readSelected: () -> Long,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): Long {"),
+                ("fun currentGroup(): ProxyGroup {", "fun currentGroup(\n        readSelected: () -> Long,\n        getById: (Long) -> ProxyGroup?,\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Long,\n        selectGroup: (Long) -> Unit,\n    ): ProxyGroup {"),
+                ("fun selectedGroupForImport(): Long {", "fun selectedGroupForImport(\n        currentGroup: () -> ProxyGroup,\n        allGroups: () -> List<ProxyGroup>,\n    ): Long {"),
+                ("configurationStore.getLong(Key.PROFILE_GROUP, -1)", "readSelected()"),
+                ("HubDatabase.groupDao.allGroups()", "allGroups()"),
+                ("HubDatabase.groupDao.createGroup(", "createGroup("),
+                ("HubDatabase.groupDao.getById(", "getById("),
+                ("selectedGroup = groupId", "selectGroup(groupId)"),
+                ("selectedGroup = group.id", "selectGroup(group.id)"),
+            ):
+                if old not in moved:
+                    raise SystemExit("Missing historical group selection anchor: " + old)
+                moved = moved.replace(old, new)
+            helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.GroupType\n\n/** Group selection and fallback policy; DAO and preference ownership stays with DataStore. */\ninternal object GroupSelectionPolicy {\n" + moved + "\n}\n"
+            if sources.get("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt") != helper:
+                raise SystemExit("Group selection policy differs from exact reviewed extraction")
+            expected = expected[:begin] + "    fun currentGroupId(): Long = GroupSelectionPolicy.currentGroupId(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun currentGroup(): ProxyGroup = GroupSelectionPolicy.currentGroup(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        getById = { HubDatabase.groupDao.getById(it) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun selectedGroupForImport(): Long = GroupSelectionPolicy.selectedGroupForImport(\n        currentGroup = { currentGroup() },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n    )\n\n" + expected[end:]
+            expected = expected.replace("import com.niefigger.hub.GroupType\n", "", 1)
+        if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing data access regression trigger: " + path)
-    print("Data access entry verified: six reviewed preference/storage sources")
+    for path in ("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt"):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Missing group selection regression source or trigger: " + path)
+    print("Data access entry verified: six reviewed preference/storage sources and exact group selection extraction")
 
 
 def main():
