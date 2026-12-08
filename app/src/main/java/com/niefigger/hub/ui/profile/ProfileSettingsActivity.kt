@@ -33,6 +33,8 @@ import com.niefigger.hub.*
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProfileManager
+import com.niefigger.hub.database.ProfileEditorPersistence
+import com.niefigger.hub.database.ProfileEditConflict
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.databinding.LayoutGroupPickerItemBinding
@@ -97,7 +99,12 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     abstract fun T.init()
     abstract fun T.serialize()
 
-    val proxyEntity by lazy { HubDatabase.proxyDao.getById(DataStore.editingId) }
+    private var editBaseline: ProfileEditorPersistence.Baseline? = null
+    val proxyEntity by lazy {
+        HubDatabase.proxyDao.getById(DataStore.editingId)?.also {
+            editBaseline = ProfileEditorPersistence.Baseline(it)
+        }
+    }
     protected var isSubscription by Delegates.notNull<Boolean>()
     private val saveGate = ProfileEditorSaveGate()
 
@@ -145,22 +152,38 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
 
     open suspend fun saveAndExit() {
-        saveGate.run {
-            val editingId = DataStore.editingId
-            if (editingId == 0L) {
-                val editingGroup = DataStore.editingGroup
-                ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
-            } else {
-                if (proxyEntity == null) {
-                    finish()
-                    return@run
+        try {
+            saveGate.run {
+                val editingId = DataStore.editingId
+                if (editingId == 0L) {
+                    val editingGroup = DataStore.editingGroup
+                    ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
+                } else {
+                    val profile = proxyEntity
+                    if (profile == null) {
+                        finish()
+                        return@run
+                    }
+                    val baseline = editBaseline ?: throw ProfileEditConflict()
+                    if (baseline.id != editingId) throw ProfileEditConflict()
+                    if (profile.id == DataStore.selectedProxy) {
+                        NieFiggerHub.stopService()
+                    }
+                    val edited = (profile.requireBean() as T).apply { serialize() }
+                    ProfileManager.saveEditedProfile(baseline, edited)
                 }
-                if (proxyEntity!!.id == DataStore.selectedProxy) {
-                    NieFiggerHub.stopService()
-                }
-                ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
+                finish()
             }
-            finish()
+        } catch (e: ProfileEditConflict) {
+            onMainDispatcher {
+                if (!isFinishing && !isDestroyed) {
+                    MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
+                        .setTitle(R.string.error_title)
+                        .setMessage(e.message)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .show()
+                }
+            }
         }
     }
 

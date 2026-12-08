@@ -90,6 +90,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt
+      - app/src/main/java/com/niefigger/hub/database/ProfileEditorPersistence.kt
+      - app/src/test/java/com/niefigger/hub/database/ProfileEditorPersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ChainSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/StandardV2RaySettingsActivity.kt

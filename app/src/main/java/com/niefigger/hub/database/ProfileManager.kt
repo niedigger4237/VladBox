@@ -117,6 +117,14 @@ object ProfileManager {
         iterator { onUpdated(profile, false) }
     }
 
+    /** Profile editor writes retain fresh row metadata and reject stale configuration. */
+    internal suspend fun saveEditedProfile(baseline: ProfileEditorPersistence.Baseline, bean: AbstractBean) {
+        val (old, profile) = ProfileEditorPersistence.save(baseline, bean)
+        if (ProfileConfigurationChange.configurationChanged(old, profile))
+            NieFiggerHub.notifySelectorChanged(listOfNotNull(old.groupId, profile.groupId), listOf(profile.id))
+        iterator { onUpdated(profile, false) }
+    }
+
     suspend fun updateProfile(profiles: List<ProxyEntity>) {
         if (profiles.isEmpty()) return
         val old = HubDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }

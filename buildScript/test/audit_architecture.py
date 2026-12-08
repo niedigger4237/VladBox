@@ -2148,6 +2148,11 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "database/DefaultRouteTemplate.kt") != template:
                 raise SystemExit("Default route template differs from reviewed extraction")
             expected = expected[:begin] + "    /** One-time replacement requested for the Default routing template. */\n    fun installDefaultRouteTemplate() {\n        DefaultRouteTemplate.installDefaultRouteTemplate()\n    }\n\n    /** Update existing Default Analysis rules without resetting user customizations. */\n    fun migrateDefaultAnalysisDomains() {\n        DefaultRouteTemplate.migrateDefaultAnalysisDomains()\n    }\n\n" + expected[end:]
+            # 12.10f2b: one reviewed editor-specific manager entry point.
+            anchor = "    suspend fun updateProfile(profiles: List<ProxyEntity>) {"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing profile editor manager anchor")
+            expected = expected.replace(anchor, "    /** Profile editor writes retain fresh row metadata and reject stale configuration. */\n    internal suspend fun saveEditedProfile(baseline: ProfileEditorPersistence.Baseline, bean: AbstractBean) {\n        val (old, profile) = ProfileEditorPersistence.save(baseline, bean)\n        if (ProfileConfigurationChange.configurationChanged(old, profile))\n            NieFiggerHub.notifySelectorChanged(listOfNotNull(old.groupId, profile.groupId), listOf(profile.id))\n        iterator { onUpdated(profile, false) }\n    }\n\n" + anchor, 1)
         elif relative == "database/GroupManager.kt":
             # 12.8e5a: move distinct clear/single/bulk mutation boundaries, retaining event ownership.
             selection = "            profiles.map { it.id }.also {\n                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L\n            }"
@@ -2440,6 +2445,8 @@ def verify_dao_ownership(sources):
         raise SystemExit("Missing historical URL test transaction")
     expected_transactions[old_test_owner] -= 1
     expected_transactions[new_test_owner] += 1
+    # 12.10f2b: fresh-row edit merge under an outer boot lease.
+    expected_transactions[(SOURCE + "database/ProfileEditorPersistence.kt", "runInTransaction")] += 1
     if inventory(sources, tx) != expected_transactions:
         raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
     print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")
@@ -2779,6 +2786,20 @@ def reconstruct_profile_editor_save_gate(expected, sources):
     return expected
 
 
+def reconstruct_profile_editor_persistence(expected, sources):
+    for old, new in (
+        ("import com.niefigger.hub.database.ProfileManager\n", "import com.niefigger.hub.database.ProfileManager\nimport com.niefigger.hub.database.ProfileEditorPersistence\nimport com.niefigger.hub.database.ProfileEditConflict\n"),
+        ("    val proxyEntity by lazy { HubDatabase.proxyDao.getById(DataStore.editingId) }", "    private var editBaseline: ProfileEditorPersistence.Baseline? = null\n    val proxyEntity by lazy {\n        HubDatabase.proxyDao.getById(DataStore.editingId)?.also {\n            editBaseline = ProfileEditorPersistence.Baseline(it)\n        }\n    }"),
+        ("    open suspend fun saveAndExit() {\n        saveGate.run {\n            val editingId = DataStore.editingId\n            if (editingId == 0L) {\n                val editingGroup = DataStore.editingGroup\n                ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })\n            } else {\n                if (proxyEntity == null) {\n                    finish()\n                    return@run\n                }\n                if (proxyEntity!!.id == DataStore.selectedProxy) {\n                    NieFiggerHub.stopService()\n                }\n                ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })\n            }\n            finish()\n        }\n    }", "    open suspend fun saveAndExit() {\n        try {\n            saveGate.run {\n                val editingId = DataStore.editingId\n                if (editingId == 0L) {\n                    val editingGroup = DataStore.editingGroup\n                    ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })\n                } else {\n                    val profile = proxyEntity\n                    if (profile == null) {\n                        finish()\n                        return@run\n                    }\n                    val baseline = editBaseline ?: throw ProfileEditConflict()\n                    if (baseline.id != editingId) throw ProfileEditConflict()\n                    if (profile.id == DataStore.selectedProxy) {\n                        NieFiggerHub.stopService()\n                    }\n                    val edited = (profile.requireBean() as T).apply { serialize() }\n                    ProfileManager.saveEditedProfile(baseline, edited)\n                }\n                finish()\n            }\n        } catch (e: ProfileEditConflict) {\n            onMainDispatcher {\n                if (!isFinishing && !isDestroyed) {\n                    MaterialAlertDialogBuilder(this@ProfileSettingsActivity)\n                        .setTitle(R.string.error_title)\n                        .setMessage(e.message)\n                        .setPositiveButton(android.R.string.ok, null)\n                        .show()\n                }\n            }\n        }\n    }"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical profile editor persistence anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileEditorPersistence.kt") != "package com.niefigger.hub.database\n\nimport com.niefigger.hub.bg.root.RootBootInputs\nimport com.niefigger.hub.fmt.AbstractBean\nimport java.util.concurrent.Callable\n\ninternal class ProfileEditConflict : IllegalStateException(\"Profile changed. Reopen the editor.\")\n\n/** Apply a bean edit to the current row without restoring old traffic, test or order metadata. */\ninternal object ProfileEditorPersistence {\n    class Baseline(profile: ProxyEntity) {\n        val id = profile.id\n        val groupId = profile.groupId\n        val type = profile.type\n        private val bean = profile.requireBean().clone()\n\n        fun matches(current: ProxyEntity): Boolean =\n            current.id == id && current.groupId == groupId && current.type == type &&\n                current.requireBean().name == bean.name && current.requireBean() == bean\n    }\n\n    data class Edit(val previous: ProxyEntity, val updated: ProxyEntity)\n\n    fun save(baseline: Baseline, editedBean: AbstractBean): Edit =\n        RootBootInputs.fenceTransaction {\n            HubDatabase.instance.runInTransaction(Callable {\n                saveWithinTransaction(baseline, editedBean,\n                    read = { HubDatabase.proxyDao.getById(it) },\n                    write = { HubDatabase.proxyDao.updateProxy(it) },\n                )\n            })\n        }\n\n    /** The caller owns the transaction and boot lease. */\n    internal fun saveWithinTransaction(\n        baseline: Baseline, editedBean: AbstractBean,\n        read: (Long) -> ProxyEntity?, write: (ProxyEntity) -> Int,\n    ): Edit {\n        val latest = read(baseline.id) ?: throw ProfileEditConflict()\n        if (!baseline.matches(latest)) throw ProfileEditConflict()\n        val updated = latest.copy().putBean(editedBean)\n        if (updated.type != baseline.type) throw ProfileEditConflict()\n        if (write(updated) != 1) throw ProfileEditConflict()\n        return Edit(latest, updated)\n    }\n}\n":
+        raise SystemExit("Profile editor persistence differs from reviewed implementation")
+    return expected
+
+
 def verify_profile_editor_inventory(sources, workflow):
     ref = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
     for relative in (
@@ -2830,6 +2851,7 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/profile/ProfileSettingsActivity.kt":
             expected = reconstruct_profile_editor_menu(expected, sources)
             expected = reconstruct_profile_editor_save_gate(expected, sources)
+            expected = reconstruct_profile_editor_persistence(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -2860,7 +2882,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt", "app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt", "app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileEditorPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileEditorPersistenceTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
