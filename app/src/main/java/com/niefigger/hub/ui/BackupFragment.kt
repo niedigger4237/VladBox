@@ -56,6 +56,11 @@ class BackupFragment : NamedFragment() {
     override fun name0() = app.getString(R.string.backup)
 
     private val exportState = BackupExportState()
+    private val importState = BackupImportState()
+    private var importOrigin: View? = null
+    private var importDialog: AlertDialog? = null
+    private var restoreDialog: AlertDialog? = null
+    private val backupBusy get() = exportState.busy || importState.busy
 
     private fun canShowResult(origin: View?): Boolean =
         origin != null && view === origin && isAdded
@@ -95,7 +100,18 @@ class BackupFragment : NamedFragment() {
             }
         }
 
+    override fun onDestroyView() {
+        importOrigin = null
+        importState.detachView()
+        importDialog?.dismiss()
+        importDialog = null
+        restoreDialog?.dismiss()
+        restoreDialog = null
+        super.onDestroyView()
+    }
+
     override fun onDestroy() {
+        importState.close()
         exportState.close()?.delete()
         super.onDestroy()
     }
@@ -109,7 +125,7 @@ class BackupFragment : NamedFragment() {
                 var rules by rememberSaveable { mutableStateOf(true) }
                 var settings by rememberSaveable { mutableStateOf(true) }
                 var assets by rememberSaveable { mutableStateOf(false) }
-                val busy = exportState.busy
+                val busy = backupBusy
                 var reset by rememberSaveable { mutableStateOf(false) }
                 Column(Modifier.fillMaxSize()) {
                     HubTopAppBar(title = stringResource(R.string.backup), onNavigation = {
@@ -143,7 +159,7 @@ class BackupFragment : NamedFragment() {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.backup_import), style = MaterialTheme.typography.titleLarge)
                                 Text(stringResource(R.string.backup_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                FilledTonalButton(onClick = { if (!exportState.busy) startFilesForResult(importFile, "*/*") },
+                                FilledTonalButton(onClick = { launchImport() },
                                     enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.action_import_file))
                                 }
@@ -166,7 +182,7 @@ class BackupFragment : NamedFragment() {
                     text = { Text(stringResource(R.string.reset_settings_message)) },
                     confirmButton = { TextButton(enabled = !busy, onClick = {
                         reset = false
-                        if (exportState.busy) return@TextButton
+                        if (backupBusy) return@TextButton
                         DataStore.configurationStore.reset()
                         triggerFullRestart(requireContext())
                     }) { Text(stringResource(R.string.yes)) } },
@@ -188,6 +204,7 @@ class BackupFragment : NamedFragment() {
 
     private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean) {
         val origin = view ?: return
+        if (importState.busy) return
         val ticket = exportState.begin() ?: return
         runOnDefaultDispatcher {
             var keepPending = false
@@ -289,115 +306,148 @@ class BackupFragment : NamedFragment() {
         Unit
     }
 
-    val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
-        if (file != null) {
-            if (exportState.busy) {
-                if (canShowResult(view)) snackbar("Backup export is running; import again when it finishes").show()
-                return@registerForActivityResult
-            }
-            runOnDefaultDispatcher {
-                startImport(file)
-            }
+    private fun launchImport() {
+        val origin = view ?: return
+        if (backupBusy) return
+        val ticket = importState.begin() ?: return
+        importOrigin = origin
+        try {
+            startFilesForResult(importFile, "*/*")
+        } catch (e: Exception) {
+            importOrigin = null
+            importState.cancel(ticket)
+            if (canShowResult(origin)) snackbar(e.readableMessage).show()
         }
     }
 
-    suspend fun startImport(file: Uri) {
-        val fileName = requireContext().contentResolver.query(file, null, null, null, null)
-            ?.use { cursor ->
-                cursor.moveToFirst()
-                cursor.getColumnIndexOrThrow(OpenableColumns.DISPLAY_NAME).let(cursor::getString)
-            }
-            ?.takeIf { it.isNotBlank() } ?: file.pathSegments.last()
-            .substringAfterLast('/')
-            .substringAfter(':')
-
-        if (!fileName.endsWith(".json")) {
-            onMainDispatcher {
-                snackbar(getString(R.string.backup_not_file, fileName)).show()
-            }
-            return
+    private val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
+        val ticket = importState.receive() ?: return@registerForActivityResult
+        val origin = importOrigin
+        importOrigin = null
+        if (file == null || !canShowResult(origin) || exportState.busy) {
+            importState.cancel(ticket)
+            return@registerForActivityResult
         }
+        runOnDefaultDispatcher { startImport(file, ticket, checkNotNull(origin)) }
+    }
 
-        suspend fun invalid() = onMainDispatcher {
-            onMainDispatcher {
-                snackbar(getString(R.string.invalid_backup_file)).show()
-            }
-        }
-
-        val content = try {
-            JSONObject((requireContext().contentResolver.openInputStream(file) ?: return).use {
-                it.bufferedReader().use { reader ->
-                    BackupImportPlan.readBounded(reader)
+    private suspend fun startImport(file: Uri, ticket: BackupImportState.Ticket, origin: View) {
+        var handedOff = false
+        try {
+            val resolver = app.contentResolver
+            val fileName = resolver.query(file, null, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    .takeIf { it >= 0 }?.let(cursor::getString) else null
+            }?.takeIf { it.isNotBlank() } ?: file.pathSegments.lastOrNull().orEmpty()
+                .substringAfterLast('/').substringAfter(':')
+            if (!fileName.endsWith(".json")) {
+                onMainDispatcher {
+                    if (canShowResult(origin)) snackbar(getString(R.string.backup_not_file, fileName)).show()
                 }
+                return
+            }
+            val content = JSONObject(requireNotNull(resolver.openInputStream(file)).use {
+                it.bufferedReader().use { reader -> BackupImportPlan.readBounded(reader) }
             }).also { BackupImportPlan.validateEnvelope(it) }
+            onMainDispatcher {
+                if (!canShowResult(origin) || !importState.ready(ticket)) return@onMainDispatcher
+                showImportConfirmation(content, ticket, origin)
+                handedOff = true
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Logs.w(e)
-            invalid()
-            return
+            onMainDispatcher {
+                if (canShowResult(origin)) snackbar(getString(R.string.invalid_backup_file)).show()
+            }
+        } finally {
+            if (!handedOff) onMainDispatcher { importState.cancel(ticket) }
         }
-        onMainDispatcher {
-            val import = LayoutImportBinding.inflate(layoutInflater)
-            if (!content.has("profiles")) {
-                import.backupConfigurations.isVisible = false
-            }
-            if (!content.has("rules")) {
-                import.backupRules.isVisible = false
-            }
-            if (!content.has("settings")) {
-                import.backupSettings.isVisible = false
-            }
-            import.backupAssets.isVisible = content.has("assetsV1")
-            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
-                .setView(import.root)
-                .setPositiveButton(R.string.backup_import) { _, _ ->
-                    val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked
-                    val selectedRules = import.backupRules.isVisible && import.backupRules.isChecked
-                    val selectedSettings = import.backupSettings.isVisible && import.backupSettings.isChecked
-                    val selectedAssets = import.backupAssets.isVisible && import.backupAssets.isChecked
+    }
+
+    private fun showImportConfirmation(content: JSONObject, ticket: BackupImportState.Ticket, origin: View) {
+        val import = LayoutImportBinding.inflate(layoutInflater)
+        if (!content.has("profiles")) import.backupConfigurations.isVisible = false
+        if (!content.has("rules")) import.backupRules.isVisible = false
+        if (!content.has("settings")) import.backupSettings.isVisible = false
+        import.backupAssets.isVisible = content.has("assetsV1")
+        importDialog = MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
+            .setView(import.root)
+            .setPositiveButton(R.string.backup_import) { _, _ ->
+                if (!canShowResult(origin)) {
+                    importState.cancel(ticket)
+                    return@setPositiveButton
+                }
+                val binder = (activity as? MainActivity)?.connection?.service
+                if (binder == null) {
+                    importState.cancel(ticket)
+                    alert("Cannot verify VPN service state").tryToShow()
+                    return@setPositiveButton
+                }
+                val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked
+                val selectedRules = import.backupRules.isVisible && import.backupRules.isChecked
+                val selectedSettings = import.backupSettings.isVisible && import.backupSettings.isChecked
+                val selectedAssets = import.backupAssets.isVisible && import.backupAssets.isChecked
+                if (!importState.confirm(ticket)) return@setPositiveButton
+                val dialog = try {
                     val binding = LayoutProgressBinding.inflate(layoutInflater)
                     binding.content.text = getString(R.string.backup_importing)
-                    val dialog = AlertDialog.Builder(requireContext())
-                        .setView(binding.root)
-                        .setCancelable(false)
-                        .show()
-                    runOnDefaultDispatcher {
-                        runCatching {
-                            val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
-                            // Do not interrupt the active VPN for an invalid file.
-                            BackupRestore.validateDependencies(plan)
-                            val gate = BackupRestoreGate.tryAcquire()
-                                ?: error("Another restore or service start is in progress")
-                            gate.use {
-                                stopBeforeRestore()
-                                BackupRestore.apply(plan)
-                                com.niefigger.hub.BootReceiver.enabled =
-                                    DataStore.persistAcrossReboot ||
-                                        com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()
-                            }
-                            // Existing WorkManager job must reflect restored subscription settings.
-                            runCatching { com.niefigger.hub.bg.SubscriptionUpdater.reconfigureUpdater() }
-                                .onFailure { Logs.w(it) }
-                            triggerFullRestart(requireContext())
-                        }.onFailure {
-                            Logs.w(it)
-                            onMainDispatcher {
-                                alert(it.readableMessage).tryToShow()
-                            }
+                    AlertDialog.Builder(requireContext()).setView(binding.root).setCancelable(false).show()
+                } catch (e: Exception) {
+                    importState.finish(ticket)
+                    Logs.w(e)
+                    if (canShowResult(origin)) alert(e.readableMessage).tryToShow()
+                    return@setPositiveButton
+                }
+                restoreDialog = dialog
+                runOnDefaultDispatcher {
+                    try {
+                        val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
+                        // Do not interrupt the active VPN for an invalid file.
+                        BackupRestore.validateDependencies(plan)
+                        val gate = BackupRestoreGate.tryAcquire()
+                            ?: error("Another restore or service start is in progress")
+                        gate.use {
+                            stopBeforeRestore(binder)
+                            BackupRestore.apply(plan)
+                            com.niefigger.hub.BootReceiver.enabled =
+                                DataStore.persistAcrossReboot ||
+                                    com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()
                         }
-
+                        // Existing WorkManager job must reflect restored subscription settings.
+                        runCatching { com.niefigger.hub.bg.SubscriptionUpdater.reconfigureUpdater() }
+                            .onFailure { Logs.w(it) }
+                        triggerFullRestart(app)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.w(e)
                         onMainDispatcher {
-                            dialog.dismiss()
+                            if (canShowResult(origin)) alert(e.readableMessage).tryToShow()
+                        }
+                    } finally {
+                        onMainDispatcher {
+                            if (restoreDialog === dialog) {
+                                restoreDialog = null
+                                dialog.dismiss()
+                            }
+                            importState.finish(ticket)
                         }
                     }
                 }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .create().also { dialog ->
+                dialog.setOnDismissListener {
+                    importState.cancel(ticket)
+                    if (importDialog === dialog) importDialog = null
+                }
+                dialog.show()
+            }
     }
 
-    private suspend fun stopBeforeRestore() {
-        val activity = requireActivity() as MainActivity
-        val binder = activity.connection.service ?: error("Cannot verify VPN service state")
+    private suspend fun stopBeforeRestore(binder: com.niefigger.hub.aidl.IHubService) {
         NieFiggerHub.stopService()
         // Finite, operation-scoped wait only. No persistent observer or timer.
         // A binder failure or timeout aborts before any database changes.
