@@ -2428,6 +2428,32 @@ def verify_data_access_checkpoint(sources):
     print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and boot wrappers unchanged")
 
 
+def reconstruct_connection_reducer(expected, sources):
+    marker = "        mutableState.update {\n"
+    end_marker = "\n        }\n    }"
+    parts = []
+    for method, signature, call, replacements in (
+        ("    fun updateServiceState(", "    fun serviceState(it: ConnectionUiState, value: com.niefigger.hub.bg.BaseService.State, sessionId: Long): ConnectionUiState {", "ConnectionStateReducer.serviceState(it, value, sessionId)", (("if (!DashboardTrafficHistory.sameSession", "return if (!DashboardTrafficHistory.sameSession"),)),
+        ("    fun restoreTrafficHistory(", "    fun restoreHistory(it: ConnectionUiState, sessionId: Long, packed: LongArray, now: Long): ConnectionUiState {", "ConnectionStateReducer.restoreHistory(it, sessionId, packed, now)", (("if (!it.serviceState.connected", "return if (!it.serviceState.connected"),)),
+        ("    fun expireSpeed(", "    fun expireSpeed(it: ConnectionUiState, sessionId: Long, cutoff: Long): ConnectionUiState {", "ConnectionStateReducer.expireSpeed(it, sessionId, cutoff)", (("if (it.trafficSessionId", "return if (it.trafficSessionId"),)),
+        ("    fun updateSpeed(", "    fun speed(\n        it: ConnectionUiState, tx: String, rx: String, txBytes: Long, rxBytes: Long,\n        sessionId: Long, sampledAtMs: Long, rateValid: Boolean,\n    ): ConnectionUiState {", "ConnectionStateReducer.speed(it, tx, rx, txBytes, rxBytes, sessionId, sampledAtMs, rateValid)", (("if (!it.serviceState.connected", "return if (!it.serviceState.connected"), ("return@update", "return"),)),
+    ):
+        start = expected.index(method)
+        begin = expected.index(marker, start)
+        end = expected.index(end_marker, begin)
+        body = "\n".join(line[4:] for line in expected[begin + len(marker):end].split("\n"))
+        for old, new in replacements:
+            if old not in body:
+                raise SystemExit("Missing historical connection reducer anchor: " + old)
+            body = body.replace(old, new, 1)
+        parts.append(signature + "\n" + body + "\n    }")
+        expected = expected[:begin] + "        mutableState.update { " + call + " }" + expected[end + len("\n        }"):]
+    helper = "package com.niefigger.hub.ui.compose\n\nimport com.niefigger.hub.bg.traffic.DashboardTrafficHistory\n\n/** Pure state transitions; ViewModel retains flow, clock and dashboard cache ownership. */\ninternal object ConnectionStateReducer {\n" + "\n\n".join(parts) + "\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt") != helper:
+        raise SystemExit("Connection reducer differs from exact reviewed extraction")
+    return expected.replace("import com.niefigger.hub.bg.traffic.DashboardTrafficHistory\n", "", 1)
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2451,10 +2477,16 @@ def verify_ui_entry_checkpoint(sources):
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in paths:
         path = SOURCE + relative
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = git("show", ref + ":" + path)
+        if relative == "ui/compose/ConnectionViewModel.kt":
+            expected = reconstruct_connection_reducer(expected, sources)
+        if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
+    for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt"):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Missing connection reducer regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.
     pattern = re.compile(r"\b(?:ViewModelProvider|viewModels|activityViewModels|lifecycleScope|viewLifecycleOwner|repeatOnLifecycle|registerChangeListener|unregisterChangeListener|onDestroyView|onDestroy|onStart|onStop)\b")
     ui_sources = {p: s for p, s in sources.items() if p.startswith(SOURCE + "ui/")}

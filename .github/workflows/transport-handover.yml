@@ -69,6 +69,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt
       - app/src/main/java/com/niefigger/hub/database/DataStore.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ConnectionViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt
+      - app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/DrawerViewModel.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
