@@ -29,13 +29,7 @@ object RawUpdater : GroupUpdater() {
         }
         val duplicate = prepared.duplicates
 
-        val added = mutableListOf<String>()
-        val updated = linkedMapOf<String, String>()
-        val deleted = mutableListOf<String>()
-        val changedIds = mutableListOf<Long>()
-        val deletedIds = mutableSetOf<Long>()
-        var changed = 0
-        var reordered = false
+        val mutation = SubscriptionRefreshMutation()
         // Route profiles and subscription removals share a process-wide file
         // fence before the Room transaction; inactive snapshots are fresh.
         val refreshContext = currentCoroutineContext()
@@ -66,51 +60,12 @@ object RawUpdater : GroupUpdater() {
                 readProfiles = { HubDatabase.proxyDao.getAll() },
                 readGroups = { HubDatabase.groupDao.allGroups() },
             )
-            val toUpdate = ArrayList<ProxyEntity>()
-            for ((index, entry) in plan.entries.withIndex()) {
-                val order = index + 1L
-                val bean = entry.bean
-                val entity = entry.previous
-                if (entity == null) {
-                    val newId = HubDatabase.proxyDao.addProxy(
-                        ProxyEntity(groupId = proxyGroup.id, userOrder = order).putBean(bean))
-                    changed++
-                    changedIds.add(newId)
-                    added.add(bean.displayName())
-                } else {
-                    val oldName = entity.displayName()
-                    val modified = SubscriptionRefreshPolicy.applyMatchedUpdate(entity, bean)
-                    if (modified) {
-                        changed++
-                        changedIds.add(entity.id)
-                        updated[oldName] = bean.displayName()
-                    }
-                    if (modified || entity.userOrder != order) {
-                        if (entity.userOrder != order) reordered = true
-                        entity.userOrder = order
-                        toUpdate.add(entity)
-                    }
-                }
-            }
-            // Local chain definitions are not subscription entries.
-            for ((index, entity) in localChains.withIndex()) {
-                val order = plan.entries.size + index + 1L
-                if (entity.userOrder != order) {
-                    reordered = true
-                    entity.userOrder = order
-                    toUpdate.add(entity)
-                }
-            }
-            if (toUpdate.isNotEmpty()) HubDatabase.proxyDao.updateProxy(toUpdate)
-            if (plan.removed.isNotEmpty()) HubDatabase.proxyDao.deleteProxy(plan.removed)
-            for (entity in plan.removed) {
-                deleted.add(entity.displayName())
-                deletedIds.add(entity.id)
-                changedIds.add(entity.id)
-                changed++
-            }
-            check(HubDatabase.proxyDao.countByGroup(proxyGroup.id) ==
-                (plan.entries.size + localChains.size).toLong()) { "Subscription profile count mismatch" }
+            mutation.apply(proxyGroup, plan, localChains,
+                addProxy = { HubDatabase.proxyDao.addProxy(it) },
+                updateProxy = { HubDatabase.proxyDao.updateProxy(it) },
+                deleteProxy = { HubDatabase.proxyDao.deleteProxy(it) },
+                countByGroup = { HubDatabase.proxyDao.countByGroup(it) },
+            )
 
             // Keep user edits to group name and settings made during download.
             if (current.name == previousGroupName) current.name = proxyGroup.name
@@ -120,21 +75,21 @@ object RawUpdater : GroupUpdater() {
             proxyGroup.name = current.name
             proxyGroup.subscription = settings
         }
-        if (DataStore.selectedProxy in deletedIds) DataStore.selectedProxy = 0L
+        if (DataStore.selectedProxy in mutation.deletedIds) DataStore.selectedProxy = 0L
         }
         }
         // Only send the event after Room commits and the boot fence is
         // released, so a required restart can capture the new revision.
-        if (changed > 0 || reordered || previousGroupName != proxyGroup.name)
+        if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)
             // A remote group rename may affect the service notification title.
             // Keep the conservative group-change path for that rare case.
-            NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), changedIds,
+            NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), mutation.changedIds,
                 subscriptionRefresh = previousGroupName == proxyGroup.name)
         // Reporting is not part of the committed transaction. A dismissed
         // activity must not turn a successful refresh into a second failure.
         try {
             userInterface?.onUpdateSuccess(
-                proxyGroup, changed, added, updated, deleted, duplicate, byUser
+                proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

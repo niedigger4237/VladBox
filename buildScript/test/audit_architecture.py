@@ -1922,6 +1922,29 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "group/SubscriptionRemovalValidation.kt") != removal:
                 raise SystemExit("Subscription removal validation differs from reviewed extraction")
             expected = expected[:begin] + "            SubscriptionRemovalValidation.requireSafe(\n                plan.removed,\n                readRouteRules = {\n                    val routes = RouteProfiles.backupSnapshot()\n                    routes.profiles.flatMap { snapshot ->\n                        snapshot.rules.map { snapshot.name to it }\n                    }\n                },\n                readProfiles = { HubDatabase.proxyDao.getAll() },\n                readGroups = { HubDatabase.groupDao.allGroups() },\n            )" + expected[end:]
+            # 12.8d3: keep one report per refresh and the same mutation sequence under Room.
+            fields_begin = expected.index("        val added = mutableListOf<String>()")
+            fields_end = expected.index("\n        // Route profiles and subscription removals", fields_begin)
+            fields = expected[fields_begin:fields_end]
+            begin = expected.index("            val toUpdate = ArrayList<ProxyEntity>()")
+            end = expected.index("\n\n            // Keep user edits to group name", begin)
+            original = expected[begin:end]
+            moved = original
+            moved = moved.replace("HubDatabase.proxyDao.addProxy(", "addProxy(", 1)
+            moved = moved.replace("HubDatabase.proxyDao.updateProxy(toUpdate)", "updateProxy(toUpdate)", 1)
+            moved = moved.replace("HubDatabase.proxyDao.deleteProxy(plan.removed)", "deleteProxy(plan.removed)", 1)
+            moved = moved.replace("HubDatabase.proxyDao.countByGroup(proxyGroup.id)", "countByGroup(proxyGroup.id)", 1)
+            moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
+            fields = "\n".join(line[4:] if line.startswith("    ") else line for line in fields.split("\n"))
+            mutation = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Apply an admitted refresh plan inside the caller's existing Room transaction.\n * One accumulator per refresh; the caller publishes results only after commit.\n */\ninternal class SubscriptionRefreshMutation {\n" + fields + "\n\n    fun apply(\n        proxyGroup: ProxyGroup,\n        plan: SubscriptionRefreshPolicy.Plan,\n        localChains: List<ProxyEntity>,\n        addProxy: (ProxyEntity) -> Long,\n        updateProxy: (List<ProxyEntity>) -> Unit,\n        deleteProxy: (List<ProxyEntity>) -> Unit,\n        countByGroup: (Long) -> Long,\n    ) {\n" + moved + "\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionRefreshMutation.kt") != mutation:
+                raise SystemExit("Subscription refresh mutation differs from reviewed extraction")
+            expected = expected[:begin] + "            mutation.apply(proxyGroup, plan, localChains,\n                addProxy = { HubDatabase.proxyDao.addProxy(it) },\n                updateProxy = { HubDatabase.proxyDao.updateProxy(it) },\n                deleteProxy = { HubDatabase.proxyDao.deleteProxy(it) },\n                countByGroup = { HubDatabase.proxyDao.countByGroup(it) },\n            )" + expected[end:]
+            expected = expected[:fields_begin] + "        val mutation = SubscriptionRefreshMutation()" + expected[fields_end:]
+            expected = expected.replace("if (DataStore.selectedProxy in deletedIds)", "if (DataStore.selectedProxy in mutation.deletedIds)", 1)
+            expected = expected.replace("if (changed > 0 || reordered || previousGroupName != proxyGroup.name)", "if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)", 1)
+            expected = expected.replace("NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), changedIds,", "NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), mutation.changedIds,", 1)
+            expected = expected.replace("proxyGroup, changed, added, updated, deleted, duplicate, byUser", "proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1940,13 +1963,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshAdmissionTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionRemovalValidation.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshMutation.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshMutationTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission and removal validation; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation and mutation; Android JVM registration verified")
 
 
 def main():
