@@ -2182,6 +2182,36 @@ def verify_backup_serialization_boundary(sources):
     print("Backup serialization baseline and Android JVM regression registration verified")
 
 
+def verify_backup_storage_checkpoint(sources):
+    """12.8f4: keep the reviewed backup preparation, graph, envelope and asset boundaries."""
+    ref = "d2841135fb35ec754a6d91b519367095086baab1"
+    paths = (
+        "app/src/main/java/com/niefigger/hub/database/BackupImportPlan.kt",
+        "app/src/main/java/com/niefigger/hub/database/BackupProfileGraph.kt",
+        "app/src/main/java/com/niefigger/hub/database/BackupRoutePolicy.kt",
+        "app/src/main/java/com/niefigger/hub/database/BackupRuntimePolicy.kt",
+        "app/src/main/java/com/niefigger/hub/database/BackupAssets.kt",
+        "app/src/main/java/com/niefigger/hub/database/BackupBoundedWriter.kt",
+    )
+    for path in paths:
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("Backup storage boundary changed without review: " + path)
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in paths + (
+        "app/src/test/java/com/niefigger/hub/database/BackupAssetsTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/BackupBoundedWriterTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/BackupImportPlanTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/BackupProfileGraphTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/BackupRoutePolicyTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/BackupRuntimePolicyTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/RestoreTransactionTest.kt",
+        "app/src/test/java/com/niefigger/hub/database/RouteProfilesBackupTest.kt",
+    ):
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Missing backup storage regression source or trigger: " + path)
+    print("Backup storage checkpoint: 6 unchanged policy/asset sources and 8 existing JVM regression classes registered")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -2234,6 +2264,7 @@ def main():
     verify_config_finalization_regression_registration()
     verify_subscription_storage_entry(sources)
     verify_backup_serialization_boundary(sources)
+    verify_backup_storage_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

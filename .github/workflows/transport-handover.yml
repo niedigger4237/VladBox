@@ -234,6 +234,20 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt
       - app/src/main/java/com/niefigger/hub/fmt/TypeMap.kt
       - app/src/test/java/com/niefigger/hub/fmt/RemainingBackupMigrationTest.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupImportPlan.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupProfileGraph.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupRoutePolicy.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupRuntimePolicy.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupAssets.kt
+      - app/src/main/java/com/niefigger/hub/database/BackupBoundedWriter.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupAssetsTest.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupBoundedWriterTest.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupImportPlanTest.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupProfileGraphTest.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupRoutePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/database/BackupRuntimePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/database/RestoreTransactionTest.kt
+      - app/src/test/java/com/niefigger/hub/database/RouteProfilesBackupTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
