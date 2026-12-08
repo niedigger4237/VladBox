@@ -35,6 +35,8 @@ on:
       - app/src/test/java/com/niefigger/hub/fmt/ManagedRouteSrsTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/ManagedBuiltInRoutes.kt
       - app/src/test/java/com/niefigger/hub/fmt/ManagedBuiltInRoutesTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ManagedConfigValidation.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ManagedConfigValidationTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt
       - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/DnsServerFmt.kt

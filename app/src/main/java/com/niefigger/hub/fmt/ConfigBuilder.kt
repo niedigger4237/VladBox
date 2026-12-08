@@ -638,33 +638,12 @@ fun buildConfig(
         val configMap = it.asMap()
         Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
         val json = gson.toJson(configMap)
-        if (!forTest && !forExport) {
-            ManagedInboundPolicy.validate(com.google.gson.JsonParser.parseString(json).asJsonObject,
-                inboundPlan, com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE)
-        }
-        // Validate the merged managed config, including global and per-profile JSON.
-        // Raw full-core imports return earlier and remain entirely user-owned.
-        val merged = com.google.gson.JsonParser.parseString(json).asJsonObject
-        ManagedConfigReferences.check(merged)
-        if (!forTest && !forExport && !DnsHijackPolicy.retainsGeneratedHead(merged, expectedDnsHijackHead)) {
-            Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings")
-        }
-        ModernDnsValidation.check(merged)
-        if (!forTest && !forExport) {
+        val merged = validateManagedConfig(
+            json, forTest, forExport, inboundPlan, expectedDnsHijackHead, tunPlan, ipv6Mode,
+            { Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings") },
+        ) { merged ->
             com.niefigger.hub.database.BackupAssets.withStableAssets {
                 ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
-            }
-        }
-        if (tunPlan != null) {
-            // A custom JSON override must not silently leave Android and the core on different subnets.
-            val expected = if (ipv6Mode == IPv6Mode.DISABLE) listOf(tunPlan.cidr4)
-                else listOf(tunPlan.cidr4, tunPlan.cidr6)
-            val tun = com.google.gson.JsonParser.parseString(json).asJsonObject.getAsJsonArray("inbounds")
-                ?.firstOrNull { it.isJsonObject && it.asJsonObject.get("tag")?.asString == "tun-in" }
-                ?.asJsonObject
-            val actual = tun?.get("address")
-            require(actual?.isJsonArray == true && actual.asJsonArray.map { it.asString } == expected) {
-                "Custom TUN address override conflicts with the managed VPN address plan; remove the override or use a raw config"
             }
         }
         ConfigBuildResult(

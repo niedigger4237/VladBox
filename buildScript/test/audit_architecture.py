@@ -1649,9 +1649,20 @@ def verify_config_builder_entry(sources):
     if sources.get(SOURCE + "fmt/ManagedBuiltInRoutes.kt") != built_in_routes:
         raise SystemExit("Built-in route actions differ from reviewed extraction")
     expected = expected[:begin] + "            expectedDnsHijackHead = appendManagedBuiltInRoutes(\n                route, inboundPlan.entryTags, DnsHijackPolicy.plan(DataStore.hijackDns, needSniff),\n                { DataStore.resolveDestination }, { genDomainStrategy(true) }, { DataStore.bypassLanInCore },\n            ) ?: expectedDnsHijackHead" + expected[end:]
+    # 12.7f1: move post-merge validation while preserving the platform SRS fence and warning at the caller.
+    begin = expected.index("        if (!forTest && !forExport) {\n            ManagedInboundPolicy.validate(")
+    end = expected.index("\n        ConfigBuildResult(", begin)
+    original = expected[begin:end]
+    moved = "\n".join(line[4:] if line.startswith("    ") else line for line in original.split("\n"))
+    moved = moved.replace("        Logs.w(\"Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings\")", "        onHijackChanged()", 1)
+    moved = moved.replace("        com.niefigger.hub.database.BackupAssets.withStableAssets {\n            ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)\n        }", "        checkSrs(merged)", 1)
+    final_validation = "package com.niefigger.hub.fmt\n\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.IPv6Mode\nimport com.niefigger.hub.bg.TunAddressPlan\n\n/** Validate the actual merged managed JSON in the original order, retaining purpose-specific gates. */\ninternal fun validateManagedConfig(\n    json: String, forTest: Boolean, forExport: Boolean, inboundPlan: ManagedInboundPolicy.Plan,\n    expectedDnsHijackHead: JsonArray, tunPlan: TunAddressPlan?, ipv6Mode: Int,\n    onHijackChanged: () -> Unit, checkSrs: (JsonObject) -> Unit,\n): JsonObject {\n" + moved + "\n    return merged\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedConfigValidation.kt") != final_validation:
+        raise SystemExit("Final managed config validation differs from reviewed extraction")
+    expected = expected[:begin] + "        val merged = validateManagedConfig(\n            json, forTest, forExport, inboundPlan, expectedDnsHijackHead, tunPlan, ipv6Mode,\n            { Logs.w(\"Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings\") },\n        ) { merged ->\n            com.niefigger.hub.database.BackupAssets.withStableAssets {\n                ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)\n            }\n        }" + expected[end:]
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization and built-in route actions extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions and post-merge validation extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1747,6 +1758,23 @@ def verify_route_regression_registration():
     print("Typed route conditions, route-derived DNS effective route compilation ROOT TUN SRS and built-in route actions regression registration verified")
 
 
+def verify_config_finalization_regression_registration():
+    """Keep typed finalization tests in the Android Preview JVM suite."""
+    gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
+    for kind, name in (("main", "ManagedConfigValidation"), ("test", "ManagedConfigValidationTest")):
+        relative = "com/niefigger/hub/fmt/" + name + ".kt"
+        path = "app/src/" + kind + "/java/" + relative
+        if not (ROOT / path).is_file() or "- " + path not in workflow:
+            raise SystemExit("Finalization regression source or trigger missing: " + path)
+        if 'kotlin.include("' + relative + '")' in gradle:
+            raise SystemExit("Typed finalization source incorrectly assigned to host suite: " + path)
+    if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
+        raise SystemExit("Missing Android Preview finalization JVM regression invocation")
+    print("Managed config finalization regression registration verified")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -1796,6 +1824,7 @@ def main():
     verify_config_chain_regression_registration()
     verify_dns_regression_registration()
     verify_route_regression_registration()
+    verify_config_finalization_regression_registration()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
