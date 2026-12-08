@@ -1945,6 +1945,17 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("if (changed > 0 || reordered || previousGroupName != proxyGroup.name)", "if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)", 1)
             expected = expected.replace("NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), changedIds,", "NieFiggerHub.notifySelectorChanged(listOf(proxyGroup.id), mutation.changedIds,", 1)
             expected = expected.replace("proxyGroup, changed, added, updated, deleted, duplicate, byUser", "proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser", 1)
+        elif relative == "database/ProfileManager.kt":
+            # 12.8e2: extract the exact comparison; preserve single/bulk call positions.
+            begin = expected.index("    private fun configurationChanged(old: ProxyEntity?, updated: ProxyEntity): Boolean =")
+            end = expected.index("\n\n    suspend fun updateProfile(profile: ProxyEntity)", begin)
+            original = expected[begin:end]
+            comparison = "package com.niefigger.hub.database\n\n/** Configuration-change detection independent of profile persistence and notifications. */\ninternal object ProfileConfigurationChange {\n" + original.replace("private fun configurationChanged", "fun configurationChanged", 1) + "\n}\n"
+            if sources.get(SOURCE + "database/ProfileConfigurationChange.kt") != comparison:
+                raise SystemExit("Profile configuration comparison differs from reviewed extraction")
+            expected = expected[:begin] + expected[end + 2:]
+            expected = expected.replace("if (configurationChanged(old, profile))", "if (ProfileConfigurationChange.configurationChanged(old, profile))", 1)
+            expected = expected.replace("profiles.filter { configurationChanged(old[it.id], it) }", "profiles.filter { ProfileConfigurationChange.configurationChanged(old[it.id], it) }", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1965,13 +1976,16 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshMutation.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshMutationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileManager.kt",
+                 "app/src/main/java/com/niefigger/hub/database/ProfileConfigurationChange.kt",
+                 "app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation and mutation; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation and profile comparison; Android JVM registration verified")
 
 
 def main():

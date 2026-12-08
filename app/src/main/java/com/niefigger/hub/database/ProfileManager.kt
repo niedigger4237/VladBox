@@ -129,14 +129,10 @@ object ProfileManager {
         for (entity in created) iterator { onAdd(entity) }
     }
 
-    private fun configurationChanged(old: ProxyEntity?, updated: ProxyEntity): Boolean =
-        old == null || old.groupId != updated.groupId || old.type != updated.type ||
-            old.displayName() != updated.displayName() || old.requireBean() != updated.requireBean()
-
     suspend fun updateProfile(profile: ProxyEntity) {
         val old = HubDatabase.proxyDao.getById(profile.id)
         HubDatabase.proxyDao.updateProxy(profile)
-        if (configurationChanged(old, profile))
+        if (ProfileConfigurationChange.configurationChanged(old, profile))
             NieFiggerHub.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
         iterator { onUpdated(profile, false) }
     }
@@ -144,7 +140,7 @@ object ProfileManager {
     suspend fun updateProfile(profiles: List<ProxyEntity>) {
         if (profiles.isEmpty()) return
         val old = HubDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
-        val changed = profiles.filter { configurationChanged(old[it.id], it) }
+        val changed = profiles.filter { ProfileConfigurationChange.configurationChanged(old[it.id], it) }
         HubDatabase.proxyDao.updateProxy(profiles)
         NieFiggerHub.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
             changed.map { it.id })

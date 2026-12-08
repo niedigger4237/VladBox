@@ -182,6 +182,9 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshMutation.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshMutationTest.kt
+      - app/src/main/java/com/niefigger/hub/database/ProfileManager.kt
+      - app/src/main/java/com/niefigger/hub/database/ProfileConfigurationChange.kt
+      - app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
