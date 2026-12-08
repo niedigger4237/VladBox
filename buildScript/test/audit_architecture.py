@@ -1660,9 +1660,22 @@ def verify_config_builder_entry(sources):
     if sources.get(SOURCE + "fmt/ManagedConfigValidation.kt") != final_validation:
         raise SystemExit("Final managed config validation differs from reviewed extraction")
     expected = expected[:begin] + "        val merged = validateManagedConfig(\n            json, forTest, forExport, inboundPlan, expectedDnsHijackHead, tunPlan, ipv6Mode,\n            { Logs.w(\"Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings\") },\n        ) { merged ->\n            com.niefigger.hub.database.BackupAssets.withStableAssets {\n                ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)\n            }\n        }" + expected[end:]
+    # 12.7f2: extract serialization while retaining lazy per-profile access and explicit result construction.
+    begin = expected.index("        val configMap = it.asMap()\n        Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)\n        val json = gson.toJson(configMap)")
+    original = expected[begin:begin + len("        val configMap = it.asMap()\n        Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)\n        val json = gson.toJson(configMap)")]
+    moved = "\n".join(line[4:] for line in original.split("\n"))
+    moved = moved.replace("it.asMap()", "options.asMap()", 1)
+    moved = moved.replace("proxy.requireBean().customConfigJson", "profileCustomJson()", 1)
+    moved = moved.replace("val json = gson.toJson(configMap)", "return gson.toJson(configMap)", 1)
+    serialization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.MyOptions\nimport com.niefigger.hub.utils.JavaUtil.gson\nimport com.niefigger.hub.utils.Util\n\n/** Serialize generated options (including global Custom JSON), then apply the profile override. */\ninternal fun serializeManagedConfig(options: MyOptions, profileCustomJson: () -> String): String {\n" + moved + "\n}\n"
+    if sources.get(SOURCE + "fmt/ManagedConfigSerialization.kt") != serialization:
+        raise SystemExit("Managed config serialization differs from reviewed extraction")
+    expected = expected[:begin] + "        val json = serializeManagedConfig(it) { proxy.requireBean().customConfigJson }" + expected[begin + len(original):]
+    expected = expected.replace("import com.niefigger.hub.utils.JavaUtil.gson\n", "", 1)
+    expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
-    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions and post-merge validation extractions; remaining generator unchanged")
+    print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions post-merge validation and managed serialization extractions; remaining generator unchanged")
 
 
 def verify_config_builder_purpose_entrypoints(sources):
@@ -1763,7 +1776,8 @@ def verify_config_finalization_regression_registration():
     gradle = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
-    for kind, name in (("main", "ManagedConfigValidation"), ("test", "ManagedConfigValidationTest")):
+    for kind, name in (("main", "ManagedConfigValidation"), ("test", "ManagedConfigValidationTest"),
+                       ("main", "ManagedConfigSerialization"), ("test", "ManagedConfigSerializationTest")):
         relative = "com/niefigger/hub/fmt/" + name + ".kt"
         path = "app/src/" + kind + "/java/" + relative
         if not (ROOT / path).is_file() or "- " + path not in workflow:

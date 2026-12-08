@@ -23,8 +23,6 @@ import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.config.ConfigBean
-import com.niefigger.hub.utils.JavaUtil.gson
-import com.niefigger.hub.utils.Util
 
 const val TAG_MIXED = "mixed-in"
 
@@ -635,9 +633,7 @@ fun buildConfig(
 
         if (!forTest) _hack_custom_config = DataStore.globalCustomConfig
     }.let {
-        val configMap = it.asMap()
-        Util.mergeJSON(configMap, proxy.requireBean().customConfigJson)
-        val json = gson.toJson(configMap)
+        val json = serializeManagedConfig(it) { proxy.requireBean().customConfigJson }
         val merged = validateManagedConfig(
             json, forTest, forExport, inboundPlan, expectedDnsHijackHead, tunPlan, ipv6Mode,
             { Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings") },
