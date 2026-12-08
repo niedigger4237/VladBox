@@ -3146,6 +3146,23 @@ def reconstruct_assets_publication(expected, sources):
     return expected
 
 
+def reconstruct_dns_rule_editor(expected, sources):
+    for old, new in (
+        ("class DnsRulesActivity : ThemedActivity() {\n", "class DnsRulesActivity : ThemedActivity() {\n    private val editorState = DnsRuleEditorState()\n"),
+        ("    @Composable private fun Screen() {\n        var rules by remember { mutableStateOf<List<Rule>>(emptyList()) }\n        var source by remember { mutableStateOf(\"\") }\n        var profileId by remember { mutableStateOf(\"\") }", "    override fun onDestroy() {\n        editorState.close()\n        super.onDestroy()\n    }\n\n    @Composable private fun Screen() {\n        val baseline = editorState.loaded\n        val rules = baseline?.rules.orEmpty()\n        val profileId = baseline?.profileId.orEmpty()"),
+        ("        var ready by remember { mutableStateOf(false) }\n        var busy by remember { mutableStateOf(false) }", "        val ready = baseline != null\n        val busy = editorState.busy"),
+        ("                        bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources\n                        source = json; profileId = id; profileName = name\n                        rules = parsed; remote = useRemote; ready = true\n                        installedGeoIp = geoIp", "                        if (isFinishing || isDestroyed || !editorState.load(id, json, parsed)) return@withContext\n                        bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources\n                        profileName = name; remote = useRemote\n                        installedGeoIp = geoIp"),
+        ("        fun save(next: List<Rule>) {\n            if (!ready || busy) return\n            busy = true\n            error = null\n            lifecycleScope.launch {\n                try {\n                    val json = withContext(Dispatchers.IO) {\n                        val value = ManagedDnsRules.encode(next)\n                        RouteProfiles.saveActiveDnsRules(profileId, source, value)\n                        value\n                    }\n                    source = json; rules = next; editor = null; deleting = null; ipWizard = false\n                } catch (e: CancellationException) { throw e }\n                catch (e: Exception) { error = e.message ?: \"Unable to save DNS rules\" }\n                finally { busy = false }\n            }\n        }", "        fun save(next: List<Rule>) {\n            if (isFinishing || isDestroyed) return\n            val request = editorState.begin(baseline, next) ?: return\n            error = null\n            lifecycleScope.launch {\n                try {\n                    val json = withContext(Dispatchers.IO) {\n                        val value = ManagedDnsRules.encode(request.rules)\n                        RouteProfiles.saveActiveDnsRules(request.baseline.profileId, request.baseline.source, value)\n                        value\n                    }\n                    if (!isFinishing && !isDestroyed && editorState.commit(request, json)) {\n                        editor = null; deleting = null; ipWizard = false\n                    }\n                } catch (e: CancellationException) { throw e }\n                catch (e: Exception) {\n                    if (!isFinishing && !isDestroyed) error = e.message ?: \"Unable to save DNS rules\"\n                }\n                finally { editorState.finish(request) }\n            }\n        }"),
+        ("            catch (e: Exception) { error = e.message ?: \"Cannot load DNS rules\" }", "            catch (e: Exception) { if (!isFinishing && !isDestroyed) error = e.message ?: \"Cannot load DNS rules\" }"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical DNS editor ownership anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt") != "package com.niefigger.hub.ui\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\nimport com.niefigger.hub.fmt.ManagedDnsRules.Rule\n\n/** Main-thread state for one loaded routing profile and its compare-and-save requests. */\ninternal class DnsRuleEditorState {\n    class Loaded(val profileId: String, val source: String, rules: List<Rule>) {\n        val rules = rules.toList()\n    }\n\n    class Save internal constructor(val baseline: Loaded, rules: List<Rule>) {\n        val rules = rules.toList()\n    }\n\n    var loaded by mutableStateOf<Loaded?>(null)\n        private set\n    private var pending by mutableStateOf<Save?>(null)\n    private var closed = false\n    val busy: Boolean get() = pending != null\n\n    fun load(profileId: String, source: String, rules: List<Rule>): Boolean {\n        if (closed || loaded != null || busy) return false\n        loaded = Loaded(profileId, source, rules)\n        return true\n    }\n\n    fun begin(baseline: Loaded?, rules: List<Rule>): Save? {\n        if (closed || baseline == null || loaded !== baseline || busy) return null\n        return Save(baseline, rules).also { pending = it }\n    }\n\n    fun commit(request: Save, source: String): Boolean {\n        if (closed || pending !== request || loaded !== request.baseline) return false\n        loaded = Loaded(request.baseline.profileId, source, request.rules)\n        return true\n    }\n\n    fun finish(request: Save): Boolean {\n        if (pending !== request) return false\n        pending = null\n        return true\n    }\n\n    fun close() {\n        closed = true\n        pending = null\n    }\n}\n":
+        raise SystemExit("DNS rule editor state differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3194,6 +3211,8 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/AssetsActivity.kt":
             expected = reconstruct_assets_admission(expected, sources)
             expected = reconstruct_assets_publication(expected, sources)
+        elif relative == "ui/DnsRulesActivity.kt":
+            expected = reconstruct_dns_rule_editor(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -3235,7 +3254,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt", "app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorStateTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)

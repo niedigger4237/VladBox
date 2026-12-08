@@ -27,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 class DnsRulesActivity : ThemedActivity() {
+    private val editorState = DnsRuleEditorState()
     companion object {
         const val EXTRA_IP_RULE_NAME = "dns.ip.rule.name"
         const val EXTRA_IP_RULE_VALUES = "dns.ip.rule.values"
@@ -37,10 +38,15 @@ class DnsRulesActivity : ThemedActivity() {
         setContent { HubTheme { Screen() } }
     }
 
+    override fun onDestroy() {
+        editorState.close()
+        super.onDestroy()
+    }
+
     @Composable private fun Screen() {
-        var rules by remember { mutableStateOf<List<Rule>>(emptyList()) }
-        var source by remember { mutableStateOf("") }
-        var profileId by remember { mutableStateOf("") }
+        val baseline = editorState.loaded
+        val rules = baseline?.rules.orEmpty()
+        val profileId = baseline?.profileId.orEmpty()
         var profileName by remember { mutableStateOf("") }
         var remote by remember { mutableStateOf(false) }
         var bootstrapAvailable by remember { mutableStateOf(false) }
@@ -49,8 +55,8 @@ class DnsRulesActivity : ThemedActivity() {
         var ipWizard by remember { mutableStateOf(false) }
         var routingSources by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
         var copyPicker by remember { mutableStateOf(false) }
-        var ready by remember { mutableStateOf(false) }
-        var busy by remember { mutableStateOf(false) }
+        val ready = baseline != null
+        val busy = editorState.busy
         var error by remember { mutableStateOf<String?>(null) }
         var editor by remember { mutableStateOf<Rule?>(null) }
         var deleting by remember { mutableStateOf<Rule?>(null) }
@@ -77,9 +83,9 @@ class DnsRulesActivity : ThemedActivity() {
                     val sources = routing.rules.filter { it.domains.isNotBlank() }
                         .map { it.displayName() to it.domains }
                     withContext(Dispatchers.Main) {
+                        if (isFinishing || isDestroyed || !editorState.load(id, json, parsed)) return@withContext
                         bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources
-                        source = json; profileId = id; profileName = name
-                        rules = parsed; remote = useRemote; ready = true
+                        profileName = name; remote = useRemote
                         installedGeoIp = geoIp
                         if (bootstrap.isFailure) error = "Invalid Bootstrap DNS settings. Check DNS Settings."
                         if (intent.hasExtra(EXTRA_IP_RULE_VALUES)) {
@@ -88,23 +94,27 @@ class DnsRulesActivity : ThemedActivity() {
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { error = e.message ?: "Cannot load DNS rules" }
+            catch (e: Exception) { if (!isFinishing && !isDestroyed) error = e.message ?: "Cannot load DNS rules" }
         }
         fun save(next: List<Rule>) {
-            if (!ready || busy) return
-            busy = true
+            if (isFinishing || isDestroyed) return
+            val request = editorState.begin(baseline, next) ?: return
             error = null
             lifecycleScope.launch {
                 try {
                     val json = withContext(Dispatchers.IO) {
-                        val value = ManagedDnsRules.encode(next)
-                        RouteProfiles.saveActiveDnsRules(profileId, source, value)
+                        val value = ManagedDnsRules.encode(request.rules)
+                        RouteProfiles.saveActiveDnsRules(request.baseline.profileId, request.baseline.source, value)
                         value
                     }
-                    source = json; rules = next; editor = null; deleting = null; ipWizard = false
+                    if (!isFinishing && !isDestroyed && editorState.commit(request, json)) {
+                        editor = null; deleting = null; ipWizard = false
+                    }
                 } catch (e: CancellationException) { throw e }
-                catch (e: Exception) { error = e.message ?: "Unable to save DNS rules" }
-                finally { busy = false }
+                catch (e: Exception) {
+                    if (!isFinishing && !isDestroyed) error = e.message ?: "Unable to save DNS rules"
+                }
+                finally { editorState.finish(request) }
             }
         }
         val plan = remember(rules, remote, bootstrapAvailable) {
