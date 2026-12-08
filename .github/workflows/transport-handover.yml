@@ -106,6 +106,9 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ChainSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/StandardV2RaySettingsActivity.kt

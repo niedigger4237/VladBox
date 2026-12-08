@@ -3056,10 +3056,34 @@ def verify_profile_editor_inventory(sources, workflow):
                 if expected.count(old) != 1:
                     raise SystemExit("Missing historical WireGuard file editor anchor")
                 expected = expected.replace(old, new, 1)
+        if relative == "ui/profile/WireGuardSettingsActivity.kt":
+            for old, new in (
+                ("                com.niefigger.hub.ui.compose.WireGuardProfileScreen(\n", "                com.niefigger.hub.ui.compose.WireGuardProfileScreen(\n                    bindings = editorBindings,\n"),
+                ("    private var importDialog: androidx.appcompat.app.AlertDialog? = null\n", "    private val editorBindings = WireGuardEditorBindings(\n        ownsCache = ::ownsEditorCache,\n        canEdit = ::canEditDraft,\n        readText = { DataStore.profileCacheStore.getString(it, \"\") ?: \"\" },\n        readFlag = { DataStore.profileCacheStore.getBoolean(it, false) },\n        writeText = { key, value -> DataStore.profileCacheStore.putString(key, value) },\n        writeFlag = { key, value -> DataStore.profileCacheStore.putBoolean(key, value) },\n    )\n\n    private var importDialog: androidx.appcompat.app.AlertDialog? = null\n"),
+            ):
+                if expected.count(old) != 1:
+                    raise SystemExit("Missing historical WireGuard binding anchor")
+                expected = expected.replace(old, new, 1)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing profile editor regression trigger: " + path)
+
+
+def verify_wireguard_compose_bindings(sources, workflow):
+    path = "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt"
+    expected = git("show", "8ad39d45be64d9d018910d14a91796e8e50ee466:" + path)
+    for old, new in (
+        ("import com.niefigger.hub.database.DataStore\n", "import com.niefigger.hub.ui.profile.WireGuardEditorBindings\n"),
+        ("fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>> = emptyList()) {\n    val store = DataStore.profileCacheStore\n    var revision by remember { mutableStateOf(0) }\n    fun read(key: String): String { revision; return store.getString(key, \"\") ?: \"\" }\n    fun write(key: String, value: String) { store.putString(key,value); revision++ }\n    fun checked(key: String): Boolean { revision; return store.getBoolean(key,false) }\n    fun toggle(key: String, value: Boolean) { store.putBoolean(key,value); revision++ }", "internal fun WireGuardProfileScreen(\n    bindings: WireGuardEditorBindings,\n    onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit,\n    menuItems: List<Pair<String, () -> Unit>> = emptyList(),\n) {\n    fun read(key: String): String = bindings.read(key)\n    fun write(key: String, value: String) = bindings.write(key, value)\n    fun checked(key: String): Boolean = bindings.checked(key)\n    fun toggle(key: String, value: Boolean) = bindings.toggle(key, value)"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical WireGuard Compose binding anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get(path) != expected or "- " + path not in workflow:
+        raise SystemExit("WireGuard Compose binding source or trigger differs")
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt") != "package com.niefigger.hub.ui.profile\n\n/** Screen access to the owning editor's observable preference cache. */\ninternal class WireGuardEditorBindings(\n    private val ownsCache: () -> Boolean,\n    private val canEdit: () -> Boolean,\n    private val readText: (String) -> String,\n    private val readFlag: (String) -> Boolean,\n    private val writeText: (String, String) -> Unit,\n    private val writeFlag: (String, Boolean) -> Unit,\n) {\n    fun read(key: String): String = if (ownsCache()) readText(key) else \"\"\n    fun checked(key: String): Boolean = ownsCache() && readFlag(key)\n\n    fun write(key: String, value: String) {\n        if (ownsCache() && canEdit()) writeText(key, value)\n    }\n\n    fun toggle(key: String, value: Boolean) {\n        if (ownsCache() && canEdit()) writeFlag(key, value)\n    }\n}\n":
+        raise SystemExit("WireGuard editor bindings differ from reviewed implementation")
 
 
 def verify_ui_entry_checkpoint(sources):
@@ -3145,10 +3169,12 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/ChainEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ChainEditorStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequest.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequestTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/CustomConfigEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
+    verify_wireguard_compose_bindings(sources, workflow)
     # Inventory references, not resolved lifecycle ownership or a call graph.
     pattern = re.compile(r"\b(?:ViewModelProvider|viewModels|activityViewModels|lifecycleScope|viewLifecycleOwner|repeatOnLifecycle|registerChangeListener|unregisterChangeListener|onDestroyView|onDestroy|onStart|onStop)\b")
     ui_sources = {p: s for p, s in sources.items() if p.startswith(SOURCE + "ui/")}

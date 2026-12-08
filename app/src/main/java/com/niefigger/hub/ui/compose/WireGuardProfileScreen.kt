@@ -9,18 +9,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import com.niefigger.hub.database.DataStore
+import com.niefigger.hub.ui.profile.WireGuardEditorBindings
 import com.niefigger.hub.fmt.wireguard.automaticWireGuardMtu
 import com.niefigger.hub.fmt.wireguard.wireGuardReservedError
 
 @Composable
-fun WireGuardProfileScreen(onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>> = emptyList()) {
-    val store = DataStore.profileCacheStore
-    var revision by remember { mutableStateOf(0) }
-    fun read(key: String): String { revision; return store.getString(key, "") ?: "" }
-    fun write(key: String, value: String) { store.putString(key,value); revision++ }
-    fun checked(key: String): Boolean { revision; return store.getBoolean(key,false) }
-    fun toggle(key: String, value: Boolean) { store.putBoolean(key,value); revision++ }
+internal fun WireGuardProfileScreen(
+    bindings: WireGuardEditorBindings,
+    onImport: () -> Unit, onExport: () -> Unit, onSave: () -> Unit, onClose: () -> Unit,
+    menuItems: List<Pair<String, () -> Unit>> = emptyList(),
+) {
+    fun read(key: String): String = bindings.read(key)
+    fun write(key: String, value: String) = bindings.write(key, value)
+    fun checked(key: String): Boolean = bindings.checked(key)
+    fun toggle(key: String, value: Boolean) = bindings.toggle(key, value)
     val awg = checked("awgEnabled")
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0

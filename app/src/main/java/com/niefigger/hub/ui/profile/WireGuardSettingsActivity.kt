@@ -36,6 +36,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.WireGuardProfileScreen(
+                    bindings = editorBindings,
                     onImport = {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)
                             .setMessage("Replace current connection settings?")
@@ -57,6 +58,15 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             }
         }
     }
+
+    private val editorBindings = WireGuardEditorBindings(
+        ownsCache = ::ownsEditorCache,
+        canEdit = ::canEditDraft,
+        readText = { DataStore.profileCacheStore.getString(it, "") ?: "" },
+        readFlag = { DataStore.profileCacheStore.getBoolean(it, false) },
+        writeText = { key, value -> DataStore.profileCacheStore.putString(key, value) },
+        writeFlag = { key, value -> DataStore.profileCacheStore.putBoolean(key, value) },
+    )
 
     private var importDialog: androidx.appcompat.app.AlertDialog? = null
 
