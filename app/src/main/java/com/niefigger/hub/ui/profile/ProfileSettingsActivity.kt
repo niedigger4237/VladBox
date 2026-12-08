@@ -186,7 +186,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
                         editorProfileId, DataStore.editingId, confirmed.profileId, confirmed.groupId,
                         current?.id, current?.groupId,
                     )) throw ProfileEditConflict()
-                ProfileManager.deleteProfile(confirmed.groupId, confirmed.profileId)
+                ProfileManager.deleteEditedProfile(confirmed.groupId, confirmed.profileId)
                 onMainDispatcher { if (!isFinishing) finish() }
             }
         } catch (e: kotlinx.coroutines.CancellationException) {

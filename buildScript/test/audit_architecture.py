@@ -2105,6 +2105,11 @@ def verify_subscription_storage_entry(sources):
             count_body = count_body.replace("HubDatabase.proxyDao.deleteProxy(existing)", "deleted", 1)
             count_body = "\n".join(line[16:] if line.startswith("                ") else line for line in count_body.split("\n"))
             removal = "package com.niefigger.hub.database\n\n/** Remove profiles under the original dependency and boot fences, without publishing events. */\ninternal object ProfileRemoval {\n    fun remove(ids: List<Long>): List<ProxyEntity> = RouteProfiles.withDependencyFence {\n        removeWithinFence(ids,\n            readProfiles = { HubDatabase.proxyDao.getEntities(it) },\n            checkDependencies = { ProxyRemovalGuard.check(it) },\n            deleteTransaction = { existing ->\n" + actual_tx + "\n            },\n            selectedProxy = { DataStore.selectedProxy },\n            clearSelectedProxy = { DataStore.selectedProxy = 0L },\n        )\n    }\n\n    /** Called while the dependency fence is held; deletion callback owns commit. */\n    internal fun removeWithinFence(\n        ids: List<Long>,\n        readProfiles: (List<Long>) -> List<ProxyEntity>,\n        checkDependencies: (List<ProxyEntity>) -> Unit,\n        deleteTransaction: (List<ProxyEntity>) -> Unit,\n        selectedProxy: () -> Long,\n        clearSelectedProxy: () -> Unit,\n    ): List<ProxyEntity> {\n" + moved + "\n    }\n\n    internal fun requireDeletedCount(existing: List<ProxyEntity>, deleted: Int) {\n" + count_body + "\n    }\n}\n"
+            # 12.10f3b: keep the original bulk removal, add the confirmed editor target.
+            anchor = "    /** Called while the dependency fence is held; deletion callback owns commit. */"
+            if removal.count(anchor) != 1:
+                raise SystemExit("Missing historical bound removal anchor")
+            removal = removal.replace(anchor, "    /** Editor confirmation is bound to a particular profile and group at commit time. */\n    fun removeBound(profileId: Long, groupId: Long): List<ProxyEntity> = RouteProfiles.withDependencyFence {\n        val removed = com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {\n            HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {\n                removeBoundWithinTransaction(profileId, groupId,\n                    read = { HubDatabase.proxyDao.getById(it) },\n                    checkDependencies = { ProxyRemovalGuard.check(it) },\n                    delete = { HubDatabase.proxyDao.deleteProxy(it) },\n                )\n            })\n        }\n        if (removed.any { it.id == DataStore.selectedProxy }) DataStore.selectedProxy = 0L\n        removed\n    }\n\n    /** Read, validate dependencies and delete while the same Room transaction is held. */\n    internal fun removeBoundWithinTransaction(\n        profileId: Long, groupId: Long,\n        read: (Long) -> ProxyEntity?,\n        checkDependencies: (List<ProxyEntity>) -> Unit,\n        delete: (List<ProxyEntity>) -> Int,\n    ): List<ProxyEntity> {\n        if (profileId == 0L) throw ProfileEditConflict()\n        val current = read(profileId) ?: throw ProfileEditConflict()\n        if (current.id != profileId || current.groupId != groupId) throw ProfileEditConflict()\n        val rows = listOf(current)\n        checkDependencies(rows)\n        if (delete(rows) != 1) throw ProfileEditConflict()\n        return rows\n    }\n\n" + anchor, 1)
             if sources.get(SOURCE + "database/ProfileRemoval.kt") != removal:
                 raise SystemExit("Profile removal differs from reviewed extraction")
             expected = expected[:begin] + "        val removed = ProfileRemoval.remove(ids)" + expected[end:]
@@ -2158,6 +2163,11 @@ def verify_subscription_storage_entry(sources):
             if expected.count(anchor) != 1:
                 raise SystemExit("Missing profile editor move manager anchor")
             expected = expected.replace(anchor, "    internal suspend fun moveEditedProfile(profileId: Long, sourceGroupId: Long, targetGroupId: Long) {\n        val (old, profile) = ProfileEditorPersistence.move(profileId, sourceGroupId, targetGroupId)\n        NieFiggerHub.notifySelectorChanged(listOf(old.groupId, profile.groupId), listOf(profile.id))\n        iterator { onUpdated(profile, false) }\n    }\n\n" + anchor, 1)
+            # 12.10f3b: preserve the common post-commit removal event order.
+            old = "    suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {\n        val removed = ProfileRemoval.remove(ids)\n        if (removed.isEmpty()) return removed"
+            if expected.count(old) != 1:
+                raise SystemExit("Missing historical removal publication anchor")
+            expected = expected.replace(old, "    suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {\n        return publishRemovedProfiles(ProfileRemoval.remove(ids), notifyListeners)\n    }\n\n    internal suspend fun deleteEditedProfile(groupId: Long, profileId: Long) {\n        publishRemovedProfiles(ProfileRemoval.removeBound(profileId, groupId), true)\n    }\n\n    private suspend fun publishRemovedProfiles(removed: List<ProxyEntity>, notifyListeners: Boolean): List<ProxyEntity> {\n        if (removed.isEmpty()) return removed", 1)
         elif relative == "database/GroupManager.kt":
             # 12.8e5a: move distinct clear/single/bulk mutation boundaries, retaining event ownership.
             selection = "            profiles.map { it.id }.also {\n                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L\n            }"
@@ -2452,6 +2462,8 @@ def verify_dao_ownership(sources):
     expected_transactions[new_test_owner] += 1
     # 12.10f2b: fresh-row edit merge under an outer boot lease.
     expected_transactions[(SOURCE + "database/ProfileEditorPersistence.kt", "runInTransaction")] += 2  # save and move
+    # 12.10f3b: one additional editor-bound deletion transaction.
+    expected_transactions[(SOURCE + "database/ProfileRemoval.kt", "runInTransaction")] += 1
     if inventory(sources, tx) != expected_transactions:
         raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
     print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")
@@ -2899,6 +2911,10 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_profile_editor_persistence(expected, sources)
             expected = reconstruct_profile_editor_move(expected)
             expected = reconstruct_profile_editor_actions(expected, sources)
+            old = "                ProfileManager.deleteProfile(confirmed.groupId, confirmed.profileId)"
+            if expected.count(old) != 1:
+                raise SystemExit("Missing confirmed editor deletion anchor")
+            expected = expected.replace(old, "                ProfileManager.deleteEditedProfile(confirmed.groupId, confirmed.profileId)", 1)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)

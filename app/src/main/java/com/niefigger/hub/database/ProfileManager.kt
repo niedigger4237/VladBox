@@ -145,7 +145,14 @@ object ProfileManager {
 
     /** Validate the complete removal set before touching any rows. */
     suspend fun deleteProfiles(ids: List<Long>, notifyListeners: Boolean = true): List<ProxyEntity> {
-        val removed = ProfileRemoval.remove(ids)
+        return publishRemovedProfiles(ProfileRemoval.remove(ids), notifyListeners)
+    }
+
+    internal suspend fun deleteEditedProfile(groupId: Long, profileId: Long) {
+        publishRemovedProfiles(ProfileRemoval.removeBound(profileId, groupId), true)
+    }
+
+    private suspend fun publishRemovedProfiles(removed: List<ProxyEntity>, notifyListeners: Boolean): List<ProxyEntity> {
         if (removed.isEmpty()) return removed
         NieFiggerHub.notifySelectorChanged(removed.map { it.groupId }.distinct(), removed.map { it.id })
         if (notifyListeners) {

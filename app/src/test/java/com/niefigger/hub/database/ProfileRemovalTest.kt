@@ -58,4 +58,53 @@ class ProfileRemovalTest {
             { 9L }, { error("Unrelated selection must survive") })
         assertSame(rows, removed)
     }
+
+    @Test fun boundDeletionUsesFreshRowAndChecksDependenciesBeforeWrite() {
+        val row = ProxyEntity(id = 7, groupId = 2, rx = 99, ping = 20)
+        val calls = mutableListOf<String>()
+        val removed = ProfileRemoval.removeBoundWithinTransaction(7L, 2L,
+            { calls.add("read:$it"); row },
+            { calls.add("guard"); assertSame(row, it.single()) },
+            { calls.add("delete"); assertSame(row, it.single()); 1 })
+        assertSame(row, removed.single())
+        assertEquals(listOf("read:7", "guard", "delete"), calls)
+    }
+
+    @Test fun boundDeletionRejectsMissingMovedOrDifferentIdentity() {
+        for (row in listOf(null, ProxyEntity(id = 7, groupId = 3), ProxyEntity(id = 8, groupId = 2))) {
+            assertTrue(runCatching {
+                ProfileRemoval.removeBoundWithinTransaction(7L, 2L, { row },
+                    { error("unexpected dependency check") }, { error("unexpected delete") })
+            }.exceptionOrNull() is ProfileEditConflict)
+        }
+    }
+
+    @Test fun boundDeletionRejectsNewProfileBeforeAnyRead() {
+        assertTrue(runCatching {
+            ProfileRemoval.removeBoundWithinTransaction(0L, 2L,
+                { error("unexpected read") }, { error("unexpected guard") }, { error("unexpected delete") })
+        }.exceptionOrNull() is ProfileEditConflict)
+    }
+
+    @Test fun boundDeletionPreservesDependencyFailureAndSkipsWrite() {
+        val failure = IllegalArgumentException("referenced profile")
+        assertSame(failure, runCatching {
+            ProfileRemoval.removeBoundWithinTransaction(7L, 2L,
+                { ProxyEntity(id = 7, groupId = 2) }, { throw failure }, { error("unexpected delete") })
+        }.exceptionOrNull())
+    }
+
+    @Test fun boundDeletionRequiresExactlyOneAffectedRowAndPropagatesWriteFailure() {
+        val row = ProxyEntity(id = 7, groupId = 2)
+        for (count in listOf(0, 2)) {
+            assertTrue(runCatching {
+                ProfileRemoval.removeBoundWithinTransaction(7L, 2L, { row }, {}, { count })
+            }.exceptionOrNull() is ProfileEditConflict)
+        }
+        val failure = IllegalStateException("fixture")
+        assertSame(failure, runCatching {
+            ProfileRemoval.removeBoundWithinTransaction(7L, 2L, { row }, {}, { throw failure })
+        }.exceptionOrNull())
+    }
+
 }
