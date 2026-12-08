@@ -3,6 +3,8 @@ package com.niefigger.hub.fmt.wireguard
 import com.esotericsoftware.kryo.io.ByteBufferOutput
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.SnPayload
 import com.niefigger.hub.fmt.parseUniversal
 import com.niefigger.hub.fmt.toUniversalLink
@@ -129,5 +131,106 @@ class WireGuardSnMigrationTest {
             parseUniversal(warp.toUniversalLink()) as WireGuardBean).peers.first().reserved)
         assertEquals(1376, effectiveWireGuardMtu(parseUniversal(awg2.toUniversalLink()) as WireGuardBean))
         assertEquals(2, buildSingBoxEndpointWireguardBean(parseUniversal(multi.toUniversalLink()) as WireGuardBean).peers.size)
+    }
+
+    // Independent expected field inventory for the binary fixtures above.
+    // Compare values, not AbstractBean.equals(), which itself serializes the bean.
+    private fun versionFields(): Map<Int, Map<String, Any>> = linkedMapOf(
+        0 to mapOf("localAddress" to "10.0.0.2/32", "privateKey" to key,
+            "peerPublicKey" to peer, "peerPreSharedKey" to "", "mtu" to 0, "reserved" to "AQL/"),
+        3 to mapOf("awgJc" to 4, "awgJmin" to 40, "awgJmax" to 70,
+            "awgS1" to 12, "awgS2" to 13, "awgS3" to 14, "awgS4" to 32,
+            "awgH1" to "100-110", "awgH2" to "200-210", "awgH3" to "300-310", "awgH4" to "400-410",
+            "awgI1" to "<b 0x01>", "awgI2" to "<b 0x02>", "awgI3" to "<b 0x03>",
+            "awgI4" to "<b 0x04>", "awgI5" to "<b 0x05>"),
+        4 to mapOf("awgHpk" to key, "awgCpa" to "10-20", "awgRekeyAfter" to "120",
+            "awgRekeyTimeout" to "5", "awgRejectAfter" to "180", "awgKeepaliveTimeout" to "10",
+            "awgMaxHandshake" to "90", "awgRandomTrailers" to true, "awgDisableCookies" to true),
+        5 to mapOf("persistentKeepalive" to 0, "system" to true, "workers" to 2, "udpTimeout" to "30s"),
+        6 to mapOf("wgInterfaceName" to "wgfixture", "wgListenPort" to 51822,
+            "wgUdpMapping" to "endpoint_independent", "wgUdpFiltering" to "address_dependent",
+            "wgUdpNatMax" to 128, "wgBuffers" to 32, "wgDisablePauses" to true,
+            "wgAllowedIps" to "10.0.0.0/8", "wgExtraPeers" to extraPeers),
+        7 to mapOf("wgDialer" to dialer)
+    )
+
+    private fun expectedFields(version: Int): Map<String, Any> = buildMap {
+        for ((introduced, fields) in versionFields()) {
+            for ((name, value) in fields) {
+                put(name, if (version >= introduced) value else when (name) {
+                    "persistentKeepalive" -> 25
+                    "wgAllowedIps" -> "0.0.0.0/0, ::/0"
+                    else -> when (value) {
+                        is Int -> 0
+                        is Boolean -> false
+                        else -> ""
+                    }
+                })
+            }
+        }
+    }
+
+    private fun assertStoredFields(version: Int, bean: WireGuardBean) {
+        val expected = expectedFields(version)
+        val fields = WireGuardBean::class.java.declaredFields.filter {
+            java.lang.reflect.Modifier.isPublic(it.modifiers) &&
+                !java.lang.reflect.Modifier.isStatic(it.modifiers)
+        }
+        assertEquals("field inventory", expected.keys, fields.map { it.name }.toSet())
+        for (field in fields) {
+            assertEquals("v$version: ${field.name}", expected[field.name], field.get(bean))
+        }
+        assertEquals("example.org", bean.serverAddress)
+        assertEquals(51820, bean.serverPort.toInt())
+        assertEquals("Legacy WG", bean.name)
+        assertEquals("", bean.customOutboundJson)
+        assertEquals("", bean.customConfigJson)
+    }
+
+    @Test fun historicalBinaryLayoutsPreserveEveryFieldInRoomAndBackupDecoders() {
+        for (version in 0..7) {
+            val bytes = historical(version)
+            assertStoredFields(version, KryoConverters.wireguardDeserialize(bytes))
+            assertStoredFields(version, KryoConverters.deserializeBackup(WireGuardBean(), bytes))
+        }
+    }
+
+    @Test fun currentWriterMatchesIndependentVersionSevenLayout() {
+        val bean = WireGuardBean().apply {
+            initializeDefaultValues()
+            serverAddress = "example.org"
+            serverPort = 51820
+            name = "Legacy WG"
+        }
+        for ((name, value) in expectedFields(7)) {
+            WireGuardBean::class.java.getField(name).set(bean, value)
+        }
+        assertArrayEquals(historical(7), KryoConverters.serialize(bean))
+        assertStoredFields(7, bean.clone())
+    }
+
+    @Test fun fullProfileBackupPreservesAllWireGuardVariantsAndLocalOverrides() {
+        for (version in listOf(0, 3, 4, 5, 6, 7)) {
+            val bean = KryoConverters.deserializeBackup(WireGuardBean(), historical(version))
+            bean.peerPreSharedKey = key
+            bean.customOutboundJson = """{"tag":"fixture"}"""
+            bean.customConfigJson = """{"log":{"level":"warn"}}"""
+            val original = ProxyEntity(id = 71, groupId = 19, userOrder = 8).putBean(bean)
+            val bytes = KryoConverters.serialize(original)
+            val restored = KryoConverters.deserializeBackup(ProxyEntity(), bytes)
+            assertEquals(ProxyEntity.TYPE_WG, restored.type)
+            assertEquals(71L, restored.id)
+            assertEquals(19L, restored.groupId)
+            assertEquals(8L, restored.userOrder)
+            val saved = restored.wgBean!!
+            for (name in expectedFields(version).keys) {
+                val field = WireGuardBean::class.java.getField(name)
+                assertEquals("v$version: $name", field.get(bean), field.get(saved))
+            }
+            assertEquals(bean.name, saved.name)
+            assertEquals(bean.customOutboundJson, saved.customOutboundJson)
+            assertEquals(bean.customConfigJson, saved.customConfigJson)
+            assertArrayEquals(bytes, KryoConverters.serialize(restored))
+        }
     }
 }

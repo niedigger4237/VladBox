@@ -2140,6 +2140,7 @@ def verify_backup_serialization_boundary(sources):
     ref = "ba241ed0637d2835f7d9a5ba6d1e899ddc8d7cf9"
     paths = (
         "app/src/main/java/com/niefigger/hub/fmt/KryoConverters.java",
+        "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java",
         "app/src/main/java/com/niefigger/hub/fmt/Serializable.kt",
         "app/src/main/java/com/niefigger/hub/fmt/AbstractBean.java",
         "app/src/main/java/com/niefigger/hub/fmt/internal/ChainBean.java",
@@ -2153,7 +2154,8 @@ def verify_backup_serialization_boundary(sources):
         if sources.get(path) != git("show", ref + ":" + path):
             raise SystemExit("Backup serialization changed without compatibility review: " + path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",):
+    for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",
+                         "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing backup serialization regression source or trigger: " + path)
     print("Backup serialization baseline and Android JVM regression registration verified")

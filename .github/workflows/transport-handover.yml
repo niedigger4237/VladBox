@@ -211,6 +211,8 @@ on:
       - app/src/main/java/com/niefigger/hub/database/ProxyGroup.kt
       - app/src/main/java/com/niefigger/hub/database/SubscriptionBean.java
       - app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java
+      - app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
