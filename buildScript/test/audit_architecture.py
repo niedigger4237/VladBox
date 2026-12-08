@@ -3253,6 +3253,45 @@ def reconstruct_service_control_publication(expected, sources):
     return expected.replace(old, new, 1)
 
 
+def reconstruct_service_control_preferences(expected, sources):
+    for old, new in (
+        ("    private var active = false\n", "    private var active = false\n    private var preferencesRevision by mutableStateOf(0L)\n"),
+        ("            setContent { HubTheme { ServiceControlScreen(rootMode, snapshot) { finish() } } }", "            setContent {\n                HubTheme {\n                    ServiceControlScreen(rootMode, snapshot, preferencesRevision, ::updateBoolean, ::saveField) { finish() }\n                }\n            }"),
+        ("        DataStore.configurationStore.registerChangeListener(this)\n        refreshMode()", "        DataStore.configurationStore.registerChangeListener(this)\n        preferencesRevision++\n        refreshMode()"),
+        ("        super.onResume()\n        refreshMode()", "        super.onResume()\n        preferencesRevision++\n        refreshMode()"),
+        ("    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {\n        if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }\n    }", "    private fun canEditPreferences(): Boolean = active && !isFinishing && !isDestroyed\n\n    private fun updateBoolean(key: String, value: Boolean, opposite: String?) {\n        if (!canEditPreferences()) return\n        val store = DataStore.configurationStore\n        if (value && opposite != null) store.putBoolean(opposite, false)\n        store.putBoolean(key, value)\n    }\n\n    private fun saveField(key: String, baseline: String, draft: String) {\n        val store = DataStore.configurationStore\n        ServiceControlFieldEdit.commit(baseline, draft, ::canEditPreferences,\n            { store.getString(key).orEmpty() }, { store.putString(key, it) })\n    }\n\n    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {\n        if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }\n        else if (key.startsWith(\"sc\")) runOnUiThread {\n            if (active) preferencesRevision++\n        }\n    }"),
+        ("private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnapshot, close: () -> Unit) {\n    val store = DataStore.configurationStore\n    var revision by remember { mutableStateOf(0) }\n    val serviceState = snapshot.state\n    fun enabled(key: String): Boolean {\n        revision\n        return store.getBoolean(key, false)\n    }\n    val master = enabled(\"scEnabled\")\n    val effectivePolicy by produceState<com.google.gson.JsonObject?>(null, revision, store.observableRevision) {", "private fun ServiceControlScreen(\n    rootMode: Boolean, snapshot: ServiceControlSnapshot, revision: Long,\n    updateBoolean: (String, Boolean, String?) -> Unit,\n    saveField: (String, String, String) -> Unit, close: () -> Unit,\n) {\n    val store = DataStore.configurationStore\n    val serviceState = snapshot.state\n    fun enabled(key: String): Boolean = store.getBoolean(key, false)\n    val master = enabled(\"scEnabled\")\n    val effectivePolicy by produceState<com.google.gson.JsonObject?>(null, revision) {"),
+        ("store.putBoolean(\"scEnabled\", it); revision++", "updateBoolean(\"scEnabled\", it, null)"),
+        ("store.putBoolean(\"scMonitorOnly\", it); revision++", "updateBoolean(\"scMonitorOnly\", it, null)"),
+        ("store.putBoolean(\"scSchedule\", it); revision++", "updateBoolean(\"scSchedule\", it, null)"),
+        ("store.putBoolean(\"scWifi\", it); revision++", "updateBoolean(\"scWifi\", it, null)"),
+        ("store.putBoolean(\"scKeyguard\", it); revision++", "updateBoolean(\"scKeyguard\", it, null)"),
+        ("if (it) store.putBoolean(\"scWifi_$opposite\", false)\n                        store.putBoolean(key, it); revision++", "updateBoolean(key, it, \"scWifi_$opposite\")"),
+        ("store.putBoolean(\"${key}_any\", it); revision++", "updateBoolean(\"${key}_any\", it, null)"),
+        ("if (it) store.putBoolean(opposite, false)\n                        store.putBoolean(key, it); revision++", "updateBoolean(key, it, opposite)"),
+        ("DailyScheduleField(\"scStartCron\", stringResource(R.string.sc_start_cron), active) { revision++ }", "DailyScheduleField(\"scStartCron\", stringResource(R.string.sc_start_cron), active, store.getString(\"scStartCron\").orEmpty()) { baseline, draft ->\n                    saveField(\"scStartCron\", baseline, draft)\n                }"),
+        ("DailyScheduleField(\"scStopCron\", stringResource(R.string.sc_stop_cron), active) { revision++ }", "DailyScheduleField(\"scStopCron\", stringResource(R.string.sc_stop_cron), active, store.getString(\"scStopCron\").orEmpty()) { baseline, draft ->\n                    saveField(\"scStopCron\", baseline, draft)\n                }"),
+        ("ControlField(\"${key}_ssids\", \"SSID\", active, false) { revision++ }", "ControlField(\"${key}_ssids\", \"SSID\", active, false, store.getString(\"${key}_ssids\").orEmpty()) { baseline, draft ->\n                            saveField(\"${key}_ssids\", baseline, draft)\n                        }"),
+        ("ControlField(\"${key}_bssids\", \"BSSID\", active, false) { revision++ }", "ControlField(\"${key}_bssids\", \"BSSID\", active, false, store.getString(\"${key}_bssids\").orEmpty()) { baseline, draft ->\n                            saveField(\"${key}_bssids\", baseline, draft)\n                        }"),
+        ("private fun ControlField(key: String, title: String, enabled: Boolean, cron: Boolean, onSaved: () -> Unit = {}) {\n    val store = DataStore.configurationStore\n    var value by remember(key) { mutableStateOf(store.getString(key) ?: \"\") }\n    var draft by remember(key) { mutableStateOf(value) }\n    var editing by remember { mutableStateOf(false) }", "private fun ControlField(\n    key: String, title: String, enabled: Boolean, cron: Boolean, value: String,\n    save: (String, String) -> Unit,\n) {\n    var draft by remember(key, value, enabled) { mutableStateOf(value) }\n    var editing by remember(key, value, enabled) { mutableStateOf(false) }"),
+        ("    if (editing) {\n        val valid = when {", "    if (editing && enabled) {\n        val valid = when {"),
+        ("                store.putString(key, draft.trim()); value = draft.trim(); editing = false; onSaved()", "                save(value, draft)\n                editing = false"),
+        ("private fun DailyScheduleField(key: String, title: String, enabled: Boolean, onSaved: () -> Unit) {\n    val store = DataStore.configurationStore\n    var value by remember(key) { mutableStateOf(store.getString(key).orEmpty()) }", "private fun DailyScheduleField(\n    key: String, title: String, enabled: Boolean, value: String,\n    save: (String, String) -> Unit,\n) {"),
+        ("    var picking by rememberSaveable { mutableStateOf(false) }", "    var picking by rememberSaveable(key) { mutableStateOf<String?>(null) }\n    LaunchedEffect(value, enabled) {\n        if (!enabled || picking != value) picking = null\n    }"),
+        ("FilledTonalButton(onClick = { picking = true }, enabled = enabled", "FilledTonalButton(onClick = { picking = value }, enabled = enabled"),
+        ("    androidx.compose.runtime.key(value) {\n        ControlField(key, stringResource(R.string.sc_ui_advanced_cron), enabled, true) {\n            value = store.getString(key).orEmpty()\n            onSaved()\n        }\n    }\n    if (picking) {", "    ControlField(key, stringResource(R.string.sc_ui_advanced_cron), enabled, true, value, save)\n    val baseline = picking\n    if (enabled && baseline != null && baseline == value) {"),
+        ("AlertDialog(onDismissRequest = { picking = false },", "AlertDialog(onDismissRequest = { picking = null },"),
+        ("                store.putString(key, \"${state.minute} ${state.hour} * * *\")\n                value = store.getString(key).orEmpty()\n                picking = false\n                onSaved()", "                save(baseline, \"${state.minute} ${state.hour} * * *\")\n                picking = null"),
+        ("dismissButton = { TextButton(onClick = { picking = false })", "dismissButton = { TextButton(onClick = { picking = null })"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing Service Control preference anchor: " + old[:80])
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread compare-before-write for a field dialog; not a storage transaction. */\ninternal object ServiceControlFieldEdit {\n    fun commit(\n        baseline: String, draft: String, allowed: () -> Boolean,\n        read: () -> String, write: (String) -> Unit,\n    ): Boolean {\n        if (!allowed() || read() != baseline) return false\n        write(draft.trim())\n        return true\n    }\n}\n":
+        raise SystemExit("Service Control field policy differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3306,6 +3345,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_dns_rule_session(expected, sources)
         elif relative == "ui/ServiceControlActivity.kt":
             expected = reconstruct_service_control_publication(expected, sources)
+            expected = reconstruct_service_control_preferences(expected, sources)
         elif relative == "ui/BackupFragment.kt":
             expected = reconstruct_backup_export_state(expected, sources)
             expected = reconstruct_backup_import_state(expected, sources)
@@ -3355,7 +3395,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorSessionTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)

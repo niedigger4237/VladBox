@@ -48,13 +48,18 @@ class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeList
     private var connection: HubConnection? = null
     private var snapshotJob: Job? = null
     private var active = false
+    private var preferencesRevision by mutableStateOf(0L)
     private var rootMode by mutableStateOf(false)
     private var snapshot by mutableStateOf(ServiceControlSnapshot.EMPTY)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(ComposeView(this).apply {
-            setContent { HubTheme { ServiceControlScreen(rootMode, snapshot) { finish() } } }
+            setContent {
+                HubTheme {
+                    ServiceControlScreen(rootMode, snapshot, preferencesRevision, ::updateBoolean, ::saveField) { finish() }
+                }
+            }
         })
     }
 
@@ -62,11 +67,13 @@ class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeList
         super.onStart()
         active = true
         DataStore.configurationStore.registerChangeListener(this)
+        preferencesRevision++
         refreshMode()
     }
 
     override fun onResume() {
         super.onResume()
+        preferencesRevision++
         refreshMode()
     }
 
@@ -135,8 +142,26 @@ class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeList
         active && connection === source && !isFinishing && !isDestroyed &&
             isRootServiceControlMode(DataStore.serviceMode)
 
+    private fun canEditPreferences(): Boolean = active && !isFinishing && !isDestroyed
+
+    private fun updateBoolean(key: String, value: Boolean, opposite: String?) {
+        if (!canEditPreferences()) return
+        val store = DataStore.configurationStore
+        if (value && opposite != null) store.putBoolean(opposite, false)
+        store.putBoolean(key, value)
+    }
+
+    private fun saveField(key: String, baseline: String, draft: String) {
+        val store = DataStore.configurationStore
+        ServiceControlFieldEdit.commit(baseline, draft, ::canEditPreferences,
+            { store.getString(key).orEmpty() }, { store.putString(key, it) })
+    }
+
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }
+        else if (key.startsWith("sc")) runOnUiThread {
+            if (active) preferencesRevision++
+        }
     }
 }
 
@@ -146,16 +171,16 @@ private fun isRootServiceControlMode(mode: String) = mode in listOf(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnapshot, close: () -> Unit) {
+private fun ServiceControlScreen(
+    rootMode: Boolean, snapshot: ServiceControlSnapshot, revision: Long,
+    updateBoolean: (String, Boolean, String?) -> Unit,
+    saveField: (String, String, String) -> Unit, close: () -> Unit,
+) {
     val store = DataStore.configurationStore
-    var revision by remember { mutableStateOf(0) }
     val serviceState = snapshot.state
-    fun enabled(key: String): Boolean {
-        revision
-        return store.getBoolean(key, false)
-    }
+    fun enabled(key: String): Boolean = store.getBoolean(key, false)
     val master = enabled("scEnabled")
-    val effectivePolicy by produceState<com.google.gson.JsonObject?>(null, revision, store.observableRevision) {
+    val effectivePolicy by produceState<com.google.gson.JsonObject?>(null, revision) {
         value = withContext(Dispatchers.IO) { ServiceControl.toJson() }
     }
     var page by rememberSaveable { mutableStateOf("home") }
@@ -207,11 +232,11 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
             if (!rootMode) ControlCard { Text(stringResource(R.string.sc_ui_root_only), style = MaterialTheme.typography.bodyMedium) }
             ControlCard {
                 ControlSwitch(stringResource(R.string.sc_enable), master, true, stringResource(R.string.sc_enable_sum)) {
-                    store.putBoolean("scEnabled", it); revision++
+                    updateBoolean("scEnabled", it, null)
                 }
                 val hasStart = effectivePolicy?.let(ServiceControl::hasStartRule) == true
                 ControlSwitch(stringResource(R.string.sc_monitor_only), enabled("scMonitorOnly"), master && (hasStart || enabled("scMonitorOnly")), stringResource(R.string.sc_monitor_only_sum)) {
-                    store.putBoolean("scMonitorOnly", it); revision++
+                    updateBoolean("scMonitorOnly", it, null)
                 }
             }
             Text(stringResource(R.string.sc_ui_automation), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
@@ -222,18 +247,22 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
             if (page == "schedule") ControlCard {
                 Text(stringResource(R.string.sc_schedule), style = MaterialTheme.typography.titleLarge)
                 ControlSwitch(stringResource(R.string.sc_schedule_enable), enabled("scSchedule"), master) {
-                    store.putBoolean("scSchedule", it); revision++
+                    updateBoolean("scSchedule", it, null)
                 }
                 val active = master && enabled("scSchedule")
-                DailyScheduleField("scStartCron", stringResource(R.string.sc_start_cron), active) { revision++ }
+                DailyScheduleField("scStartCron", stringResource(R.string.sc_start_cron), active, store.getString("scStartCron").orEmpty()) { baseline, draft ->
+                    saveField("scStartCron", baseline, draft)
+                }
                 HorizontalDivider()
-                DailyScheduleField("scStopCron", stringResource(R.string.sc_stop_cron), active) { revision++ }
+                DailyScheduleField("scStopCron", stringResource(R.string.sc_stop_cron), active, store.getString("scStopCron").orEmpty()) { baseline, draft ->
+                    saveField("scStopCron", baseline, draft)
+                }
                 Text(stringResource(R.string.sc_cron_sum), style = MaterialTheme.typography.bodySmall)
             }
             if (page == "wifi") ControlCard {
                 Text("Wi-Fi", style = MaterialTheme.typography.titleLarge)
                 ControlSwitch(stringResource(R.string.sc_wifi_enable), enabled("scWifi"), master, stringResource(R.string.sc_wifi_sum)) {
-                    store.putBoolean("scWifi", it); revision++
+                    updateBoolean("scWifi", it, null)
                 }
                 val active = master && enabled("scWifi")
                 val rules = listOf(
@@ -246,16 +275,19 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
                     HorizontalDivider()
                     val key = "scWifi_$name"
                     ControlSwitch(stringResource(title), enabled(key), active) {
-                        if (it) store.putBoolean("scWifi_$opposite", false)
-                        store.putBoolean(key, it); revision++
+                        updateBoolean(key, it, "scWifi_$opposite")
                     }
                     if (enabled(key)) {
                         ControlSwitch(stringResource(R.string.sc_any_wifi), enabled("${key}_any"), active, stringResource(R.string.sc_any_wifi_sum)) {
-                            store.putBoolean("${key}_any", it); revision++
+                            updateBoolean("${key}_any", it, null)
                         }
                         if (!enabled("${key}_any")) {
-                        ControlField("${key}_ssids", "SSID", active, false) { revision++ }
-                        ControlField("${key}_bssids", "BSSID", active, false) { revision++ }
+                        ControlField("${key}_ssids", "SSID", active, false, store.getString("${key}_ssids").orEmpty()) { baseline, draft ->
+                            saveField("${key}_ssids", baseline, draft)
+                        }
+                        ControlField("${key}_bssids", "BSSID", active, false, store.getString("${key}_bssids").orEmpty()) { baseline, draft ->
+                            saveField("${key}_bssids", baseline, draft)
+                        }
                         Text(stringResource(R.string.sc_ids_hint), style = MaterialTheme.typography.bodySmall)
                         }
                     }
@@ -264,7 +296,7 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
             if (page == "keyguard" && Build.VERSION.SDK_INT >= 33) ControlCard {
                 Text(stringResource(R.string.sc_keyguard), style = MaterialTheme.typography.titleLarge)
                 ControlSwitch(stringResource(R.string.sc_keyguard_enable), enabled("scKeyguard"), master, stringResource(R.string.sc_keyguard_sum)) {
-                    store.putBoolean("scKeyguard", it); revision++
+                    updateBoolean("scKeyguard", it, null)
                 }
                 val active = master && enabled("scKeyguard")
                 listOf(
@@ -274,8 +306,7 @@ private fun ServiceControlScreen(rootMode: Boolean, snapshot: ServiceControlSnap
                     Triple("scUnlockStop", "scUnlockStart", R.string.sc_unlock_stop)
                 ).forEach { (key, opposite, title) ->
                     ControlSwitch(stringResource(title), enabled(key), active) {
-                        if (it) store.putBoolean(opposite, false)
-                        store.putBoolean(key, it); revision++
+                        updateBoolean(key, it, opposite)
                     }
                 }
             }
@@ -304,15 +335,16 @@ private fun ControlSwitch(title: String, checked: Boolean, enabled: Boolean, sum
 }
 
 @Composable
-private fun ControlField(key: String, title: String, enabled: Boolean, cron: Boolean, onSaved: () -> Unit = {}) {
-    val store = DataStore.configurationStore
-    var value by remember(key) { mutableStateOf(store.getString(key) ?: "") }
-    var draft by remember(key) { mutableStateOf(value) }
-    var editing by remember { mutableStateOf(false) }
+private fun ControlField(
+    key: String, title: String, enabled: Boolean, cron: Boolean, value: String,
+    save: (String, String) -> Unit,
+) {
+    var draft by remember(key, value, enabled) { mutableStateOf(value) }
+    var editing by remember(key, value, enabled) { mutableStateOf(false) }
     OutlinedButton(onClick = { draft = value; editing = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(if (value.isBlank()) title else "$title: $value")
     }
-    if (editing) {
+    if (editing && enabled) {
         val valid = when {
             cron -> draft.isBlank() || parseServiceCron(draft) is ServiceCronParseResult.Valid
             key.endsWith("_ssids") -> validServiceControlSsids(draft)
@@ -328,7 +360,8 @@ private fun ControlField(key: String, title: String, enabled: Boolean, cron: Boo
             text = { OutlinedTextField(value = draft, onValueChange = { draft = it }, isError = !valid,
                 singleLine = cron, supportingText = { if (!valid) Text(stringResource(error)) }, modifier = Modifier.fillMaxWidth()) },
             confirmButton = { TextButton(enabled = valid, onClick = {
-                store.putString(key, draft.trim()); value = draft.trim(); editing = false; onSaved()
+                save(value, draft)
+                editing = false
             }) { Text(stringResource(android.R.string.ok)) } },
             dismissButton = { TextButton(onClick = { editing = false }) { Text(stringResource(android.R.string.cancel)) } })
     }
@@ -358,38 +391,36 @@ private fun ControlDestination(icon: ImageVector, title: String, description: St
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DailyScheduleField(key: String, title: String, enabled: Boolean, onSaved: () -> Unit) {
-    val store = DataStore.configurationStore
-    var value by remember(key) { mutableStateOf(store.getString(key).orEmpty()) }
+private fun DailyScheduleField(
+    key: String, title: String, enabled: Boolean, value: String,
+    save: (String, String) -> Unit,
+) {
     val fields = value.trim().split(Regex("\\s+"))
     val minute = fields.getOrNull(0)?.toIntOrNull()
     val hour = fields.getOrNull(1)?.toIntOrNull()
     val daily = fields.size == 5 && fields.drop(2).all { it == "*" } &&
         minute != null && minute in 0..59 && hour != null && hour in 0..23
-    var picking by rememberSaveable { mutableStateOf(false) }
+    var picking by rememberSaveable(key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(value, enabled) {
+        if (!enabled || picking != value) picking = null
+    }
     val time = if (daily) java.lang.String.format(java.util.Locale.ROOT, "%02d:%02d", hour, minute) else null
     Text(title, style = MaterialTheme.typography.titleMedium)
-    FilledTonalButton(onClick = { picking = true }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+    FilledTonalButton(onClick = { picking = value }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(time?.let { stringResource(R.string.sc_ui_daily_time, it) } ?: if (value.isBlank()) stringResource(R.string.sc_ui_choose_time) else stringResource(R.string.sc_ui_replace_schedule))
     }
-    androidx.compose.runtime.key(value) {
-        ControlField(key, stringResource(R.string.sc_ui_advanced_cron), enabled, true) {
-            value = store.getString(key).orEmpty()
-            onSaved()
-        }
-    }
-    if (picking) {
+    ControlField(key, stringResource(R.string.sc_ui_advanced_cron), enabled, true, value, save)
+    val baseline = picking
+    if (enabled && baseline != null && baseline == value) {
         val state = rememberTimePickerState(initialHour = if (daily) hour!! else 8,
             initialMinute = if (daily) minute!! else 0, is24Hour = true)
-        AlertDialog(onDismissRequest = { picking = false },
+        AlertDialog(onDismissRequest = { picking = null },
             title = { Text(title) },
             text = { TimeInput(state = state) },
             confirmButton = { TextButton(onClick = {
-                store.putString(key, "${state.minute} ${state.hour} * * *")
-                value = store.getString(key).orEmpty()
-                picking = false
-                onSaved()
+                save(baseline, "${state.minute} ${state.hour} * * *")
+                picking = null
             }) { Text(stringResource(android.R.string.ok)) } },
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(android.R.string.cancel)) } })
+            dismissButton = { TextButton(onClick = { picking = null }) { Text(stringResource(android.R.string.cancel)) } })
     }
 }
