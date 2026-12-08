@@ -523,6 +523,9 @@ data class ProxyEntity(
         @Query("UPDATE proxy_entities SET rx = rx + :rxDelta, tx = tx + :txDelta WHERE id = :id")
         fun addTraffic(id: Long, rxDelta: Long, txDelta: Long): Int
 
+        @Query("UPDATE proxy_entities SET userOrder = :order WHERE id = :id AND groupId = :groupId")
+        fun updateUserOrder(id: Long, groupId: Long, order: Long): Int
+
         @Update
         fun updateProxy(proxy: ProxyEntity): Int
 

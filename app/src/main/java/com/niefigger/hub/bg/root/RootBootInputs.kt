@@ -87,6 +87,9 @@ internal object RootBootInputs {
             override fun deleteByGroup(groupId: LongArray) = change { delegate.deleteByGroup(groupId) }
             override fun deleteProxy(proxy: ProxyEntity) = change { delegate.deleteProxy(proxy) }
             override fun deleteProxy(proxies: List<ProxyEntity>) = change { delegate.deleteProxy(proxies) }
+            // Profile order participates in boot inputs; invalidate before any write.
+            override fun updateUserOrder(id: Long, groupId: Long, order: Long): Int =
+                change { delegate.updateUserOrder(id, groupId, order) }
             override fun updateProxy(proxy: ProxyEntity): Int =
                 store.changeIf({ !sameProfile(delegate.getById(proxy.id), proxy) }) {
                     delegate.updateProxy(proxy)
@@ -112,6 +115,9 @@ internal object RootBootInputs {
             override fun deleteGroup(group: ProxyGroup) = change { delegate.deleteGroup(group) }
             override fun deleteGroup(groupList: List<ProxyGroup>) = change { delegate.deleteGroup(groupList) }
             override fun createGroup(group: ProxyGroup) = change { delegate.createGroup(group) }
+            // Group display order is not a boot input, but retain a pending lease.
+            override fun updateUserOrder(id: Long, order: Long): Int =
+                fenceTransaction { delegate.updateUserOrder(id, order) }
             override fun updateGroup(group: ProxyGroup) {
                 store.changeIf({ !sameGroup(delegate.getById(group.id), group) }) {
                     delegate.updateGroup(group)

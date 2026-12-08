@@ -106,6 +106,60 @@ def verify_core_boundary(sources):
 
 
 
+def reconstruct_order_only_dao(expected, path):
+    """12.10e3b: approve only new order SQL signatures and their ROOT wrappers."""
+    if path == SOURCE + "database/ProxyEntity.kt":
+        mappings = (
+            ("        @Update\n        fun updateProxy(proxy: ProxyEntity): Int", "        @Query(\"UPDATE proxy_entities SET userOrder = :order WHERE id = :id AND groupId = :groupId\")\n        fun updateUserOrder(id: Long, groupId: Long, order: Long): Int\n\n        @Update\n        fun updateProxy(proxy: ProxyEntity): Int"),
+        )
+    elif path == SOURCE + "database/ProxyGroup.kt":
+        mappings = (
+            ("        @Update\n        fun updateGroup(group: ProxyGroup)", "        @Query(\"UPDATE proxy_groups SET userOrder = :order WHERE id = :id\")\n        fun updateUserOrder(id: Long, order: Long): Int\n\n        @Update\n        fun updateGroup(group: ProxyGroup)"),
+        )
+    elif path == SOURCE + "bg/root/RootBootInputs.kt":
+        mappings = (
+            ("            override fun updateProxy(proxy: ProxyEntity): Int =", "            // Profile order participates in boot inputs; invalidate before any write.\n            override fun updateUserOrder(id: Long, groupId: Long, order: Long): Int =\n                change { delegate.updateUserOrder(id, groupId, order) }\n            override fun updateProxy(proxy: ProxyEntity): Int ="),
+            ("            override fun updateGroup(group: ProxyGroup) {", "            // Group display order is not a boot input, but retain a pending lease.\n            override fun updateUserOrder(id: Long, order: Long): Int =\n                fenceTransaction { delegate.updateUserOrder(id, order) }\n            override fun updateGroup(group: ProxyGroup) {"),
+        )
+    else:
+        return expected
+    for old, new in mappings:
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical order-only DAO anchor: " + path)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_order_only_sql(sources):
+    """Host SQLite fixture using actual annotated SQL; not a Room/device test."""
+    import sqlite3
+    cases = (
+        ("database/ProxyEntity.kt", "UPDATE proxy_entities SET userOrder = :order WHERE id = :id AND groupId = :groupId"),
+        ("database/ProxyGroup.kt", "UPDATE proxy_groups SET userOrder = :order WHERE id = :id"),
+    )
+    with sqlite3.connect(":memory:") as db:
+        db.execute("CREATE TABLE proxy_entities(id INTEGER PRIMARY KEY, groupId INTEGER, userOrder INTEGER, rx INTEGER, tx INTEGER, status INTEGER, ping INTEGER, error TEXT, bean TEXT)")
+        db.execute("CREATE TABLE proxy_groups(id INTEGER PRIMARY KEY, userOrder INTEGER, name TEXT, subscription TEXT, isSelector INTEGER)")
+        db.execute("INSERT INTO proxy_entities VALUES (7, 2, 4, 999, 888, 1, 77, 'error', 'new bean')")
+        db.execute("INSERT INTO proxy_groups VALUES (9, 8, 'new name', 'new subscription', 1)")
+        for relative, expected in cases:
+            source = sources[SOURCE + relative]
+            queries = re.findall(r'@Query\("([^"\n]+)"\)\s+fun updateUserOrder\(', source)
+            if queries != [expected]:
+                raise SystemExit("Unexpected order-only SQL: " + relative)
+            sql = queries[0]
+            if relative.endswith("ProxyEntity.kt"):
+                assert db.execute(sql, {"id": 7, "groupId": 3, "order": 100}).rowcount == 0
+                assert db.execute(sql, {"id": 99, "groupId": 2, "order": 100}).rowcount == 0
+                assert db.execute(sql, {"id": 7, "groupId": 2, "order": 10}).rowcount == 1
+                assert db.execute("SELECT * FROM proxy_entities").fetchone() == (7, 2, 10, 999, 888, 1, 77, "error", "new bean")
+            else:
+                assert db.execute(sql, {"id": 99, "order": 100}).rowcount == 0
+                assert db.execute(sql, {"id": 9, "order": 11}).rowcount == 1
+                assert db.execute("SELECT * FROM proxy_groups").fetchone() == (9, 11, "new name", "new subscription", 1)
+    print("Order-only SQL verified: stale group/missing rows ignored; profile metadata and group settings preserved")
+
+
 def verify_profile_editor_boundary(sources):
     """Preserve the tested entity and editor mapping except for the UI extraction."""
     entity_path = SOURCE + "database/ProxyEntity.kt"
@@ -126,6 +180,7 @@ def verify_profile_editor_boundary(sources):
         if expected.count(line) != 1:
             raise SystemExit("Unexpected baseline editor import: " + name)
         expected = expected.replace(line, "")
+    expected = reconstruct_order_only_dao(expected, entity_path)
     entity = sources[entity_path]
     if entity != expected:
         raise SystemExit("ProxyEntity changed beyond reviewed editor extraction")
@@ -1094,6 +1149,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = git("show", checkpoint + ":" + path)
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
+        expected = reconstruct_order_only_dao(expected, path)
         if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
@@ -2144,6 +2200,7 @@ def verify_subscription_storage_entry(sources):
                 raise SystemExit("Backup preference merge differs from reviewed extraction")
             expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
             expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
+        expected = reconstruct_order_only_dao(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2226,7 +2283,8 @@ def verify_backup_serialization_boundary(sources):
         "app/src/main/java/com/niefigger/hub/database/SubscriptionBean.java",
     )
     for path in paths:
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = reconstruct_order_only_dao(git("show", ref + ":" + path), path)
+        if sources.get(path) != expected:
             raise SystemExit("Backup serialization changed without compatibility review: " + path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",
@@ -2437,9 +2495,10 @@ def verify_data_access_checkpoint(sources):
     for relative in ("database/HubDatabase.kt", "database/preference/PublicDatabase.kt",
                      "TempDatabase.kt", "bg/root/RootBootInputs.kt"):
         path = SOURCE + relative
-        if sources[path] != git("show", "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8:" + path):
+        expected = reconstruct_order_only_dao(git("show", "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8:" + path), path)
+        if sources[path] != expected:
             raise SystemExit("Database owner or boot wrapper changed during data access refactor: " + path)
-    print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and boot wrappers unchanged")
+    print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and reviewed order-only boot wrapper additions verified")
 
 
 def reconstruct_connection_reducer(expected, sources):
@@ -2546,6 +2605,12 @@ def reconstruct_profile_group_list_persistence(expected, relative, sources):
         if helper.count(old) != 1:
             raise SystemExit("Missing historical list persistence anchor")
         helper = helper.replace(old, new, 1)
+    # 12.10e3b: replace full-row writes with precisely scoped SQL calls.
+    old = "    fun saveProfileOrder(updated: MutableMap<Long, ProxyEntity>) =\n        savePendingOrder(updated) { HubDatabase.proxyDao.updateProxy(it) }\n\n    fun saveGroupOrder(updated: MutableMap<Long, ProxyGroup>) =\n        savePendingOrder(updated) { HubDatabase.groupDao.updateGroup(it) }"
+    new = "    fun saveProfileOrder(updated: MutableMap<Long, ProxyEntity>) =\n        writeProfileOrder(updated) { id, groupId, order -> HubDatabase.proxyDao.updateUserOrder(id, groupId, order) }\n\n    fun saveGroupOrder(updated: MutableMap<Long, ProxyGroup>) =\n        writeGroupOrder(updated) { id, order -> HubDatabase.groupDao.updateUserOrder(id, order) }\n\n    internal fun writeProfileOrder(updated: MutableMap<Long, ProxyEntity>, write: (Long, Long, Long) -> Unit) =\n        savePendingOrder(updated) { write(it.id, it.groupId, it.userOrder) }\n\n    internal fun writeGroupOrder(updated: MutableMap<Long, ProxyGroup>, write: (Long, Long) -> Unit) =\n        savePendingOrder(updated) { write(it.id, it.userOrder) }"
+    if helper.count(old) != 1:
+        raise SystemExit("Missing historical full-row order write anchor")
+    helper = helper.replace(old, new, 1)
     if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt") != helper:
         raise SystemExit("Profile/group list persistence differs from reviewed implementation")
     return expected
@@ -2718,6 +2783,7 @@ def main():
     verify_data_access_entry(sources)
     report_string_set_consumers(sources)
     verify_dao_ownership(sources)
+    verify_order_only_sql(sources)
     verify_data_access_checkpoint(sources)
     verify_ui_entry_checkpoint(sources)
     current = measure(sources)
