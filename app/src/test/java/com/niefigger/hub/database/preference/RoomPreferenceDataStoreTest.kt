@@ -1,6 +1,7 @@
 package com.niefigger.hub.database.preference
 
 import androidx.preference.PreferenceDataStore
+import com.niefigger.hub.ktx.*
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*
@@ -163,5 +164,83 @@ class RoomPreferenceDataStoreTest {
         assertEquals(1, delivered)
         assertEquals("b", dao.rows["a"]!!.string)
         assertEquals(1L, store.observableRevision)
+    }
+
+    @Test fun delegatedDefaultsAreEvaluatedOnEveryReadBeforeDaoAccess() {
+        val dao = FakeDao()
+        val store = RoomPreferenceDataStore(dao)
+        var selected by store.long("selected") {
+            dao.calls.add("default")
+            7L
+        }
+        assertEquals(7L, selected)
+        assertEquals(listOf("default", "get:selected"), dao.calls)
+        selected = 91L
+        dao.calls.clear()
+        assertEquals(91L, selected)
+        assertEquals(listOf("default", "get:selected"), dao.calls)
+        assertEquals(KeyValuePair.TYPE_LONG, dao.rows["selected"]!!.valueType)
+    }
+
+    @Test fun numericStringDelegatesPreserveFallbackAndRawEncoding() {
+        val dao = FakeDao()
+        val store = RoomPreferenceDataStore(dao)
+        var normal by store.stringToInt("normal") { 17 }
+        var optional by store.stringToIntIfExists("optional") { 23 }
+        var wide by store.stringToLong("wide") { 31L }
+        assertEquals(17, normal)
+        assertEquals(23, optional)
+        assertEquals(31L, wide)
+        store.putString("normal", "2147483648")
+        store.putString("wide", "9223372036854775808")
+        assertEquals(17, normal)
+        assertEquals(31L, wide)
+        normal = -1
+        optional = 0
+        wide = Long.MIN_VALUE
+        assertEquals("-1", dao.rows["normal"]!!.string)
+        assertEquals("", dao.rows["optional"]!!.string)
+        assertEquals(Long.MIN_VALUE.toString(), dao.rows["wide"]!!.string)
+        assertEquals(23, optional)
+        optional = 42
+        assertEquals("42", dao.rows["optional"]!!.string)
+        assertEquals(42, optional)
+        optional = -5
+        assertEquals("", dao.rows["optional"]!!.string)
+    }
+
+    @Test fun typedDelegatesKeepLegacyIntReadAndModernLongWrite() {
+        val dao = FakeDao()
+        val store = RoomPreferenceDataStore(dao)
+        @Suppress("DEPRECATION")
+        val old = KeyValuePair("count").put(-123)
+        dao.rows["count"] = old
+        var count by store.int("count") { 9 }
+        var flag by store.boolean("flag") { true }
+        var name by store.string("name") { "default" }
+        assertEquals(-123, count)
+        assertTrue(flag)
+        assertEquals("default", name)
+        count = 4
+        flag = false
+        name = "тест"
+        assertEquals(KeyValuePair.TYPE_LONG, dao.rows["count"]!!.valueType)
+        assertEquals(4L, dao.rows["count"]!!.long!!)
+        assertFalse(flag)
+        assertEquals("тест", name)
+        store.putString("count", "bad-type")
+        assertEquals(9, count)
+    }
+
+    @Test fun preferenceProxyNullGetterAndDefaultFailurePropagate() {
+        var read = 0
+        val owner = object {
+            val missing by PreferenceProxy<String>("missing", { "fallback" }, { _, _ -> null }, { _, _ -> })
+            val failing by PreferenceProxy("failing", { error("default failure") },
+                { _: String, _: String -> read++; "value" }, { _: String, _: String -> })
+        }
+        assertTrue(runCatching { owner.missing }.exceptionOrNull() is NullPointerException)
+        assertEquals("default failure", runCatching { owner.failing }.exceptionOrNull()?.message)
+        assertEquals(0, read)
     }
 }

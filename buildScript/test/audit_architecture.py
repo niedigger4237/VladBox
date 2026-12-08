@@ -2288,6 +2288,23 @@ def reconstruct_preference_observers(expected, sources):
     return expected
 
 
+def report_string_set_consumers(sources):
+    """Diagnostic lexical inventory; reflective/framework calls may not be visible."""
+    pattern = re.compile(r"\b(?:putStringSet|getStringSet|stringSet|TYPE_STRING_SET|MultiSelectListPreference)\b")
+    matches = 0
+    for path, source in sorted(sources.items()):
+        for number, line in enumerate(source.splitlines(), 1):
+            if pattern.search(line):
+                matches += 1
+                print("STRING_SET_REFERENCE", path, number, line.strip())
+    for path in sorted((ROOT / "app/src/main/res").rglob("*.xml")):
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if pattern.search(line):
+                matches += 1
+                print("STRING_SET_REFERENCE", path.relative_to(ROOT), number, line.strip())
+    print("StringSet lexical inventory:", matches, "references; not a resolved call graph")
+
+
 def verify_data_access_entry(sources):
     """12.9a: freeze preference/storage entry until each extraction is reviewed."""
     ref = "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8"
@@ -2313,7 +2330,8 @@ def verify_data_access_entry(sources):
             raise SystemExit("Missing data access regression trigger: " + path)
     for path in ("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt", "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt", "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt",
+                 "app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing group selection regression source or trigger: " + path)
     print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings/observer extraction")
@@ -2373,6 +2391,7 @@ def main():
     verify_backup_serialization_boundary(sources)
     verify_backup_storage_checkpoint(sources)
     verify_data_access_entry(sources)
+    report_string_set_consumers(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
