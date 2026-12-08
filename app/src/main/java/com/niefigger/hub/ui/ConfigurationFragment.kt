@@ -1375,12 +1375,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     return
                 }
                 configurationIdList.clear()
-                val lower = name.lowercase()
-                configurationIdList.addAll(configurationList.filter {
-                    it.value.displayName().lowercase().contains(lower) ||
-                            it.value.displayType().lowercase().contains(lower) ||
-                            it.value.displayAddress().lowercase().contains(lower)
-                }.keys)
+                configurationIdList.addAll(ProfileListPresentationPolicy.filteredIds(
+                    configurationList, name, { it.displayName() }, { it.displayType() }, { it.displayAddress() }
+                ))
                 notifyDataSetChanged()
             }
 
@@ -1517,18 +1514,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun reloadProfiles() {
-                var newProfiles = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
-                when (proxyGroup.order) {
-                    GroupOrder.BY_NAME -> {
-                        newProfiles = newProfiles.sortedBy { it.displayName() }
-
-                    }
-
-                    GroupOrder.BY_DELAY -> {
-                        newProfiles =
-                            newProfiles.sortedBy { if (it.status == 1) it.ping else 114514 }
-                    }
-                }
+                val newProfiles = ProfileListPresentationPolicy.sorted(
+                    HubDatabase.proxyDao.getByGroup(proxyGroup.id), proxyGroup.order,
+                    { it.displayName() }, { it.status }, { it.ping }
+                )
 
                 configurationList.clear()
                 configurationList.putAll(newProfiles.associateBy { it.id })

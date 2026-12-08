@@ -2540,6 +2540,20 @@ def reconstruct_profile_group_list_persistence(expected, relative, sources):
     return expected
 
 
+def reconstruct_configuration_presentation(expected, sources):
+    for old, new in (
+        ("                val lower = name.lowercase()\n                configurationIdList.addAll(configurationList.filter {\n                    it.value.displayName().lowercase().contains(lower) ||\n                            it.value.displayType().lowercase().contains(lower) ||\n                            it.value.displayAddress().lowercase().contains(lower)\n                }.keys)", "                configurationIdList.addAll(ProfileListPresentationPolicy.filteredIds(\n                    configurationList, name, { it.displayName() }, { it.displayType() }, { it.displayAddress() }\n                ))"),
+        ("                var newProfiles = HubDatabase.proxyDao.getByGroup(proxyGroup.id)\n                when (proxyGroup.order) {\n                    GroupOrder.BY_NAME -> {\n                        newProfiles = newProfiles.sortedBy { it.displayName() }\n\n                    }\n\n                    GroupOrder.BY_DELAY -> {\n                        newProfiles =\n                            newProfiles.sortedBy { if (it.status == 1) it.ping else 114514 }\n                    }\n                }", "                val newProfiles = ProfileListPresentationPolicy.sorted(\n                    HubDatabase.proxyDao.getByGroup(proxyGroup.id), proxyGroup.order,\n                    { it.displayName() }, { it.status }, { it.ping }\n                )"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical configuration presentation anchor")
+        expected = expected.replace(old, new, 1)
+    helper = "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.GroupOrder\n\n/** Profile list presentation only; no database, Android view or service ownership. */\ninternal object ProfileListPresentationPolicy {\n    fun <T> filteredIds(\n        profiles: Map<Long, T>, query: String,\n        name: (T) -> String, type: (T) -> String, address: (T) -> String,\n    ): Set<Long> {\n        val lower = query.lowercase()\n        return profiles.filter {\n            name(it.value).lowercase().contains(lower) ||\n                type(it.value).lowercase().contains(lower) ||\n                address(it.value).lowercase().contains(lower)\n        }.keys\n    }\n\n    fun <T> sorted(\n        profiles: List<T>, order: Int,\n        name: (T) -> String, status: (T) -> Int, ping: (T) -> Int,\n    ): List<T> = when (order) {\n        GroupOrder.BY_NAME -> profiles.sortedBy { name(it) }\n        GroupOrder.BY_DELAY -> profiles.sortedBy { if (status(it) == 1) ping(it) else 114514 }\n        else -> profiles\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt") != helper:
+        raise SystemExit("Profile list presentation differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2573,6 +2587,8 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_bound_rule_mutations(expected)
         elif relative in ("ui/ConfigurationFragment.kt", "ui/GroupFragment.kt"):
             expected = reconstruct_profile_group_list_persistence(expected, relative, sources)
+            if relative == "ui/ConfigurationFragment.kt":
+                expected = reconstruct_configuration_presentation(expected, sources)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2581,7 +2597,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt",
                  "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.
