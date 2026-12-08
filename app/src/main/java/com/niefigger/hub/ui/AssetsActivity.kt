@@ -61,6 +61,7 @@ class AssetsActivity : ThemedActivity() {
     lateinit var adapter: AssetAdapter
     lateinit var layout: LayoutAssetsBinding
     lateinit var undoManager: UndoSnackbarManager<File>
+    private val operations = AssetOperationAdmission()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,7 +90,7 @@ class AssetsActivity : ThemedActivity() {
                         onNavigation = { finish() },
                         onBack = { finish() },
                         extraActions = {
-                            IconButton(onClick = { startFilesForResult(importFile, "*/*") }) {
+                            IconButton(onClick = { if (!operations.busy) startFilesForResult(importFile, "*/*") }) {
                                 Icon(painterResource(R.drawable.ic_action_note_add), getString(R.string.action_import_file))
                             }
                             var expanded by remember { mutableStateOf(false) }
@@ -131,31 +132,31 @@ class AssetsActivity : ThemedActivity() {
         undoManager = UndoSnackbarManager(this, adapter)
         ItemTouchHelper(object : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START) {
             override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) =
-                super.getSwipeDirs(recyclerView, viewHolder)
+                if (operations.busy) 0 else super.getSwipeDirs(recyclerView, viewHolder)
             override fun onMove(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder, target: RecyclerView.ViewHolder) = false
             override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
                 val index = viewHolder.bindingAdapterPosition
                 if (index == RecyclerView.NO_POSITION || index !in adapter.assets.indices) return
                 val file = adapter.assets[index]
+                fun restoreRow() {
+                    val current = adapter.assets.indexOf(file)
+                    if (current >= 0) adapter.notifyItemChanged(current)
+                }
+                if (operations.busy) {
+                    restoreRow()
+                    return
+                }
                 MaterialAlertDialogBuilder(this@AssetsActivity)
                     .setTitle("Delete SRS database?")
                     .setMessage("Delete ${file.name}? Rules referencing it may stop working.")
                     .setPositiveButton(android.R.string.ok) { _, _ ->
-                        lifecycleScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    com.niefigger.hub.database.BackupAssets.delete(file.name)
-                                }
-                                snackbar("SRS deleted. Reconnect an active VPN/ROOT session to apply changes.").show()
-                            } catch (e: Exception) {
-                                alert(e.readableMessage).tryToShow()
-                            } finally {
-                                adapter.reloadAssets()
-                            }
-                        }
+                        if (!runSourceOperation {
+                                BackupAssets.delete(file.name)
+                                "SRS deleted. Reconnect an active VPN/ROOT session to apply changes."
+                            }) restoreRow()
                     }
-                    .setNegativeButton(android.R.string.cancel) { _, _ -> adapter.notifyItemChanged(index) }
-                    .setOnCancelListener { adapter.notifyItemChanged(index) }
+                    .setNegativeButton(android.R.string.cancel) { _, _ -> restoreRow() }
+                    .setOnCancelListener { restoreRow() }
                     .show()
             }
         }).attachToRecyclerView(layout.recyclerView)
@@ -171,6 +172,10 @@ class AssetsActivity : ThemedActivity() {
 
     private val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
+            if (operations.busy || isFinishing || isDestroyed) {
+                if (!isFinishing && !isDestroyed) snackbar("Another SRS operation is running. Try importing again.").show()
+                return@registerForActivityResult
+            }
             val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
                 if (cursor.moveToFirst()) cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
                     .takeIf { it >= 0 }?.let(cursor::getString) else null
@@ -179,42 +184,34 @@ class AssetsActivity : ThemedActivity() {
                 alert(getString(R.string.route_not_asset, name)).show()
                 return@registerForActivityResult
             }
-            lifecycleScope.launch {
-                runCatching {
-                    withContext(Dispatchers.IO) {
-                        val target = File(NieFiggerHub.application.externalAssets, name)
-                        val admission = BackupAssets.admission(name)
-                        val temp = File.createTempFile("import-", ".tmp", target.parentFile)
-                        try {
-                            val operation = currentCoroutineContext()
-                            runInterruptible {
-                                val input = contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
-                                input.use { stream ->
-                                    temp.outputStream().use { output ->
-                                        SrsTransfer.copy(stream, output, checkActive = { operation.ensureActive() })
-                                    }
-                                }
-                                SrsCoreValidation.requireValid(temp)
+            runSourceOperation {
+                val target = File(NieFiggerHub.application.externalAssets, name)
+                val admission = BackupAssets.admission(name)
+                val temp = File.createTempFile("import-", ".tmp", target.parentFile)
+                try {
+                    val operation = currentCoroutineContext()
+                    runInterruptible {
+                        val input = contentResolver.openInputStream(uri) ?: error("Cannot open selected file")
+                        input.use { stream ->
+                            temp.outputStream().use { output ->
+                                SrsTransfer.copy(stream, output, checkActive = { operation.ensureActive() })
                             }
-                            com.niefigger.hub.database.BackupAssets.withLock {
-                                operation.ensureActive()
-                                com.niefigger.hub.database.BackupAssets.install(temp, target.name, null, "Custom", admission.ticket)
-                            }
-                        } finally { temp.delete() }
+                        }
+                        SrsCoreValidation.requireValid(temp)
                     }
-                    adapter.reloadAssets()
-                    snackbar("SRS import completed. Reconnect an active VPN/ROOT session if changed.").show()
-                }.onFailure {
-                    if (it is CancellationException) throw it
-                    if (!isFinishing && !isDestroyed) alert(it.readableMessage).tryToShow()
-                }
+                    BackupAssets.withLock {
+                        operation.ensureActive()
+                        BackupAssets.install(temp, target.name, null, "Custom", admission.ticket)
+                    }
+                } finally { temp.delete() }
+                "SRS import completed. Reconnect an active VPN/ROOT session if changed."
             }
         }
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean {
         when (item.itemId) {
-            R.id.action_import_file -> startFilesForResult(importFile, "*/*")
+            R.id.action_import_file -> if (!operations.busy) startFilesForResult(importFile, "*/*")
             R.id.action_geo_custom -> editSources()
             R.id.action_download_rule_sets -> installMissingRunetSets()
             R.id.action_geo_provider -> showProvider()
@@ -226,14 +223,14 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun showProvider() {
-        if (loading) return
+        if (operations.busy) return
         val ids = listOf(0, 5)
         val selected = if (DataStore.rulesProvider == 5) 1 else 0
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.srs_default_provider)
             .setSingleChoiceItems(arrayOf("SagerNet", "RunetFreedom"), selected) { dialog, index ->
                 dialog.dismiss()
-                if (!loading) DataStore.rulesProvider = ids[index]
+                if (!operations.busy) DataStore.rulesProvider = ids[index]
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
@@ -242,7 +239,7 @@ class AssetsActivity : ThemedActivity() {
     private val assetLoading = kotlinx.coroutines.flow.MutableStateFlow(false)
     private val assetQuery = kotlinx.coroutines.flow.MutableStateFlow("")
     private fun editSources() {
-        if (loading) return
+        if (operations.busy) return
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             val pad = (16 * resources.displayMetrics.density).toInt()
@@ -259,7 +256,7 @@ class AssetsActivity : ThemedActivity() {
         MaterialAlertDialogBuilder(this).setTitle(R.string.route_rules_custom)
             .setMessage(R.string.srs_source_hint).setView(box)
             .setPositiveButton(android.R.string.ok) { _, _ ->
-                if (loading) return@setPositiveButton
+                if (operations.busy) return@setPositiveButton
                 DataStore.geoipSrsSource = ip.text.toString().trim()
                 DataStore.geositeSrsSource = site.text.toString().trim()
                 downloadCustomRuleSets()
@@ -267,7 +264,7 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun showOnlineCatalog() {
-        if (loading) return
+        if (operations.busy) return
         lifecycleScope.launch {
             try {
                 val installed = withContext(Dispatchers.IO) {
@@ -277,7 +274,7 @@ class AssetsActivity : ThemedActivity() {
                             .map { it.name }.toSet()
                     }
                 }
-                if (loading || isFinishing || isDestroyed) return@launch
+                if (operations.busy || isFinishing || isDestroyed) return@launch
                 OnlineSrsPicker.show(this@AssetsActivity, installed) { item ->
                     runSourceOperation {
                         val changed = SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)
@@ -329,7 +326,7 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun downloadCustomRuleSets() {
-        if (loading) return
+        if (operations.busy) return
         val sources = listOf(
             "geoip-custom.srs" to DataStore.geoipSrsSource.trim(),
             "geosite-custom.srs" to DataStore.geositeSrsSource.trim()
@@ -338,9 +335,7 @@ class AssetsActivity : ThemedActivity() {
             alert("Enter at least one GeoIP or GeoSite SRS URL first.").tryToShow()
             return
         }
-        loading = true
-        assetLoading.value = true
-        layout.refreshLayout.isRefreshing = true
+        val ticket = beginGlobalOperation() ?: return
         lifecycleScope.launch {
             try {
                 var updated = 0
@@ -363,18 +358,13 @@ class AssetsActivity : ThemedActivity() {
                 adapter.reloadAssets()
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
-                loading = false
-                assetLoading.value = false
-                layout.refreshLayout.isRefreshing = false
+                endGlobalOperation(ticket)
             }
         }
     }
 
-    private fun runSourceOperation(work: suspend () -> String) {
-        if (loading) return
-        loading = true
-        assetLoading.value = true
-        layout.refreshLayout.isRefreshing = true
+    private fun runSourceOperation(work: suspend () -> String): Boolean {
+        val ticket = beginGlobalOperation() ?: return false
         lifecycleScope.launch {
             try {
                 val message = withContext(Dispatchers.IO) { work() }
@@ -388,20 +378,19 @@ class AssetsActivity : ThemedActivity() {
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) { if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow() }
                 finally {
-                    loading = false
-                    assetLoading.value = false
-                    layout.refreshLayout.isRefreshing = false
+                    endGlobalOperation(ticket)
                 }
             }
         }
+        return true
     }
 
     private fun chooseFileSource(file: File) {
-        if (loading || file in updating) return
+        if (operations.busy) return
         lifecycleScope.launch {
             try {
                 val target = withContext(Dispatchers.IO) { BackupAssets.sourceTarget(file.name) }
-                if (loading || isFinishing || isDestroyed) return@launch
+                if (operations.busy || isFinishing || isDestroyed) return@launch
                 val choices = mutableListOf<Pair<String, String?>>()
                 SrsSourcePolicy.candidates(file.name).forEach { choices.add(SrsSourcePolicy.label(it) to it) }
                 if (!SrsSourcePolicy.protectedLocal(file.name)) choices.add("Custom URL" to null)
@@ -466,7 +455,7 @@ class AssetsActivity : ThemedActivity() {
         }
 
     private fun chooseBulkSource() {
-        if (loading) return
+        if (operations.busy) return
         MaterialAlertDialogBuilder(this).setTitle("Assign missing sources")
             .setItems(arrayOf("SagerNet", "RunetFreedom")) { _, index ->
                 val provider = if (index == 0) 0 else 5
@@ -475,7 +464,7 @@ class AssetsActivity : ThemedActivity() {
                         val targets = missingSourceTargets().filter {
                             SrsSourcePolicy.assignmentUrl(provider, it.admission.ticket.name) != null
                         }
-                        if (loading || isFinishing || isDestroyed) return@launch
+                        if (operations.busy || isFinishing || isDestroyed) return@launch
                         if (targets.isEmpty()) { snackbar("No eligible SRS without a source").show(); return@launch }
                         val selected = BooleanArray(targets.size)
                         MaterialAlertDialogBuilder(this@AssetsActivity)
@@ -510,7 +499,7 @@ class AssetsActivity : ThemedActivity() {
     }
 
     private fun detectSources() {
-        if (loading) return
+        if (operations.busy) return
         MaterialAlertDialogBuilder(this).setTitle("Detect missing sources")
             .setMessage("Download provider candidates for comparison. Only a unique matching SHA-256 assigns a source. Installed databases will not be replaced.")
             .setPositiveButton("Detect") { _, _ ->
@@ -557,10 +546,7 @@ class AssetsActivity : ThemedActivity() {
 
     /** Update only files whose original HTTPS download URL is recorded. */
     private fun updateAllInstalledSrs() {
-        if (loading) return
-        loading = true
-        assetLoading.value = true
-        layout.refreshLayout.isRefreshing = true
+        val ticket = beginGlobalOperation() ?: return
         lifecycleScope.launch {
             var updated = 0
             var unchanged = 0
@@ -603,9 +589,7 @@ class AssetsActivity : ThemedActivity() {
                     Logs.w(e)
                     if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
                 } finally {
-                    loading = false
-                    assetLoading.value = false
-                    layout.refreshLayout.isRefreshing = false
+                    endGlobalOperation(ticket)
                 }
             }
         }
@@ -613,13 +597,25 @@ class AssetsActivity : ThemedActivity() {
     private fun reconnectHint(updated: Int): String =
         if (updated > 0) "\nReconnect an active VPN/ROOT session to apply all SRS changes." else ""
 
-    private var loading = false
-
-    private fun loadInstalledSets() {
-        if (loading) return
-        loading = true
+    private fun beginGlobalOperation(): AssetOperationAdmission.Ticket? {
+        if (isFinishing || isDestroyed) return null
+        val ticket = operations.beginExclusive() ?: return null
         assetLoading.value = true
         layout.refreshLayout.isRefreshing = true
+        return ticket
+    }
+
+    private fun endGlobalOperation(ticket: AssetOperationAdmission.Ticket) {
+        if (!operations.finish(ticket)) return
+        assetLoading.value = false
+        layout.refreshLayout.isRefreshing = false
+    }
+
+    private fun loadInstalledSets() {
+        val ticket = beginGlobalOperation() ?: run {
+            if (!operations.exclusiveActive) layout.refreshLayout.isRefreshing = false
+            return
+        }
         lifecycleScope.launch {
             try {
                 // Refresh only; never restore deleted rule sets implicitly.
@@ -630,9 +626,7 @@ class AssetsActivity : ThemedActivity() {
                 Logs.w(e)
                 if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
             } finally {
-                loading = false
-                assetLoading.value = false
-                layout.refreshLayout.isRefreshing = false
+                endGlobalOperation(ticket)
             }
         }
     }
@@ -678,8 +672,6 @@ class AssetsActivity : ThemedActivity() {
         }
     }
 
-    private val updating = mutableSetOf<File>()
-
     inner class AssetHolder(private val binding: LayoutAssetItemBinding) : RecyclerView.ViewHolder(binding.root) {
         fun bind(file: File) {
             val info = adapter.info(file)
@@ -689,10 +681,12 @@ class AssetsActivity : ThemedActivity() {
             } ?: "SRS metadata unavailable"
             com.niefigger.hub.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, info?.bytes ?: 0L),
-                file in updating, info?.canUpdate == true,
+                operations.isUpdating(file.name), info?.canUpdate == true,
                 assignSource = { chooseFileSource(file) }) {
                 val position = bindingAdapterPosition
-                if (loading || position < 0 || !updating.add(file)) return@installAssetTile
+                if (position !in adapter.assets.indices || adapter.assets[position] != file ||
+                    isFinishing || isDestroyed) return@installAssetTile
+                val ticket = operations.beginFile(file.name) ?: return@installAssetTile
                 adapter.notifyItemChanged(position)
                 lifecycleScope.launch {
                     try {
@@ -704,7 +698,7 @@ class AssetsActivity : ThemedActivity() {
                         if (e is CancellationException) throw e
                         if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
                     } finally {
-                        updating.remove(file)
+                        operations.finish(ticket)
                         val index = adapter.assets.indexOf(file)
                         if (index >= 0) adapter.notifyItemChanged(index)
                     }

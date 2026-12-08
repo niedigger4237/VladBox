@@ -134,6 +134,8 @@ on:
       - app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/AssetsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt
+      - app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
