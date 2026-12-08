@@ -4,45 +4,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProfileGroupListPersistenceTest {
-    @Test fun profileDragWritesOriginalRowsInIterationOrderThenClearsPendingMap() {
-        val first = ProxyEntity(id = 7L, groupId = 2L, userOrder = 4L)
-        val second = ProxyEntity(id = 3L, groupId = 2L, userOrder = 1L)
-        val pending = linkedMapOf(first.id to first, second.id to second)
-        val written = mutableListOf<ProxyEntity>()
-        ProfileGroupListPersistence.savePendingOrder(pending) {
-            assertEquals(2, pending.size)
-            written.add(it)
+    @Test fun profileDragWritesImmutableEditsInInputOrder() {
+        val edits = listOf(ProfileGroupListPersistence.ProfileOrderEdit(7L, 2L, 4L),
+            ProfileGroupListPersistence.ProfileOrderEdit(3L, 2L, 1L))
+        val calls = mutableListOf<Triple<Long, Long, Long>>()
+        ProfileGroupListPersistence.writeProfileOrder(edits) { id, group, order ->
+            calls.add(Triple(id, group, order))
         }
-        assertSame(first, written[0])
-        assertSame(second, written[1])
-        assertEquals(listOf(4L, 1L), written.map { it.userOrder })
-        assertTrue(pending.isEmpty())
+        assertEquals(listOf(Triple(7L, 2L, 4L), Triple(3L, 2L, 1L)), calls)
     }
 
-    @Test fun groupDragWritesExistingRowsWithoutReassigningOrderOrIds() {
-        val first = ProxyGroup(id = 9L, userOrder = 8L)
-        val second = ProxyGroup(id = 4L, userOrder = 2L)
-        val pending = linkedMapOf(first.id to first, second.id to second)
-        val written = mutableListOf<ProxyGroup>()
-        ProfileGroupListPersistence.savePendingOrder(pending) { written.add(it) }
-        assertEquals(listOf(9L, 4L), written.map { it.id })
-        assertEquals(listOf(8L, 2L), written.map { it.userOrder })
-        assertTrue(pending.isEmpty())
+    @Test fun groupDragWritesOriginalIdsAndOrders() {
+        val edits = listOf(ProfileGroupListPersistence.GroupOrderEdit(9L, 8L),
+            ProfileGroupListPersistence.GroupOrderEdit(4L, 2L))
+        val calls = mutableListOf<Pair<Long, Long>>()
+        ProfileGroupListPersistence.writeGroupOrder(edits) { id, order -> calls.add(id to order) }
+        assertEquals(listOf(9L to 8L, 4L to 2L), calls)
     }
 
-    @Test fun failedOrderWriteKeepsPendingMapAndStopsFurtherWrites() {
-        val pending = linkedMapOf(7L to 7L, 3L to 3L, 9L to 9L)
+    @Test fun failedOrderWriteStopsFurtherWritesAndPropagates() {
+        val edits = listOf(7L, 3L, 9L).map { ProfileGroupListPersistence.GroupOrderEdit(it, it) }
         val calls = mutableListOf<Long>()
         val failure = IllegalStateException("fixture")
         val result = runCatching {
-            ProfileGroupListPersistence.savePendingOrder(pending) {
-                calls.add(it)
-                if (it == 3L) throw failure
+            ProfileGroupListPersistence.writeGroupOrder(edits) { id, _ ->
+                calls.add(id)
+                if (id == 3L) throw failure
             }
         }
         assertSame(failure, result.exceptionOrNull())
         assertEquals(listOf(7L, 3L), calls)
-        assertEquals(listOf(7L, 3L, 9L), pending.values.toList())
     }
 
     @Test fun profileUndoPreservesOriginalIdsGroupOrderAndInputSequence() {
@@ -74,13 +65,14 @@ class ProfileGroupListPersistenceTest {
     @Test fun profileOrderWritesOnlyIdentityGroupAndOrder() {
         val first = ProxyEntity(id = 7L, groupId = 2L, userOrder = 4L, rx = 999L, tx = 888L, ping = 77)
         val second = ProxyEntity(id = 3L, groupId = 2L, userOrder = 1L)
-        val pending = linkedMapOf(first.id to first, second.id to second)
+        val edits = listOf(first, second).map { ProfileGroupListPersistence.ProfileOrderEdit(it.id, it.groupId, it.userOrder) }
+        first.userOrder = 99L
         val calls = mutableListOf<Triple<Long, Long, Long>>()
-        ProfileGroupListPersistence.writeProfileOrder(pending) { id, groupId, order ->
+        ProfileGroupListPersistence.writeProfileOrder(edits) { id, groupId, order ->
             calls.add(Triple(id, groupId, order))
         }
         assertEquals(listOf(Triple(7L, 2L, 4L), Triple(3L, 2L, 1L)), calls)
-        assertTrue(pending.isEmpty())
+        assertEquals(99L, first.userOrder)
         assertEquals(999L, first.rx)
         assertEquals(888L, first.tx)
         assertEquals(77, first.ping)
@@ -88,17 +80,19 @@ class ProfileGroupListPersistenceTest {
 
     @Test fun groupOrderWritesOnlyIdentityAndOrder() {
         val row = ProxyGroup(id = 9L, userOrder = 8L, name = "fixture", isSelector = true)
-        val pending = linkedMapOf(row.id to row)
+        val edits = listOf(ProfileGroupListPersistence.GroupOrderEdit(row.id, row.userOrder))
+        row.userOrder = 22L
         val calls = mutableListOf<Pair<Long, Long>>()
-        ProfileGroupListPersistence.writeGroupOrder(pending) { id, order -> calls.add(id to order) }
+        ProfileGroupListPersistence.writeGroupOrder(edits) { id, order -> calls.add(id to order) }
         assertEquals(listOf(9L to 8L), calls)
-        assertTrue(pending.isEmpty())
+        assertEquals(22L, row.userOrder)
         assertTrue(row.isSelector)
         assertEquals("fixture", row.name)
     }
 
     @Test fun emptyOrderAndUndoHaveNoWrites() {
-        ProfileGroupListPersistence.savePendingOrder(mutableMapOf<Long, ProxyGroup>()) { error("unexpected write") }
+        ProfileGroupListPersistence.writeProfileOrder(emptyList()) { _, _, _ -> error("unexpected write") }
+        ProfileGroupListPersistence.writeGroupOrder(emptyList()) { _, _ -> error("unexpected write") }
         ProfileGroupListPersistence.restoreProfileRows(emptyList()) { error("unexpected insert") }
     }
 }

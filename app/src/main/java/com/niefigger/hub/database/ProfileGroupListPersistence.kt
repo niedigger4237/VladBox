@@ -2,26 +2,25 @@ package com.niefigger.hub.database
 
 /** Persist list edits without manager events: the adapters own notification and undo delivery. */
 internal object ProfileGroupListPersistence {
-    fun saveProfileOrder(updated: MutableMap<Long, ProxyEntity>) =
-        writeProfileOrder(updated) { id, groupId, order -> HubDatabase.proxyDao.updateUserOrder(id, groupId, order) }
+    data class ProfileOrderEdit(val id: Long, val groupId: Long, val order: Long)
+    data class GroupOrderEdit(val id: Long, val order: Long)
 
-    fun saveGroupOrder(updated: MutableMap<Long, ProxyGroup>) =
-        writeGroupOrder(updated) { id, order -> HubDatabase.groupDao.updateUserOrder(id, order) }
+    fun saveProfileOrder(edits: List<ProfileOrderEdit>) =
+        writeProfileOrder(edits) { id, groupId, order -> HubDatabase.proxyDao.updateUserOrder(id, groupId, order) }
 
-    internal fun writeProfileOrder(updated: MutableMap<Long, ProxyEntity>, write: (Long, Long, Long) -> Unit) =
-        savePendingOrder(updated) { write(it.id, it.groupId, it.userOrder) }
+    fun saveGroupOrder(edits: List<GroupOrderEdit>) =
+        writeGroupOrder(edits) { id, order -> HubDatabase.groupDao.updateUserOrder(id, order) }
 
-    internal fun writeGroupOrder(updated: MutableMap<Long, ProxyGroup>, write: (Long, Long) -> Unit) =
-        savePendingOrder(updated) { write(it.id, it.userOrder) }
+    internal fun writeProfileOrder(edits: List<ProfileOrderEdit>, write: (Long, Long, Long) -> Unit) {
+        edits.forEach { write(it.id, it.groupId, it.order) }
+    }
+
+    internal fun writeGroupOrder(edits: List<GroupOrderEdit>, write: (Long, Long) -> Unit) {
+        edits.forEach { write(it.id, it.order) }
+    }
 
     fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =
         restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }
-
-    /** Write each stable ID once in first-touch order; keep pending entries on failure. */
-    internal fun <T> savePendingOrder(updated: MutableMap<Long, T>, write: (T) -> Unit) {
-        updated.values.forEach(write)
-        updated.clear()
-    }
 
     /** Profiles were already deleted; restore the original entities without allocating new IDs. */
     internal fun restoreProfileRows(actions: List<Pair<Int, ProxyEntity>>, insert: (ProxyEntity) -> Unit) {

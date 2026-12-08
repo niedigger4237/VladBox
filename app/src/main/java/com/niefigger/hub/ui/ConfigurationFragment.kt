@@ -1359,7 +1359,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 return configurationIdList.size
             }
 
-            private val updated = LinkedHashMap<Long, ProxyEntity>()
+            private val updated = DragCommitQueue<ProfileGroupListPersistence.ProfileOrderEdit>()
 
             fun filter(name: String) {
                 if (name.isEmpty()) {
@@ -1379,13 +1379,27 @@ class ConfigurationFragment @JvmOverloads constructor(
                     placeAt = { index, item -> configurationIdList[index] = item.id },
                     readOrder = { it.userOrder },
                     writeOrder = { item, order -> item.userOrder = order },
-                    markUpdated = { updated[it.id] = it },
+                    markUpdated = { updated.stage(it.id, ProfileGroupListPersistence.ProfileOrderEdit(it.id, it.groupId, it.userOrder)) },
                 )
                 notifyItemMoved(from, to)
             }
 
-            fun commitMove() = runOnDefaultDispatcher {
-                ProfileGroupListPersistence.saveProfileOrder(updated)
+            fun commitMove() {
+                if (!updated.submit()) return
+                runOnDefaultDispatcher {
+                    try {
+                        updated.drain { ProfileGroupListPersistence.saveProfileOrder(it) }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Logs.e(e)
+                        onMainDispatcher {
+                            if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
+                                .setMessage(e.message ?: "Unable to save order")
+                                .setPositiveButton(android.R.string.ok, null).show()
+                        }
+                    }
+                }
             }
 
             fun remove(pos: Int) {

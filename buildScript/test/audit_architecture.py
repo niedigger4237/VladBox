@@ -2611,6 +2611,12 @@ def reconstruct_profile_group_list_persistence(expected, relative, sources):
     if helper.count(old) != 1:
         raise SystemExit("Missing historical full-row order write anchor")
     helper = helper.replace(old, new, 1)
+    # 12.10e3c: immutable order edit batches replace background access to UI maps.
+    old = "    fun saveProfileOrder(updated: MutableMap<Long, ProxyEntity>) =\n        writeProfileOrder(updated) { id, groupId, order -> HubDatabase.proxyDao.updateUserOrder(id, groupId, order) }\n\n    fun saveGroupOrder(updated: MutableMap<Long, ProxyGroup>) =\n        writeGroupOrder(updated) { id, order -> HubDatabase.groupDao.updateUserOrder(id, order) }\n\n    internal fun writeProfileOrder(updated: MutableMap<Long, ProxyEntity>, write: (Long, Long, Long) -> Unit) =\n        savePendingOrder(updated) { write(it.id, it.groupId, it.userOrder) }\n\n    internal fun writeGroupOrder(updated: MutableMap<Long, ProxyGroup>, write: (Long, Long) -> Unit) =\n        savePendingOrder(updated) { write(it.id, it.userOrder) }\n\n    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =\n        restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }\n\n    /** Write each stable ID once in first-touch order; keep pending entries on failure. */\n    internal fun <T> savePendingOrder(updated: MutableMap<Long, T>, write: (T) -> Unit) {\n        updated.values.forEach(write)\n        updated.clear()\n    }\n\n"
+    new = "    data class ProfileOrderEdit(val id: Long, val groupId: Long, val order: Long)\n    data class GroupOrderEdit(val id: Long, val order: Long)\n\n    fun saveProfileOrder(edits: List<ProfileOrderEdit>) =\n        writeProfileOrder(edits) { id, groupId, order -> HubDatabase.proxyDao.updateUserOrder(id, groupId, order) }\n\n    fun saveGroupOrder(edits: List<GroupOrderEdit>) =\n        writeGroupOrder(edits) { id, order -> HubDatabase.groupDao.updateUserOrder(id, order) }\n\n    internal fun writeProfileOrder(edits: List<ProfileOrderEdit>, write: (Long, Long, Long) -> Unit) {\n        edits.forEach { write(it.id, it.groupId, it.order) }\n    }\n\n    internal fun writeGroupOrder(edits: List<GroupOrderEdit>, write: (Long, Long) -> Unit) {\n        edits.forEach { write(it.id, it.order) }\n    }\n\n    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =\n        restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }\n\n"
+    if helper.count(old) != 1:
+        raise SystemExit("Missing historical order snapshot anchor")
+    helper = helper.replace(old, new, 1)
     if sources.get("app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt") != helper:
         raise SystemExit("Profile/group list persistence differs from reviewed implementation")
     return expected
@@ -2666,6 +2672,30 @@ def reconstruct_drag_order(expected, relative, sources):
     return expected
 
 
+def reconstruct_async_drag_commit(expected, relative, sources):
+    if relative == "ui/ConfigurationFragment.kt":
+        mappings = (
+            ("private val updated = LinkedHashMap<Long, ProxyEntity>()", "private val updated = DragCommitQueue<ProfileGroupListPersistence.ProfileOrderEdit>()"),
+            ("markUpdated = { updated[it.id] = it },", "markUpdated = { updated.stage(it.id, ProfileGroupListPersistence.ProfileOrderEdit(it.id, it.groupId, it.userOrder)) },"),
+            ("            fun commitMove() = runOnDefaultDispatcher {\n                ProfileGroupListPersistence.saveProfileOrder(updated)\n            }", "            fun commitMove() {\n                if (!updated.submit()) return\n                runOnDefaultDispatcher {\n                    try {\n                        updated.drain { ProfileGroupListPersistence.saveProfileOrder(it) }\n                    } catch (e: kotlinx.coroutines.CancellationException) {\n                        throw e\n                    } catch (e: Exception) {\n                        Logs.e(e)\n                        onMainDispatcher {\n                            if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                .setMessage(e.message ?: \"Unable to save order\")\n                                .setPositiveButton(android.R.string.ok, null).show()\n                        }\n                    }\n                }\n            }"),
+        )
+    elif relative == "ui/GroupFragment.kt":
+        mappings = (
+            ("private val updated = LinkedHashMap<Long, ProxyGroup>()", "private val updated = DragCommitQueue<ProfileGroupListPersistence.GroupOrderEdit>()"),
+            ("markUpdated = { updated[it.id] = it },", "markUpdated = { updated.stage(it.id, ProfileGroupListPersistence.GroupOrderEdit(it.id, it.userOrder)) },"),
+            ("        fun commitMove() = runOnDefaultDispatcher {\n            ProfileGroupListPersistence.saveGroupOrder(updated)\n        }", "        fun commitMove() {\n            if (!updated.submit()) return\n            runOnDefaultDispatcher {\n                try {\n                    updated.drain { ProfileGroupListPersistence.saveGroupOrder(it) }\n                } catch (e: kotlinx.coroutines.CancellationException) {\n                    throw e\n                } catch (e: Exception) {\n                    Logs.e(e)\n                    onMainDispatcher {\n                        if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                            .setMessage(e.message ?: \"Unable to save order\")\n                            .setPositiveButton(android.R.string.ok, null).show()\n                    }\n                }\n            }\n        }"),
+        )
+    else:
+        raise SystemExit("Unexpected async drag source: " + relative)
+    for old, new in mappings:
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical async drag anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt") != "package com.niefigger.hub.ui\n\n/**\n * One worker per adapter. Stage immutable order edits, publish only at drag commit,\n * and never hold the monitor during database writes.\n */\ninternal class DragCommitQueue<T> {\n    private val staged = LinkedHashMap<Long, T>()\n    private val queued = LinkedHashMap<Long, T>()\n    private var running = false\n\n    @Synchronized\n    fun stage(id: Long, edit: T) {\n        staged[id] = edit\n    }\n\n    /** True grants the caller ownership of the sole drain worker. */\n    @Synchronized\n    fun submit(): Boolean {\n        queued.putAll(staged)\n        staged.clear()\n        if (running || queued.isEmpty()) return false\n        running = true\n        return true\n    }\n\n    @Synchronized\n    private fun take(): Map<Long, T>? {\n        if (queued.isEmpty()) {\n            running = false\n            return null\n        }\n        return LinkedHashMap(queued).also { queued.clear() }\n    }\n\n    /** Only the caller that acquired submit ownership may drain. */\n    fun drain(write: (List<T>) -> Unit) {\n        while (true) {\n            val batch = take() ?: return\n            try {\n                write(batch.values.toList())\n            } catch (failure: Throwable) {\n                synchronized(this) {\n                    // Retry the whole failed batch on the next submit; newer\n                    // committed edits for the same ID always take precedence.\n                    val newer = LinkedHashMap(queued)\n                    queued.clear()\n                    queued.putAll(batch)\n                    queued.putAll(newer)\n                    running = false\n                }\n                throw failure\n            }\n        }\n    }\n}\n":
+        raise SystemExit("Drag commit queue differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2700,6 +2730,7 @@ def verify_ui_entry_checkpoint(sources):
         elif relative in ("ui/ConfigurationFragment.kt", "ui/GroupFragment.kt"):
             expected = reconstruct_profile_group_list_persistence(expected, relative, sources)
             expected = reconstruct_drag_order(expected, relative, sources)
+            expected = reconstruct_async_drag_commit(expected, relative, sources)
             if relative == "ui/ConfigurationFragment.kt":
                 expected = reconstruct_configuration_presentation(expected, sources)
                 expected = reconstruct_group_pager_selection(expected, sources)
@@ -2714,7 +2745,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.

@@ -217,7 +217,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             return groupList[position].id
         }
 
-        private val updated = LinkedHashMap<Long, ProxyGroup>()
+        private val updated = DragCommitQueue<ProfileGroupListPersistence.GroupOrderEdit>()
 
         fun move(from: Int, to: Int) {
             DragOrderPolicy.move(from, to,
@@ -225,13 +225,27 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 placeAt = { index, item -> groupList[index] = item },
                 readOrder = { it.userOrder },
                 writeOrder = { item, order -> item.userOrder = order },
-                markUpdated = { updated[it.id] = it },
+                markUpdated = { updated.stage(it.id, ProfileGroupListPersistence.GroupOrderEdit(it.id, it.userOrder)) },
             )
             notifyItemMoved(from, to)
         }
 
-        fun commitMove() = runOnDefaultDispatcher {
-            ProfileGroupListPersistence.saveGroupOrder(updated)
+        fun commitMove() {
+            if (!updated.submit()) return
+            runOnDefaultDispatcher {
+                try {
+                    updated.drain { ProfileGroupListPersistence.saveGroupOrder(it) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Logs.e(e)
+                    onMainDispatcher {
+                        if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
+                            .setMessage(e.message ?: "Unable to save order")
+                            .setPositiveButton(android.R.string.ok, null).show()
+                    }
+                }
+            }
         }
 
         fun remove(index: Int) {
