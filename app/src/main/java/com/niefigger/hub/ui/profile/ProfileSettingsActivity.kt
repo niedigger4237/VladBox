@@ -91,8 +91,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     abstract fun T.init()
     abstract fun T.serialize()
 
-    private val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
+    internal val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
     private lateinit var editorSession: ProfileEditorSession
+    internal val chainEditorState get() = editorSession.chainState
     val proxyEntity: ProxyEntity?
         get() = editorSession.resolve { HubDatabase.proxyDao.getById(it) }
     protected var isSubscription by Delegates.notNull<Boolean>()
@@ -188,7 +189,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         }
     }
 
-    private fun ownsEditorCache(): Boolean =
+    internal fun ownsEditorCache(): Boolean =
         editorSession.ready && ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)
 
     private suspend fun deleteProfileAndExit(confirmed: ProfileIdArg) {

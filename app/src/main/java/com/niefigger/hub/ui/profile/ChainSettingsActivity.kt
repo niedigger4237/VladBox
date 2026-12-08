@@ -5,9 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.preference.PreferenceFragmentCompat
@@ -23,12 +20,7 @@ import com.niefigger.hub.ui.compose.*
 
 class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
     override fun createEntity() = ChainBean()
-    private val profiles = mutableStateListOf<ChainEditorEntry>()
-    private var nextEntryKey = 0L
-    private fun newEntry(profile: ProxyEntity) = ChainEditorEntry(nextEntryKey++, profile)
-    private var missingIds by androidx.compose.runtime.mutableStateOf<List<Long>>(emptyList())
-    private var replacing = -1
-    private var loaded by androidx.compose.runtime.mutableStateOf(false)
+    private val draft get() = chainEditorState
 
     override fun ChainBean.init() {
         DataStore.profileName = name
@@ -36,8 +28,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
     }
     override fun ChainBean.serialize() {
         name = DataStore.profileName
-        require(loaded && missingIds.isEmpty() && profiles.isNotEmpty()) { "Chain is incomplete" }
-        proxies = profiles.map { it.profile.id }
+        proxies = draft.idsForSave()
         initializeDefaultValues()
     }
     override fun PreferenceFragmentCompat.createPreferences(savedInstanceState: Bundle?, rootKey: String?) {
@@ -50,18 +41,28 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
         return ids.isNotEmpty() && children.size == ids.distinct().size && children.all { allowed(it, ancestors + profile.id) }
     }
     private val picker = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val id = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0
-            val index = replacing
-            runOnDefaultDispatcher {
-                val profile = ProfileManager.getProfile(id) ?: return@runOnDefaultDispatcher
-                val valid = allowed(profile, setOf(DataStore.editingId))
-                onMainDispatcher {
-                    if (!valid) MaterialAlertDialogBuilder(this@ChainSettingsActivity).setTitle(R.string.circular_reference).setMessage(R.string.circular_reference_sum).setPositiveButton(android.R.string.ok,null).show()
-                    else {
-                        if (index in profiles.indices) profiles[index] = newEntry(profile) else profiles.add(newEntry(profile))
-                        DataStore.dirty = true
-                    }
+        if (!ownsEditorCache()) return@registerForActivityResult
+        val state = draft
+        val pick = state.currentPick() ?: return@registerForActivityResult
+        if (result.resultCode != Activity.RESULT_OK) {
+            state.cancelPick(pick)
+            return@registerForActivityResult
+        }
+        val id = result.data?.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0) ?: 0
+        runOnDefaultDispatcher {
+            val profile = ProfileManager.getProfile(id)
+            val valid = profile != null && allowed(profile, setOf(editorProfileId))
+            onMainDispatcher {
+                if (!ownsEditorCache()) {
+                    state.cancelPick(pick)
+                    return@onMainDispatcher
+                }
+                if (!valid || profile == null) {
+                    state.cancelPick(pick)
+                    if (profile != null && !isFinishing && !isDestroyed)
+                        MaterialAlertDialogBuilder(this@ChainSettingsActivity).setTitle(R.string.circular_reference).setMessage(R.string.circular_reference_sum).setPositiveButton(android.R.string.ok,null).show()
+                } else if (state.applyPick(pick, profile)) {
+                    DataStore.dirty = true
                 }
             }
         }
@@ -85,27 +86,38 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
         parent.addView(host,index,params)
         host.setContent {
             HubTheme {
-                ChainProfileScreen(profiles,loaded,missingIds,actions,onDiscardMissing = { missingIds = emptyList(); DataStore.dirty = true },onRestore = { i, profile -> profiles.add(i.coerceIn(0,profiles.size),profile); DataStore.dirty = true },onSave = { runOnDefaultDispatcher { saveAndExit() } },onClose = { this@ChainSettingsActivity.onBackPressedDispatcher.onBackPressed() },onPick = { i ->
-                    replacing = i
-                    picker.launch(Intent(this@ChainSettingsActivity,ProfileSelectActivity::class.java).apply { if (i in profiles.indices) putExtra(ProfileSelectActivity.EXTRA_SELECTED,profiles[i].profile) })
-                },onMove = { from,to ->
-                    if (from in profiles.indices && to in profiles.indices && from != to) {
-                        androidx.compose.runtime.snapshots.Snapshot.withMutableSnapshot {
-                            profiles.add(to, profiles.removeAt(from))
+                ChainProfileScreen(draft.profiles, draft.loaded, draft.missingIds, actions,
+                    onDiscardMissing = { if (ownsEditorCache() && draft.discardMissing()) DataStore.dirty = true },
+                    onRestore = { i, entry -> if (ownsEditorCache() && draft.restore(i, entry)) DataStore.dirty = true },
+                    onSave = { runOnDefaultDispatcher { saveAndExit() } },
+                    onClose = { this@ChainSettingsActivity.onBackPressedDispatcher.onBackPressed() },
+                    onPick = { i ->
+                        if (ownsEditorCache()) {
+                            draft.beginPick(i)?.let { pick ->
+                                try {
+                                    picker.launch(Intent(this@ChainSettingsActivity, ProfileSelectActivity::class.java).apply {
+                                        draft.profiles.getOrNull(i)?.let { putExtra(ProfileSelectActivity.EXTRA_SELECTED, it.profile) }
+                                    })
+                                } catch (e: Exception) {
+                                    draft.cancelPick(pick)
+                                    throw e
+                                }
+                            }
                         }
-                        DataStore.dirty = true
-                    }
-                },onRemove = { i -> if (i in profiles.indices) { profiles.removeAt(i); DataStore.dirty = true } })
+                    },
+                    onMove = { from, to -> if (ownsEditorCache() && draft.move(from, to)) DataStore.dirty = true },
+                    onRemove = { i -> if (ownsEditorCache() && draft.remove(i)) DataStore.dirty = true },
+                )
             }
         }
-        runOnDefaultDispatcher {
+        val state = draft
+        if (!state.loaded) {
             val ids = DataStore.serverProtocol.split(",").mapNotNull { it.toLongOrNull() }
-            val found = ProfileManager.getProfiles(ids).associateBy { it.id }
-            onMainDispatcher {
-                profiles.clear()
-                profiles.addAll(ids.mapNotNull { found[it]?.let(::newEntry) })
-                missingIds = ids.filter { it !in found }
-                loaded = true
+            runOnDefaultDispatcher {
+                val found = ProfileManager.getProfiles(ids).associateBy { it.id }
+                onMainDispatcher {
+                    if (ownsEditorCache()) state.load(ids, found)
+                }
             }
         }
     }

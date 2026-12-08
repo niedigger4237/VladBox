@@ -98,6 +98,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSession.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSessionTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ChainEditorState.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/ChainEditorStateTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ChainSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/StandardV2RaySettingsActivity.kt

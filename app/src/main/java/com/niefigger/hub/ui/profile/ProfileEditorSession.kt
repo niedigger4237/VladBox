@@ -6,6 +6,7 @@ import com.niefigger.hub.database.ProxyEntity
 /** In-memory editor session retained across configuration changes, never written to Bundle. */
 internal class ProfileEditorSession(val profileId: Long) {
     val saveGate = ProfileEditorSaveGate()
+    val chainState by lazy { ChainEditorState() }
     @Volatile var ready = false
         private set
     @Volatile var baseline: ProfileEditorPersistence.Baseline? = null
