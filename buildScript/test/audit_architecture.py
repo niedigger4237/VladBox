@@ -2428,6 +2428,43 @@ def verify_data_access_checkpoint(sources):
     print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and boot wrappers unchanged")
 
 
+def verify_ui_entry_checkpoint(sources):
+    """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
+    ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
+    paths = (
+        "ui/compose/ConnectionViewModel.kt",
+        "ui/compose/DrawerViewModel.kt",
+        "ui/compose/SettingsViewModel.kt",
+        "ui/compose/ProfileUiState.kt",
+        "ui/MainActivity.kt",
+        "ui/DashboardFragment.kt",
+        "ui/NativeSettingsFragment.kt",
+        "ui/ConfigurationFragment.kt",
+        "ui/GroupFragment.kt",
+        "ui/RouteFragment.kt",
+        "ui/profile/ProfileSettingsActivity.kt",
+        "ui/AssetsActivity.kt",
+        "ui/DnsRulesActivity.kt",
+        "ui/ServiceControlActivity.kt",
+        "ui/BackupFragment.kt",
+    )
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in paths:
+        path = SOURCE + relative
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("UI entry changed without review: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing UI entry regression trigger: " + path)
+    # Inventory references, not resolved lifecycle ownership or a call graph.
+    pattern = re.compile(r"\b(?:ViewModelProvider|viewModels|activityViewModels|lifecycleScope|viewLifecycleOwner|repeatOnLifecycle|registerChangeListener|unregisterChangeListener|onDestroyView|onDestroy|onStart|onStop)\b")
+    ui_sources = {p: s for p, s in sources.items() if p.startswith(SOURCE + "ui/")}
+    for path, source in sorted(ui_sources.items()):
+        refs = collections.Counter(pattern.findall(source))
+        if refs:
+            print("UI_LIFECYCLE_REFERENCE", path.removeprefix(SOURCE), dict(sorted(refs.items())))
+    print("UI entry verified:", len(paths), "reviewed sources;", len(ui_sources), "UI sources in inventory")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -2485,6 +2522,7 @@ def main():
     report_string_set_consumers(sources)
     verify_dao_ownership(sources)
     verify_data_access_checkpoint(sources)
+    verify_ui_entry_checkpoint(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

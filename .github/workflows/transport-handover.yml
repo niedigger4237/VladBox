@@ -68,6 +68,21 @@ on:
       - app/src/main/java/com/niefigger/hub/NativeInterface.kt
       - app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt
       - app/src/main/java/com/niefigger/hub/database/DataStore.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ConnectionViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/DrawerViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
+      - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/GroupFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/RouteFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/AssetsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
       - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt
       - app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt
