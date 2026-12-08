@@ -2212,6 +2212,26 @@ def verify_backup_storage_checkpoint(sources):
     print("Backup storage checkpoint: 6 unchanged policy/asset sources and 8 existing JVM regression classes registered")
 
 
+def verify_data_access_entry(sources):
+    """12.9a: freeze preference/storage entry until each extraction is reviewed."""
+    ref = "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8"
+    paths = (
+        "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
+        "app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt",
+        "app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt",
+        "app/src/main/java/com/niefigger/hub/database/preference/PublicDatabase.kt",
+        "app/src/main/java/com/niefigger/hub/TempDatabase.kt",
+        "app/src/main/java/com/niefigger/hub/ktx/Preferences.kt",
+    )
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in paths:
+        if sources.get(path) != git("show", ref + ":" + path):
+            raise SystemExit("Data access entry changed without review: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing data access regression trigger: " + path)
+    print("Data access entry verified: six reviewed preference/storage sources")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -2265,6 +2285,7 @@ def main():
     verify_subscription_storage_entry(sources)
     verify_backup_serialization_boundary(sources)
     verify_backup_storage_checkpoint(sources)
+    verify_data_access_entry(sources)
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):

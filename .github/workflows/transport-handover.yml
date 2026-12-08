@@ -234,6 +234,11 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt
       - app/src/main/java/com/niefigger/hub/fmt/TypeMap.kt
       - app/src/test/java/com/niefigger/hub/fmt/RemainingBackupMigrationTest.kt
+      - app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt
+      - app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt
+      - app/src/main/java/com/niefigger/hub/database/preference/PublicDatabase.kt
+      - app/src/main/java/com/niefigger/hub/TempDatabase.kt
+      - app/src/main/java/com/niefigger/hub/ktx/Preferences.kt
       - app/src/main/java/com/niefigger/hub/database/BackupImportPlan.kt
       - app/src/main/java/com/niefigger/hub/database/BackupProfileGraph.kt
       - app/src/main/java/com/niefigger/hub/database/BackupRoutePolicy.kt
