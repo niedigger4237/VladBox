@@ -190,18 +190,7 @@ object ProfileManager {
     }
 
     suspend fun createRule(rule: RuleEntity, post: Boolean = true, expectedProfile: String? = null): RuleEntity {
-        RouteProfiles.withDependencyFence {
-            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
-            com.niefigger.hub.bg.root.RootBootInputs.change {
-                HubDatabase.instance.runInTransaction {
-                    com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
-                        HubDatabase.proxyDao.getById(it) != null
-                    }
-                    rule.userOrder = HubDatabase.rulesDao.nextOrder() ?: 1
-                    rule.id = HubDatabase.rulesDao.createRule(rule)
-                }
-            }
-        }
+        RoutingRulePersistence.create(rule, expectedProfile)
         NieFiggerHub.notifyRoutingChanged()
         if (post) {
             ruleIterator { onAdd(rule) }
@@ -210,45 +199,23 @@ object ProfileManager {
     }
 
     internal fun reorderRules(profileId: String, expected: List<RuleOrderPolicy.Entry>, desired: List<Long>) {
-        RouteProfiles.withDependencyFence {
-            check(RouteProfiles.selectedId() == profileId) { "Routing profile changed. Reopen rules." }
-            com.niefigger.hub.bg.root.RootBootInputs.change {
-                HubDatabase.instance.runInTransaction {
-                    val current = HubDatabase.rulesDao.allRules().map { RuleOrderPolicy.Entry(it.id, it.userOrder) }
-                    val updates = RuleOrderPolicy.plan(expected, current, desired)
-                    for (entry in updates) {
-                        check(HubDatabase.rulesDao.updateOrder(entry.id, entry.order) == 1) { "Routing rule changed" }
-                    }
-                }
-            }
-        }
+        RoutingRulePersistence.reorder(profileId, expected, desired)
     }
 
     suspend fun updateRule(rule: RuleEntity, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
-        RouteProfiles.withDependencyFence {
-            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
-            check(expectedRule == null || HubDatabase.rulesDao.getById(rule.id) == expectedRule) { "Routing rule changed. Reopen the editor." }
-            com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(rule.outbound) {
-                HubDatabase.proxyDao.getById(it) != null
-            }
-            HubDatabase.rulesDao.updateRule(rule)
-        }
+        RoutingRulePersistence.update(rule, expectedProfile, expectedRule)
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onUpdated(rule) }
     }
 
     suspend fun deleteRule(ruleId: Long, expectedProfile: String? = null, expectedRule: RuleEntity? = null) {
-        RouteProfiles.withDependencyFence {
-            check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { "Routing profile changed. Reopen rules." }
-            check(expectedRule == null || HubDatabase.rulesDao.getById(ruleId) == expectedRule) { "Routing rule changed. Reopen the editor." }
-            HubDatabase.rulesDao.deleteById(ruleId)
-        }
+        RoutingRulePersistence.delete(ruleId, expectedProfile, expectedRule)
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator { onRemoved(ruleId) }
     }
 
     suspend fun deleteRules(rules: List<RuleEntity>) {
-        RouteProfiles.withDependencyFence { HubDatabase.rulesDao.deleteRules(rules) }
+        RoutingRulePersistence.delete(rules)
         NieFiggerHub.notifyRoutingChanged()
         ruleIterator {
             rules.forEach {

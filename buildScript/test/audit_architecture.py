@@ -2000,6 +2000,20 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "database/ProfileRemoval.kt") != removal:
                 raise SystemExit("Profile removal differs from reviewed extraction")
             expected = expected[:begin] + "        val removed = ProfileRemoval.remove(ids)" + expected[end:]
+            # 12.8e6a: move rule mutations with original fence, transaction and event boundaries.
+            parts = []
+            for signature, stop, helper_signature, call in [["    suspend fun createRule(","\n        NieFiggerHub.notifyRoutingChanged()","create(rule: RuleEntity, expectedProfile: String?)","create(rule, expectedProfile)"],["    internal fun reorderRules(","\n    }\n\n    suspend fun updateRule","reorder(profileId: String, expected: List<RuleOrderPolicy.Entry>, desired: List<Long>)","reorder(profileId, expected, desired)"],["    suspend fun updateRule(","\n        NieFiggerHub.notifyRoutingChanged()","update(rule: RuleEntity, expectedProfile: String?, expectedRule: RuleEntity?)","update(rule, expectedProfile, expectedRule)"],["    suspend fun deleteRule(","\n        NieFiggerHub.notifyRoutingChanged()","delete(ruleId: Long, expectedProfile: String?, expectedRule: RuleEntity?)","delete(ruleId, expectedProfile, expectedRule)"],["    suspend fun deleteRules(","\n        NieFiggerHub.notifyRoutingChanged()","delete(rules: List<RuleEntity>)","delete(rules)"]]:
+                begin = expected.index("        RouteProfiles.withDependencyFence", expected.index(signature))
+                end = expected.index(stop, begin)
+                original = expected[begin:end]
+                moved = original
+                for old, new in [["check(expectedProfile == null || expectedProfile == RouteProfiles.selectedId()) { \"Routing profile changed. Reopen rules.\" }","requireProfile(expectedProfile) { RouteProfiles.selectedId() }"],["check(RouteProfiles.selectedId() == profileId) { \"Routing profile changed. Reopen rules.\" }","requireProfile(profileId) { RouteProfiles.selectedId() }"],["check(expectedRule == null || HubDatabase.rulesDao.getById(rule.id) == expectedRule) { \"Routing rule changed. Reopen the editor.\" }","requireRule(expectedRule) { HubDatabase.rulesDao.getById(rule.id) }"],["check(expectedRule == null || HubDatabase.rulesDao.getById(ruleId) == expectedRule) { \"Routing rule changed. Reopen the editor.\" }","requireRule(expectedRule) { HubDatabase.rulesDao.getById(ruleId) }"]]:
+                    moved = moved.replace(old, new, 1)
+                parts.append("    fun " + helper_signature + " {\n" + moved + "\n    }")
+                expected = expected[:begin] + "        RoutingRulePersistence." + call + expected[end:]
+            rule_persistence = "package com.niefigger.hub.database\n\n/** Protected rule mutations; ProfileManager retains public API and event delivery. */\ninternal object RoutingRulePersistence {\n" + "\n\n".join(parts) + "\n\n    internal fun requireProfile(expectedProfile: String?, selectedId: () -> String) {\n        check(expectedProfile == null || expectedProfile == selectedId()) { \"Routing profile changed. Reopen rules.\" }\n    }\n\n    internal fun requireRule(expectedRule: RuleEntity?, readRule: () -> RuleEntity?) {\n        check(expectedRule == null || readRule() == expectedRule) { \"Routing rule changed. Reopen the editor.\" }\n    }\n}\n"
+            if sources.get(SOURCE + "database/RoutingRulePersistence.kt") != rule_persistence:
+                raise SystemExit("Routing rule persistence differs from reviewed extraction")
         elif relative == "database/GroupManager.kt":
             # 12.8e5a: move distinct clear/single/bulk mutation boundaries, retaining event ownership.
             selection = "            profiles.map { it.id }.also {\n                if (DataStore.selectedProxy in it) DataStore.selectedProxy = 0L\n            }"
@@ -2064,13 +2078,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/GroupRemovalTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/GroupPersistence.kt",
                  "app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/RoutingRulePersistence.kt",
+                 "app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal and group persistence; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence and rule persistence; Android JVM registration verified")
 
 
 def main():

@@ -194,6 +194,8 @@ on:
       - app/src/test/java/com/niefigger/hub/database/GroupRemovalTest.kt
       - app/src/main/java/com/niefigger/hub/database/GroupPersistence.kt
       - app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt
+      - app/src/main/java/com/niefigger/hub/database/RoutingRulePersistence.kt
+      - app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
