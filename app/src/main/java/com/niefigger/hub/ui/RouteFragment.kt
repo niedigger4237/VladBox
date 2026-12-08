@@ -32,7 +32,7 @@ import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.RouteRuleReset
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.database.RuleOrderPolicy
-import com.niefigger.hub.database.HubDatabase
+import com.niefigger.hub.database.RoutingRulePersistence
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding
 import com.niefigger.hub.ktx.*
@@ -328,10 +328,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         fun deleteBoundRule(rule: RuleEntity): Int {
             val profile = loadedProfileId ?: return 0
             return try {
-                RouteProfiles.editActive(profile) {
-                    check(HubDatabase.rulesDao.getById(rule.id) == rule) { "Routing rule changed. Reopen rules." }
-                    HubDatabase.rulesDao.deleteById(rule.id)
-                }.also { if (it > 0) undoOwners[rule.id] = profile }
+                RoutingRulePersistence.deleteBound(profile, rule)
+                    .also { if (it > 0) undoOwners[rule.id] = profile }
             } catch (e: Exception) {
                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
                     .setMessage(e.message ?: "Unable to delete rule")
@@ -357,9 +355,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
         }
         suspend fun reload() {
-            val (profileId, rules) = RouteProfiles.withDependencyFence {
-                RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()
-            }
+            val (profileId, rules) = RoutingRulePersistence.loadActiveRules()
             ruleListView.post {
                 if (dragStart != null || committing) return@post
                 loadedProfileId = profileId
@@ -455,16 +451,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 return
             }
             editBound(owner) {
-                com.niefigger.hub.bg.root.RootBootInputs.change {
-                    HubDatabase.instance.runInTransaction {
-                        for ((_, item) in actions) {
-                            com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {
-                                HubDatabase.proxyDao.getById(it) != null
-                            }
-                            HubDatabase.rulesDao.createRule(item)
-                        }
-                    }
-                }
+                RoutingRulePersistence.restoreDeletedWithinFence(actions)
             }
         }
 
@@ -538,8 +525,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             ruleEntity.displayOutbound().toString(), ruleEntity.enabled,
                             toggle = { checked ->
                                 editBound(boundProfile) {
-                                    check(HubDatabase.rulesDao.getById(ruleEntity.id) == ruleEntity) { "Routing rule changed. Reopen rules." }
-                                    check(HubDatabase.rulesDao.updateEnabled(ruleEntity.id, checked) == 1) { "Routing rule no longer exists" }
+                                    RoutingRulePersistence.setEnabledWithinFence(ruleEntity, checked)
                                 }
                             },
                             edit = {

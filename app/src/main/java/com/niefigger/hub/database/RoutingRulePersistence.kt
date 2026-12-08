@@ -55,6 +55,61 @@ internal object RoutingRulePersistence {
         RouteProfiles.withDependencyFence { HubDatabase.rulesDao.deleteRules(rules) }
     }
 
+    /** Keep the active profile ID and its rows under the same dependency fence. */
+    fun loadActiveRules(): Pair<String, List<RuleEntity>> = RouteProfiles.withDependencyFence {
+        RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()
+    }
+
+    fun deleteBound(profile: String, rule: RuleEntity): Int = RouteProfiles.editActive(profile) {
+        deleteBoundRow(rule,
+            read = { HubDatabase.rulesDao.getById(it) },
+            delete = { HubDatabase.rulesDao.deleteById(it) })
+    }
+
+    /** The caller of these two operations already holds editActive's fence. */
+    fun setEnabledWithinFence(rule: RuleEntity, enabled: Boolean) {
+        setEnabledRow(rule, enabled,
+            read = { HubDatabase.rulesDao.getById(it) },
+            update = { id, checked -> HubDatabase.rulesDao.updateEnabled(id, checked) })
+    }
+
+    fun restoreDeletedWithinFence(actions: List<Pair<Int, RuleEntity>>) {
+        com.niefigger.hub.bg.root.RootBootInputs.change {
+            HubDatabase.instance.runInTransaction {
+                restoreDeletedRows(actions,
+                    validate = { item ->
+                        com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {
+                            HubDatabase.proxyDao.getById(it) != null
+                        }
+                    },
+                    insert = { HubDatabase.rulesDao.createRule(it) })
+            }
+        }
+    }
+
+    internal fun deleteBoundRow(rule: RuleEntity, read: (Long) -> RuleEntity?, delete: (Long) -> Int): Int {
+        check(read(rule.id) == rule) { "Routing rule changed. Reopen rules." }
+        return delete(rule.id)
+    }
+
+    internal fun setEnabledRow(
+        rule: RuleEntity, enabled: Boolean,
+        read: (Long) -> RuleEntity?, update: (Long, Boolean) -> Int,
+    ) {
+        check(read(rule.id) == rule) { "Routing rule changed. Reopen rules." }
+        check(update(rule.id, enabled) == 1) { "Routing rule no longer exists" }
+    }
+
+    internal fun restoreDeletedRows(
+        actions: List<Pair<Int, RuleEntity>>,
+        validate: (RuleEntity) -> Unit, insert: (RuleEntity) -> Unit,
+    ) {
+        for ((_, item) in actions) {
+            validate(item)
+            insert(item)
+        }
+    }
+
     internal fun requireProfile(expectedProfile: String?, selectedId: () -> String) {
         check(expectedProfile == null || expectedProfile == selectedId()) { "Routing profile changed. Reopen rules." }
     }

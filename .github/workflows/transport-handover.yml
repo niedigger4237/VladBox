@@ -220,6 +220,7 @@ on:
       - app/src/main/java/com/niefigger/hub/database/GroupPersistence.kt
       - app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/database/RoutingRulePersistence.kt
+      - app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt
       - app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/database/DefaultRouteTemplate.kt
       - app/src/test/java/com/niefigger/hub/database/DefaultRouteTemplateTest.kt

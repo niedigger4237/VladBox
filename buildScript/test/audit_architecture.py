@@ -2064,6 +2064,11 @@ def verify_subscription_storage_entry(sources):
                 parts.append("    fun " + helper_signature + " {\n" + moved + "\n    }")
                 expected = expected[:begin] + "        RoutingRulePersistence." + call + expected[end:]
             rule_persistence = "package com.niefigger.hub.database\n\n/** Protected rule mutations; ProfileManager retains public API and event delivery. */\ninternal object RoutingRulePersistence {\n" + "\n\n".join(parts) + "\n\n    internal fun requireProfile(expectedProfile: String?, selectedId: () -> String) {\n        check(expectedProfile == null || expectedProfile == selectedId()) { \"Routing profile changed. Reopen rules.\" }\n    }\n\n    internal fun requireRule(expectedRule: RuleEntity?, readRule: () -> RuleEntity?) {\n        check(expectedRule == null || readRule() == expectedRule) { \"Routing rule changed. Reopen the editor.\" }\n    }\n}\n"
+            # 12.10d2: exact reviewed methods added to the original persistence owner.
+            anchor = "    internal fun requireProfile(expectedProfile: String?, selectedId: () -> String) {"
+            if rule_persistence.count(anchor) != 1:
+                raise SystemExit("Missing historical routing persistence insertion anchor")
+            rule_persistence = rule_persistence.replace(anchor, "    /** Keep the active profile ID and its rows under the same dependency fence. */\n    fun loadActiveRules(): Pair<String, List<RuleEntity>> = RouteProfiles.withDependencyFence {\n        RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()\n    }\n\n    fun deleteBound(profile: String, rule: RuleEntity): Int = RouteProfiles.editActive(profile) {\n        deleteBoundRow(rule,\n            read = { HubDatabase.rulesDao.getById(it) },\n            delete = { HubDatabase.rulesDao.deleteById(it) })\n    }\n\n    /** The caller of these two operations already holds editActive's fence. */\n    fun setEnabledWithinFence(rule: RuleEntity, enabled: Boolean) {\n        setEnabledRow(rule, enabled,\n            read = { HubDatabase.rulesDao.getById(it) },\n            update = { id, checked -> HubDatabase.rulesDao.updateEnabled(id, checked) })\n    }\n\n    fun restoreDeletedWithinFence(actions: List<Pair<Int, RuleEntity>>) {\n        com.niefigger.hub.bg.root.RootBootInputs.change {\n            HubDatabase.instance.runInTransaction {\n                restoreDeletedRows(actions,\n                    validate = { item ->\n                        com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {\n                            HubDatabase.proxyDao.getById(it) != null\n                        }\n                    },\n                    insert = { HubDatabase.rulesDao.createRule(it) })\n            }\n        }\n    }\n\n    internal fun deleteBoundRow(rule: RuleEntity, read: (Long) -> RuleEntity?, delete: (Long) -> Int): Int {\n        check(read(rule.id) == rule) { \"Routing rule changed. Reopen rules.\" }\n        return delete(rule.id)\n    }\n\n    internal fun setEnabledRow(\n        rule: RuleEntity, enabled: Boolean,\n        read: (Long) -> RuleEntity?, update: (Long, Boolean) -> Int,\n    ) {\n        check(read(rule.id) == rule) { \"Routing rule changed. Reopen rules.\" }\n        check(update(rule.id, enabled) == 1) { \"Routing rule no longer exists\" }\n    }\n\n    internal fun restoreDeletedRows(\n        actions: List<Pair<Int, RuleEntity>>,\n        validate: (RuleEntity) -> Unit, insert: (RuleEntity) -> Unit,\n    ) {\n        for ((_, item) in actions) {\n            validate(item)\n            insert(item)\n        }\n    }\n\n" + anchor, 1)
             if sources.get(SOURCE + "database/RoutingRulePersistence.kt") != rule_persistence:
                 raise SystemExit("Routing rule persistence differs from reviewed extraction")
             # 12.8e6b: keep the template marker, transaction and exact migration admission.
@@ -2361,7 +2366,16 @@ def verify_dao_ownership(sources):
         if methods or transactions:
             print("DAO_OWNER", path.removeprefix(SOURCE), dict(sorted(methods.items())), "transactions", transactions)
     # A change in explicit transaction ownership needs review, not a generic repository shim.
-    if inventory(sources, tx) != inventory(historical, tx):
+    expected_transactions = inventory(historical, tx)
+    # 12.10d2: one undo transaction moved from UI into RoutingRulePersistence;
+    # the exact bodies/fences are verified by the storage and UI reconstruction checks.
+    old_owner = (SOURCE + "ui/RouteFragment.kt", "runInTransaction {")
+    new_owner = (SOURCE + "database/RoutingRulePersistence.kt", "runInTransaction {")
+    if expected_transactions[old_owner] < 1:
+        raise SystemExit("Missing historical route undo transaction")
+    expected_transactions[old_owner] -= 1
+    expected_transactions[new_owner] += 1
+    if inventory(sources, tx) != expected_transactions:
         raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
     print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")
 
@@ -2489,6 +2503,20 @@ def reconstruct_route_reset(expected, sources):
     return expected
 
 
+def reconstruct_bound_rule_mutations(expected):
+    for old, new in (
+        ("                RouteProfiles.editActive(profile) {\n                    check(HubDatabase.rulesDao.getById(rule.id) == rule) { \"Routing rule changed. Reopen rules.\" }\n                    HubDatabase.rulesDao.deleteById(rule.id)\n                }.also { if (it > 0) undoOwners[rule.id] = profile }", "                RoutingRulePersistence.deleteBound(profile, rule)\n                    .also { if (it > 0) undoOwners[rule.id] = profile }"),
+        ("                com.niefigger.hub.bg.root.RootBootInputs.change {\n                    HubDatabase.instance.runInTransaction {\n                        for ((_, item) in actions) {\n                            com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {\n                                HubDatabase.proxyDao.getById(it) != null\n                            }\n                            HubDatabase.rulesDao.createRule(item)\n                        }\n                    }\n                }", "                RoutingRulePersistence.restoreDeletedWithinFence(actions)"),
+        ("                                    check(HubDatabase.rulesDao.getById(ruleEntity.id) == ruleEntity) { \"Routing rule changed. Reopen rules.\" }\n                                    check(HubDatabase.rulesDao.updateEnabled(ruleEntity.id, checked) == 1) { \"Routing rule no longer exists\" }", "                                    RoutingRulePersistence.setEnabledWithinFence(ruleEntity, checked)"),
+        ("            val (profileId, rules) = RouteProfiles.withDependencyFence {\n                RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()\n            }", "            val (profileId, rules) = RoutingRulePersistence.loadActiveRules()"),
+        ("import com.niefigger.hub.database.HubDatabase\n", "import com.niefigger.hub.database.RoutingRulePersistence\n"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical bound rule anchor: " + old)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -2519,13 +2547,15 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_settings_visibility(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
+            expected = reconstruct_bound_rule_mutations(expected)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
     for path in ("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt", "app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt",
+                 "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     # Inventory references, not resolved lifecycle ownership or a call graph.
