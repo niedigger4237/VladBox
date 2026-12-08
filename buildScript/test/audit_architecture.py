@@ -3185,6 +3185,51 @@ def verify_ui_entry_checkpoint(sources):
     print("UI entry verified:", len(paths), "reviewed sources;", len(ui_sources), "UI sources in inventory")
 
 
+def verify_editor_checkpoint_fixtures():
+    """12.10f5: reviewed JVM fixture inventory, not evidence of execution."""
+    ref = "2aa3e0a5b2620d05728801ec62b281845083d25a"
+    previous = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    total = 0
+    for path, count in (
+        ("app/src/test/java/com/niefigger/hub/database/ProfileEditorPersistenceTest.kt", 11),
+        ("app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt", 8),
+        ("app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt", 10),
+        ("app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt", 6),
+        ("app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt", 6),
+        ("app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt", 4),
+        ("app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt", 4),
+        ("app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/ui/compose/ConnectionStateReducerTest.kt", 7),
+        ("app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt", 8),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ChainEditorStateTest.kt", 6),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt", 6),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicyTest.kt", 3),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSessionTest.kt", 10),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequestTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt", 4),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt", 5),
+    ):
+        current = (ROOT / path).read_text(encoding="utf-8")
+        if current != git("show", ref + ":" + path):
+            raise SystemExit("UI/editor checkpoint fixture changed without review: " + path)
+        if len(re.findall(r"@Test\b", current)) != count or "- " + path not in workflow:
+            raise SystemExit("UI/editor checkpoint fixture registration changed: " + path)
+        total += count
+    old_removal = git("show", previous + ":app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt")
+    old_count = len(re.findall(r"@Test\b", old_removal))
+    if total != 149 or old_count != 5:
+        raise SystemExit("UI/editor checkpoint declaration inventory differs")
+    print("UI/editor checkpoint verified: 144 new JVM fixture declarations across 24 affected classes (149 total, 5 pre-existing)")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -3244,6 +3289,7 @@ def main():
     verify_order_only_sql(sources)
     verify_data_access_checkpoint(sources)
     verify_ui_entry_checkpoint(sources)
+    verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
