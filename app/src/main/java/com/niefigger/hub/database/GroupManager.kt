@@ -3,7 +3,6 @@ package com.niefigger.hub.database
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.SubscriptionUpdater
-import com.niefigger.hub.ktx.applyDefaultValues
 
 object GroupManager {
 
@@ -61,11 +60,10 @@ object GroupManager {
     }
 
     fun rearrange(groupId: Long) {
-        val entities = HubDatabase.proxyDao.getByGroup(groupId)
-        for (index in entities.indices) {
-            entities[index].userOrder = (index + 1).toLong()
-        }
-        HubDatabase.proxyDao.updateProxy(entities)
+        GroupPersistence.rearrange(groupId,
+            read = { HubDatabase.proxyDao.getByGroup(it) },
+            write = { HubDatabase.proxyDao.updateProxy(it) },
+        )
     }
 
     suspend fun postUpdate(group: ProxyGroup) {
@@ -81,8 +79,10 @@ object GroupManager {
     }
 
     suspend fun createGroup(group: ProxyGroup): ProxyGroup {
-        group.userOrder = HubDatabase.groupDao.nextOrder() ?: 1
-        group.id = HubDatabase.groupDao.createGroup(group.applyDefaultValues())
+        GroupPersistence.create(group,
+            nextOrder = { HubDatabase.groupDao.nextOrder() },
+            insert = { HubDatabase.groupDao.createGroup(it) },
+        )
         iterator { groupAdd(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()
@@ -91,10 +91,10 @@ object GroupManager {
     }
 
     suspend fun updateGroup(group: ProxyGroup) {
-        val old = HubDatabase.groupDao.getById(group.id)
-        HubDatabase.groupDao.updateGroup(group)
-        if (old == null || old.isSelector != group.isSelector || old.frontProxy != group.frontProxy ||
-            old.landingProxy != group.landingProxy || old.name != group.name)
+        if (GroupPersistence.update(group,
+                read = { HubDatabase.groupDao.getById(it) },
+                write = { HubDatabase.groupDao.updateGroup(it) },
+            ))
             NieFiggerHub.notifySelectorChanged(listOf(group.id))
         iterator { groupUpdated(group) }
         if (group.type == GroupType.SUBSCRIPTION) {

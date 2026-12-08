@@ -2017,6 +2017,21 @@ def verify_subscription_storage_entry(sources):
             group_removal = "package com.niefigger.hub.database\n\n/** Guarded group mutations. The caller publishes events and updates subscription scheduling. */\ninternal object GroupRemoval {\n" + "\n\n".join(parts) + "\n" + "\n    /** The selection is read once after the deletion, including for an empty group. */\n    internal fun removedIds(\n        profiles: List<ProxyEntity>,\n        selectedProxy: () -> Long,\n        clearSelectedProxy: () -> Unit,\n    ): List<Long> =\n" + selection_body + "\n}\n"
             if sources.get(SOURCE + "database/GroupRemoval.kt") != group_removal:
                 raise SystemExit("Group removal differs from reviewed extraction")
+            # 12.8e5b: extract group persistence without moving selector/listener/schedule events.
+            parts = []
+            for start, stop, signature, replacements, call in [["        group.userOrder = HubDatabase.groupDao.nextOrder() ?: 1","\n        iterator { groupAdd(group) }","    fun create(\n        group: ProxyGroup,\n        nextOrder: () -> Long?,\n        insert: (ProxyGroup) -> Long,\n    ) {\n",[["HubDatabase.groupDao.nextOrder()","nextOrder()"],["HubDatabase.groupDao.createGroup(group.applyDefaultValues())","insert(group.applyDefaultValues())"]],"        GroupPersistence.create(group,\n            nextOrder = { HubDatabase.groupDao.nextOrder() },\n            insert = { HubDatabase.groupDao.createGroup(it) },\n        )"],["        val old = HubDatabase.groupDao.getById(group.id)","\n            NieFiggerHub.notifySelectorChanged(listOf(group.id))","    /** Return whether Selector must be notified, after the write. */\n    fun update(\n        group: ProxyGroup,\n        read: (Long) -> ProxyGroup?,\n        write: (ProxyGroup) -> Unit,\n    ): Boolean {\n",[["HubDatabase.groupDao.getById(group.id)","read(group.id)"],["HubDatabase.groupDao.updateGroup(group)","write(group)"],["        if (old == null","        return old == null"],["old.name != group.name)","old.name != group.name"]],"        if (GroupPersistence.update(group,\n                read = { HubDatabase.groupDao.getById(it) },\n                write = { HubDatabase.groupDao.updateGroup(it) },\n            ))"],["        val entities = HubDatabase.proxyDao.getByGroup(groupId)","\n    }\n\n    suspend fun postUpdate(group: ProxyGroup)","    fun rearrange(\n        groupId: Long,\n        read: (Long) -> List<ProxyEntity>,\n        write: (List<ProxyEntity>) -> Unit,\n    ) {\n",[["HubDatabase.proxyDao.getByGroup(groupId)","read(groupId)"],["HubDatabase.proxyDao.updateProxy(entities)","write(entities)"]],"        GroupPersistence.rearrange(groupId,\n            read = { HubDatabase.proxyDao.getByGroup(it) },\n            write = { HubDatabase.proxyDao.updateProxy(it) },\n        )"]]:
+                begin = expected.index(start)
+                end = expected.index(stop, begin)
+                original = expected[begin:end]
+                moved = original
+                for old, new in replacements:
+                    moved = moved.replace(old, new, 1)
+                parts.append(signature + moved + "\n    }")
+                expected = expected[:begin] + call + expected[end:]
+            persistence = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.ktx.applyDefaultValues\n\n/** Group persistence operations without selector, UI or scheduling side effects. */\ninternal object GroupPersistence {\n" + "\n\n".join(parts) + "\n}\n"
+            if sources.get(SOURCE + "database/GroupPersistence.kt") != persistence:
+                raise SystemExit("Group persistence differs from reviewed extraction")
+            expected = expected.replace("import com.niefigger.hub.ktx.applyDefaultValues\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2047,13 +2062,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/main/java/com/niefigger/hub/database/GroupManager.kt",
                  "app/src/main/java/com/niefigger/hub/database/GroupRemoval.kt",
                  "app/src/test/java/com/niefigger/hub/database/GroupRemovalTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/GroupPersistence.kt",
+                 "app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal and group removal; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal and group persistence; Android JVM registration verified")
 
 
 def main():
