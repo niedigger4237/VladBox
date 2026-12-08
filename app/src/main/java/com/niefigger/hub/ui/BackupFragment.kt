@@ -55,34 +55,50 @@ class BackupFragment : NamedFragment() {
 
     override fun name0() = app.getString(R.string.backup)
 
-    private var pendingExport: File? = null
+    private val exportState = BackupExportState()
+
+    private fun canShowResult(origin: View?): Boolean =
+        origin != null && view === origin && isAdded
+
     private val exportSettings =
         registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { data ->
-            val source = pendingExport
-            pendingExport = null
-            if (source == null) {
-                if (data != null && isAdded) snackbar("Backup export expired; export again").show()
+            val request = exportState.takeDestination()
+            val origin = view
+            if (request == null) {
+                if (data != null && canShowResult(origin)) snackbar("Backup export expired; export again").show()
             } else if (data == null) {
-                source.delete()
+                request.file.delete()
+                exportState.finish(request.ticket)
             } else {
                 runOnDefaultDispatcher {
                     try {
                         val resolver = app.contentResolver
-                        source.inputStream().use { input ->
+                        request.file.inputStream().use { input ->
                             requireNotNull(resolver.openOutputStream(data, "wt")).use { output ->
                                 input.copyTo(output)
                             }
                         }
-                        onMainDispatcher { if (isAdded) snackbar(getString(R.string.action_export_msg)).show() }
+                        onMainDispatcher {
+                            if (canShowResult(origin) && exportState.owns(request.ticket))
+                                snackbar(getString(R.string.action_export_msg)).show()
+                        }
                     } catch (e: Exception) {
                         Logs.w(e)
-                        onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
+                        onMainDispatcher {
+                            if (canShowResult(origin) && exportState.owns(request.ticket)) snackbar(e.readableMessage).show()
+                        }
                     } finally {
-                        source.delete()
+                        request.file.delete()
+                        onMainDispatcher { exportState.finish(request.ticket) }
                     }
                 }
             }
         }
+
+    override fun onDestroy() {
+        exportState.close()?.delete()
+        super.onDestroy()
+    }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
@@ -93,7 +109,7 @@ class BackupFragment : NamedFragment() {
                 var rules by rememberSaveable { mutableStateOf(true) }
                 var settings by rememberSaveable { mutableStateOf(true) }
                 var assets by rememberSaveable { mutableStateOf(false) }
-                var busy by remember { mutableStateOf(false) }
+                val busy = exportState.busy
                 var reset by rememberSaveable { mutableStateOf(false) }
                 Column(Modifier.fillMaxSize()) {
                     HubTopAppBar(title = stringResource(R.string.backup), onNavigation = {
@@ -111,14 +127,12 @@ class BackupFragment : NamedFragment() {
                                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(onClick = {
-                                        busy = true
-                                        prepareBackup(profiles, rules, settings, assets, false) { busy = false }
+                                        prepareBackup(profiles, rules, settings, assets, false)
                                     }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                         Text(stringResource(R.string.action_export))
                                     }
                                     FilledTonalButton(onClick = {
-                                        busy = true
-                                        prepareBackup(profiles, rules, settings, assets, true) { busy = false }
+                                        prepareBackup(profiles, rules, settings, assets, true)
                                     }, enabled = !busy && (profiles || rules || settings || assets), modifier = Modifier.weight(1f)) {
                                         Text(stringResource(R.string.share))
                                     }
@@ -129,7 +143,7 @@ class BackupFragment : NamedFragment() {
                             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text(stringResource(R.string.backup_import), style = MaterialTheme.typography.titleLarge)
                                 Text(stringResource(R.string.backup_summary), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                FilledTonalButton(onClick = { startFilesForResult(importFile, "*/*") },
+                                FilledTonalButton(onClick = { if (!exportState.busy) startFilesForResult(importFile, "*/*") },
                                     enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                                     Text(stringResource(R.string.action_import_file))
                                 }
@@ -150,8 +164,9 @@ class BackupFragment : NamedFragment() {
                     onDismissRequest = { reset = false },
                     title = { Text(stringResource(R.string.confirm)) },
                     text = { Text(stringResource(R.string.reset_settings_message)) },
-                    confirmButton = { TextButton(onClick = {
+                    confirmButton = { TextButton(enabled = !busy, onClick = {
                         reset = false
+                        if (exportState.busy) return@TextButton
                         DataStore.configurationStore.reset()
                         triggerFullRestart(requireContext())
                     }) { Text(stringResource(R.string.yes)) } },
@@ -171,13 +186,16 @@ class BackupFragment : NamedFragment() {
         }
     }
 
-    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean, done: () -> Unit) {
+    private fun prepareBackup(profiles: Boolean, rules: Boolean, settings: Boolean, assets: Boolean, share: Boolean) {
+        val origin = view ?: return
+        val ticket = exportState.begin() ?: return
         runOnDefaultDispatcher {
+            var keepPending = false
             try {
                 val name = "niefigger_hub_backup_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())}.json"
                 app.cacheDir.listFiles()?.filter {
                     it.name.startsWith("niefigger_hub_backup-") && it.name.endsWith(".json") &&
-                        it != pendingExport && System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L
+                        System.currentTimeMillis() - it.lastModified() > 24 * 60 * 60 * 1000L
                 }?.forEach { it.delete() }
                 val cacheFile = File.createTempFile("niefigger_hub_backup-", ".json", app.cacheDir)
                 var handedOff = false
@@ -188,7 +206,7 @@ class BackupFragment : NamedFragment() {
                         }
                     }
                     onMainDispatcher {
-                        if (!isAdded) return@onMainDispatcher
+                        if (!canShowResult(origin) || !exportState.owns(ticket)) return@onMainDispatcher
                         if (share) {
                             startActivity(Intent.createChooser(
                                 Intent(Intent.ACTION_SEND).setType("application/json")
@@ -196,10 +214,13 @@ class BackupFragment : NamedFragment() {
                                     .putExtra(Intent.EXTRA_STREAM, FileProvider.getUriForFile(app, BuildConfig.APPLICATION_ID + ".cache", cacheFile)),
                                 app.getString(R.string.abc_shareactionprovider_share_with)))
                         } else {
-                            check(pendingExport == null) { "Another export is pending" }
-                            pendingExport = cacheFile
+                            check(exportState.awaitDestination(ticket, cacheFile)) { "Another export is pending" }
                             try { startFilesForResult(exportSettings, name) }
-                            catch (e: Exception) { pendingExport = null; throw e }
+                            catch (e: Exception) {
+                                exportState.takeDestination()
+                                throw e
+                            }
+                            keepPending = true
                         }
                         handedOff = true
                     }
@@ -208,9 +229,11 @@ class BackupFragment : NamedFragment() {
                 }
             } catch (e: Exception) {
                 Logs.w(e)
-                onMainDispatcher { if (isAdded) snackbar(e.readableMessage).show() }
+                onMainDispatcher {
+                    if (canShowResult(origin) && exportState.owns(ticket)) snackbar(e.readableMessage).show()
+                }
             } finally {
-                onMainDispatcher { done() }
+                if (!keepPending) onMainDispatcher { exportState.finish(ticket) }
             }
         }
     }
@@ -268,6 +291,10 @@ class BackupFragment : NamedFragment() {
 
     val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { file ->
         if (file != null) {
+            if (exportState.busy) {
+                if (canShowResult(view)) snackbar("Backup export is running; import again when it finishes").show()
+                return@registerForActivityResult
+            }
             runOnDefaultDispatcher {
                 startImport(file)
             }
