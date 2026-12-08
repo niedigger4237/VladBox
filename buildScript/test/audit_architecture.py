@@ -2067,6 +2067,26 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "database/GroupPersistence.kt") != persistence:
                 raise SystemExit("Group persistence differs from reviewed extraction")
             expected = expected.replace("import com.niefigger.hub.ktx.applyDefaultValues\n", "", 1)
+        elif relative == "database/BackupRestore.kt":
+            # 12.8f2: move only preference preparation, keeping all snapshots and writes in place.
+            start = "            val newSettings = if (changePreferences) {\n"
+            stop = "\n\n            fun replaceDatabase("
+            suffix = "\n            } else emptyList()"
+            begin = expected.index(start)
+            end = expected.index(stop, begin)
+            original = expected[begin:end]
+            if not original.endswith(suffix):
+                raise SystemExit("Backup preference preparation boundary changed")
+            moved = original[len(start):-len(suffix)]
+            moved = moved.replace("HubDatabase.proxyDao.getAll()", "readProfiles()", 1)
+            moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
+            moved = moved.replace("rows.values.toList()", "return rows.values.toList()", 1)
+            moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
+            preference_merge = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.database.preference.KeyValuePair\n\n/** Prepare replacement preference rows before any destructive restore writes. */\ninternal object BackupPreferenceMerge {\n    fun prepare(\n        plan: BackupImportPlan,\n        oldSettings: List<KeyValuePair>,\n        replaceProfiles: Boolean,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ): List<KeyValuePair> {\n" + moved + "\n    }\n}\n"
+            if sources.get(SOURCE + "database/BackupPreferenceMerge.kt") != preference_merge:
+                raise SystemExit("Backup preference merge differs from reviewed extraction")
+            expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
+            expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2103,13 +2123,16 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/DefaultRouteTemplate.kt",
                  "app/src/test/java/com/niefigger/hub/database/DefaultRouteTemplateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/database/BackupRestore.kt",
+                 "app/src/main/java/com/niefigger/hub/database/BackupPreferenceMerge.kt",
+                 "app/src/test/java/com/niefigger/hub/database/BackupPreferenceMergeTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence, rule persistence and default template; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence, rule persistence, default template and backup preference merge; Android JVM registration verified")
 
 
 def main():
