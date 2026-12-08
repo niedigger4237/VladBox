@@ -99,6 +99,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
 
     val proxyEntity by lazy { HubDatabase.proxyDao.getById(DataStore.editingId) }
     protected var isSubscription by Delegates.notNull<Boolean>()
+    private val saveGate = ProfileEditorSaveGate()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -144,23 +145,23 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
 
     open suspend fun saveAndExit() {
-
-        val editingId = DataStore.editingId
-        if (editingId == 0L) {
-            val editingGroup = DataStore.editingGroup
-            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
-        } else {
-            if (proxyEntity == null) {
-                finish()
-                return
+        saveGate.run {
+            val editingId = DataStore.editingId
+            if (editingId == 0L) {
+                val editingGroup = DataStore.editingGroup
+                ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })
+            } else {
+                if (proxyEntity == null) {
+                    finish()
+                    return@run
+                }
+                if (proxyEntity!!.id == DataStore.selectedProxy) {
+                    NieFiggerHub.stopService()
+                }
+                ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
             }
-            if (proxyEntity!!.id == DataStore.selectedProxy) {
-                NieFiggerHub.stopService()
-            }
-            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })
+            finish()
         }
-        finish()
-
     }
 
     val child: MyPreferenceFragmentCompat

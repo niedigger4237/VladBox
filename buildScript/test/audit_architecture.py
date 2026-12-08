@@ -2766,6 +2766,19 @@ def reconstruct_profile_editor_menu(expected, sources):
     return expected
 
 
+def reconstruct_profile_editor_save_gate(expected, sources):
+    for old, new in (
+        ("    protected var isSubscription by Delegates.notNull<Boolean>()\n", "    protected var isSubscription by Delegates.notNull<Boolean>()\n    private val saveGate = ProfileEditorSaveGate()\n"),
+        ("    open suspend fun saveAndExit() {\n\n        val editingId = DataStore.editingId\n        if (editingId == 0L) {\n            val editingGroup = DataStore.editingGroup\n            ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })\n        } else {\n            if (proxyEntity == null) {\n                finish()\n                return\n            }\n            if (proxyEntity!!.id == DataStore.selectedProxy) {\n                NieFiggerHub.stopService()\n            }\n            ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })\n        }\n        finish()\n\n    }", "    open suspend fun saveAndExit() {\n        saveGate.run {\n            val editingId = DataStore.editingId\n            if (editingId == 0L) {\n                val editingGroup = DataStore.editingGroup\n                ProfileManager.createProfile(editingGroup, createEntity().apply { serialize() })\n            } else {\n                if (proxyEntity == null) {\n                    finish()\n                    return@run\n                }\n                if (proxyEntity!!.id == DataStore.selectedProxy) {\n                    NieFiggerHub.stopService()\n                }\n                ProfileManager.updateProfile(proxyEntity!!.apply { (requireBean() as T).serialize() })\n            }\n            finish()\n        }\n    }"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing historical profile editor save anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt") != "package com.niefigger.hub.ui.profile\n\nimport java.util.concurrent.atomic.AtomicBoolean\n\n/** One admitted save per editor instance; a failed attempt may be retried. */\ninternal class ProfileEditorSaveGate {\n    private val claimed = AtomicBoolean(false)\n\n    suspend fun run(save: suspend () -> Unit) {\n        if (!claimed.compareAndSet(false, true)) return\n        try {\n            save()\n        } catch (failure: Throwable) {\n            claimed.set(false)\n            throw failure\n        }\n    }\n}\n":
+        raise SystemExit("Profile editor save gate differs from reviewed implementation")
+    return expected
+
+
 def verify_profile_editor_inventory(sources, workflow):
     ref = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
     for relative in (
@@ -2816,6 +2829,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_settings_visibility(expected, sources)
         elif relative == "ui/profile/ProfileSettingsActivity.kt":
             expected = reconstruct_profile_editor_menu(expected, sources)
+            expected = reconstruct_profile_editor_save_gate(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -2845,7 +2859,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt", "app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt", "app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt", "app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)

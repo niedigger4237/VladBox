@@ -88,6 +88,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ChainSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/StandardV2RaySettingsActivity.kt
