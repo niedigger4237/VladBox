@@ -168,6 +168,8 @@ on:
       - app/src/main/java/com/niefigger/hub/group/RawUpdater.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt
+      - app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt
+      - app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
       - app/src/main/java/com/niefigger/hub/database/RouteSwitchJournal.kt

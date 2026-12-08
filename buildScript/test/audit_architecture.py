@@ -1816,18 +1816,47 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\n", "", 1)
             expected = expected.replace("import com.niefigger.hub.fmt.trojan_go.parseTrojanGo\n", "", 1)
             expected = expected.replace("import com.niefigger.hub.fmt.config.ConfigBean\n", "", 1)
+            # 12.8b2: preserve the YAML catch and shared accumulator at the dispatch site.
+            begin = expected.index("                val yaml = Yaml().apply {")
+            end = expected.index("\n            } catch (e: YAMLException)", begin)
+            original = expected[begin:end]
+            moved = "\n".join(line[8:] if line.startswith("            ") else line for line in original.split("\n"))
+            cipher_begin = expected.index("    fun clashCipher(cipher: String): String {")
+            cipher_end = expected.index("\n\n    fun parseWireGuard", cipher_begin)
+            cipher = expected[cipher_begin:cipher_end]
+            clash = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.R\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.http.HttpBean\nimport com.niefigger.hub.fmt.hysteria.HysteriaBean\nimport com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\nimport com.niefigger.hub.fmt.socks.SOCKSBean\nimport com.niefigger.hub.fmt.trojan.TrojanBean\nimport com.niefigger.hub.fmt.tuic.TuicBean\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\nimport com.niefigger.hub.fmt.v2ray.VMessBean\nimport com.niefigger.hub.fmt.v2ray.isTLS\nimport com.niefigger.hub.fmt.v2ray.setTLS\nimport com.niefigger.hub.fmt.anytls.AnyTLSBean\nimport org.yaml.snakeyaml.TypeDescription\nimport org.yaml.snakeyaml.Yaml\nimport com.niefigger.hub.ktx.*\n\n/** Decode Clash YAML into the caller's existing list; format fallback stays in RawUpdater. */\ninternal object SubscriptionClashParser {\n    @Suppress(\"UNCHECKED_CAST\")\n    fun parse(text: String, proxies: MutableList<AbstractBean>): List<AbstractBean> {\n" + moved + "\n    }\n\n" + cipher + "\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionClashParser.kt") != clash:
+                raise SystemExit("Subscription Clash parser differs from reviewed extraction")
+            expected = expected[:begin] + "                return SubscriptionClashParser.parse(text, proxies)" + expected[end:]
+            expected = expected.replace(cipher, "    fun clashCipher(cipher: String): String = SubscriptionClashParser.clashCipher(cipher)", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.http.HttpBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.hysteria.HysteriaBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.socks.SOCKSBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.trojan.TrojanBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.tuic.TuicBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.v2ray.StandardV2RayBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.v2ray.VMessBean\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.v2ray.isTLS\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.v2ray.setTLS\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.anytls.AnyTLSBean\n", "", 1)
+            expected = expected.replace("import org.yaml.snakeyaml.TypeDescription\n", "", 1)
+            expected = expected.replace("import org.yaml.snakeyaml.Yaml\n", "", 1)
+            expected = expected.replace("import com.niefigger.hub.fmt.naive.NaiveBean\n", "", 1)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
     for path in ("app/src/main/java/com/niefigger/hub/group/RawUpdater.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt",
-                 "app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt"):
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON parser; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources and extracted JSON/Clash parsers; Android JVM registration verified")
 
 
 def main():
