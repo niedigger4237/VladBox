@@ -8,6 +8,7 @@ import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 internal class ProfileEditorSession(val profileId: Long) {
     val saveGate = ProfileEditorSaveGate()
     val chainState by lazy { ChainEditorState() }
+    val wireGuardFiles by lazy { WireGuardFileEditState() }
     @Volatile var v2RayBean: StandardV2RayBean? = null
     var jsonRequest: ProfileJsonEditRequest? = null
     @Volatile var customConfigState: CustomConfigEditorState? = null

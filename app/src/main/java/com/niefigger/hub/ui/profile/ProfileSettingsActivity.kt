@@ -94,6 +94,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     internal val editorProfileId by lazy { intent.getLongExtra(EXTRA_PROFILE_ID, 0L) }
     private lateinit var editorSession: ProfileEditorSession
     internal val chainEditorState get() = editorSession.chainState
+    internal val wireGuardFileState get() = editorSession.wireGuardFiles
     internal var customConfigEditorState: CustomConfigEditorState?
         get() = editorSession.customConfigState
         set(value) { editorSession.customConfigState = value }
@@ -194,6 +195,9 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             showEditConflict(e)
         }
     }
+
+    internal fun canEditDraft(): Boolean =
+        ownsEditorCache() && !saveGate.isClaimed && !isFinishing && !isDestroyed
 
     internal fun ownsEditorCache(): Boolean =
         editorSession.ready && ProfileEditorActionPolicy.ownsCache(editorProfileId, DataStore.editingId)

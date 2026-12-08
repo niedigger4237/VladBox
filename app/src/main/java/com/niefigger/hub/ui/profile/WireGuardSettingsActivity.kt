@@ -39,13 +39,13 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
                     onImport = {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)
                             .setMessage("Replace current connection settings?")
-                            .setPositiveButton("Import") { _, _ -> importConf.launch(arrayOf("*/*")) }
+                            .setPositiveButton("Import") { _, _ -> launchImport() }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     },
                     onExport = {
                         com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)
                             .setMessage("The exported file contains private keys. Keep it secure.")
-                            .setPositiveButton("Export") { _, _ -> exportConf.launch(if (DataStore.profileCacheStore.getBoolean("awgEnabled",false)) "amneziawg.conf" else "wireguard.conf") }
+                            .setPositiveButton("Export") { _, _ -> launchExport() }
                             .setNegativeButton(android.R.string.cancel, null).show()
                     },
                     onClose = { this@WireGuardSettingsActivity.onBackPressedDispatcher.onBackPressed() },
@@ -58,40 +58,104 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         }
     }
 
-    private val importConf = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
+    private var importDialog: androidx.appcompat.app.AlertDialog? = null
+
+    private fun launchImport() {
+        if (!canEditDraft()) return
+        val request = wireGuardFileState.beginImport() ?: return
+        try {
+            importConf.launch(arrayOf("*/*"))
+        } catch (e: Exception) {
+            wireGuardFileState.consume(request)
+            fileError("import", e)
+        }
+    }
+
+    private fun launchExport() {
+        if (!canEditDraft() || wireGuardFileState.pending != null) return
+        try {
+            val bean = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
+            val awg = DataStore.profileCacheStore.getBoolean("awgEnabled", false)
+            if (!awg) bean.clearAmnezia()
+            val text = com.niefigger.hub.fmt.wireguard.WireGuardConf.export(bean)
+            val request = wireGuardFileState.beginExport(if (awg) "amneziawg.conf" else "wireguard.conf", text) ?: return
             try {
-                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file")
-                val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(text)
-                val bean = result.bean
-                val current = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
-                if (bean.name.isBlank()) bean.name = current.name
-                val protocol = if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
-                com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                    .setTitle("Detected protocol: " + protocol)
-                    .setMessage((listOf("Replace current connection settings?") + result.warnings).joinToString("\n\n"))
-                    .setPositiveButton("Import") { _, _ ->
+                exportConf.launch(request.fileName)
+            } catch (e: Exception) {
+                wireGuardFileState.consume(request)
+                throw e
+            }
+        } catch (e: Exception) {
+            fileError("export", e)
+        }
+    }
+
+    private fun fileError(operation: String, e: Exception) {
+        android.widget.Toast.makeText(this, "WireGuard " + operation + " failed: " + e.message, android.widget.Toast.LENGTH_LONG).show()
+    }
+
+    private fun showPendingImport() {
+        if (!canEditDraft() || importDialog?.isShowing == true || supportFragmentManager.isStateSaved) return
+        val request = wireGuardFileState.pending as? WireGuardFileEditState.ImportPreview ?: return
+        val bean = request.bean
+        val protocol = if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
+        importDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Detected protocol: " + protocol)
+            .setMessage((listOf("Replace current connection settings?") + request.warnings).joinToString("\n\n"))
+            .setPositiveButton("Import") { _, _ ->
+                if (canEditDraft() && wireGuardFileState.consume(request)) {
+                    try {
                         pbm.writeToCacheAll(bean)
                         DataStore.profileCacheStore.putBoolean("awgEnabled", bean.isAmnezia)
                         supportFragmentManager.beginTransaction().replace(R.id.settings, ProfileSettingsActivity.MyPreferenceFragmentCompat()).commitNow()
                         DataStore.dirty = true
+                    } catch (e: Exception) {
+                        fileError("import", e)
                     }
-                    .setNegativeButton(android.R.string.cancel,null).show()
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(this, "WireGuard import failed: " + e.message, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
+            .setNegativeButton(android.R.string.cancel) { _, _ -> wireGuardFileState.consume(request) }
+            .setOnCancelListener { wireGuardFileState.consume(request) }
+            .show()
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        showPendingImport()
+    }
+
+    override fun onDestroy() {
+        importDialog?.dismiss()
+        importDialog = null
+        super.onDestroy()
+    }
+
+    private val importConf = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val request = wireGuardFileState.pending as? WireGuardFileEditState.ImportPicker ?: return@registerForActivityResult
+        if (uri == null || !canEditDraft()) {
+            wireGuardFileState.consume(request)
+            return@registerForActivityResult
+        }
+        try {
+            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error("Cannot read file")
+            val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(text)
+            val bean = result.bean
+            val current = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
+            if (bean.name.isBlank()) bean.name = current.name
+            wireGuardFileState.preview(request, bean, result.warnings)
+            showPendingImport()
+        } catch (e: Exception) {
+            wireGuardFileState.consume(request)
+            fileError("import", e)
         }
     }
     private val exportConf = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri ->
-        if (uri != null) {
-            try {
-                val bean = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
-                if (!DataStore.profileCacheStore.getBoolean("awgEnabled", false)) bean.clearAmnezia()
-                val text = com.niefigger.hub.fmt.wireguard.WireGuardConf.export(bean)
-                contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(text) } ?: error("Cannot write file")
-            } catch (e: Exception) {
-                android.widget.Toast.makeText(this, "WireGuard export failed: " + e.message, android.widget.Toast.LENGTH_LONG).show()
-            }
+        val request = wireGuardFileState.pending as? WireGuardFileEditState.Export ?: return@registerForActivityResult
+        if (!wireGuardFileState.consume(request) || uri == null || !canEditDraft()) return@registerForActivityResult
+        try {
+            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(request.text) } ?: error("Cannot write file")
+        } catch (e: Exception) {
+            fileError("export", e)
         }
     }
 
