@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.fmt.mieru.MieruBean
 import com.niefigger.hub.fmt.ssh.SSHBean
@@ -154,5 +156,43 @@ class SnProfileFieldAuditTest {
         assertEquals("auto", restored.effectiveRealityHybridMode())
         assertTrue(restored.realityHybrid)
         assertEquals("fixture", restored.realityPubKey)
+    }
+
+    @Test fun v2rayActiveFieldsSurviveRoomAndFullProfileBackup() {
+        for ((type, schema) in SnProfileSchema.entries) {
+            if (schema.newBean() !is StandardV2RayBean) continue
+            val covered = mutableSetOf<String>()
+            for (candidate in fixtures(schema)) {
+                val bean = candidate as StandardV2RayBean
+                val selectors = setOf("type", "security", "alterId")
+                val activeFields = fields(bean).filter { active(bean, it.name) }
+                for (field in activeFields) {
+                    if (field.name !in selectors) field.set(bean, value(field, bean))
+                }
+                val bytes = KryoConverters.serialize(bean)
+                val row = ProxyEntity(id = 17, groupId = 5, userOrder = 9).putBean(bean)
+                val rowBytes = KryoConverters.serialize(row)
+                val restored = KryoConverters.deserializeBackup(ProxyEntity(), rowBytes)
+                assertEquals(row.type, restored.type)
+                assertEquals(17L, restored.id)
+                assertEquals(5L, restored.groupId)
+                assertEquals(9L, restored.userOrder)
+                val room = when (bean) {
+                    is VMessBean -> KryoConverters.vmessDeserialize(bytes)
+                    is TrojanBean -> KryoConverters.trojanDeserialize(bytes)
+                    else -> error("Unexpected V2Ray bean")
+                }
+                for (saved in listOf(room, restored.requireBean())) {
+                    for (field in activeFields) {
+                        assertEquals("$type/${bean.type}/${bean.security}.${field.name}",
+                            field.get(bean), field.get(saved))
+                        covered.add(field.name)
+                    }
+                    assertArrayEquals(bytes, KryoConverters.serialize(saved))
+                }
+                assertArrayEquals(rowBytes, KryoConverters.serialize(restored))
+            }
+            assertEquals("$type uncovered fields", fields(schema.newBean()).map { it.name }.toSet(), covered)
+        }
     }
 }
