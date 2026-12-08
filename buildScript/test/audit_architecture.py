@@ -1897,6 +1897,17 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "group/SubscriptionPreparation.kt") != preparation:
                 raise SystemExit("Subscription preparation differs from reviewed extraction")
             expected = expected[:begin] + "        val prepared = SubscriptionPreparation.prepare(proxies, proxyGroup, subscription) { profiles, groupId ->\n            forceResolve(profiles, groupId)\n        }" + expected[end:]
+            # 12.8d1: keep the DB read and cancellation checkpoint inside the original transaction.
+            begin = expected.index("            val current = HubDatabase.groupDao.getById(proxyGroup.id)")
+            end = expected.index("\n            val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)", begin)
+            original = expected[begin:end]
+            moved = original.replace("val current = HubDatabase.groupDao.getById(proxyGroup.id)", "val current = freshGroup", 1)
+            moved = moved.replace("ProcessRuntimeState.serviceState.connected", "isConnected()", 1)
+            moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
+            admission = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\n\n/** Validate the freshly read subscription inside the caller's existing transaction. */\ninternal object SubscriptionRefreshAdmission {\n    fun requireCurrent(\n        freshGroup: ProxyGroup?,\n        subscription: SubscriptionBean,\n        link: String,\n        byUser: Boolean,\n        isConnected: () -> Boolean,\n    ): Pair<ProxyGroup, SubscriptionBean> {\n" + moved + "\n        return current to settings\n    }\n}\n"
+            if sources.get(SOURCE + "group/SubscriptionRefreshAdmission.kt") != admission:
+                raise SystemExit("Subscription refresh admission differs from reviewed extraction")
+            expected = expected[:begin] + "            val (current, settings) = SubscriptionRefreshAdmission.requireCurrent(\n                HubDatabase.groupDao.getById(proxyGroup.id), subscription, link, byUser\n            ) { ProcessRuntimeState.serviceState.connected }" + expected[end:]
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -1911,13 +1922,15 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionResponseMetadataTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionPreparation.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt",
+                 "app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshAdmissionTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
         raise SystemExit("Missing Android Preview subscription JVM regression invocation")
-    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition and preparation; Android JVM registration verified")
+    print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation and admission; Android JVM registration verified")
 
 
 def main():

@@ -49,20 +49,9 @@ object RawUpdater : GroupUpdater() {
             refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
-            val current = HubDatabase.groupDao.getById(proxyGroup.id)
-                ?: error("Subscription group no longer exists")
-            require(current.type == com.niefigger.hub.GroupType.SUBSCRIPTION) {
-                "Group is no longer a subscription"
-            }
-            val settings = current.subscription ?: error("Group is no longer a subscription")
-            require(settings.link == link && settings.forceResolve == subscription.forceResolve &&
-                settings.deduplication == subscription.deduplication &&
-                settings.customUserAgent == subscription.customUserAgent &&
-                settings.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly &&
-                (byUser || (settings.autoUpdate == true &&
-                    (!settings.updateWhenConnectedOnly || ProcessRuntimeState.serviceState.connected)))) {
-                "Subscription settings changed during update; refresh again"
-            }
+            val (current, settings) = SubscriptionRefreshAdmission.requireCurrent(
+                HubDatabase.groupDao.getById(proxyGroup.id), subscription, link, byUser
+            ) { ProcessRuntimeState.serviceState.connected }
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
