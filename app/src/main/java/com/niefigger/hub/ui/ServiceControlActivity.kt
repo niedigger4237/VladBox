@@ -43,12 +43,11 @@ import kotlinx.coroutines.withContext
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.compose.HubTheme
 
-class ServiceControlActivity : ThemedActivity(), HubConnection.Callback,
-    OnPreferenceDataStoreChangeListener {
-    private val connection = HubConnection(HubConnection.CONNECTION_ID_SERVICE_CONTROL)
+class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeListener {
+    private val publication = ServiceControlPublication()
+    private var connection: HubConnection? = null
     private var snapshotJob: Job? = null
     private var active = false
-    private var bound = false
     private var rootMode by mutableStateOf(false)
     private var snapshot by mutableStateOf(ServiceControlSnapshot.EMPTY)
 
@@ -78,12 +77,18 @@ class ServiceControlActivity : ThemedActivity(), HubConnection.Callback,
         super.onStop()
     }
 
-    private fun detach() {
+    private fun clearSnapshot() {
         snapshotJob?.cancel()
         snapshotJob = null
-        if (bound) connection.disconnect(this)
-        bound = false
         snapshot = ServiceControlSnapshot.EMPTY
+    }
+
+    private fun detach() {
+        publication.detach()
+        val previous = connection
+        connection = null
+        clearSnapshot()
+        previous?.disconnect(this)
     }
 
     private fun refreshMode() {
@@ -91,40 +96,47 @@ class ServiceControlActivity : ThemedActivity(), HubConnection.Callback,
         rootMode = isRootServiceControlMode(DataStore.serviceMode)
         if (!rootMode) {
             detach()
-        } else if (!bound) {
-            bound = true
-            connection.connect(this, this)
+        } else if (connection == null) {
+            val owner = publication.attach() ?: return
+            val current = HubConnection(HubConnection.CONNECTION_ID_SERVICE_CONTROL)
+            connection = current
+            current.connect(this, object : HubConnection.Callback {
+                override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit
+
+                override fun cbServiceControlChanged(snapshot: LongArray) {
+                    if (canPublish(current) && publication.acceptsLive(owner))
+                        ServiceControlSnapshot.decode(snapshot)?.let { this@ServiceControlActivity.snapshot = it }
+                }
+
+                override fun onServiceConnected(service: IHubService) {
+                    if (!canPublish(current)) return
+                    val ticket = publication.connected(owner) ?: return
+                    clearSnapshot()
+                    snapshotJob = lifecycleScope.launch {
+                        // HubConnection retains service identity and event watermark checks.
+                        val raw = withContext(Dispatchers.IO) {
+                            try { service.serviceControlSnapshot } catch (_: android.os.RemoteException) { null }
+                        } ?: return@launch
+                        val decoded = ServiceControlSnapshot.decode(raw) ?: return@launch
+                        if (canPublish(current) && publication.acceptsSnapshot(owner, ticket) &&
+                            current.noteServiceControlSnapshot(service, decoded.eventAt)) snapshot = decoded
+                    }
+                }
+
+                override fun onServiceDisconnected() {
+                    if (connection === current && publication.disconnected(owner)) clearSnapshot()
+                    // Android reconnects an existing binding when the service returns.
+                }
+            })
         }
     }
+
+    private fun canPublish(source: HubConnection): Boolean =
+        active && connection === source && !isFinishing && !isDestroyed &&
+            isRootServiceControlMode(DataStore.serviceMode)
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }
-    }
-
-    override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit
-
-    override fun cbServiceControlChanged(snapshot: LongArray) {
-        if (active && bound) ServiceControlSnapshot.decode(snapshot)?.let { this.snapshot = it }
-    }
-
-    override fun onServiceConnected(service: IHubService) {
-        snapshotJob?.cancel()
-        snapshotJob = lifecycleScope.launch {
-            // A single atomic Binder snapshot, read off Main. Live events
-            // arriving while this request is in flight win by watermark.
-            val raw = withContext(Dispatchers.IO) {
-                try { service.serviceControlSnapshot } catch (_: android.os.RemoteException) { null }
-            } ?: return@launch
-            val decoded = ServiceControlSnapshot.decode(raw) ?: return@launch
-            if (active && bound && connection.noteServiceControlSnapshot(service, decoded.eventAt))
-                snapshot = decoded
-        }
-    }
-
-    override fun onServiceDisconnected() {
-        snapshotJob?.cancel()
-        snapshot = ServiceControlSnapshot.EMPTY
-        // Android reconnects an existing binding when the service returns.
     }
 }
 

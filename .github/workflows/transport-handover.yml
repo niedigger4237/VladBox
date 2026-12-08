@@ -144,6 +144,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorSession.kt
       - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorSessionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt
       - app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt
