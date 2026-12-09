@@ -4,8 +4,8 @@ import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
-import com.niefigger.hub.ktx.linkBuilder
-import com.niefigger.hub.ktx.toLink
+import com.niefigger.hub.util.network.linkBuilder
+import com.niefigger.hub.util.network.toLink
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.*
 import org.junit.Test

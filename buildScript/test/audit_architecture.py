@@ -3186,6 +3186,7 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -4013,6 +4014,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4372,6 +4374,7 @@ def verify_logging_ui_callers_d1(sources):
     for relative in LOGGING_UI_D1:
         path = SOURCE + relative
         expected = apply_logging_ui_d1(git("show", checkpoint + ":" + path), relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("UI d1 logging caller changed beyond reviewed import or trigger: " + path)
     print("UI logging callers d1 verified: seven exact import-only changes")
@@ -4641,6 +4644,43 @@ def verify_network_explicit_d1(sources):
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network protocol caller or trigger changed beyond reviewed imports: " + path)
     print("Network d1 verified: seven callers and ten exact import substitutions")
+
+
+NETWORK_EXPLICIT_D2 = {
+    "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt": ("isIpAddress",),
+    "app/src/main/java/com/niefigger/hub/ui/compose/GroupEditor.kt": ("USER_AGENT",),
+    "app/src/main/java/com/niefigger/hub/widget/UserAgentPreference.kt": ("USER_AGENT",),
+    "app/src/test/java/com/niefigger/hub/fmt/StandardLinkFinalAuditTest.kt": ("linkBuilder", "toLink",),
+}
+
+def apply_network_explicit_d2(value, path):
+    if not path.startswith("app/src/"):
+        path = SOURCE + path
+    for name in NETWORK_EXPLICIT_D2.get(path, ()):
+        old = "import " + PREFIX + ".ktx." + name + "\n"
+        if value.count(old) != 1:
+            raise SystemExit("Missing reviewed network import: " + path + ": " + name)
+        value = value.replace(old, "import " + PREFIX + ".util.network." + name + "\n", 1)
+    return value
+
+
+def verify_network_explicit_d2(sources):
+    """13.5a12d2: remaining explicit network imports, including the JVM fixture."""
+    checkpoint = "9a3864648c9b402d5860de18082b3257540f78b9"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in NETWORK_EXPLICIT_D2:
+        expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
+        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+            raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
+    stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl")):
+            if stale.search((ROOT / path).read_text(encoding="utf-8")):
+                unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Remaining explicit legacy network references: " + ", ".join(unexpected))
+    print("Network d2 verified: four callers, five exact imports; no explicit legacy FQNs in scanned sources")
 
 
 def verify_network_helper_layout(sources):
@@ -5008,6 +5048,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -5080,6 +5121,7 @@ def verify_dialog_extension_layout(sources):
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5138,6 +5180,7 @@ def verify_export_document_layout(sources):
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
+        expected = apply_network_explicit_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5184,6 +5227,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_logging_ui_d1(expected, relative)
             expected = apply_logging_wildcard_d4(expected, relative)
             expected = apply_logging_final_d5(expected, relative)
+            expected = apply_network_explicit_d2(expected, relative)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -5226,6 +5270,7 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_logging_ui_d1(expected, path.removeprefix(SOURCE))
         expected = apply_logging_wildcard_d4(expected, path.removeprefix(SOURCE))
         expected = apply_logging_final_d5(expected, path.removeprefix(SOURCE))
+        expected = apply_network_explicit_d2(expected, path)
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -5278,6 +5323,7 @@ def main():
     verify_network_helper_layout(sources)
     verify_network_java_callers(sources)
     verify_network_explicit_d1(sources)
+    verify_network_explicit_d2(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

@@ -5,7 +5,7 @@ import android.util.AttributeSet
 import androidx.core.content.res.TypedArrayUtils
 import androidx.preference.EditTextPreference
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.USER_AGENT
+import com.niefigger.hub.util.network.USER_AGENT
 
 class UserAgentPreference
 @JvmOverloads constructor(

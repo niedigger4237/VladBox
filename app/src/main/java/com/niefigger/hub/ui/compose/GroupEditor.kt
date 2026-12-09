@@ -17,7 +17,7 @@ import com.niefigger.hub.GroupType
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.GroupSettingsActivity
 import com.niefigger.hub.ui.ProfileSelectActivity
-import com.niefigger.hub.ktx.USER_AGENT
+import com.niefigger.hub.util.network.USER_AGENT
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {

@@ -1387,3 +1387,7 @@ All three push regressions at 08f6e70 passed (Architecture 48414305286, Transpor
 ### 13.5a12d1 follow-up — compose historical infrastructure logging check
 
 Architecture 48415082574 failed at e5f8dc5 on the historical c3 logging comparison for ConfigBuilder.kt; Transport 48415082628 and NF-Core 48415082671 passed. Compared the complete source from checkpoint 8e05af5 to the parent 08f6e70 after the reviewed logging import, then to e5f8dc5 after the reviewed mkPort import: both comparisons match exactly. Compose apply_network_explicit_d1 with the existing c3 check, retaining full equality and trigger validation. No production code changes. Repeat Architecture before d2; Android compilation/device verification remains pending.
+
+### 13.5a12d2 Migrate explicit UI/widget and JVM network imports
+
+Architecture 48415717172 passed at 9a38646. Migrate five explicit imports in ConfigurationFragment, GroupEditor, UserAgentPreference and StandardLinkFinalAuditTest. Preserve UI behavior, user agent value and all test bodies. Compose the reviewed exact import mapping with historical UI entry, logging, coroutine, dialog, document, small UI and Parcelable caller comparisons. Add parent-source equality and missing Transport triggers, plus lexical fence against explicit legacy network FQNs. Retain temporary facade for remaining wildcard consumers. Android compilation, JVM execution and device verification remain pending. Next review CI and migrate wildcard protocol consumers.
