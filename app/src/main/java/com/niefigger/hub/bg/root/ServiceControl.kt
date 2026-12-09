@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonObject
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Native schema 7, shared by manual ROOT and boot publication. */
 object ServiceControl {

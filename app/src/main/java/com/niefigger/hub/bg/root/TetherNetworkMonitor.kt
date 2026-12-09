@@ -11,7 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /**
  * Observe Android connectivity and tethering notifications. Broadcasts are only wakeup hints;

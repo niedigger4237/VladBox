@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.root
 
 import android.os.Process
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.io.File
 import java.util.UUID
 

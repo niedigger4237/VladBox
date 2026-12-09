@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.root
 
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Scoped exceptions to Android netd's tether forwarding chain for managed ROOT TUN.
  * Do not change INPUT, default policies, or other modes' chains.

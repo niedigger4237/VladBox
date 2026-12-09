@@ -1105,7 +1105,8 @@ def verify_root_tether_reconciliation(sources):
         raise SystemExit("ROOT tether cleanup forwarding changed")
     for name in ("RootTunForwarding.kt", "RootTetherIpv6Guard.kt"):
         dependency = SOURCE + "bg/root/" + name
-        if sources.get(dependency) != git("show", "99cf9dbce0cbdafde729af041fcb9699218bef45:" + dependency):
+        expected_dependency = apply_logging_root_b3(git("show", "99cf9dbce0cbdafde729af041fcb9699218bef45:" + dependency), "bg/root/" + name)
+        if sources.get(dependency) != expected_dependency:
             raise SystemExit("ROOT tether rule implementation changed: " + name)
     print("Root tether reconciliation verified: fresh owned-session admission, original repair order and both cleanup attempts")
 
@@ -1440,6 +1441,7 @@ def verify_recovery_architecture_checkpoint(sources):
             expected = expected[:line_start] + "                        val line = readRootWatchLine(input) ?: return@launch\n                        val health = decoder.accept(line) ?: break\n" + expected[line_end:]
         expected = apply_coroutine_lifecycle_imports(expected, relative)
         expected = apply_logging_root_b2(expected, relative)
+        expected = apply_logging_root_b3(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -4134,6 +4136,29 @@ def verify_logging_root_callers_b2(sources):
     print("ROOT logging callers b2 verified: seven exact import-only changes")
 
 
+LOGGING_ROOT_B3 = ("bg/root/RootTetherIpv6Guard.kt", "bg/root/RootTunForwarding.kt", "bg/root/ServiceControl.kt", "bg/root/TetherCrashWatchdog.kt", "bg/root/TetherLeakGuard.kt", "bg/root/TetherNetworkMonitor.kt", "bg/root/TetherResourceJournal.kt", "bg/root/TetherVpn.kt")
+
+
+def apply_logging_root_b3(expected, relative):
+    if relative in LOGGING_ROOT_B3:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed ROOT b3 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_root_callers_b3(sources):
+    checkpoint = "5c68192168918f947cb41de45d6e93cb1282dce5"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_ROOT_B3:
+        path = SOURCE + relative
+        expected = apply_logging_root_b3(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("ROOT b3 logging caller changed beyond reviewed import or trigger: " + path)
+    print("ROOT logging callers b3 verified: eight exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4639,6 +4664,7 @@ def main():
     verify_logging_owner_layout(sources)
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
+    verify_logging_root_callers_b3(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
