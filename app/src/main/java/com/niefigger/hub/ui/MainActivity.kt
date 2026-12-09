@@ -69,6 +69,7 @@ class MainActivity : ThemedActivity(),
     val drawerSelection get() = drawerModel.selection
     val drawerTrafficVisible get() = drawerModel.trafficVisible
     private val navigationPublication = MainNavigationPublication()
+    private val groupInterface by lazy { GroupInterfaceAdapter(this) }
     private val importInbox by lazy {
         androidx.lifecycle.ViewModelProvider(this)[MainImportViewModel::class.java].inbox
     }
@@ -136,7 +137,7 @@ class MainActivity : ThemedActivity(),
         changeState(BaseService.State.Idle)
         attachServiceConnection()
         DataStore.configurationStore.registerChangeListener(this)
-        GroupManager.userInterface = GroupInterfaceAdapter(this)
+        GroupManager.userInterface = groupInterface
 
         if (importInbox.admitInitial(restoredState?.getBoolean("hub_initial_import_handled", false) == true)) {
             intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.let(::enqueueIntentImport)
@@ -836,6 +837,8 @@ class MainActivity : ThemedActivity(),
 
     override fun onPostResume() {
         super.onPostResume()
+        GroupManager.userInterface = groupInterface
+        groupInterface.resume()
         rootRecoveryPublication.resume()
         checkDetachedRootSession()
         importResumed = true
@@ -843,6 +846,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onPause() {
+        groupInterface.pause()
         rootRecoveryPublication.pause()
         cancelRootRecovery()
         releaseImports()
@@ -871,6 +875,8 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        groupInterface.close()
+        if (GroupManager.userInterface === groupInterface) GroupManager.userInterface = null
         releaseImports()
         rootRecoveryPublication.pause()
         cancelRootRecovery()
@@ -881,7 +887,6 @@ class MainActivity : ThemedActivity(),
         historyPublication.stop()
         cancelDashboardHistory()
         super.onDestroy()
-        GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)
         connection.disconnect(this)
     }
