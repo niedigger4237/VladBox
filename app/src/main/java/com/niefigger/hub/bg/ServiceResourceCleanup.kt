@@ -2,7 +2,7 @@ package com.niefigger.hub.bg
 
 import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.ktx.Logs
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.DefaultNetworkListener
 
 /** Release the existing service's resources without changing its virtual lifecycle hooks. */

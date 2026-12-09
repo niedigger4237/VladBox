@@ -517,6 +517,7 @@ def verify_receiver_boundary(sources):
     expected += "internal fun BaseService.Data.dispatchServiceEvent(service: BaseService.Interface, ctx: Context, intent: Intent) {\n" + body + "\n}\n\n"
     expected += "internal fun Context.registerServiceEvents(data: BaseService.Data) {\n" + dedent(registration.group(0), 8) + "\n}\n\n"
     expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
+    expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceEvents.kt")
     if events != expected:
         raise SystemExit("Extracted service event protocol changed")
     if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
@@ -620,6 +621,7 @@ def verify_resource_cleanup_boundary(sources):
         if "        " + signature + " = " + call + "\n" not in service:
             raise SystemExit("Cleanup forwarding changed: " + signature)
     expected = "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.ktx.runOnDefaultDispatcher\nimport com.niefigger.hub.utils.DefaultNetworkListener\n\n/** Release the existing service's resources without changing its virtual lifecycle hooks. */\n" + "\n\n".join(bodies) + "\n"
+    expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceResourceCleanup.kt")
     if sources.get(SOURCE + "bg/ServiceResourceCleanup.kt", "") != expected:
         raise SystemExit("Resource cleanup differs from reviewed extraction")
     # Check the concrete destruction paths, including VPN's super.killProcesses
@@ -660,6 +662,7 @@ def verify_session_lifecycle_boundary(sources):
         dedent(unlocked).replace("private fun startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int", "private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitForBoot: Boolean): Int", 1).replace("this@Interface", "this@startSessionUnlocked"),
     )
     expected = "package com.niefigger.hub.bg\n\nimport android.app.Service\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Looper\nimport android.widget.Toast\nimport com.niefigger.hub.BootReceiver\nimport com.niefigger.hub.R\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.root.RootHealth\nimport com.niefigger.hub.bg.root.RootLifecyclePolicy\nimport com.niefigger.hub.bg.root.ServiceControl\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.HubDatabase\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.plugin.PluginManager\nimport kotlinx.coroutines.*\nimport java.net.UnknownHostException\n\n/** Start/stop orchestration for the existing Android service and its single session owner. */\n" + "\n\n".join(parts) + "\n"
+    expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceSessionLifecycle.kt")
     if sources.get(SOURCE + "bg/ServiceSessionLifecycle.kt", "") != expected:
         raise SystemExit("Session lifecycle differs from reviewed extraction")
     for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
@@ -670,6 +673,7 @@ def verify_session_lifecycle_boundary(sources):
     for name in ("VpnService.kt", "RootService.kt", "ProxyService.kt"):
         path = SOURCE + "bg/" + name
         original = git("show", "d94fb5981999aa420e61df6f94bc1a518d31f133:" + path)
+        original = apply_coroutine_lifecycle_imports(original, "bg/" + name)
         if sources[path] != original:
             raise SystemExit("Concrete service changed during lifecycle extraction: " + name)
     print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
@@ -1156,6 +1160,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         if relative == "bg/proto/RootProxyInstance.kt":
             expected = reconstruct_root_proxy_recovery(expected, sources)
         expected = reconstruct_order_only_dao(expected, path)
+        expected = apply_coroutine_lifecycle_imports(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
@@ -1428,6 +1433,7 @@ def verify_recovery_architecture_checkpoint(sources):
             if sources.get(SOURCE + "bg/root/RootWatchLineReader.kt", "") != line_reader:
                 raise SystemExit("ROOT watch line reader changed beyond reviewed extraction")
             expected = expected[:line_start] + "                        val line = readRootWatchLine(input) ?: return@launch\n                        val health = decoder.accept(line) ?: break\n" + expected[line_end:]
+        expected = apply_coroutine_lifecycle_imports(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -4118,6 +4124,38 @@ def verify_coroutine_caller_layout_b1(sources):
     print("Coroutine caller layout b1 verified: six direct imports, original call sites and scope identity")
 
 
+def apply_coroutine_lifecycle_imports(expected, relative):
+    """Reviewed direct and wildcard import edits in 13.5a6b2."""
+    changes = {
+        "BootReceiver.kt": (("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "bg/RootService.kt": (("import com.niefigger.hub.ktx.runOnMainDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "bg/ServiceResourceCleanup.kt": (("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "utils/DefaultNetworkListener.kt": (("import com.niefigger.hub.ktx.processCoroutineScope\n", "import com.niefigger.hub.util.coroutines.processCoroutineScope\n"),),
+        "bg/ServiceEvents.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "bg/ServiceProfileSelection.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "bg/ServiceSessionLifecycle.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "bg/proto/BoxInstance.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.processCoroutineScope\n"),),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing lifecycle coroutine import anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_coroutine_caller_layout_b2(sources):
+    checkpoint = "ceb980cf3a70e85209464efa5a6603f537214fcc"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in ("BootReceiver.kt", "bg/RootService.kt", "bg/ServiceResourceCleanup.kt", "utils/DefaultNetworkListener.kt", "bg/ServiceEvents.kt", "bg/ServiceProfileSelection.kt", "bg/ServiceSessionLifecycle.kt", "bg/proto/BoxInstance.kt"):
+        path = SOURCE + relative
+        expected = apply_coroutine_lifecycle_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected:
+            raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing lifecycle coroutine regression trigger: " + path)
+    print("Coroutine caller layout b2 verified: eight boot, service and network files; original bodies unchanged")
+
+
 def verify_coroutine_owner_layout(sources):
     """13.5a6a: single original coroutine owner and temporary forwarding facade."""
     checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
@@ -4337,6 +4375,7 @@ def main():
     verify_dialog_extension_layout(sources)
     verify_coroutine_owner_layout(sources)
     verify_coroutine_caller_layout_b1(sources)
+    verify_coroutine_caller_layout_b2(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

@@ -9,7 +9,7 @@ import android.os.Build
 import com.niefigger.hub.bg.SubscriptionUpdater
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 
 open class BootReceiver : BroadcastReceiver() {
     companion object {

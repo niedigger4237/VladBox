@@ -7,7 +7,7 @@ import android.os.PowerManager
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.R
 import com.niefigger.hub.ktx.Logs
-import com.niefigger.hub.ktx.runOnMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers

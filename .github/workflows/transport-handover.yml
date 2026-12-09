@@ -77,6 +77,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/BootReceiver.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt
       - app/src/main/java/com/niefigger/hub/net/LocalResolverImpl.kt

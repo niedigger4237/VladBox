@@ -7,6 +7,7 @@ import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import kotlinx.coroutines.launch
 
 /** Selection commands use the original service owner and lifecycle hooks. */

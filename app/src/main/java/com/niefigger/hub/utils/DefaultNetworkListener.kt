@@ -13,7 +13,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import com.niefigger.hub.ktx.processCoroutineScope
+import com.niefigger.hub.util.coroutines.processCoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import java.net.UnknownHostException
