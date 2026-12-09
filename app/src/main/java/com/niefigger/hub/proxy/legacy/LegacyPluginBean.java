@@ -10,7 +10,7 @@ import org.json.JSONObject;
 
 import com.niefigger.hub.fmt.AbstractBean;
 import com.niefigger.hub.fmt.KryoConverters;
-import com.niefigger.hub.ktx.Logs;
+import com.niefigger.hub.util.logging.Logs;
 
 public class LegacyPluginBean extends AbstractBean {
 

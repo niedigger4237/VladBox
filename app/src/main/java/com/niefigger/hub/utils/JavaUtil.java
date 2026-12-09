@@ -23,7 +23,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import com.niefigger.hub.BuildConfig;
-import com.niefigger.hub.ktx.Logs;
+import com.niefigger.hub.util.logging.Logs;
 import kotlin.text.StringsKt;
 
 public class JavaUtil {

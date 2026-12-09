@@ -2294,6 +2294,7 @@ def verify_kryo_helper_layout(sources):
         raise SystemExit("Kryo helper changed beyond package relocation")
     expected_converter = git("show", checkpoint + ":" + converter).replace(
         "import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;", 1)
+    expected_converter = apply_logging_java_import(expected_converter, converter)
     if sources.get(converter) != expected_converter:
         raise SystemExit("Kryo Java converter changed beyond reviewed facade import")
     # The two other marshall/unmarshall matches are Android Parcel members.
@@ -2362,6 +2363,7 @@ def verify_backup_serialization_boundary(sources):
             if expected.count(old_import) != 1:
                 raise SystemExit("Missing reviewed Kryo facade import")
             expected = expected.replace(old_import, "import com.niefigger.hub.util.serialization.KryosKt;", 1)
+        expected = apply_logging_java_import(expected, current_path)
         if sources.get(current_path) != expected:
             raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4063,6 +4065,55 @@ def verify_editor_checkpoint_fixtures():
     print("UI/editor checkpoint verified: 144 new JVM fixture declarations across 24 affected classes (149 total, 5 pre-existing)")
 
 
+def relocate_logging_owner(expected):
+    marker = "\n\nfun InputStream.use(out: OutputStream) {"
+    if expected.count(marker) != 1:
+        raise SystemExit("Missing reviewed logging/stream helper boundary")
+    return expected.split(marker, 1)[0].replace(
+        "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.logging\n", 1).replace(
+        "import com.niefigger.hub.util.logging.LogRedactor\nimport libcore.Libcore\nimport java.io.InputStream\nimport java.io.OutputStream\n",
+        "import libcore.Libcore\n", 1) + "\n"
+
+
+def apply_logging_java_import(expected, path):
+    if path in (SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
+        old = "import com.niefigger.hub.ktx.Logs;"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed Java logging import: " + path)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs;", 1)
+    return expected
+
+
+def verify_logging_owner_layout(sources):
+    """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
+    checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
+    old = SOURCE + "ktx/Logs.kt"
+    new = SOURCE + "util/logging/Logs.kt"
+    original = git("show", checkpoint + ":" + old)
+    if sources.get(new) != relocate_logging_owner(original):
+        raise SystemExit("Logging owner changed beyond reviewed relocation")
+    expected_alias = "package com.niefigger.hub.ktx\n\nimport java.io.InputStream\nimport java.io.OutputStream\n\n// Temporary source alias during the logging package migration; no wrapper stack frame.\ntypealias Logs = com.niefigger.hub.util.logging.Logs\n\nfun InputStream.use(out: OutputStream) {\n    use { input ->\n        out.use { output ->\n            input.copyTo(output)\n        }\n    }\n}"
+    if sources.get(old) != expected_alias:
+        raise SystemExit("Logging typealias or retained stream helper changed")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in (old, new, SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
+        if "- " + path not in workflow:
+            raise SystemExit("Missing logging regression trigger: " + path)
+        if path not in (old, new):
+            expected = apply_logging_java_import(git("show", checkpoint + ":" + path), path)
+            if sources.get(path) != expected:
+                raise SystemExit("Java logging caller changed beyond import: " + path)
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if path.endswith(".java"):
+            value = (ROOT / path).read_text(encoding="utf-8")
+            if re.search(r"com\.niefigger\.hub\.ktx\.(?:Logs|LogsKt)\b", value):
+                unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed legacy Java logging references: " + ", ".join(unexpected))
+    print("Logging owner verified: exact object, compile-time Kotlin alias, three Java imports and retained stream helper")
+
+
 def verify_diagnostic_redactor_layout(sources):
     """Exact first parent-package relocation, with a complete tracked-source token fence."""
     checkpoint = "33668ee6ad3a645bf810e8431a22843c2e0f5550"
@@ -4094,11 +4145,13 @@ def verify_diagnostic_redactor_layout(sources):
         expected = git("show", checkpoint + ":" + path)
         if path.endswith("/ktx/Logs.kt"):
             expected = expected.replace("import libcore.Libcore\n", "import com.niefigger.hub.util.logging.LogRedactor\nimport libcore.Libcore\n", 1)
+            expected = relocate_logging_owner(expected)
+            path = SOURCE + "util/logging/Logs.kt"
         else:
             expected = expected.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
-    allowed = set(consumers) | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
+    allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
     unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
         if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
@@ -4532,6 +4585,7 @@ def main():
     verify_root_native_control(sources)
     verify_root_native_queries(sources)
     verify_diagnostic_redactor_layout(sources)
+    verify_logging_owner_layout(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

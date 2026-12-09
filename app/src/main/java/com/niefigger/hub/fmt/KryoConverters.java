@@ -26,7 +26,7 @@ import com.niefigger.hub.fmt.tuic.TuicBean;
 import com.niefigger.hub.fmt.v2ray.VMessBean;
 import com.niefigger.hub.fmt.wireguard.WireGuardBean;
 import com.niefigger.hub.util.serialization.KryosKt;
-import com.niefigger.hub.ktx.Logs;
+import com.niefigger.hub.util.logging.Logs;
 import com.niefigger.hub.fmt.config.ConfigBean;
 import com.niefigger.hub.proxy.legacy.LegacyPluginBean;
 import com.niefigger.hub.utils.JavaUtil;
