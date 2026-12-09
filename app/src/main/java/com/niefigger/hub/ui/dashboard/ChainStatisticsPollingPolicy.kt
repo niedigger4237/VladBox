@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 /** Dialog-owned retry cadence. No scheduler, background service or I/O. */
 internal class ChainStatisticsPollingPolicy {

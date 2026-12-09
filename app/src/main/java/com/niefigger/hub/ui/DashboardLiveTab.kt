@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.dashboard.DashboardConnectionPolicy
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items

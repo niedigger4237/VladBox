@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 /** Main-thread permission for a visible Activity to restore one traffic history snapshot. */
 internal class DashboardHistoryPublication {

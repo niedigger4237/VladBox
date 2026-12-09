@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 internal object DashboardConnectionPolicy {
     enum class Route(val label: String) { DIRECT("Direct"), PROXY("Proxy"), OTHER("Other") }

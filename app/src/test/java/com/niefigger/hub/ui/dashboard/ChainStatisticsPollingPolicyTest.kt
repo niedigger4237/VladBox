@@ -1,6 +1,6 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
-import com.niefigger.hub.ui.ChainStatisticsPollingPolicy.Outcome
+import com.niefigger.hub.ui.dashboard.ChainStatisticsPollingPolicy.Outcome
 import org.junit.Assert.assertEquals
 import org.junit.Test
 

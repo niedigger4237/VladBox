@@ -15,8 +15,8 @@ kotlin {
         main {
             kotlin.srcDir("../../../app/src/main/java")
             // Pure Dashboard presentation and chain reorder policies.
-            kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicy.kt")
-            kotlin.include("com/niefigger/hub/ui/DashboardRulePolicy.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/DashboardConnectionPolicy.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/DashboardRulePolicy.kt")
             kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTarget.kt")
             // Storage and subscription coordination; real JVM filesystem and transaction tests.
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLease.kt")
@@ -58,7 +58,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/ProxyChainTransportPolicy.kt")
             kotlin.include("com/niefigger/hub/fmt/ChainStatisticsConfig.kt")
             kotlin.include("com/niefigger/hub/bg/proto/ChainStatisticsSnapshotPolicy.kt")
-            kotlin.include("com/niefigger/hub/ui/ChainStatisticsPollingPolicy.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/ChainStatisticsPollingPolicy.kt")
             // Standalone SRS integrity, source identity and rollback policies.
             kotlin.include("com/niefigger/hub/fmt/SrsIntegrity.kt")
             kotlin.include("com/niefigger/hub/fmt/SrsTransfer.kt")
@@ -99,8 +99,8 @@ kotlin {
         }
         test {
             kotlin.srcDir("../../../app/src/test/java")
-            kotlin.include("com/niefigger/hub/ui/DashboardConnectionPolicyTest.kt")
-            kotlin.include("com/niefigger/hub/ui/DashboardRulePolicyTest.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/DashboardConnectionPolicyTest.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/DashboardRulePolicyTest.kt")
             kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt")
             kotlin.include("com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt")
@@ -134,7 +134,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/ChainStatisticsConfigTest.kt")
             kotlin.include("com/niefigger/hub/fmt/ChainStatisticsPeerFallbackTest.kt")
             kotlin.include("com/niefigger/hub/fmt/ChainStatisticsTransportRegressionTest.kt")
-            kotlin.include("com/niefigger/hub/ui/ChainStatisticsPollingPolicyTest.kt")
+            kotlin.include("com/niefigger/hub/ui/dashboard/ChainStatisticsPollingPolicyTest.kt")
             kotlin.include("com/niefigger/hub/fmt/SrsIntegrityTest.kt")
             kotlin.include("com/niefigger/hub/fmt/SrsTransferTest.kt")
             kotlin.include("com/niefigger/hub/fmt/SrsSourcePolicyTest.kt")
@@ -199,7 +199,7 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.fmt.ChainStatisticsConfigTest")
         includeTestsMatching("com.niefigger.hub.fmt.ChainStatisticsPeerFallbackTest")
         includeTestsMatching("com.niefigger.hub.fmt.ChainStatisticsTransportRegressionTest")
-        includeTestsMatching("com.niefigger.hub.ui.ChainStatisticsPollingPolicyTest")
+        includeTestsMatching("com.niefigger.hub.ui.dashboard.ChainStatisticsPollingPolicyTest")
         includeTestsMatching("com.niefigger.hub.fmt.SrsIntegrityTest")
         includeTestsMatching("com.niefigger.hub.fmt.SrsTransferTest")
         includeTestsMatching("com.niefigger.hub.fmt.SrsSourcePolicyTest")
@@ -241,8 +241,8 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.group.SubscriptionSchedulePolicyTest")
         includeTestsMatching("com.niefigger.hub.database.RouteProfileFenceTest")
         includeTestsMatching("com.niefigger.hub.database.RouteSwitchTransactionTest")
-        includeTestsMatching("com.niefigger.hub.ui.DashboardConnectionPolicyTest")
-        includeTestsMatching("com.niefigger.hub.ui.DashboardRulePolicyTest")
+        includeTestsMatching("com.niefigger.hub.ui.dashboard.DashboardConnectionPolicyTest")
+        includeTestsMatching("com.niefigger.hub.ui.dashboard.DashboardRulePolicyTest")
         includeTestsMatching("com.niefigger.hub.ui.compose.ChainReorderTargetTest")
         includeTestsMatching("com.niefigger.hub.bg.traffic.DashboardTrafficHistoryTest")
         includeTestsMatching("com.niefigger.hub.bg.proto.SessionTrafficBufferTest")

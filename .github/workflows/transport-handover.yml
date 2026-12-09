@@ -89,8 +89,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/importing/MainImportResultPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/connection/MainServicePublication.kt
       - app/src/test/java/com/niefigger/hub/ui/connection/MainServicePublicationTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/DashboardHistoryPublication.kt
-      - app/src/test/java/com/niefigger/hub/ui/DashboardHistoryPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardHistoryPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardHistoryPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/recovery/RootRecoveryPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/recovery/RootRecoveryPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/GroupInterfaceAdapter.kt
@@ -379,13 +379,15 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteProfileFenceTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteSwitchTransactionTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/DashboardConnectionPolicy.kt
-      - app/src/main/java/com/niefigger/hub/ui/DashboardRulePolicy.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardConnectionPolicy.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/ChainStatisticsPollingPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/ChainStatisticsPollingPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardRulePolicy.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ChainReorderTarget.kt
       - app/src/main/java/com/niefigger/hub/bg/traffic/DashboardTrafficHistory.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/SessionTrafficBuffer.kt
-      - app/src/test/java/com/niefigger/hub/ui/DashboardConnectionPolicyTest.kt
-      - app/src/test/java/com/niefigger/hub/ui/DashboardRulePolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardConnectionPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardRulePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt
       - app/src/test/java/com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt
       - app/src/test/java/com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt
