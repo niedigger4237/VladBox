@@ -4068,6 +4068,54 @@ def apply_small_ui_helper_imports(expected, relative):
     return expected
 
 
+def verify_export_document_layout(sources):
+    """Preserve SAF naming, MIME, URI handling and both existing JVM fixtures."""
+    checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
+    old = SOURCE + "ktx/ExportDocuments.kt"
+    new = SOURCE + "util/documents/ExportDocuments.kt"
+    test_old = "app/src/test/java/com/niefigger/hub/ktx/ExportDocumentsTest.kt"
+    test_new = "app/src/test/java/com/niefigger/hub/util/documents/ExportDocumentsTest.kt"
+    changes = {
+        "ui/LogcatFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.documents.CreateExportDocument\nimport com.niefigger.hub.util.documents.ensureExportExtension\n"),),
+        "ui/NativeProtonFragment.kt": (("import com.niefigger.hub.ktx.CreateExportDocument\n", "import com.niefigger.hub.util.documents.CreateExportDocument\n"), ("import com.niefigger.hub.ktx.ensureExportExtension\n", "import com.niefigger.hub.util.documents.ensureExportExtension\n"), ("import com.niefigger.hub.ktx.exportMimeType\n", "import com.niefigger.hub.util.documents.exportMimeType\n"),),
+        "ui/NativeWarpFragment.kt": (("import com.niefigger.hub.ktx.CreateExportDocument\n", "import com.niefigger.hub.util.documents.CreateExportDocument\n"), ("import com.niefigger.hub.ktx.ensureExportExtension\n", "import com.niefigger.hub.util.documents.ensureExportExtension\n"),),
+    }
+    for before, after in ((old, new), (test_old, test_new)):
+        expected = git("show", checkpoint + ":" + before).replace(
+            "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.documents\n", 1)
+        if (ROOT / before).exists() or (ROOT / after).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Export document relocation changed reviewed content: " + after)
+    if len(re.findall(r"@Test\b", (ROOT / test_new).read_text(encoding="utf-8"))) != 2:
+        raise SystemExit("Export document JVM fixture count differs")
+    allowed = {new, test_new}
+    for relative, pairs in changes.items():
+        path = SOURCE + relative
+        expected = git("show", checkpoint + ":" + path)
+        for before, after in pairs:
+            if expected.count(before) != 1:
+                raise SystemExit("Missing export document import anchor: " + path)
+            expected = expected.replace(before, after, 1)
+        if sources.get(path) != expected:
+            raise SystemExit("Export document caller changed beyond imports: " + path)
+        allowed.add(path)
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in allowed:
+        if "- " + path not in workflow:
+            raise SystemExit("Missing export document regression trigger: " + path)
+    token = re.compile(r"\b(?:CreateExportDocument|ensureExportExtension|correctedExportName|exportMimeType|ExportDocumentsKt|ExportDocumentsTest)\b")
+    stale = re.compile(r"com\.niefigger\.hub\.ktx\.(?:CreateExportDocument|ensureExportExtension|correctedExportName|exportMimeType|ExportDocumentsKt|ExportDocumentsTest)\b")
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if stale.search(value) or (token.search(value) and path not in allowed):
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed export document references: " + ", ".join(unexpected))
+    print("Export document layout verified: SAF contract, three callers and two test declarations unchanged")
+
+
 def verify_small_ui_helper_layout(sources):
     checkpoint = "c24c684c237d1f0682611ca42e385c8916e792db"
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4173,6 +4221,7 @@ def main():
     verify_diagnostic_redactor_layout(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
+    verify_export_document_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

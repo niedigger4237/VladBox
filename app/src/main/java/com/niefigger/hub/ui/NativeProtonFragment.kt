@@ -29,9 +29,9 @@ import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.generator.proton.ProtonScreen
 import com.niefigger.hub.generator.proton.ProtonConfExporter as Conf
 import com.niefigger.hub.group.RawUpdater
-import com.niefigger.hub.ktx.CreateExportDocument
-import com.niefigger.hub.ktx.ensureExportExtension
-import com.niefigger.hub.ktx.exportMimeType
+import com.niefigger.hub.util.documents.CreateExportDocument
+import com.niefigger.hub.util.documents.ensureExportExtension
+import com.niefigger.hub.util.documents.exportMimeType
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import kotlinx.coroutines.Dispatchers

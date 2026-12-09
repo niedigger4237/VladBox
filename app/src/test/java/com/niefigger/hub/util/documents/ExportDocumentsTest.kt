@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.util.documents
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

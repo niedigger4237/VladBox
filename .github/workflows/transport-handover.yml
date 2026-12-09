@@ -77,6 +77,11 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/util/documents/ExportDocuments.kt
+      - app/src/test/java/com/niefigger/hub/util/documents/ExportDocumentsTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt
       - app/src/main/java/com/niefigger/hub/extensions/Browsers.kt
       - app/src/main/java/com/niefigger/hub/util/display/Dimens.kt
       - app/src/main/java/com/niefigger/hub/ui/layout/Layouts.kt

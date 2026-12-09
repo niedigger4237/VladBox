@@ -22,6 +22,8 @@ CANDIDATES = {
     "Browsers.kt": ("launchCustomTab", "BrowsersKt"),
     "Dimens.kt": ("dp2px", "dp2pxf", "DimensKt"),
     "Layouts.kt": ("FixedLinearLayoutManager", "LayoutsKt"),
+    "Dialogs.kt": ("alert", "tryToShow", "DialogsKt"),
+    "Asyncs.kt": ("processCoroutineScope", "runOnDefaultDispatcher", "runOnLifecycleDispatcher", "onDefaultDispatcher", "runOnIoDispatcher", "onIoDispatcher", "runOnMainDispatcher", "onMainDispatcher", "runBlockingOnMainDispatcher", "AsyncsKt"),
 }
 CANDIDATES = {name: names for name, names in CANDIDATES.items() if SOURCE + name in FILES}
 TEXT_SUFFIXES = {".kt", ".kts", ".java", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".gradle", ".pro", ".properties", ".go", ".c", ".h", ".cpp", ".md", ".txt", ".json", ".toml", ".cfg", ".cmake", ".rules"}

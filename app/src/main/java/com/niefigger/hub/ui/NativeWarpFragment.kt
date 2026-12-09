@@ -8,8 +8,8 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
-import com.niefigger.hub.ktx.CreateExportDocument
-import com.niefigger.hub.ktx.ensureExportExtension
+import com.niefigger.hub.util.documents.CreateExportDocument
+import com.niefigger.hub.util.documents.ensureExportExtension
 import com.niefigger.hub.generator.warp.WarpConfExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
