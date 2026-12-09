@@ -4469,6 +4469,43 @@ def verify_logging_final_callers_d5(sources):
     print("Logging d5 verified: four exact reference edits; no legacy owner FQNs or unqualified member calls without direct import in scanned sources")
 
 
+def report_stream_extension_consumers():
+    """Read-only candidate inventory for the remaining ktx InputStream.use(OutputStream)."""
+    owner = SOURCE + "ktx/Logs.kt"
+    paths = git("ls-files", "--", "app/src", "buildScript").splitlines()
+    visible = []
+    calls = []
+    facade = []
+    for path in paths:
+        if not path.endswith((".kt", ".java", ".kts", ".xml", ".pro", ".aidl")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if path == owner:
+            continue
+        if re.search(r"\b(?:LogsKt|com[./]niefigger[./]hub[./]ktx[./]use)\b", value):
+            facade.append(path)
+        if not path.endswith((".kt", ".kts", ".java")):
+            continue
+        scope = bool(re.search(r"(?m)^\s*(?:package com\.niefigger\.hub\.ktx\s*$|import com\.niefigger\.hub\.ktx\.(?:\*|use(?:\s+as\s+\w+)?)(?:;)?\s*$)", value))
+        if scope:
+            visible.append(path)
+        # Parenthesized calls, callable references and aliased imports are candidates;
+        # ordinary trailing-lambda use { } is not the OutputStream overload.
+        for i, line in enumerate(value.splitlines(), 1):
+            if re.search(r"\buse\s*\(|::\s*use\b|\bLogsKt\b|import\s+com\.niefigger\.hub\.ktx\.use\b", line):
+                calls.append((path, i, scope, line.strip()[:200]))
+    print("STREAM_EXTENSION_VISIBLE_FILES", len(visible))
+    for path in visible:
+        print("STREAM_SCOPE", path)
+    print("STREAM_EXTENSION_FACADE_REFERENCES", len(facade))
+    for path in facade:
+        print("STREAM_FACADE", path)
+    print("STREAM_EXTENSION_CALL_CANDIDATES", len(calls))
+    for path, line, scope, snippet in calls:
+        print("STREAM_CANDIDATE", "visible" if scope else "other", f"{path}:{line}", snippet)
+    print("STREAM_INVENTORY_LIMITS: lexical candidates include other overloads, comments and strings; review actual receivers, arguments, aliased imports and JVM usage before relocation")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a/d6: relocate the object and close the temporary alias; retain stream ABI."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4997,6 +5034,7 @@ def main():
     verify_root_native_queries(sources)
     verify_diagnostic_redactor_layout(sources)
     verify_logging_owner_layout(sources)
+    report_stream_extension_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)
