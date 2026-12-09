@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.extensions
 
 import android.app.Activity
 import android.content.Context
@@ -6,6 +6,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.R
+import com.niefigger.hub.ktx.Logs
 
 fun Context.alert(text: String): AlertDialog {
     return MaterialAlertDialogBuilder(this).setTitle(R.string.error_title)

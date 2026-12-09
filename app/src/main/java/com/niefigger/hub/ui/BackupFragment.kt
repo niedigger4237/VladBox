@@ -40,6 +40,8 @@ import com.niefigger.hub.ui.backup.BackupImportState
 import com.niefigger.hub.databinding.LayoutImportBinding
 import com.niefigger.hub.databinding.LayoutProgressBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.extensions.alert
+import com.niefigger.hub.extensions.tryToShow
 import kotlinx.coroutines.delay
 import com.niefigger.hub.utils.Util
 import org.json.JSONArray

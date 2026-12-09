@@ -3887,6 +3887,7 @@ def verify_ui_entry_checkpoint(sources):
                     raise SystemExit("Missing Parcelable compatibility import anchor")
                 expected = expected.replace("import com.niefigger.hub.ktx.parcelableCompat", "import com.niefigger.hub.extensions.parcelableCompat", 1)
         expected = apply_small_ui_helper_imports(expected, relative)
+        expected = apply_dialog_extension_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4068,6 +4069,61 @@ def apply_small_ui_helper_imports(expected, relative):
     return expected
 
 
+def apply_dialog_extension_imports(expected, relative):
+    changes = {
+        "ui/AssetsActivity.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.extensions.alert\nimport com.niefigger.hub.extensions.tryToShow\n"),),
+        "ui/BackupFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.extensions.alert\nimport com.niefigger.hub.extensions.tryToShow\n"),),
+        "ui/ConfigurationFragment.kt": (("import com.niefigger.hub.ktx.alert\n", "import com.niefigger.hub.extensions.alert\n"), ("import com.niefigger.hub.ktx.tryToShow\n", "import com.niefigger.hub.extensions.tryToShow\n"),),
+        "ui/MainActivity.kt": (("import com.niefigger.hub.ktx.alert\n", "import com.niefigger.hub.extensions.alert\n"),),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing dialog extension import anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_dialog_extension_layout(sources):
+    checkpoint = "3281710df4f90fc2d2493f152995ec63b181273e"
+    old = SOURCE + "ktx/Dialogs.kt"
+    new = SOURCE + "extensions/Dialogs.kt"
+    expected = git("show", checkpoint + ":" + old).replace(
+        "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.extensions\n", 1).replace(
+        "import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.Logs\n", 1)
+    if (ROOT / old).exists() or sources.get(new) != expected:
+        raise SystemExit("Dialog extensions changed beyond package and import")
+    callers = ("ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/MainActivity.kt")
+    allowed = {new}
+    for relative in callers:
+        path = SOURCE + relative
+        expected = apply_dialog_extension_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected:
+            raise SystemExit("Dialog extension caller changed beyond imports: " + path)
+        allowed.add(path)
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in allowed:
+        if "- " + path not in workflow:
+            raise SystemExit("Missing dialog extension regression trigger: " + path)
+    # These are subscription interface members, not the Android extensions.
+    unrelated_alert_members = {SOURCE + "database/GroupManager.kt", SOURCE + "ui/subscription/GroupInterfaceAdapter.kt"}
+    for path in unrelated_alert_members:
+        if sources.get(path) != git("show", checkpoint + ":" + path):
+            raise SystemExit("Unrelated subscription alert contract changed: " + path)
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        stale = re.search(r"com\.niefigger\.hub\.ktx\.(?:alert|tryToShow|DialogsKt)\b", value)
+        other_dialog = re.search(r"\b(?:tryToShow|DialogsKt)\b", value) and path not in allowed
+        other_alert = path.endswith((".kt", ".java", ".kts")) and re.search(r"\balert\b", value) and path not in allowed | unrelated_alert_members
+        if stale or other_dialog or other_alert:
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed dialog extension references: " + ", ".join(unexpected))
+    print("Dialog extension layout verified: two alert overloads, tryToShow, four callers and unrelated subscription contract")
+
+
 def verify_export_document_layout(sources):
     """Preserve SAF naming, MIME, URI handling and both existing JVM fixtures."""
     checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
@@ -4136,6 +4192,7 @@ def verify_small_ui_helper_layout(sources):
             path = SOURCE + relative
             allowed.add(path)
             expected = apply_small_ui_helper_imports(git("show", checkpoint + ":" + path), relative)
+            expected = apply_dialog_extension_imports(expected, relative)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -4173,6 +4230,7 @@ def verify_parcelable_extension_layout(sources):
         expected = git("show", checkpoint + ":" + path).replace("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.extensions.parcelableCompat\n", 1)
         if path == SOURCE + "ui/ConfigurationFragment.kt":
             expected = apply_small_ui_helper_imports(expected, "ui/ConfigurationFragment.kt")
+            expected = apply_dialog_extension_imports(expected, "ui/ConfigurationFragment.kt")
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -4222,6 +4280,7 @@ def main():
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
+    verify_dialog_extension_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

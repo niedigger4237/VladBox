@@ -79,7 +79,7 @@ import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.SubscriptionFoundException
-import com.niefigger.hub.ktx.alert
+import com.niefigger.hub.extensions.alert
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.util.display.dp2px
 import com.niefigger.hub.ktx.getColorAttr
@@ -94,7 +94,7 @@ import com.niefigger.hub.ktx.scrollTo
 import com.niefigger.hub.ktx.showAllowingStateLoss
 import com.niefigger.hub.ktx.snackbar
 import com.niefigger.hub.ktx.startFilesForResult
-import com.niefigger.hub.ktx.tryToShow
+import com.niefigger.hub.extensions.tryToShow
 import com.niefigger.hub.ui.profile.ChainSettingsActivity
 import com.niefigger.hub.ui.profile.settingIntent
 import com.niefigger.hub.ui.profile.HttpSettingsActivity

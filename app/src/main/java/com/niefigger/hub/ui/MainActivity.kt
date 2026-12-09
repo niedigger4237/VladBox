@@ -48,7 +48,7 @@ import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.PluginEntry
 import com.niefigger.hub.group.GroupUpdater
-import com.niefigger.hub.ktx.alert
+import com.niefigger.hub.extensions.alert
 import com.niefigger.hub.ktx.isPlay
 import com.niefigger.hub.ktx.isPreview
 import com.niefigger.hub.extensions.launchCustomTab
