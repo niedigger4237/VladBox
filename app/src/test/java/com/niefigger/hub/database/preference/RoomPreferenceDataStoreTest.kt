@@ -1,7 +1,6 @@
 package com.niefigger.hub.database.preference
 
 import androidx.preference.PreferenceDataStore
-import com.niefigger.hub.ktx.*
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import org.junit.Assert.*

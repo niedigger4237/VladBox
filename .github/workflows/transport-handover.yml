@@ -433,7 +433,7 @@ on:
       - app/src/main/java/com/niefigger/hub/database/RouteProfiles.kt
       - app/src/main/java/com/niefigger/hub/database/preference/PublicDatabase.kt
       - app/src/main/java/com/niefigger/hub/TempDatabase.kt
-      - app/src/main/java/com/niefigger/hub/ktx/Preferences.kt
+      - app/src/main/java/com/niefigger/hub/database/preference/Preferences.kt
       - app/src/main/java/com/niefigger/hub/database/BackupImportPlan.kt
       - app/src/main/java/com/niefigger/hub/database/BackupProfileGraph.kt
       - app/src/main/java/com/niefigger/hub/database/BackupRoutePolicy.kt

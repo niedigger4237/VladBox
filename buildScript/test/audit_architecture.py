@@ -293,6 +293,15 @@ def reconstruct_global_settings(expected, sources):
     return expected.replace("import com.niefigger.hub.ktx.parsePort\n", "", 1)
 
 
+def apply_preference_delegate_imports(value):
+    for name in ("boolean", "int", "long", "string", "stringToInt", "stringToIntIfExists"):
+        old = "import " + PREFIX + ".ktx." + name + "\n"
+        if value.count(old) != 1:
+            raise SystemExit("Missing historical preference delegate import: " + name)
+        value = value.replace(old, "import " + PREFIX + ".database.preference." + name + "\n", 1)
+    return value
+
+
 def verify_runtime_state_boundary(sources):
     """DataStore must match the persisted-settings baseline minus runtime fields."""
     path = SOURCE + "database/DataStore.kt"
@@ -310,6 +319,7 @@ def verify_runtime_state_boundary(sources):
         expected = expected.replace(fragment, "")
     expected = reconstruct_group_selection(expected, sources)
     expected = reconstruct_global_settings(expected, sources)
+    expected = apply_preference_delegate_imports(expected)
     if sources[path] != expected:
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
@@ -2579,6 +2589,7 @@ def verify_data_access_entry(sources):
         if path == "app/src/main/java/com/niefigger/hub/database/DataStore.kt":
             expected = reconstruct_group_selection(expected, sources)
             expected = reconstruct_global_settings(expected, sources)
+            expected = apply_preference_delegate_imports(expected)
         elif path == "app/src/main/java/com/niefigger/hub/database/preference/RoomPreferenceDataStore.kt":
             expected = reconstruct_preference_observers(expected, sources)
         elif path == "app/src/main/java/com/niefigger/hub/database/preference/KeyValuePair.kt":
@@ -2589,6 +2600,11 @@ def verify_data_access_entry(sources):
                 raise SystemExit("Missing historical StringSet writer anchor")
             expected = expected.replace(old, new, 1)
         expected = apply_coroutine_caller_imports(expected, path.removeprefix(SOURCE))
+        if path == SOURCE + "ktx/Preferences.kt":
+            expected = expected.replace("package " + PREFIX + ".ktx\n", "package " + PREFIX + ".database.preference\n", 1)
+            if (ROOT / path).exists():
+                raise SystemExit("Retired preference delegate source remains")
+            path = SOURCE + "database/preference/Preferences.kt"
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2613,7 +2629,10 @@ def verify_data_access_checkpoint(sources):
         ("app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt", 8),
     ):
         current = (ROOT / path).read_text(encoding="utf-8")
-        if current != git("show", ref + ":" + path):
+        expected = git("show", ref + ":" + path)
+        if path.endswith("/RoomPreferenceDataStoreTest.kt"):
+            expected = expected.replace("import " + PREFIX + ".ktx.*\n", "", 1)
+        if current != expected:
             raise SystemExit("Data access checkpoint fixture changed without review: " + path)
         if len(re.findall(r"@Test\b", current)) != count or "- " + path not in workflow:
             raise SystemExit("Data access checkpoint test registration changed: " + path)
@@ -4514,52 +4533,49 @@ def report_stream_extension_consumers():
     print("Retired stream extension verified: no legacy facade or candidate calls in former import scope")
 
 
-def report_preference_delegate_consumers():
-    """Read-only lexical inventory before relocating preference delegates."""
-    owner = SOURCE + "ktx/Preferences.kt"
+def verify_preference_delegate_layout(sources):
+    """13.5a11b: package-only move and exact caller imports; no persisted data changes."""
+    checkpoint = "9fa7b49baf89ad42b64c302e02315974539969d8"
+    old = SOURCE + "ktx/Preferences.kt"
+    new = SOURCE + "database/preference/Preferences.kt"
+    data = SOURCE + "database/DataStore.kt"
+    fixture = "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt"
+    expected = git("show", checkpoint + ":" + old).replace(
+        "package " + PREFIX + ".ktx\n", "package " + PREFIX + ".database.preference\n", 1)
+    if (ROOT / old).exists() or sources.get(new) != expected:
+        raise SystemExit("Preference delegate implementation changed beyond package relocation")
+    if sources.get(data) != apply_preference_delegate_imports(git("show", checkpoint + ":" + data)):
+        raise SystemExit("DataStore changed beyond preference delegate imports")
+    expected_test = git("show", checkpoint + ":" + fixture).replace("import " + PREFIX + ".ktx.*\n", "", 1)
+    if (ROOT / fixture).read_text(encoding="utf-8") != expected_test:
+        raise SystemExit("Preference delegate test changed beyond removal of legacy wildcard import")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    if "- " + old in workflow or any("- " + path not in workflow for path in (new, data, fixture)):
+        raise SystemExit("Preference delegate regression triggers differ")
     names = ("string", "boolean", "int", "stringSet", "stringToInt",
-             "stringToIntIfExists", "long", "stringToLong", "PreferenceProxy")
+             "stringToIntIfExists", "long", "stringToLong", "PreferenceProxy", "PreferencesKt")
     symbols = r"(?:" + "|".join(map(re.escape, names)) + r")"
-    scope_pattern = re.compile(
-        r"(?m)^[ \t]*(?:package[ \t]+com\.niefigger\.hub\.ktx[ \t]*;?[ \t]*$"
-        r"|import[ \t]+com\.niefigger\.hub\.ktx\.(?:\*|" + symbols +
-        r"(?:[ \t]+as[ \t]+\w+)?)[ \t]*;?[ \t]*(?://[^\n]*)?$)")
-    direct_pattern = re.compile(
-        r"\bcom[./]niefigger[./]hub[./]ktx[./]" + symbols +
-        r"\b|\bPreferencesKt\b|\bPreferenceProxy\b")
-    visible = []
-    references = []
-    candidates = []
+    stale = re.compile(r"\bcom[./]niefigger[./]hub[./]ktx[./]" + symbols + r"\b")
+    scope = re.compile(r"(?m)^[ \t]*(?:package[ \t]+com\.niefigger\.hub\.(?:ktx|database\.preference)[ \t]*;?[ \t]*$|import[ \t]+com\.niefigger\.hub\.(?:ktx|database\.preference)\.\*)")
+    calls = re.compile(r"\b" + symbols + r"\s*\(|::\s*" + symbols + r"\b")
+    unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
-        if path == owner or not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl")):
+        if not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl", ".gradle", ".properties", ".go", ".c", ".h", ".cpp", ".sh", ".json", ".txt")):
             continue
         value = (ROOT / path).read_text(encoding="utf-8")
-        scopes = list(scope_pattern.finditer(value))
-        if scopes:
-            visible.append(path)
-            for match in scopes:
-                print("PREFERENCE_SCOPE", path, match.group(0).strip())
-        for match in direct_pattern.finditer(value):
-            line = value.count("\n", 0, match.start()) + 1
-            references.append((path, line, match.group(0)))
-        if not scopes or not path.endswith((".kt", ".kts", ".java")):
+        if stale.search(value) or "ktx/Preferences.kt" in value:
+            unexpected.append(path + ": legacy reference")
+        if path in (new, data, fixture):
             continue
-        aliases = re.findall(r"(?m)^[ \t]*import[ \t]+com\.niefigger\.hub\.ktx\."
-                             + symbols + r"[ \t]+as[ \t]+(\w+)", value)
-        callable_names = r"(?:" + "|".join(map(re.escape, (*names, *aliases))) + r")"
-        pattern = re.compile(r"\b" + callable_names + r"\s*\(|::\s*" + callable_names + r"\b")
-        for match in pattern.finditer(value):
-            line = value.count("\n", 0, match.start()) + 1
-            candidates.append((path, line, match.group(0).splitlines()[0][:160]))
-    print("PREFERENCE_VISIBLE_FILES", len(visible))
-    print("PREFERENCE_DIRECT_REFERENCES", len(references))
-    for path, line, token in references:
-        print("PREFERENCE_REFERENCE", f"{path}:{line}", token)
-    print("PREFERENCE_CALL_CANDIDATES", len(candidates))
-    for path, line, token in candidates:
-        print("PREFERENCE_CANDIDATE", f"{path}:{line}", token)
-    print("PREFERENCE_INVENTORY_LIMITS: common names, comments and strings can match; "
-          "no receiver/type resolution, generated code or external binary consumer analysis")
+        # Distinct delegate names are globally reviewable; common names require visible scope.
+        if re.search(r"\b(?:PreferenceProxy|PreferencesKt|stringToIntIfExists|stringToLong|stringToInt|stringSet)\b", value):
+            # Common stringSet property and other unrelated identifiers are possible; report candidates.
+            print("PREFERENCE_DISTINCT_CANDIDATE", path)
+        if path.endswith((".kt", ".kts", ".java")) and scope.search(value) and calls.search(value):
+            print("PREFERENCE_SCOPE_CANDIDATE", path)
+    if unexpected:
+        raise SystemExit("Legacy preference delegate references: " + ", ".join(unexpected))
+    print("Preference delegate layout verified: exact owner, DataStore imports, test fixture and triggers; lexical candidates require review")
 
 
 def verify_logging_owner_layout(sources):
@@ -5092,7 +5108,7 @@ def main():
     verify_diagnostic_redactor_layout(sources)
     verify_logging_owner_layout(sources)
     report_stream_extension_consumers()
-    report_preference_delegate_consumers()
+    verify_preference_delegate_layout(sources)
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)

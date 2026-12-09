@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.database.preference
 
 import androidx.preference.PreferenceDataStore
 import kotlin.reflect.KProperty

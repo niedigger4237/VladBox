@@ -9,12 +9,12 @@ import com.niefigger.hub.TunImplementation
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.database.preference.PublicDatabase
 import com.niefigger.hub.database.preference.RoomPreferenceDataStore
-import com.niefigger.hub.ktx.boolean
-import com.niefigger.hub.ktx.int
-import com.niefigger.hub.ktx.long
-import com.niefigger.hub.ktx.string
-import com.niefigger.hub.ktx.stringToInt
-import com.niefigger.hub.ktx.stringToIntIfExists
+import com.niefigger.hub.database.preference.boolean
+import com.niefigger.hub.database.preference.int
+import com.niefigger.hub.database.preference.long
+import com.niefigger.hub.database.preference.string
+import com.niefigger.hub.database.preference.stringToInt
+import com.niefigger.hub.database.preference.stringToIntIfExists
 import com.niefigger.hub.TempDatabase
 
 object DataStore : OnPreferenceDataStoreChangeListener {
