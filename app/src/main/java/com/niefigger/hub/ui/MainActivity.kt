@@ -228,7 +228,7 @@ class MainActivity : ThemedActivity(),
         val apply: suspend () -> Unit,
     )
 
-    private fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
+    private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
         val uri = Uri.parse(request.uri)
         if (request.kind == MainImportInbox.Kind.SUBSCRIPTION) {
             val url = uri.getQueryParameter("url")
