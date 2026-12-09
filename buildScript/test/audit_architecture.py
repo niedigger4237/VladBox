@@ -4514,6 +4514,54 @@ def report_stream_extension_consumers():
     print("Retired stream extension verified: no legacy facade or candidate calls in former import scope")
 
 
+def report_preference_delegate_consumers():
+    """Read-only lexical inventory before relocating preference delegates."""
+    owner = SOURCE + "ktx/Preferences.kt"
+    names = ("string", "boolean", "int", "stringSet", "stringToInt",
+             "stringToIntIfExists", "long", "stringToLong", "PreferenceProxy")
+    symbols = r"(?:" + "|".join(map(re.escape, names)) + r")"
+    scope_pattern = re.compile(
+        r"(?m)^[ \t]*(?:package[ \t]+com\.niefigger\.hub\.ktx[ \t]*;?[ \t]*$"
+        r"|import[ \t]+com\.niefigger\.hub\.ktx\.(?:\*|" + symbols +
+        r"(?:[ \t]+as[ \t]+\w+)?)[ \t]*;?[ \t]*(?://[^\n]*)?$)")
+    direct_pattern = re.compile(
+        r"\bcom[./]niefigger[./]hub[./]ktx[./]" + symbols +
+        r"\b|\bPreferencesKt\b|\bPreferenceProxy\b")
+    visible = []
+    references = []
+    candidates = []
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if path == owner or not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        scopes = list(scope_pattern.finditer(value))
+        if scopes:
+            visible.append(path)
+            for match in scopes:
+                print("PREFERENCE_SCOPE", path, match.group(0).strip())
+        for match in direct_pattern.finditer(value):
+            line = value.count("\n", 0, match.start()) + 1
+            references.append((path, line, match.group(0)))
+        if not scopes or not path.endswith((".kt", ".kts", ".java")):
+            continue
+        aliases = re.findall(r"(?m)^[ \t]*import[ \t]+com\.niefigger\.hub\.ktx\."
+                             + symbols + r"[ \t]+as[ \t]+(\w+)", value)
+        callable_names = r"(?:" + "|".join(map(re.escape, (*names, *aliases))) + r")"
+        pattern = re.compile(r"\b" + callable_names + r"\s*\(|::\s*" + callable_names + r"\b")
+        for match in pattern.finditer(value):
+            line = value.count("\n", 0, match.start()) + 1
+            candidates.append((path, line, match.group(0).splitlines()[0][:160]))
+    print("PREFERENCE_VISIBLE_FILES", len(visible))
+    print("PREFERENCE_DIRECT_REFERENCES", len(references))
+    for path, line, token in references:
+        print("PREFERENCE_REFERENCE", f"{path}:{line}", token)
+    print("PREFERENCE_CALL_CANDIDATES", len(candidates))
+    for path, line, token in candidates:
+        print("PREFERENCE_CANDIDATE", f"{path}:{line}", token)
+    print("PREFERENCE_INVENTORY_LIMITS: common names, comments and strings can match; "
+          "no receiver/type resolution, generated code or external binary consumer analysis")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a/d6/a9b: retain the relocated logger; close the unused legacy stream file."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -5044,6 +5092,7 @@ def main():
     verify_diagnostic_redactor_layout(sources)
     verify_logging_owner_layout(sources)
     report_stream_extension_consumers()
+    report_preference_delegate_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)

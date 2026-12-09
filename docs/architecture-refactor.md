@@ -1355,3 +1355,11 @@ All three push regressions at 89ea80c passed (Architecture 48388885656, Transpor
 ### 13.5a9b Retire unused legacy stream extension
 
 Architecture 48389605151 passed at 4d219be. Inventory job 148609444204 reports 35 files with former extension visibility, zero legacy facade references, and six candidate lines, all outside that visibility. Reviewed all six: BackupAssets and SrsMetadata pass function references to standard Kotlin use; DpiStrategySelector calls its own function parameter; WarpApi and WarpDpiTransport pass callbacks to response use; AppManagerActivity is a comment. No consumer of InputStream.use(OutputStream) was identified in tracked app/build sources. Delete the stream-only ktx/Logs.kt instead of relocating unused code. Remove its obsolete Transport trigger, preserve the exact relocated logger and Java checks, and retain the inventory as a closure fence including multiline parenthesized calls and callable references. This removes the unused LogsKt stream facade; no external binary consumer has been verified. Kotlin/Android build and device verification remain pending. Next run a signed Preview checkpoint before additional ktx layout work.
+
+### 13.5a10 Signed Preview checkpoint
+
+All three push regressions at dabe1286 passed (Architecture 48391154421, Transport 48391154273, NF-Core 48391154345). Manual Preview Build 48399785610 succeeded at the same commit: native helpers and NF-Core outputs validated from cache, JVM regression tests passed, signed APK assembled and NF-Core payload verification passed; APK and test reports uploaded. On-device verification remains pending.
+
+### 13.5a11a Preference delegate dependency inventory
+
+Before moving ktx/Preferences.kt, report explicit, aliased, wildcard and same-package visibility, legacy qualified/facade references, PreferenceProxy references and callable candidates in tracked app/src and buildScript sources. Common delegate names are ambiguous; review actual receivers and consumers before migration. Keep the original source, preference keys/defaults, conversion semantics, JVM facade, data-access equality checkpoint and Transport trigger unchanged. No production source changes. Next review inventory and choose a bounded migration strategy.
