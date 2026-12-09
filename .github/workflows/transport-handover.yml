@@ -317,7 +317,6 @@ on:
       - app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
-      - app/src/main/java/com/niefigger/hub/ktx/Nets.kt
       - app/src/main/java/com/niefigger/hub/util/network/Nets.kt
       - app/src/main/java/com/niefigger/hub/fmt/hysteria/HysteriaFmt.kt
       - app/src/main/java/com/niefigger/hub/fmt/naive/NaiveFmt.kt

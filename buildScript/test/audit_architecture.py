@@ -4749,61 +4749,23 @@ def verify_network_wildcard_e2(sources):
 
 
 def verify_network_helper_layout(sources):
-    """13.5a12b: exact network owner move; temporary legacy forwarding facade."""
+    """13.5a12f: exact network owner move and retired legacy forwarding facade."""
     checkpoint = "dab6c9b0a28329d13dbb6840ba88a3f79fba6ef8"
     old = SOURCE + "ktx/Nets.kt"
     new = SOURCE + "util/network/Nets.kt"
     expected = git("show", checkpoint + ":" + old).replace(
         "package " + PREFIX + ".ktx\n", "package " + PREFIX + ".util.network\n", 1)
-    if sources.get(new) != expected:
-        raise SystemExit("Network helper implementation changed beyond package relocation")
-    bridge = """@file:Suppress("SpellCheckingInspection")
-
-package com.niefigger.hub.ktx
-
-import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.util.network.USER_AGENT as NETWORK_USER_AGENT
-import com.niefigger.hub.util.network.isIpAddress as networkIsIpAddress
-import com.niefigger.hub.util.network.isIpAddressV6 as networkIsIpAddressV6
-import com.niefigger.hub.util.network.linkBuilder as networkLinkBuilder
-import com.niefigger.hub.util.network.mkPort as networkMkPort
-import com.niefigger.hub.util.network.toLink as networkToLink
-import com.niefigger.hub.util.network.unwrapIPV6Host as networkUnwrapIPV6Host
-import com.niefigger.hub.util.network.wrapIPV6Host as networkWrapIPV6Host
-import com.niefigger.hub.util.network.wrapUri as networkWrapUri
-import okhttp3.HttpUrl
-
-// Temporary compatibility facade while network helper callers migrate.
-fun linkBuilder() = networkLinkBuilder()
-
-fun HttpUrl.Builder.toLink(scheme: String, appendDefaultPort: Boolean = true): String =
-    this.networkToLink(scheme, appendDefaultPort)
-
-fun String.isIpAddress(): Boolean = this.networkIsIpAddress()
-
-fun String.isIpAddressV6(): Boolean = this.networkIsIpAddressV6()
-
-fun String.unwrapIPV6Host(): String = this.networkUnwrapIPV6Host()
-
-fun String.wrapIPV6Host(): String = this.networkWrapIPV6Host()
-
-fun AbstractBean.wrapUri(): String = this.networkWrapUri()
-
-fun mkPort(): Int = networkMkPort()
-
-const val USER_AGENT = NETWORK_USER_AGENT
-"""
-    if sources.get(old) != bridge:
-        raise SystemExit("Temporary network compatibility facade changed without review")
+    if sources.get(new) != expected or (ROOT / old).exists():
+        raise SystemExit("Network helper implementation changed beyond package relocation or legacy facade remains")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    if any("- " + path not in workflow for path in (old, new)):
-        raise SystemExit("Missing network helper regression trigger")
-    print("Network helper layout verified: exact owner and temporary forwarding facade; compilation pending")
+    if "- " + new not in workflow or "- " + old in workflow:
+        raise SystemExit("Network helper regression trigger differs")
+    print("Network helper layout verified: exact relocated owner; legacy forwarding facade retired")
 
 
 def report_network_helper_consumers():
-    """13.5a12a: inventory network helper dependencies before any source relocation."""
-    owner = SOURCE + "ktx/Nets.kt"
+    """13.5a12f: closure inventory for the removed network helper facade."""
+    owner = SOURCE + "util/network/Nets.kt"
     names = ("linkBuilder", "toLink", "isIpAddress", "isIpAddressV6",
              "unwrapIPV6Host", "wrapIPV6Host", "wrapUri", "mkPort", "USER_AGENT", "NetsKt")
     symbols = r"(?:" + "|".join(map(re.escape, names)) + r")"
@@ -4815,6 +4777,12 @@ def report_network_helper_consumers():
     visible = set()
     refs = collections.Counter()
     direct_refs = collections.Counter()
+    reviewed = {SOURCE + relative: set(names) for group in (NETWORK_EXPLICIT_D1, NETWORK_WILDCARD_E1, NETWORK_WILDCARD_E2) for relative, names in group.items()}
+    reviewed.update({path: set(names) for path, names in NETWORK_EXPLICIT_D2.items()})
+    java = {SOURCE + "fmt/AbstractBean.java": {"NetsKt", "wrapIPV6Host", "unwrapIPV6Host"},
+            SOURCE + "fmt/hysteria/HysteriaBean.java": {"NetsKt", "wrapIPV6Host"}}
+    unrelated = SOURCE + "utils/V2RayNgCompat.kt"
+    unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
         if path == owner or not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl",
                                                ".gradle", ".properties", ".go", ".c", ".h", ".cpp",
@@ -4839,14 +4807,32 @@ def report_network_helper_consumers():
             line = value.count("\n", 0, match.start()) + 1
             counts[name] += 1
             print("NETWORK_CANDIDATE", f"{path}:{line}", name, "visible" if scopes else "other")
+        if "ktx/Nets.kt" in value or direct.search(value):
+            unexpected.append(path + ": stale owner reference")
         if counts:
             refs[path] = sum(counts.values())
             print("NETWORK_FILE", path, dict(sorted(counts.items())))
+            if path in reviewed:
+                if set(counts) != reviewed[path] or any("import " + PREFIX + ".util.network." + name + "\n" not in value for name in reviewed[path]):
+                    unexpected.append(path + ": reviewed Kotlin imports or symbols differ")
+            elif path in java:
+                if set(counts) != java[path] or "import " + PREFIX + ".util.network.NetsKt;" not in value:
+                    unexpected.append(path + ": reviewed Java facade or symbols differ")
+            elif path == unrelated:
+                if counts != {"isIpAddress": 1} or value != git("show", "4e3d49e07ca1a02aa10a6fa342d00eaac4db7a15:" + path):
+                    unexpected.append(path + ": unrelated IP member changed")
+            else:
+                unexpected.append(path + ": unreviewed network helper candidate")
     print("NETWORK_VISIBLE_FILES", len(visible))
     print("NETWORK_DIRECT_FILES", len(direct_refs), "references", sum(direct_refs.values()))
     print("NETWORK_CANDIDATE_FILES", len(refs), "references", sum(refs.values()))
     print("NETWORK_INVENTORY_LIMITS: lexical names can include unrelated members, comments and strings; "
           "review receivers, aliases, qualified calls, JVM facade and constant usage; no semantic or external binary resolution")
+    if set(refs) != set(reviewed) | set(java) | {unrelated}:
+        unexpected.append("consumer file inventory differs from reviewed 21 consumers plus unrelated member")
+    if unexpected:
+        raise SystemExit("Network helper closure fence: " + "; ".join(unexpected))
+    print("Network helper closure verified: 21 reviewed consumers, one unrelated member, zero legacy references")
 
 
 def verify_logging_owner_layout(sources):
