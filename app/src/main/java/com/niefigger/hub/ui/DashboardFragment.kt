@@ -36,6 +36,12 @@ import androidx.lifecycle.ViewModelProvider
 import com.niefigger.hub.R
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.ui.compose.*
+import com.niefigger.hub.ui.dashboard.DashboardChainStatistics
+import com.niefigger.hub.ui.dashboard.DashboardLiveProxies
+import com.niefigger.hub.ui.dashboard.DashboardLiveRules
+import com.niefigger.hub.ui.dashboard.DashboardLiveTab
+import com.niefigger.hub.ui.dashboard.DashboardTabState
+import com.niefigger.hub.ui.dashboard.rememberDashboardOverviewScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

@@ -3553,11 +3553,42 @@ def verify_dashboard_policy_layout():
         ("DashboardRulesTab", "DashboardRulePolicy"),
         ("DashboardChainStatistics", "ChainStatisticsPollingPolicy"),
     ):
-        path = SOURCE + "ui/" + name + ".kt"
-        expected = git("show", "72b807659e2a732659d68b55844e6c1b4b6bc1c2:" + path).replace("package com.niefigger.hub.ui\n\n", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.ui.dashboard." + policy + "\n", 1)
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
-            raise SystemExit("Dashboard policy consumer changed beyond import: " + path)
+        old = SOURCE + "ui/" + name + ".kt"
+        path = SOURCE + "ui/dashboard/" + name + ".kt"
+        previous = git("show", "abb35433985209cede756c899238e4d4c41f8b0d:" + old)
+        expected_previous = git("show", "72b807659e2a732659d68b55844e6c1b4b6bc1c2:" + old).replace("package com.niefigger.hub.ui\n\n", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.ui.dashboard." + policy + "\n", 1)
+        if previous != expected_previous:
+            raise SystemExit("Historical Dashboard policy consumer changed beyond import: " + old)
+        expected = previous.replace("import com.niefigger.hub.ui.dashboard." + policy + "\n", "", 1).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
+        if (ROOT / old).exists() or (ROOT / path).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Dashboard policy consumer changed beyond relocation: " + path)
     print("Dashboard policy layout verified: four policies and four test files; host and trigger registration retained")
+
+
+def verify_dashboard_presentation_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardSessionCache.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardSessionCache.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/DashboardSessionCacheTest.kt", "app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardSessionCacheTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardTabState.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardTabState.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/DashboardTabStateTest.kt", "app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardTabStateTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardProxyPolicy.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardProxyPolicy.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/DashboardProxyPolicyTest.kt", "app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardProxyPolicyTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardLiveTab.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardLiveTab.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardProxiesTab.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardProxiesTab.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardRulesTab.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardRulesTab.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardChainStatistics.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardChainStatistics.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/DashboardBrandIcon.kt", "app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardBrandIcon.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old Dashboard presentation path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Dashboard presentation relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Dashboard presentation trigger differs: " + new)
+    print("Dashboard presentation layout verified: eight sources and three test files; tested bodies unchanged")
 
 
 def verify_ui_entry_checkpoint(sources):
@@ -3588,6 +3619,12 @@ def verify_ui_entry_checkpoint(sources):
         expected = git("show", ref + ":" + path)
         if relative == "ui/compose/ConnectionViewModel.kt":
             expected = reconstruct_connection_reducer(expected, sources)
+            if expected.count("com.niefigger.hub.ui.DashboardSessionCache()") != 1:
+                raise SystemExit("Missing Dashboard ViewModel relocation anchor: DashboardSessionCache")
+            expected = expected.replace("com.niefigger.hub.ui.DashboardSessionCache()", "com.niefigger.hub.ui.dashboard.DashboardSessionCache()", 1)
+            if expected.count("com.niefigger.hub.ui.DashboardTabState()") != 1:
+                raise SystemExit("Missing Dashboard ViewModel relocation anchor: DashboardTabState")
+            expected = expected.replace("com.niefigger.hub.ui.DashboardTabState()", "com.niefigger.hub.ui.dashboard.DashboardTabState()", 1)
         elif relative == "ui/compose/SettingsViewModel.kt":
             expected = reconstruct_settings_visibility(expected, sources)
         elif relative == "ui/MainActivity.kt":
@@ -3606,6 +3643,11 @@ def verify_ui_entry_checkpoint(sources):
             if expected.count(anchor) != 1:
                 raise SystemExit("Missing navigation imports anchor")
             expected = expected.replace(anchor, "import com.niefigger.hub.utils.Util\nimport com.niefigger.hub.ui.navigation.MainNavigationPublication\nimport com.niefigger.hub.ui.navigation.MainNavigationPresentation\nimport com.niefigger.hub.ui.importing.MainImportInbox\nimport com.niefigger.hub.ui.importing.MainImportResultPublication\nimport com.niefigger.hub.ui.importing.MainImportViewModel\nimport com.niefigger.hub.ui.connection.MainServicePublication\nimport com.niefigger.hub.ui.preferences.MainPreferencePublication\nimport com.niefigger.hub.ui.recovery.RootRecoveryPublication\nimport com.niefigger.hub.ui.dashboard.DashboardHistoryPublication\n", 1)
+        elif relative == "ui/DashboardFragment.kt":
+            anchor = "import com.niefigger.hub.ui.compose.*\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing Dashboard Fragment imports anchor")
+            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.dashboard.DashboardChainStatistics\nimport com.niefigger.hub.ui.dashboard.DashboardLiveProxies\nimport com.niefigger.hub.ui.dashboard.DashboardLiveRules\nimport com.niefigger.hub.ui.dashboard.DashboardLiveTab\nimport com.niefigger.hub.ui.dashboard.DashboardTabState\nimport com.niefigger.hub.ui.dashboard.rememberDashboardOverviewScroll\n", 1)
         elif relative == "ui/GroupInterfaceAdapter.kt":
             if expected != "package com.niefigger.hub.ui\n\nimport com.google.android.material.dialog.MaterialAlertDialogBuilder\nimport com.niefigger.hub.R\nimport com.niefigger.hub.database.GroupManager\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.ktx.onMainDispatcher\nimport com.niefigger.hub.ktx.runOnMainDispatcher\nimport kotlinx.coroutines.delay\nimport kotlin.coroutines.resume\nimport kotlin.coroutines.suspendCoroutine\n\nclass GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interface {\n\n    override suspend fun confirm(message: String): Boolean {\n        return suspendCoroutine {\n            runOnMainDispatcher {\n                MaterialAlertDialogBuilder(context).setTitle(R.string.confirm)\n                    .setMessage(message)\n                    .setPositiveButton(R.string.yes) { _, _ -> it.resume(true) }\n                    .setNegativeButton(R.string.no) { _, _ -> it.resume(false) }\n                    .setOnCancelListener { _ -> it.resume(false) }\n                    .show()\n            }\n        }\n    }\n\n    override suspend fun onUpdateSuccess(\n        group: ProxyGroup,\n        changed: Int,\n        added: List<String>,\n        updated: Map<String, String>,\n        deleted: List<String>,\n        duplicate: List<String>,\n        byUser: Boolean\n    ) {\n        if (changed == 0 && duplicate.isEmpty()) {\n            if (byUser) context.snackbar(\n                    context.getString(\n                            R.string.group_no_difference, group.displayName()\n                    )\n            ).show()\n        } else {\n            context.snackbar(context.getString(R.string.group_updated, group.name, changed)).show()\n\n            var status = \"\"\n            if (added.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_added, added.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n            if (updated.isNotEmpty()) {\n                status += context.getString(R.string.group_changed,\n                        updated.map { it }.joinToString(\"\\n\", postfix = \"\\n\\n\") {\n                            if (it.key == it.value) it.key else \"${it.key} => ${it.value}\"\n                        })\n            }\n            if (deleted.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_deleted, deleted.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n            if (duplicate.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_duplicate, duplicate.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n\n            onMainDispatcher {\n                delay(1000L)\n\n                MaterialAlertDialogBuilder(context).setTitle(\n                        context.getString(\n                                R.string.group_diff, group.displayName()\n                        )\n                ).setMessage(status.trim()).setPositiveButton(android.R.string.ok, null).show()\n            }\n\n        }\n\n    }\n\n    override suspend fun onUpdateFailure(group: ProxyGroup, message: String) {\n        onMainDispatcher {\n            context.snackbar(message).show()\n        }\n    }\n\n    override suspend fun alert(message: String) {\n        return suspendCoroutine {\n            runOnMainDispatcher {\n                MaterialAlertDialogBuilder(context).setTitle(R.string.ooc_warning)\n                    .setMessage(message)\n                    .setPositiveButton(android.R.string.ok) { _, _ -> it.resume(Unit) }\n                    .setOnCancelListener { _ -> it.resume(Unit) }\n                    .show()\n            }\n        }\n    }\n\n}":
                 raise SystemExit("Historical subscription adapter differs")
@@ -3822,6 +3864,7 @@ def main():
     verify_navigation_file_layout(sources)
     verify_main_activity_file_layout()
     verify_dashboard_policy_layout()
+    verify_dashboard_presentation_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])

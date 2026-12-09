@@ -99,6 +99,17 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/preferences/MainPreferencePublication.kt
       - app/src/test/java/com/niefigger/hub/ui/preferences/MainPreferencePublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardSessionCache.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardSessionCacheTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardTabState.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardTabStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardProxyPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardProxyPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardLiveTab.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardProxiesTab.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardRulesTab.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardChainStatistics.kt
+      - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardBrandIcon.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt

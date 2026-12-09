@@ -1,6 +1,5 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
-import com.niefigger.hub.ui.dashboard.ChainStatisticsPollingPolicy
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn

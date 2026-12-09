@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke

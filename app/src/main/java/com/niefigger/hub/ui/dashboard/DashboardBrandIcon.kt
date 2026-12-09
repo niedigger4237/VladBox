@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

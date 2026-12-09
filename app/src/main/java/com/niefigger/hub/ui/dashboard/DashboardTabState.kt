@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState

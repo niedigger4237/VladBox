@@ -1,6 +1,5 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dashboard
 
-import com.niefigger.hub.ui.dashboard.DashboardRulePolicy
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*

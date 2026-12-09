@@ -24,8 +24,8 @@ data class ConnectionUiState(
 class ConnectionViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(ConnectionUiState())
     val state = mutableState.asStateFlow()
-    internal val dashboardCache = com.niefigger.hub.ui.DashboardSessionCache()
-    internal val dashboardTabs = com.niefigger.hub.ui.DashboardTabState()
+    internal val dashboardCache = com.niefigger.hub.ui.dashboard.DashboardSessionCache()
+    internal val dashboardTabs = com.niefigger.hub.ui.dashboard.DashboardTabState()
 
     fun updateServiceState(value: com.niefigger.hub.bg.BaseService.State, sessionId: Long = 0L) {
         dashboardCache.setSession(if (value.connected) sessionId else 0L)
