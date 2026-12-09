@@ -74,6 +74,7 @@ class MainActivity : ThemedActivity(),
     }
     private var importOwner = Any()
     private var importResumed = false
+    private val importResults = MainImportResultPublication()
     private var importJob: Job? = null
     private var importDialog: androidx.appcompat.app.AlertDialog? = null
 
@@ -271,6 +272,7 @@ class MainActivity : ThemedActivity(),
         if (!canPresentImport() || importDialog != null) return
         val owner = importOwner
         val request = importInbox.claim(owner) ?: return
+        importResults.invalidate()
         importJob = lifecycleScope.launch {
             try {
                 val prepared = withContext(Dispatchers.Default) { prepareImport(request) }
@@ -285,7 +287,7 @@ class MainActivity : ThemedActivity(),
                         .setMessage(prepared.message)
                         .setPositiveButton(R.string.yes) { _, _ ->
                             if (canPresentImport() && importInbox.complete(owner, request))
-                                applyConfirmedImport(prepared)
+                                applyConfirmedImport(prepared, importResults.begin())
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .create()
@@ -322,15 +324,17 @@ class MainActivity : ThemedActivity(),
         dialog.show()
     }
 
-    private fun applyConfirmedImport(prepared: PreparedImport) {
+    private fun applyConfirmedImport(prepared: PreparedImport, ticket: MainImportResultPublication.Ticket) {
         // Confirmed storage work keeps its existing non-Activity-scoped lifetime.
         runOnDefaultDispatcher {
             try {
                 prepared.apply()
                 val count = prepared.count
-                if (count != null) onMainDispatcher {
-                    if (canPresentImport()) {
-                        displayFragmentWithId(R.id.nav_configuration)
+                onMainDispatcher {
+                    val current = importResults.consume(ticket)
+                    if (count != null && canPresentImport()) {
+                        // A newer destination or confirmation owns navigation now.
+                        if (current && importDialog == null) displayFragmentWithId(R.id.nav_configuration)
                         snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()
                     }
                 }
@@ -338,7 +342,11 @@ class MainActivity : ThemedActivity(),
                 throw e
             } catch (e: Exception) {
                 onMainDispatcher {
-                    if (canPresentImport()) alert(e.readableMessage).show()
+                    val current = importResults.consume(ticket)
+                    if (canPresentImport()) {
+                        if (current && importDialog == null) alert(e.readableMessage).show()
+                        else snackbar(e.readableMessage).show()
+                    }
                 }
             }
         }
@@ -346,6 +354,7 @@ class MainActivity : ThemedActivity(),
 
     private fun releaseImports() {
         importResumed = false
+        importResults.invalidate()
         importInbox.release(importOwner)
         importOwner = Any()
         importJob?.cancel()
@@ -458,6 +467,7 @@ class MainActivity : ThemedActivity(),
 
     private fun navigate(fragment: ToolbarFragment): Boolean {
         val ticket = navigationPublication.begin(canNavigate()) ?: return false
+        importResults.invalidate()
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_holder, fragment)
             .runOnCommit {

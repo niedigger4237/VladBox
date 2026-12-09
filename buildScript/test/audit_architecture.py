@@ -3355,6 +3355,23 @@ def reconstruct_main_import_resume_owner(expected):
     return expected
 
 
+def reconstruct_main_import_result_publication(expected, sources):
+    for old, new in (
+        ("    private var importResumed = false\n", "    private var importResumed = false\n    private val importResults = MainImportResultPublication()\n"),
+        ("        val request = importInbox.claim(owner) ?: return\n        importJob = lifecycleScope.launch", "        val request = importInbox.claim(owner) ?: return\n        importResults.invalidate()\n        importJob = lifecycleScope.launch"),
+        ("                                applyConfirmedImport(prepared)", "                                applyConfirmedImport(prepared, importResults.begin())"),
+        ("    private fun applyConfirmedImport(prepared: PreparedImport) {\n        // Confirmed storage work keeps its existing non-Activity-scoped lifetime.\n        runOnDefaultDispatcher {\n            try {\n                prepared.apply()\n                val count = prepared.count\n                if (count != null) onMainDispatcher {\n                    if (canPresentImport()) {\n                        displayFragmentWithId(R.id.nav_configuration)\n                        snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()\n                    }\n                }\n            } catch (e: CancellationException) {\n                throw e\n            } catch (e: Exception) {\n                onMainDispatcher {\n                    if (canPresentImport()) alert(e.readableMessage).show()\n                }\n            }\n        }\n    }", "    private fun applyConfirmedImport(prepared: PreparedImport, ticket: MainImportResultPublication.Ticket) {\n        // Confirmed storage work keeps its existing non-Activity-scoped lifetime.\n        runOnDefaultDispatcher {\n            try {\n                prepared.apply()\n                val count = prepared.count\n                onMainDispatcher {\n                    val current = importResults.consume(ticket)\n                    if (count != null && canPresentImport()) {\n                        // A newer destination or confirmation owns navigation now.\n                        if (current && importDialog == null) displayFragmentWithId(R.id.nav_configuration)\n                        snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()\n                    }\n                }\n            } catch (e: CancellationException) {\n                throw e\n            } catch (e: Exception) {\n                onMainDispatcher {\n                    val current = importResults.consume(ticket)\n                    if (canPresentImport()) {\n                        if (current && importDialog == null) alert(e.readableMessage).show()\n                        else snackbar(e.readableMessage).show()\n                    }\n                }\n            }\n        }\n    }"),
+        ("        importResumed = false\n        importInbox.release(importOwner)", "        importResumed = false\n        importResults.invalidate()\n        importInbox.release(importOwner)"),
+        ("        val ticket = navigationPublication.begin(canNavigate()) ?: return false\n        supportFragmentManager.beginTransaction()", "        val ticket = navigationPublication.begin(canNavigate()) ?: return false\n        importResults.invalidate()\n        supportFragmentManager.beginTransaction()"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing import result publication anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/MainImportResultPublication.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread permission for a confirmed import to publish a single UI result. */\ninternal class MainImportResultPublication {\n    class Ticket internal constructor()\n\n    private var current: Ticket? = null\n\n    fun begin(): Ticket = Ticket().also { current = it }\n\n    fun consume(ticket: Ticket): Boolean {\n        if (current !== ticket) return false\n        current = null\n        return true\n    }\n\n    fun invalidate() {\n        current = null\n    }\n}\n":
+        raise SystemExit("Main import result policy differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3389,6 +3406,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_main_navigation_presentation(expected, sources)
             expected = reconstruct_main_import_inbox(expected, sources)
             expected = reconstruct_main_import_resume_owner(expected)
+            expected = reconstruct_main_import_result_publication(expected, sources)
         elif relative == "ui/compose/HubDrawer.kt":
             old = "onClick = { if (id == selected) drawer.closeDrawers() else activity.displayFragmentWithId(id) }"
             if expected.count(old) != 1:
@@ -3473,7 +3491,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt", "app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt", "app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/MainImportResultPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportResultPublicationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
