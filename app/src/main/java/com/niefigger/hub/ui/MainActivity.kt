@@ -513,6 +513,7 @@ class MainActivity : ThemedActivity(),
         sessionId: Long = 0L,
     ) {
         ProcessRuntimeState.serviceState = state
+        if (state != BaseService.State.Stopped) cancelRootRecovery()
 
         val previousSession = trafficModel.state.value.trafficSessionId
         trafficModel.updateServiceState(state, sessionId)
@@ -646,6 +647,7 @@ class MainActivity : ThemedActivity(),
         val source = connection
         if (!ownsConnection(source) || source.service !== service) return
         val ticket = servicePublication.begin(source) ?: return
+        cancelRootRecovery()
         cancelDashboardHistory()
         serviceSnapshotJob?.cancel()
         serviceSnapshotJob = lifecycleScope.launch {
@@ -742,59 +744,107 @@ class MainActivity : ThemedActivity(),
         }
     }
 
+    private val rootRecoveryPublication = RootRecoveryPublication()
     private var rootRecoveryJob: Job? = null
     private var rootRecoveryDialog: androidx.appcompat.app.AlertDialog? = null
 
+    private fun rootRecoveryIdle(): Boolean =
+        !isFinishing && !isDestroyed &&
+            HubConnection.serviceClass == io.nekohasekai.sagernet.bg.RootService::class.java &&
+            !ProcessRuntimeState.serviceState.started &&
+            ProcessRuntimeState.serviceState != BaseService.State.Stopping
+
+    private fun acceptsRootRecovery(ticket: RootRecoveryPublication.Ticket): Boolean =
+        ownsConnection(connection) && rootRecoveryPublication.accepts(ticket, connection,
+            connection.service, DataStore.selectedProxy, DataStore.serviceMode, rootRecoveryIdle())
+
+    private fun cancelRootRecovery() {
+        rootRecoveryPublication.invalidate()
+        rootRecoveryJob?.cancel()
+        rootRecoveryJob = null
+        val previous = rootRecoveryDialog
+        rootRecoveryDialog = null
+        previous?.dismiss()
+    }
+
     private fun checkDetachedRootSession() {
-        if (HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
-            ProcessRuntimeState.serviceState.started || ProcessRuntimeState.serviceState == BaseService.State.Stopping ||
-            !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-            rootRecoveryJob?.isActive == true || rootRecoveryDialog?.isShowing == true) return
-        val binder = connection.service ?: return
+        if (!rootRecoveryPublication.resumed || !rootRecoveryIdle() || !ownsConnection(connection)) return
+        val source = connection
+        val binder = source.service ?: return
+        val profileId = DataStore.selectedProxy
+        val ticket = rootRecoveryPublication.begin(source, binder, profileId, DataStore.serviceMode) ?: return
         rootRecoveryJob = lifecycleScope.launch {
-            val profileId = DataStore.selectedProxy
-            val result = withContext(Dispatchers.IO) {
-                if (runCatching { binder.state }.getOrNull() != BaseService.State.Stopped.ordinal)
-                    return@withContext null
-                if (!com.niefigger.hub.bg.root.RootRuntimeLayout.base.isDirectory)
-                    return@withContext null
-                val daemon = com.niefigger.hub.bg.root.RootDaemon
-                val live = daemon.bootSession(profileId)
-                if (live != null) live.pid to true
-                else daemon.ownedSupervisorPid()?.let { it to false }
-            } ?: return@launch
-            if (connection.service !== binder ||
-                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) ||
-                HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||
-                ProcessRuntimeState.serviceState.started || ProcessRuntimeState.serviceState == BaseService.State.Stopping ||
-                DataStore.selectedProxy != profileId) return@launch
-            if (result.second) {
-                NieFiggerHub.requestRootBootAdoption()
-            } else {
-                rootRecoveryDialog = MaterialAlertDialogBuilder(this@MainActivity)
-                    .setTitle(R.string.root_recovery_title)
-                    .setMessage(R.string.root_recovery_message)
-                    .setPositiveButton(R.string.stop) { _, _ ->
-                        NieFiggerHub.requestRootRecoveryStop(result.first)
+            var retain = false
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    if (runCatching { binder.state }.getOrNull() != BaseService.State.Stopped.ordinal)
+                        return@withContext null
+                    if (!com.niefigger.hub.bg.root.RootRuntimeLayout.base.isDirectory)
+                        return@withContext null
+                    val daemon = com.niefigger.hub.bg.root.RootDaemon
+                    val live = daemon.bootSession(profileId)
+                    if (live != null) live.pid to true
+                    else daemon.ownedSupervisorPid()?.let { it to false }
+                } ?: return@launch
+                if (!acceptsRootRecovery(ticket)) return@launch
+                if (result.second) {
+                    NieFiggerHub.requestRootBootAdoption()
+                } else {
+                    var confirmed = false
+                    val dialog = MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(R.string.root_recovery_title)
+                        .setMessage(R.string.root_recovery_message)
+                        .setPositiveButton(R.string.stop) { _, _ ->
+                            if (acceptsRootRecovery(ticket)) {
+                                confirmed = true
+                                confirmRootRecovery(ticket, binder, result.first)
+                            }
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .create()
+                    rootRecoveryDialog = dialog
+                    dialog.setOnDismissListener {
+                        if (rootRecoveryDialog === dialog) {
+                            rootRecoveryDialog = null
+                            if (!confirmed) rootRecoveryPublication.finish(ticket)
+                        }
                     }
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show()
+                    dialog.show()
+                    retain = true
+                }
+            } finally {
+                if (!retain) rootRecoveryPublication.finish(ticket)
             }
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        checkDetachedRootSession()
+    private fun confirmRootRecovery(ticket: RootRecoveryPublication.Ticket, binder: IHubService, pid: Int) {
+        rootRecoveryJob = lifecycleScope.launch {
+            try {
+                val verified = withContext(Dispatchers.IO) {
+                    runCatching { binder.state }.getOrNull() == BaseService.State.Stopped.ordinal &&
+                        com.niefigger.hub.bg.root.RootDaemon.ownedSupervisorPid() == pid
+                }
+                if (!acceptsRootRecovery(ticket)) return@launch
+                if (verified) NieFiggerHub.requestRootRecoveryStop(pid)
+                else snackbar(R.string.root_cleanup_unconfirmed).show()
+            } finally {
+                rootRecoveryPublication.finish(ticket)
+            }
+        }
     }
 
     override fun onPostResume() {
         super.onPostResume()
+        rootRecoveryPublication.resume()
+        checkDetachedRootSession()
         importResumed = true
         pumpImports()
     }
 
     override fun onPause() {
+        rootRecoveryPublication.pause()
+        cancelRootRecovery()
         releaseImports()
         super.onPause()
     }
@@ -811,9 +861,8 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onStop() {
-        rootRecoveryJob?.cancel()
-        rootRecoveryDialog?.dismiss()
-        rootRecoveryDialog = null
+        rootRecoveryPublication.pause()
+        cancelRootRecovery()
         historyPublication.stop()
         cancelDashboardHistory()
         foregroundConnection = false
@@ -823,6 +872,8 @@ class MainActivity : ThemedActivity(),
 
     override fun onDestroy() {
         releaseImports()
+        rootRecoveryPublication.pause()
+        cancelRootRecovery()
         navigationPublication.close()
         serviceConnectionClosed = true
         servicePublication.close()

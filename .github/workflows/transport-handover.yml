@@ -91,6 +91,8 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/MainServicePublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardHistoryPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/DashboardHistoryPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/RootRecoveryPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/RootRecoveryPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
