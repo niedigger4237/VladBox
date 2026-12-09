@@ -3219,7 +3219,7 @@ def reconstruct_backup_export_state(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical backup export ownership anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt") != "package com.niefigger.hub.ui\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\nimport java.io.File\n\n/** Main-thread ownership of one export, through preparation, picker and destination write. */\ninternal class BackupExportState {\n    class Ticket internal constructor()\n    class Destination internal constructor(val ticket: Ticket, val file: File)\n\n    private var active by mutableStateOf<Ticket?>(null)\n    private var pending: Destination? = null\n    private var writing = false\n    private var closed = false\n    val busy: Boolean get() = active != null\n\n    fun begin(): Ticket? {\n        if (closed || busy) return null\n        return Ticket().also { active = it }\n    }\n\n    fun owns(ticket: Ticket): Boolean = !closed && active === ticket\n\n    fun awaitDestination(ticket: Ticket, file: File): Boolean {\n        if (!owns(ticket) || pending != null || writing) return false\n        pending = Destination(ticket, file)\n        return true\n    }\n\n    fun takeDestination(): Destination? {\n        val request = pending ?: return null\n        pending = null\n        writing = true\n        return request\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        if (!owns(ticket) || pending != null) return false\n        writing = false\n        active = null\n        return true\n    }\n\n    /** Return only the picker-owned file; a running writer owns its own cleanup. */\n    fun close(): File? {\n        val file = pending?.file\n        pending = null\n        closed = true\n        active = null\n        writing = false\n        return file\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt") != "package com.niefigger.hub.ui.backup\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\nimport java.io.File\n\n/** Main-thread ownership of one export, through preparation, picker and destination write. */\ninternal class BackupExportState {\n    class Ticket internal constructor()\n    class Destination internal constructor(val ticket: Ticket, val file: File)\n\n    private var active by mutableStateOf<Ticket?>(null)\n    private var pending: Destination? = null\n    private var writing = false\n    private var closed = false\n    val busy: Boolean get() = active != null\n\n    fun begin(): Ticket? {\n        if (closed || busy) return null\n        return Ticket().also { active = it }\n    }\n\n    fun owns(ticket: Ticket): Boolean = !closed && active === ticket\n\n    fun awaitDestination(ticket: Ticket, file: File): Boolean {\n        if (!owns(ticket) || pending != null || writing) return false\n        pending = Destination(ticket, file)\n        return true\n    }\n\n    fun takeDestination(): Destination? {\n        val request = pending ?: return null\n        pending = null\n        writing = true\n        return request\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        if (!owns(ticket) || pending != null) return false\n        writing = false\n        active = null\n        return true\n    }\n\n    /** Return only the picker-owned file; a running writer owns its own cleanup. */\n    fun close(): File? {\n        val file = pending?.file\n        pending = null\n        closed = true\n        active = null\n        writing = false\n        return file\n    }\n}\n":
         raise SystemExit("Backup export state differs from reviewed implementation")
     return expected
 
@@ -3238,7 +3238,7 @@ def reconstruct_backup_import_state(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical backup import ownership anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt") != "package com.niefigger.hub.ui\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\n\n/** Screen admission only. BackupRestoreGate still owns global restore/service-start exclusion. */\ninternal class BackupImportState {\n    class Ticket internal constructor()\n    private enum class Phase { PICKER, READING, CONFIRMING, RESTORING }\n    private data class Active(val ticket: Ticket, val phase: Phase)\n    private var active by mutableStateOf<Active?>(null)\n    private var closed = false\n    val busy: Boolean get() = active != null\n\n    fun begin(): Ticket? {\n        if (closed || busy) return null\n        return Ticket().also { active = Active(it, Phase.PICKER) }\n    }\n\n    fun receive(): Ticket? {\n        val current = active ?: return null\n        if (closed || current.phase != Phase.PICKER) return null\n        active = current.copy(phase = Phase.READING)\n        return current.ticket\n    }\n\n    fun ready(ticket: Ticket): Boolean = advance(ticket, Phase.READING, Phase.CONFIRMING)\n    fun confirm(ticket: Ticket): Boolean = advance(ticket, Phase.CONFIRMING, Phase.RESTORING)\n\n    private fun advance(ticket: Ticket, from: Phase, to: Phase): Boolean {\n        val current = active ?: return false\n        if (closed || current.ticket !== ticket || current.phase != from) return false\n        active = current.copy(phase = to)\n        return true\n    }\n\n    fun cancel(ticket: Ticket): Boolean {\n        val current = active ?: return false\n        if (current.ticket !== ticket || current.phase == Phase.RESTORING) return false\n        active = null\n        return true\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        if (active?.ticket !== ticket) return false\n        active = null\n        return true\n    }\n\n    // Keep an outstanding picker reserved until its result arrives; never cancel admitted restore.\n    fun detachView() {\n        val phase = active?.phase\n        if (phase == Phase.READING || phase == Phase.CONFIRMING) active = null\n    }\n\n    fun close() {\n        closed = true\n        if (active?.phase != Phase.RESTORING) active = null\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt") != "package com.niefigger.hub.ui.backup\n\nimport androidx.compose.runtime.getValue\nimport androidx.compose.runtime.mutableStateOf\nimport androidx.compose.runtime.setValue\n\n/** Screen admission only. BackupRestoreGate still owns global restore/service-start exclusion. */\ninternal class BackupImportState {\n    class Ticket internal constructor()\n    private enum class Phase { PICKER, READING, CONFIRMING, RESTORING }\n    private data class Active(val ticket: Ticket, val phase: Phase)\n    private var active by mutableStateOf<Active?>(null)\n    private var closed = false\n    val busy: Boolean get() = active != null\n\n    fun begin(): Ticket? {\n        if (closed || busy) return null\n        return Ticket().also { active = Active(it, Phase.PICKER) }\n    }\n\n    fun receive(): Ticket? {\n        val current = active ?: return null\n        if (closed || current.phase != Phase.PICKER) return null\n        active = current.copy(phase = Phase.READING)\n        return current.ticket\n    }\n\n    fun ready(ticket: Ticket): Boolean = advance(ticket, Phase.READING, Phase.CONFIRMING)\n    fun confirm(ticket: Ticket): Boolean = advance(ticket, Phase.CONFIRMING, Phase.RESTORING)\n\n    private fun advance(ticket: Ticket, from: Phase, to: Phase): Boolean {\n        val current = active ?: return false\n        if (closed || current.ticket !== ticket || current.phase != from) return false\n        active = current.copy(phase = to)\n        return true\n    }\n\n    fun cancel(ticket: Ticket): Boolean {\n        val current = active ?: return false\n        if (current.ticket !== ticket || current.phase == Phase.RESTORING) return false\n        active = null\n        return true\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        if (active?.ticket !== ticket) return false\n        active = null\n        return true\n    }\n\n    // Keep an outstanding picker reserved until its result arrives; never cancel admitted restore.\n    fun detachView() {\n        val phase = active?.phase\n        if (phase == Phase.READING || phase == Phase.CONFIRMING) active = null\n    }\n\n    fun close() {\n        closed = true\n        if (active?.phase != Phase.RESTORING) active = null\n    }\n}\n":
         raise SystemExit("Backup import state differs from reviewed implementation")
     return expected
 
@@ -3636,6 +3636,25 @@ def verify_dns_editor_file_layout():
     print("DNS editor layout verified: two sources and two test files; session and drafts unchanged")
 
 
+def verify_backup_ui_file_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt", "app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old Backup UI state path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.backup\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Backup UI relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Backup UI relocation trigger differs: " + new)
+    print("Backup UI layout verified: two sources and two test files; import/export state unchanged")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3739,6 +3758,10 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/BackupFragment.kt":
             expected = reconstruct_backup_export_state(expected, sources)
             expected = reconstruct_backup_import_state(expected, sources)
+            anchor = "import com.niefigger.hub.ui.compose.HubTopAppBar\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing Backup Fragment imports anchor")
+            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.backup.BackupExportState\nimport com.niefigger.hub.ui.backup.BackupImportState\n", 1)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -3783,8 +3806,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/assets/AssetListPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorSessionTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPublicationTest.kt",
@@ -3920,6 +3943,7 @@ def main():
     verify_dashboard_presentation_layout()
     verify_assets_file_layout()
     verify_dns_editor_file_layout()
+    verify_backup_ui_file_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])

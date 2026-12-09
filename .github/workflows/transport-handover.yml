@@ -183,10 +183,10 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt
       - app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
-      - app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt
-      - app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt
-      - app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt
+      - app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt
+      - app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt
       - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt
       - app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt

@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.backup
 
 import org.junit.Assert.*
 import org.junit.Test
