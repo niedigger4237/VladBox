@@ -3,7 +3,7 @@ package com.niefigger.hub.bg.root
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit

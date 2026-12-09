@@ -7,7 +7,7 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.VpnDnsCacheNetwork
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext

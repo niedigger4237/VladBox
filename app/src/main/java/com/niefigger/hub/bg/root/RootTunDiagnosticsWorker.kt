@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Build the existing bounded diagnostic worker; RootDaemon retains its thread handle. */
 internal fun createRootTunDiagnostics(names: List<String>, ipv6: Boolean, isCurrent: (Thread) -> Boolean): Thread =

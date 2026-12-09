@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.root
 
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import libcore.Libcore
 
 /** Build the existing native log reader; RootDaemon retains its thread and observer handles. */

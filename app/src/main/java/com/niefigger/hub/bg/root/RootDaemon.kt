@@ -6,7 +6,7 @@ import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.bg.root.RootInterfacePolicy.exactInterface
 import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceItems
 import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceSelector

@@ -318,6 +318,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/ktx/Logs.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootCore.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootPersistentDnsCache.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShell.kt

@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonObject
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Called synchronously under RootDaemon's shutdown monitor, after boot fencing and worker teardown. */
 internal fun RootDaemon.verifyRootSupervisorShutdown(

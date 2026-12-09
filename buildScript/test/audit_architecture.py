@@ -998,7 +998,7 @@ def verify_root_diagnostic_workers(sources):
         moved = moved.replace("    " + field + " = Thread({", "    Thread({", 1)
         moved = moved.replace(field + " === self", "isCurrent(self)", 1)
         moved = moved.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
-        if sources.get(SOURCE + "bg/root/" + filename, "") != header + signature + "\n" + moved + "\n":
+        if sources.get(SOURCE + "bg/root/" + filename, "") != apply_logging_root_b2(header + signature + "\n" + moved + "\n", "bg/root/" + filename):
             raise SystemExit("ROOT diagnostic worker changed: " + filename)
         baseline = baseline.replace(original, forwarding, 1)
     expected = baseline.replace("import libcore.Libcore\n", "", 1)
@@ -1200,7 +1200,7 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     shutdown_end = shutdown_tail.index("    }\n\n    /** Read-only discovery of a live process independent of profile/snapshot freshness.", shutdown_start)
     shutdown_body = "\n".join(line[4:] if line else line for line in shutdown_tail[shutdown_start:shutdown_end].split("\n")).replace("!= OWNER", "!= owner")
     expected_shutdown = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.ktx.Logs\n\n/** Called synchronously under RootDaemon's shutdown monitor, after boot fencing and worker teardown. */\ninternal fun RootDaemon.verifyRootSupervisorShutdown(\n    forStartup: Boolean, bootOnly: Boolean, expectedSupervisorPid: Int?,\n    expectedMode: String?, handoff: ((JsonObject) -> Unit)?, owner: String,\n    control: (String, Long) -> JsonObject?, clearAppTetherRules: () -> Boolean,\n): Boolean {\n" + shutdown_body + "}\n"
-    if sources.get(SOURCE + "bg/root/RootVerifiedShutdown.kt", "") != expected_shutdown:
+    if sources.get(SOURCE + "bg/root/RootVerifiedShutdown.kt", "") != apply_logging_root_b2(expected_shutdown, "bg/root/RootVerifiedShutdown.kt"):
         raise SystemExit("ROOT verified native shutdown changed beyond reviewed extraction")
     expected_tail = shutdown_tail[:shutdown_start] + "        return verifyRootSupervisorShutdown(forStartup, bootOnly, expectedSupervisorPid,\n            expectedMode, handoff, OWNER, { command, timeout -> control(command, timeout) }, ::clearAppTetherRules)\n" + shutdown_tail[shutdown_end:]
     retry_start = expected_tail.index("        val pid = expectedPid ?: ownedSupervisorPid(bootOnly)\n", expected_tail.index("    private fun shutdownWithRetry("))
@@ -1210,7 +1210,7 @@ def verify_root_daemon_lifecycle_checkpoint(sources):
     if retry_body.count(old_attempt) != 1:
         raise SystemExit("Missing ROOT retry attempt checkpoint")
     expected_retry = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.ktx.Logs\n\n/** Bounded retry under the caller's existing shutdown monitor, after boot fencing. */\ninternal fun RootDaemon.retryRootSupervisorShutdown(\n    bootOnly: Boolean, expectedPid: Int?, control: (String, Long) -> JsonObject?,\n    shutdown: (Int?) -> Boolean,\n): Boolean {\n" + retry_body.replace(old_attempt, "    fun attempt(): Boolean = runCatching {\n        shutdown(pid)\n    }.getOrElse { Logs.w(it); false }\n", 1) + "}\n"
-    if sources.get(SOURCE + "bg/root/RootShutdownRetry.kt", "") != expected_retry:
+    if sources.get(SOURCE + "bg/root/RootShutdownRetry.kt", "") != apply_logging_root_b2(expected_retry, "bg/root/RootShutdownRetry.kt"):
         raise SystemExit("ROOT bounded shutdown retry changed beyond reviewed extraction")
     expected_tail = expected_tail[:retry_start] + "        return retryRootSupervisorShutdown(bootOnly, expectedPid, { command, timeout -> control(command, timeout) }) { pid ->\n            shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,\n                expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)\n        }\n" + expected_tail[retry_end:]
     for relative in ("bg/root/RootShutdownHandoff.kt", "bg/root/RootShutdownPolicy.kt"):
@@ -1439,6 +1439,7 @@ def verify_recovery_architecture_checkpoint(sources):
                 raise SystemExit("ROOT watch line reader changed beyond reviewed extraction")
             expected = expected[:line_start] + "                        val line = readRootWatchLine(input) ?: return@launch\n                        val health = decoder.accept(line) ?: break\n" + expected[line_end:]
         expected = apply_coroutine_lifecycle_imports(expected, relative)
+        expected = apply_logging_root_b2(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -4110,6 +4111,29 @@ def verify_logging_root_callers_b1(sources):
     print("ROOT logging callers b1 verified: eight exact import-only changes")
 
 
+LOGGING_ROOT_B2 = ("bg/root/RootDaemon.kt", "bg/root/RootLogForwardWorker.kt", "bg/root/RootShutdownRetry.kt", "bg/root/RootTunDiagnosticsWorker.kt", "bg/root/RootVerifiedShutdown.kt", "bg/root/RootTunNetworkMonitor.kt", "bg/root/RootUnderlayObserver.kt")
+
+
+def apply_logging_root_b2(expected, relative):
+    if relative in LOGGING_ROOT_B2:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed ROOT b2 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_root_callers_b2(sources):
+    checkpoint = "0a1d595b4094b66972dad563c64606264d7b88ed"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_ROOT_B2:
+        path = SOURCE + relative
+        expected = apply_logging_root_b2(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("ROOT b2 logging caller changed beyond reviewed import or trigger: " + path)
+    print("ROOT logging callers b2 verified: seven exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4175,6 +4199,7 @@ def verify_diagnostic_redactor_layout(sources):
             path = SOURCE + "util/logging/Logs.kt"
         else:
             expected = expected.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
+        expected = apply_logging_root_b2(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
@@ -4613,6 +4638,7 @@ def main():
     verify_diagnostic_redactor_layout(sources)
     verify_logging_owner_layout(sources)
     verify_logging_root_callers_b1(sources)
+    verify_logging_root_callers_b2(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
