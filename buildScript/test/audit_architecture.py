@@ -4578,6 +4578,54 @@ def verify_preference_delegate_layout(sources):
     print("Preference delegate layout verified: exact owner, DataStore imports, test fixture and triggers; lexical candidates require review")
 
 
+def report_network_helper_consumers():
+    """13.5a12a: inventory network helper dependencies before any source relocation."""
+    owner = SOURCE + "ktx/Nets.kt"
+    names = ("linkBuilder", "toLink", "isIpAddress", "isIpAddressV6",
+             "unwrapIPV6Host", "wrapIPV6Host", "wrapUri", "mkPort", "USER_AGENT", "NetsKt")
+    symbols = r"(?:" + "|".join(map(re.escape, names)) + r")"
+    token = re.compile(r"\b" + symbols + r"\b")
+    direct = re.compile(r"\bcom[./]niefigger[./]hub[./]ktx[./]" + symbols + r"\b")
+    scope = re.compile(r"(?m)^[ \t]*(?:package[ \t]+com\.niefigger\.hub\.ktx[ \t]*;?[ \t]*$"
+                       r"|import[ \t]+com\.niefigger\.hub\.ktx\.(?:\*|" + symbols +
+                       r"(?:[ \t]+as[ \t]+\w+)?)[ \t]*;?[ \t]*(?://[^\n]*)?$)")
+    visible = set()
+    refs = collections.Counter()
+    direct_refs = collections.Counter()
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if path == owner or not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl",
+                                               ".gradle", ".properties", ".go", ".c", ".h", ".cpp",
+                                               ".sh", ".json", ".txt")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        scopes = list(scope.finditer(value))
+        if scopes:
+            visible.add(path)
+            for match in scopes:
+                print("NETWORK_SCOPE", path, match.group(0).strip())
+        for match in direct.finditer(value):
+            direct_refs[path] += 1
+            line = value.count("\n", 0, match.start()) + 1
+            print("NETWORK_DIRECT", f"{path}:{line}", match.group(0))
+        aliases = re.findall(r"(?m)^[ \t]*import[ \t]+com\.niefigger\.hub\.ktx\."
+                             + symbols + r"[ \t]+as[ \t]+(\w+)", value)
+        pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, (*names, *aliases))) + r")\b") if aliases else token
+        counts = collections.Counter()
+        for match in pattern.finditer(value):
+            name = match.group(0)
+            line = value.count("\n", 0, match.start()) + 1
+            counts[name] += 1
+            print("NETWORK_CANDIDATE", f"{path}:{line}", name, "visible" if scopes else "other")
+        if counts:
+            refs[path] = sum(counts.values())
+            print("NETWORK_FILE", path, dict(sorted(counts.items())))
+    print("NETWORK_VISIBLE_FILES", len(visible))
+    print("NETWORK_DIRECT_FILES", len(direct_refs), "references", sum(direct_refs.values()))
+    print("NETWORK_CANDIDATE_FILES", len(refs), "references", sum(refs.values()))
+    print("NETWORK_INVENTORY_LIMITS: lexical names can include unrelated members, comments and strings; "
+          "review receivers, aliases, qualified calls, JVM facade and constant usage; no semantic or external binary resolution")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a/d6/a9b: retain the relocated logger; close the unused legacy stream file."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -5109,6 +5157,7 @@ def main():
     verify_logging_owner_layout(sources)
     report_stream_extension_consumers()
     verify_preference_delegate_layout(sources)
+    report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)

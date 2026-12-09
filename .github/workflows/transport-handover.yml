@@ -317,6 +317,7 @@ on:
       - app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
+      - app/src/main/java/com/niefigger/hub/ktx/Nets.kt
       - app/src/main/java/com/niefigger/hub/ktx/Formats.kt
       - app/src/main/java/com/niefigger/hub/widget/StatsBar.kt
       - app/src/main/java/com/niefigger/hub/fmt/v2ray/V2RayFmt.kt
