@@ -263,10 +263,10 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
             val enable = v as Boolean
             preference.isEnabled = false
             model.refresh()
-            com.niefigger.hub.ktx.runOnDefaultDispatcher {
+            com.niefigger.hub.util.coroutines.runOnDefaultDispatcher {
                 val err = runCatching { com.niefigger.hub.bg.root.RootBoot.apply(enable) }
                     .getOrElse { it.message ?: "Cannot change ROOT boot configuration" }
-                com.niefigger.hub.ktx.onMainDispatcher {
+                com.niefigger.hub.util.coroutines.onMainDispatcher {
                     (preference as SwitchPreference).isChecked =
                         DataStore.configurationStore.getBoolean("startOnBoot", false)
                     preference.isEnabled = true
