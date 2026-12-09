@@ -1996,6 +1996,7 @@ def verify_subscription_storage_entry(sources):
             wg_end = expected.index("\n\n    fun parseJSON", wg_begin)
             wg = expected[wg_begin:wg_end]
             dispatch = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.fmt.wireguard.WireGuardBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.v2ray.parseV2Ray\nimport org.json.JSONArray\nimport org.json.JSONObject\nimport org.json.JSONTokener\nimport org.yaml.snakeyaml.error.YAMLException\nimport com.niefigger.hub.ktx.*\n\n/** Format dispatch shared by subscription refresh and manual profile import. */\ninternal object SubscriptionFormatParser {\n" + moved + "\n\n" + wg + "\n}\n"
+            dispatch = apply_logging_wildcard_d3(dispatch, "group/SubscriptionFormatParser.kt")
             if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != dispatch:
                 raise SystemExit("Subscription format dispatch differs from reviewed extraction")
             expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
@@ -2260,6 +2261,7 @@ def verify_subscription_storage_entry(sources):
         expected = apply_coroutine_editor_imports(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
+        expected = apply_logging_wildcard_d3(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4348,6 +4350,29 @@ def verify_logging_wildcard_callers_d2(sources):
     print("Wildcard logging callers d2 verified: five direct imports with original wildcard and bodies retained")
 
 
+LOGGING_WILDCARD_D3 = ("fmt/v2ray/V2RayFmt.kt", "group/GroupUpdater.kt", "group/RawUpdater.kt", "group/SubscriptionFormatParser.kt")
+
+
+def apply_logging_wildcard_d3(expected, relative):
+    if relative in LOGGING_WILDCARD_D3:
+        old = "import com.niefigger.hub.ktx.*\n"
+        if expected.count(old) != 1 or "import com.niefigger.hub.util.logging.Logs\n" in expected:
+            raise SystemExit("Missing reviewed wildcard d3 logging anchor: " + relative)
+        return expected.replace(old, old + "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_wildcard_callers_d3(sources):
+    checkpoint = "571d672f7331cf820f97e5c4a30e11996c8ea282"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_WILDCARD_D3:
+        path = SOURCE + relative
+        expected = apply_logging_wildcard_d3(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4565,6 +4590,7 @@ def verify_coroutine_caller_layout_b3(sources):
     for relative in ("group/GroupUpdater.kt", "ktx/Utils.kt", "proxy/anytls/AnyTLSSettingsActivity.kt", "proxy/config/ConfigSettingActivity.kt", "proxy/shadowtls/ShadowTLSSettingsActivity.kt", "ui/profile/HysteriaSettingsActivity.kt", "ui/profile/MieruSettingsActivity.kt", "ui/profile/NaiveSettingsActivity.kt", "ui/profile/SSHSettingsActivity.kt", "ui/profile/ShadowsocksSettingsActivity.kt", "ui/profile/SocksSettingsActivity.kt", "ui/profile/StandardV2RaySettingsActivity.kt", "ui/profile/TrojanGoSettingsActivity.kt", "ui/profile/TuicSettingsActivity.kt", "ui/profile/WireGuardSettingsActivity.kt"):
         path = SOURCE + relative
         expected = apply_coroutine_editor_imports(git("show", checkpoint + ":" + path), relative)
+        expected = apply_logging_wildcard_d3(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Editor coroutine caller changed beyond reviewed references: " + path)
         if "- " + path not in workflow:
@@ -4874,6 +4900,7 @@ def main():
     verify_logging_util_callers_c4(sources)
     verify_logging_ui_callers_d1(sources)
     verify_logging_wildcard_callers_d2(sources)
+    verify_logging_wildcard_callers_d3(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

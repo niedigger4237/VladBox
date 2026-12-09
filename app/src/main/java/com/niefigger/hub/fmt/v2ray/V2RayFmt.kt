@@ -6,6 +6,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.utils.V2RayNgCompat
 import com.niefigger.hub.utils.listByLineOrComma
