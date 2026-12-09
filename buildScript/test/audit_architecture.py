@@ -4325,6 +4325,7 @@ def verify_logging_infra_callers_c3(sources):
     for relative in LOGGING_INFRA_C3:
         path = SOURCE + relative
         expected = apply_logging_infra_c3(git("show", checkpoint + ":" + path), relative)
+        expected = apply_network_explicit_d1(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Infrastructure c3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Infrastructure logging callers c3 verified: seven exact import-only changes")

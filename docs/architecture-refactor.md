@@ -1383,3 +1383,7 @@ All three push regressions at 10d2795 passed (Architecture 48413493544, Transpor
 ### 13.5a12d1 Migrate explicit protocol/config network helper imports
 
 All three push regressions at 08f6e70 passed (Architecture 48414305286, Transport 48414305076, NF-Core 48414305051). Migrate ten explicit imports across seven reviewed files: BootstrapDnsPolicy, ConfigBuilder, AnyTLSFmt, MieruFmt, SOCKSFmt, TrojanGoNativeFmt and TuicFmt. Preserve all caller bodies, DNS strategy, port allocation, IPv6 handling and protocol link encodings. Compose the reviewed import map with the historical BootstrapDnsPolicy extraction and ConfigBuilder comparison; add exact parent-source checks and missing Transport triggers. Keep the temporary Nets.kt facade and remaining callers unchanged. Android compilation/device testing remains pending. Next migrate explicit UI/widget and JVM test imports.
+
+### 13.5a12d1 follow-up — compose historical infrastructure logging check
+
+Architecture 48415082574 failed at e5f8dc5 on the historical c3 logging comparison for ConfigBuilder.kt; Transport 48415082628 and NF-Core 48415082671 passed. Compared the complete source from checkpoint 8e05af5 to the parent 08f6e70 after the reviewed logging import, then to e5f8dc5 after the reviewed mkPort import: both comparisons match exactly. Compose apply_network_explicit_d1 with the existing c3 check, retaining full equality and trigger validation. No production code changes. Repeat Architecture before d2; Android compilation/device verification remains pending.
