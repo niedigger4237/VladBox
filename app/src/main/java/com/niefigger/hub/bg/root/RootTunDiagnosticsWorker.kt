@@ -14,7 +14,7 @@ internal fun createRootTunDiagnostics(names: List<String>, ipv6: Boolean, isCurr
             val result = RootShell.run(command, timeoutMs = 4000L)
             if (!active()) return
             Logs.i("ROOT TUN diagnostic [$label] rc=${result.code}")
-            val redactor = com.niefigger.hub.ktx.LogRedactor.Stream()
+            val redactor = com.niefigger.hub.util.logging.LogRedactor.Stream()
             result.out.lineSequence().take(180).forEach { line ->
                 val safe = redactor.redact(line)
                 if (active() && line.isNotBlank()) Logs.i("ROOT TUN diagnostic [$label] ${safe.take(1000)}")

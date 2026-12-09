@@ -870,6 +870,7 @@ def verify_root_config_transforms(sources):
     if sources[path].count(expected_publication) != 1 or expected_publication + "    /** the daemon, the core and the helpers must not fight over a port */\n" not in sources[path]:
         raise SystemExit("ROOT started-state publication or worker ordering changed")
     expected_start = expected_start[:publication_start] + "                publishStartedSession(mode, managed, ipv6, daemonDownstreams, dynamicDownstreams,\n                    serviceControl, bootEnabled, gatewayDnsPort, waiting, statusResult)\n" + expected_start[publication_end:]
+    expected_start = expected_start.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
     if expected_start not in sources[path]:
         raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging, launch, readiness and state publication extraction")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
@@ -989,6 +990,7 @@ def verify_root_diagnostic_workers(sources):
         moved = "\n".join(line[4:] for line in original.rstrip().splitlines())
         moved = moved.replace("    " + field + " = Thread({", "    Thread({", 1)
         moved = moved.replace(field + " === self", "isCurrent(self)", 1)
+        moved = moved.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
         if sources.get(SOURCE + "bg/root/" + filename, "") != header + signature + "\n" + moved + "\n":
             raise SystemExit("ROOT diagnostic worker changed: " + filename)
         baseline = baseline.replace(original, forwarding, 1)
@@ -1011,6 +1013,9 @@ def verify_root_diagnostics_checkpoint(sources):
                      "bg/root/RootIdlePolling.kt", "ktx/LogRedactor.kt"):
         path = SOURCE + filename
         baseline = git("show", "f09e5c04ca02a502ed2951072e71498d71a95ea9:" + path)
+        if filename == "ktx/LogRedactor.kt":
+            path = SOURCE + "util/logging/LogRedactor.kt"
+            baseline = baseline.replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.logging\n", 1)
         if sources.get(path) != baseline:
             raise SystemExit("ROOT diagnostics dependency changed; review reader/wakeup/redaction contract: " + filename)
     print("Root diagnostics checkpoint verified: unchanged reader, wakeup, idle polling and redaction")
@@ -3993,6 +3998,50 @@ def verify_editor_checkpoint_fixtures():
     print("UI/editor checkpoint verified: 144 new JVM fixture declarations across 24 affected classes (149 total, 5 pre-existing)")
 
 
+def verify_diagnostic_redactor_layout(sources):
+    """Exact first parent-package relocation, with a complete tracked-source token fence."""
+    checkpoint = "33668ee6ad3a645bf810e8431a22843c2e0f5550"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    host = (ROOT / "buildScript/test/transport-jvm/build.gradle.kts").read_text(encoding="utf-8")
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ktx/LogRedactor.kt", "app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt"),
+        ("app/src/test/java/com/niefigger/hub/ktx/LogRedactorTest.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old redactor path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.logging\n", 1)
+        if (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Diagnostic redaction implementation or fixture changed: " + new)
+        if "- " + new not in workflow or "- " + old in workflow or new.split("/java/")[1] not in host:
+            raise SystemExit("Redactor regression registration changed: " + new)
+    if "com.niefigger.hub.util.logging.LogRedactorTest" not in host or "com.niefigger.hub.ktx.LogRedactor" in host:
+        raise SystemExit("Redactor host fixture selector changed")
+    consumers = (
+        "app/src/main/java/com/niefigger/hub/ktx/Logs.kt",
+        "app/src/main/java/com/niefigger/hub/utils/SendLog.kt",
+        "app/src/main/java/com/niefigger/hub/utils/CrashHandler.kt",
+        "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt",
+        "app/src/main/java/com/niefigger/hub/bg/root/RootLogForwardWorker.kt",
+        "app/src/main/java/com/niefigger/hub/bg/root/RootTunDiagnosticsWorker.kt",
+    )
+    for path in consumers:
+        expected = git("show", checkpoint + ":" + path)
+        if path.endswith("/ktx/Logs.kt"):
+            expected = expected.replace("import libcore.Libcore\n", "import com.niefigger.hub.util.logging.LogRedactor\nimport libcore.Libcore\n", 1)
+        else:
+            expected = expected.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
+    allowed = set(consumers) | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if "com.niefigger.hub.ktx.LogRedactor" in value or (re.search(r"\bLogRedactor\b", value) and path not in allowed and path != "buildScript/test/transport-jvm/build.gradle.kts"):
+            raise SystemExit("Unreviewed diagnostic redactor reference: " + path)
+    print("Diagnostic redactor layout verified: original algorithm, five fixtures and six callers unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -4020,6 +4069,7 @@ def main():
     verify_root_supervisor_config(sources)
     verify_root_native_control(sources)
     verify_root_native_queries(sources)
+    verify_diagnostic_redactor_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

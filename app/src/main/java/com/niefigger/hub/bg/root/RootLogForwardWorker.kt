@@ -8,7 +8,7 @@ internal fun createRootLogForwarder(files: List<String>, wakeup: RootLogWakeup, 
     Thread({
         val offsets = HashMap<String, Long>()
         val identities = HashMap<String, String>()
-        val redactors = HashMap<String, com.niefigger.hub.ktx.LogRedactor.Stream>()
+        val redactors = HashMap<String, com.niefigger.hub.util.logging.LogRedactor.Stream>()
         try {
             wakeup.start()
             val self = Thread.currentThread()
@@ -45,7 +45,7 @@ internal fun createRootLogForwarder(files: List<String>, wakeup: RootLogWakeup, 
                     }
                     val end = data.indexOfLast { it == 10.toByte() } + 1
                     if (end > 0) {
-                        val redactor = redactors.getOrPut(f) { com.niefigger.hub.ktx.LogRedactor.Stream() }
+                        val redactor = redactors.getOrPut(f) { com.niefigger.hub.util.logging.LogRedactor.Stream() }
                         String(data, 0, end, Charsets.UTF_8).lineSequence().forEach {
                             // Feed even filtered lines into the stateful redactor.
                             val safe = redactor.redact(it)

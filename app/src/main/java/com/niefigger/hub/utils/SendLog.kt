@@ -8,7 +8,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.LogRedactor
+import com.niefigger.hub.util.logging.LogRedactor
 import com.niefigger.hub.utils.CrashHandler
 import java.io.File
 import java.io.FileInputStream

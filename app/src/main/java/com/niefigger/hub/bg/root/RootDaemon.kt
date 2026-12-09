@@ -529,7 +529,7 @@ object RootDaemon {
                 val last = readiness.last
                 mark("readiness failed")
                 val out = RootShell.run("tail -n 15 ${RootShell.q("$logDir/asteriskd.out")}; echo ---; tail -n 25 ${RootShell.q(logPath)}; echo ---; tail -n 15 ${RootShell.q("$logDir/error.log")}").out
-                val safe = com.niefigger.hub.ktx.LogRedactor.text(
+                val safe = com.niefigger.hub.util.logging.LogRedactor.text(
                     "asteriskd: ${last.ifBlank { "did not become ready" }}\n$out"
                 )
                 Logs.w(safe)

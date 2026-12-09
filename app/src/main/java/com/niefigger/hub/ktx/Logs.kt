@@ -1,5 +1,6 @@
 package com.niefigger.hub.ktx
 
+import com.niefigger.hub.util.logging.LogRedactor
 import libcore.Libcore
 import java.io.InputStream
 import java.io.OutputStream

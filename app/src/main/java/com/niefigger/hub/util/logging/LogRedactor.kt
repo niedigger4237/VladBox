@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.util.logging
 
 /** Best-effort diagnostic redaction, not a general-purpose anonymizer. */
 object LogRedactor {

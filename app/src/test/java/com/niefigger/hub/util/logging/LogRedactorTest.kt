@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.util.logging
 
 import org.junit.Assert.*
 import org.junit.Test
