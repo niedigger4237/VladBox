@@ -22,7 +22,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.databinding.LayoutEditConfigBinding
 import com.niefigger.hub.ktx.getColorAttr
-import com.niefigger.hub.ktx.readableMessage
+import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.json.toStringPretty
 import com.niefigger.hub.ui.ThemedActivity
 import com.niefigger.hub.widget.ListListener

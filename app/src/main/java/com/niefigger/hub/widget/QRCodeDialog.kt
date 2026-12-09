@@ -13,7 +13,7 @@ import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.readableMessage
+import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.ui.MainActivity
 import kotlin.math.roundToInt
 

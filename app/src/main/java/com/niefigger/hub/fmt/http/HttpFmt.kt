@@ -3,7 +3,7 @@ package com.niefigger.hub.fmt.http
 import com.niefigger.hub.fmt.v2ray.isTLS
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
 import com.niefigger.hub.fmt.v2ray.setTLS
-import com.niefigger.hub.ktx.urlSafe
+import com.niefigger.hub.util.encoding.urlSafe
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

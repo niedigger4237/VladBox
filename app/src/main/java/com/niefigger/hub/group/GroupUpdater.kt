@@ -16,6 +16,9 @@ import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.isTLS
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.delegates.getValue
+import com.niefigger.hub.util.logging.readableMessage
+import com.niefigger.hub.util.delegates.setValue
 import com.niefigger.hub.util.network.isIpAddress
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher

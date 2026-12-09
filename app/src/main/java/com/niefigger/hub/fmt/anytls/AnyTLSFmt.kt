@@ -3,10 +3,10 @@ package com.niefigger.hub.fmt.anytls
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.requireSingleShareParameters
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
-import com.niefigger.hub.ktx.blankAsNull
+import com.niefigger.hub.util.text.blankAsNull
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
-import com.niefigger.hub.ktx.urlSafe
+import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.SingBoxOptions
 import com.niefigger.hub.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

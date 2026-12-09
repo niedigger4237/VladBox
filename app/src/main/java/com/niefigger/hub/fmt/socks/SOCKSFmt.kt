@@ -2,8 +2,8 @@ package com.niefigger.hub.fmt.socks
 
 import java.util.Base64
 import com.niefigger.hub.util.network.toLink
-import com.niefigger.hub.ktx.unUrlSafe
-import com.niefigger.hub.ktx.urlSafe
+import com.niefigger.hub.util.encoding.unUrlSafe
+import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.SingBoxOptions
 import com.niefigger.hub.utils.V2RayNgCompat
 import com.niefigger.hub.utils.Util

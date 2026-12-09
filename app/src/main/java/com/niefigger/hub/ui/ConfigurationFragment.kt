@@ -86,7 +86,7 @@ import com.niefigger.hub.ktx.getColorAttr
 import com.niefigger.hub.ktx.getColour
 import com.niefigger.hub.util.network.isIpAddress
 import com.niefigger.hub.util.coroutines.onMainDispatcher
-import com.niefigger.hub.ktx.readableMessage
+import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnLifecycleDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher

@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ui.MainActivity
 import kotlinx.coroutines.Dispatchers

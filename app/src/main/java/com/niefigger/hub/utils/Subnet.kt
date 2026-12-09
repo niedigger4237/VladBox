@@ -1,6 +1,6 @@
 package com.niefigger.hub.utils
 
-import com.niefigger.hub.ktx.parseNumericAddress
+import com.niefigger.hub.util.network.parseNumericAddress
 import java.net.InetAddress
 import java.util.*
 

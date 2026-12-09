@@ -84,6 +84,19 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/SwitchActivity.kt
       - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
       - app/src/main/java/com/niefigger/hub/ktx/Utils.kt
+      - app/src/main/java/com/niefigger/hub/util/text/StringValues.kt
+      - app/src/main/java/com/niefigger/hub/util/collections/IterableExtensions.kt
+      - app/src/main/java/com/niefigger/hub/util/logging/ReadableMessage.kt
+      - app/src/main/java/com/niefigger/hub/util/network/SocketDescriptors.kt
+      - app/src/main/java/com/niefigger/hub/util/network/HttpConnections.kt
+      - app/src/main/java/com/niefigger/hub/util/network/NetworkParsing.kt
+      - app/src/main/java/com/niefigger/hub/util/encoding/UrlEncoding.kt
+      - app/src/main/java/com/niefigger/hub/util/coroutines/ContinuationExtensions.kt
+      - app/src/main/java/com/niefigger/hub/util/delegates/PropertyDelegates.kt
+      - app/src/main/java/com/niefigger/hub/fmt/http/HttpFmt.kt
+      - app/src/main/java/com/niefigger/hub/utils/Subnet.kt
+      - app/src/main/java/com/niefigger/hub/widget/LinkOrContentPreference.kt
+      - app/src/main/java/com/niefigger/hub/widget/QRCodeDialog.kt
       - app/src/main/java/com/niefigger/hub/proxy/anytls/AnyTLSSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/proxy/shadowtls/ShadowTLSSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/HysteriaSettingsActivity.kt

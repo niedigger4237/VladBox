@@ -6,6 +6,7 @@ import com.niefigger.hub.fmt.LOCALHOST
 import com.niefigger.hub.fmt.requireSingleShareParameters
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.json.toStringPretty
 import com.niefigger.hub.util.serialization.applyDefaultValues
 import com.niefigger.hub.util.network.isIpAddress

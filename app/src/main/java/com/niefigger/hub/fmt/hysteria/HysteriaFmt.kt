@@ -6,6 +6,7 @@ import com.niefigger.hub.fmt.requireSingleShareParameters
 import com.niefigger.hub.fmt.shareNonNegativeInt
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.json.getBool
 import com.niefigger.hub.util.json.getIntNya
 import com.niefigger.hub.util.json.getStr

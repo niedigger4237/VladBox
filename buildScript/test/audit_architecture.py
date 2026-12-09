@@ -7,6 +7,7 @@ import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract
+from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
 BASELINE = "e858a4f3a7edb567890f97e43ab68259ec99d8de"
@@ -287,7 +288,8 @@ def reconstruct_global_settings(expected, sources):
             raise SystemExit("Missing historical global settings anchor: " + old)
         moved = moved.replace(old, new)
     helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.ktx.parsePort\n\n/** Global preference initialization and local port encoding; storage remains owned by DataStore. */\ninternal object GlobalSettingsPolicy {\n" + moved + "\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt") != helper:
+    path = SOURCE + "database/GlobalSettingsPolicy.kt"
+    if sources.get(path) != apply_utils_caller(helper, path):
         raise SystemExit("Global settings policy differs from exact reviewed extraction")
     expected = expected[:begin] + "    fun initGlobal() = GlobalSettingsPolicy.initGlobal(\n        readString = { configurationStore.getString(it) },\n        writeSpeedInterval = { speedInterval = it },\n        readMixedPort = { mixedPort },\n        writeMixedPort = { mixedPort = it },\n    )\n\n    private fun getLocalPort(key: String, default: Int): Int = GlobalSettingsPolicy.getLocalPort(\n        key, default,\n        readString = { configurationStore.getString(it) },\n        readUserIndex = { userIndex },\n    )\n\n    private fun saveLocalPort(key: String, value: Int) = GlobalSettingsPolicy.saveLocalPort(\n        key, value,\n        writeString = { name, encoded -> configurationStore.putString(name, encoded) },\n    )\n\n" + expected[end:]
     return expected.replace("import com.niefigger.hub.ktx.parsePort\n", "", 1)
@@ -677,7 +679,8 @@ def verify_session_lifecycle_boundary(sources):
     expected = "package com.niefigger.hub.bg\n\nimport android.app.Service\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Looper\nimport android.widget.Toast\nimport com.niefigger.hub.BootReceiver\nimport com.niefigger.hub.R\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.root.RootHealth\nimport com.niefigger.hub.bg.root.RootLifecyclePolicy\nimport com.niefigger.hub.bg.root.ServiceControl\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.HubDatabase\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.plugin.PluginManager\nimport kotlinx.coroutines.*\nimport java.net.UnknownHostException\n\n/** Start/stop orchestration for the existing Android service and its single session owner. */\n" + "\n\n".join(parts) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceSessionLifecycle.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceSessionLifecycle.kt")
-    if sources.get(SOURCE + "bg/ServiceSessionLifecycle.kt", "") != expected:
+    lifecycle = SOURCE + "bg/ServiceSessionLifecycle.kt"
+    if sources.get(lifecycle, "") != apply_utils_caller(expected, lifecycle):
         raise SystemExit("Session lifecycle differs from reviewed extraction")
     for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
         if forwarding not in service:
@@ -690,7 +693,7 @@ def verify_session_lifecycle_boundary(sources):
         original = apply_coroutine_lifecycle_imports(original, "bg/" + name)
         original = apply_logging_service_c1(original, "bg/" + name)
         original = apply_logging_wildcard_d2(original, "bg/" + name)
-        if sources[path] != original:
+        if sources[path] != apply_utils_caller(original, path):
             raise SystemExit("Concrete service changed during lifecycle extraction: " + name)
     print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
 
@@ -1186,7 +1189,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(path, "") != expected:
+        if sources.get(path, "") != apply_utils_caller(expected, path):
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
 
@@ -1467,7 +1470,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(path, "") != expected:
+        if sources.get(path, "") != apply_utils_caller(expected, path):
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
         "app/src/main/assets/root/tether-crash-watchdog.sh",
@@ -1967,7 +1970,7 @@ def verify_subscription_storage_entry(sources):
             parser = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.fmt.hysteria.parseHysteria1Json\nimport com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\nimport com.niefigger.hub.fmt.trojan_go.parseTrojanGo\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.ktx.*\nimport org.json.JSONArray\nimport org.json.JSONObject\n\n/** JSON profile parsing independent of subscription download and persistence. */\ninternal object SubscriptionJsonParser {\n" + original + "}\n"
             parser = apply_format_defaults_caller(parser, "group/SubscriptionJsonParser.kt")
             parser = apply_format_json_caller(parser, "group/SubscriptionJsonParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionJsonParser.kt") != parser:
+            if sources.get(SOURCE + "group/SubscriptionJsonParser.kt") != apply_utils_caller(parser, SOURCE + "group/SubscriptionJsonParser.kt"):
                 raise SystemExit("Subscription JSON parser differs from reviewed extraction")
             expected = expected[:begin] + "    fun parseJSON(json: Any, fileName: String = \"\"): List<AbstractBean> =\n        SubscriptionJsonParser.parseJSON(json, fileName)\n" + "}\n"
             expected = expected.replace("import com.niefigger.hub.fmt.hysteria.parseHysteria1Json\n", "", 1)
@@ -1984,7 +1987,7 @@ def verify_subscription_storage_entry(sources):
             cipher = expected[cipher_begin:cipher_end]
             clash = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.R\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.http.HttpBean\nimport com.niefigger.hub.fmt.hysteria.HysteriaBean\nimport com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\nimport com.niefigger.hub.fmt.socks.SOCKSBean\nimport com.niefigger.hub.fmt.trojan.TrojanBean\nimport com.niefigger.hub.fmt.tuic.TuicBean\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\nimport com.niefigger.hub.fmt.v2ray.VMessBean\nimport com.niefigger.hub.fmt.v2ray.isTLS\nimport com.niefigger.hub.fmt.v2ray.setTLS\nimport com.niefigger.hub.fmt.anytls.AnyTLSBean\nimport org.yaml.snakeyaml.TypeDescription\nimport org.yaml.snakeyaml.Yaml\nimport com.niefigger.hub.ktx.*\n\n/** Decode Clash YAML into the caller's existing list; format fallback stays in RawUpdater. */\ninternal object SubscriptionClashParser {\n    @Suppress(\"UNCHECKED_CAST\")\n    fun parse(text: String, proxies: MutableList<AbstractBean>): List<AbstractBean> {\n" + moved + "\n    }\n\n" + cipher + "\n}\n"
             clash = apply_network_wildcard_e2(clash, "group/SubscriptionClashParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionClashParser.kt") != clash:
+            if sources.get(SOURCE + "group/SubscriptionClashParser.kt") != apply_utils_caller(clash, SOURCE + "group/SubscriptionClashParser.kt"):
                 raise SystemExit("Subscription Clash parser differs from reviewed extraction")
             expected = expected[:begin] + "                return SubscriptionClashParser.parse(text, proxies)" + expected[end:]
             expected = expected.replace(cipher, "    fun clashCipher(cipher: String): String = SubscriptionClashParser.clashCipher(cipher)", 1)
@@ -2014,7 +2017,7 @@ def verify_subscription_storage_entry(sources):
             dispatch = apply_logging_wildcard_d3(dispatch, "group/SubscriptionFormatParser.kt")
             dispatch = apply_format_base64_caller(dispatch, "group/SubscriptionFormatParser.kt")
             dispatch = apply_format_profile_caller(dispatch, "group/SubscriptionFormatParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != dispatch:
+            if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != apply_utils_caller(dispatch, SOURCE + "group/SubscriptionFormatParser.kt"):
                 raise SystemExit("Subscription format dispatch differs from reviewed extraction")
             expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
             expected = expected.replace(wg, "    fun parseWireGuard(conf: String): List<WireGuardBean> = SubscriptionFormatParser.parseWireGuard(conf)", 1)
@@ -2043,7 +2046,7 @@ def verify_subscription_storage_entry(sources):
                 raise SystemExit("Subscription response metadata differs from reviewed extraction")
             acquisition = acquisition[:metadata_begin] + "            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->\n                Util.getStringBox(response.getHeader(header))\n            }" + acquisition[metadata_end:]
             acquisition = apply_network_wildcard_e2(acquisition, "group/SubscriptionAcquisition.kt")
-            if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != acquisition:
+            if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != apply_utils_caller(acquisition, SOURCE + "group/SubscriptionAcquisition.kt"):
                 raise SystemExit("Subscription acquisition differs from reviewed extraction")
             expected = expected[:begin] + "        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)" + expected[end:]
             expected = expected.replace("    @SuppressLint(\"Recycle\")\n", "", 1)
@@ -2284,6 +2287,7 @@ def verify_subscription_storage_entry(sources):
         expected = apply_logging_wildcard_d3(expected, relative)
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2352,7 +2356,7 @@ def verify_kryo_helper_layout(sources):
     for path in parcel_members:
         expected_member = git("show", checkpoint + ":" + path)
         expected_member = apply_logging_wildcard_d4(expected_member, path.removeprefix(SOURCE))
-        if sources.get(path) != expected_member:
+        if sources.get(path) != apply_utils_caller(expected_member, path):
             raise SystemExit("Reviewed Parcel member caller changed: " + path)
     token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
@@ -3201,6 +3205,7 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_json_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -4031,6 +4036,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4345,6 +4351,7 @@ def verify_logging_infra_callers_c3(sources):
         expected = apply_logging_infra_c3(git("show", checkpoint + ":" + path), relative)
         expected = apply_network_explicit_d1(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Infrastructure c3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Infrastructure logging callers c3 verified: seven exact import-only changes")
@@ -4368,6 +4375,7 @@ def verify_logging_util_callers_c4(sources):
     for relative in LOGGING_UTIL_C4:
         path = SOURCE + relative
         expected = apply_logging_util_c4(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Utility c4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Utility logging callers c4 verified: five exact import-only changes")
@@ -4394,6 +4402,7 @@ def verify_logging_ui_callers_d1(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("UI d1 logging caller changed beyond reviewed import or trigger: " + path)
     print("UI logging callers d1 verified: seven exact import-only changes")
@@ -4417,6 +4426,7 @@ def verify_logging_wildcard_callers_d2(sources):
     for relative in LOGGING_WILDCARD_D2:
         path = SOURCE + relative
         expected = apply_logging_wildcard_d2(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d2 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d2 verified: five direct imports with original wildcard and bodies retained")
@@ -4445,6 +4455,7 @@ def verify_logging_wildcard_callers_d3(sources):
         expected = apply_format_base64_caller(expected, relative)
         expected = apply_format_json_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4469,6 +4480,7 @@ def verify_logging_wildcard_callers_d4(sources):
         path = SOURCE + relative
         expected = apply_logging_wildcard_d4(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d4 verified: seven direct imports with original wildcard and bodies retained")
@@ -4504,6 +4516,7 @@ def verify_logging_final_callers_d5(sources):
             expected = relocate_format_profile(expected)
             path = SOURCE + FORMAT_PROFILE_OWNER
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
     stale = []
@@ -4673,6 +4686,7 @@ def verify_network_explicit_d1(sources):
     for relative in NETWORK_EXPLICIT_D1:
         path = SOURCE + relative
         expected = apply_network_explicit_d1(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network protocol caller or trigger changed beyond reviewed imports: " + path)
     print("Network d1 verified: seven callers and ten exact import substitutions")
@@ -4703,6 +4717,7 @@ def verify_network_explicit_d2(sources):
     for path in NETWORK_EXPLICIT_D2:
         expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
+        expected = apply_utils_caller(expected, path)
         if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
             raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
@@ -4744,6 +4759,7 @@ def verify_network_wildcard_e1(sources):
         expected = apply_network_wildcard_e1(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_json_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network e1 caller or trigger changed beyond reviewed imports: " + path)
     print("Network e1 verified: five protocol callers, twelve direct imports; wildcard and bodies retained")
@@ -4773,6 +4789,7 @@ def verify_network_wildcard_e2(sources):
     for relative in NETWORK_WILDCARD_E2:
         path = SOURCE + relative
         expected = apply_network_wildcard_e2(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network e2 caller or trigger changed beyond reviewed imports: " + path)
     print("Network e2 verified: three subscription callers, three direct imports; wildcard and bodies retained")
@@ -4897,7 +4914,8 @@ def verify_format_base64_layout(sources):
         raise SystemExit("Base64 extraction changed reviewed helper or remaining Formats source")
     relative = caller.removeprefix(SOURCE)
     expected = apply_format_base64_caller(git("show", checkpoint + ":" + caller), relative)
-    if sources.get(caller) != apply_format_profile_caller(expected, relative):
+    expected = apply_format_profile_caller(expected, relative)
+    if sources.get(caller) != apply_utils_caller(expected, caller):
         raise SystemExit("Base64 caller changed beyond reviewed import")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if any("- " + path not in workflow for path in (SOURCE + FORMAT_PROFILE_OWNER, new, caller)):
@@ -4968,6 +4986,7 @@ def verify_format_defaults_layout(sources):
         path = SOURCE + relative
         expected = apply_format_defaults_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_json_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Default-values caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
@@ -5035,6 +5054,7 @@ def verify_format_json_layout(sources):
     for relative in FORMAT_JSON_CALLERS:
         path = SOURCE + relative
         expected = apply_format_json_caller(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("JSON caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
@@ -5098,6 +5118,7 @@ def verify_format_profile_layout(sources):
         source_root = SOURCE.replace("/main/", "/test/") if relative.endswith("Test.kt") else SOURCE
         path = source_root + relative
         expected = apply_format_profile_caller(git("show", checkpoint + ":" + path), relative)
+        expected = apply_utils_caller(expected, path)
         if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
             raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
         allowed.add(path)
@@ -5315,7 +5336,7 @@ def verify_coroutine_caller_layout_b1(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != expected:
+        if sources.get(path) != apply_utils_caller(expected, path):
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing coroutine caller regression trigger: " + path)
@@ -5350,6 +5371,7 @@ def verify_coroutine_caller_layout_b2(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + path not in workflow:
@@ -5392,6 +5414,10 @@ def verify_coroutine_caller_layout_b3(sources):
         expected = apply_logging_wildcard_d3(expected, relative)
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        if path == LEGACY_UTILS:
+            verify_utils_partition(expected, sources, workflow)
+            continue
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Editor coroutine caller changed beyond reviewed references: " + path)
         if "- " + path not in workflow:
@@ -5439,6 +5465,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -5487,9 +5514,9 @@ def verify_coroutine_owner_layout(sources):
             unexpected.append(path + ": unreviewed block candidate")
     if unexpected:
         raise SystemExit("Coroutine reference fence: " + ", ".join(sorted(set(unexpected))))
-    if len(callers) != 46:
-        raise SystemExit("Coroutine caller inventory differs from reviewed 46 files: " + str(len(callers)))
-    print("Coroutine owner layout verified: exact implementation, 46 direct callers, no legacy facade")
+    if len(callers) != 47:
+        raise SystemExit("Coroutine caller inventory differs from reviewed 47 files: " + str(len(callers)))
+    print("Coroutine owner layout verified: exact implementation, 47 direct callers, no legacy facade")
 
 
 def verify_dialog_extension_layout(sources):
@@ -5513,6 +5540,7 @@ def verify_dialog_extension_layout(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5573,6 +5601,7 @@ def verify_export_document_layout(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
+        expected = apply_utils_caller(expected, path)
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5621,6 +5650,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_logging_final_d5(expected, relative)
             expected = apply_network_explicit_d2(expected, relative)
             expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
+            expected = apply_utils_caller(expected, path)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -5665,6 +5695,7 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_logging_final_d5(expected, path.removeprefix(SOURCE))
         expected = apply_network_explicit_d2(expected, path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
+        expected = apply_utils_caller(expected, path)
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -5725,6 +5756,7 @@ def main():
     verify_format_defaults_layout(sources)
     verify_format_json_layout(sources)
     verify_format_profile_layout(sources)
+    verify_utils_layout(sources)
     report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

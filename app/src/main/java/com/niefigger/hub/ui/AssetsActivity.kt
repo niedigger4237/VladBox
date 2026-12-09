@@ -53,6 +53,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.databinding.LayoutAssetItemBinding
 import com.niefigger.hub.databinding.LayoutAssetsBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.extensions.alert
 import com.niefigger.hub.extensions.tryToShow

@@ -1,7 +1,7 @@
 package com.niefigger.hub.database
 
 import com.niefigger.hub.Key
-import com.niefigger.hub.ktx.parsePort
+import com.niefigger.hub.util.network.parsePort
 
 /** Global preference initialization and local port encoding; storage remains owned by DataStore. */
 internal object GlobalSettingsPolicy {
