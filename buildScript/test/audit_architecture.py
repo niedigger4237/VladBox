@@ -3248,7 +3248,7 @@ def reconstruct_service_control_publication(expected, sources):
     new = "class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeListener {\n    private val publication = ServiceControlPublication()\n    private var connection: HubConnection? = null\n    private var snapshotJob: Job? = null\n    private var active = false\n    private var rootMode by mutableStateOf(false)\n    private var snapshot by mutableStateOf(ServiceControlSnapshot.EMPTY)\n\n    override fun onCreate(savedInstanceState: Bundle?) {\n        super.onCreate(savedInstanceState)\n        setContentView(ComposeView(this).apply {\n            setContent { HubTheme { ServiceControlScreen(rootMode, snapshot) { finish() } } }\n        })\n    }\n\n    override fun onStart() {\n        super.onStart()\n        active = true\n        DataStore.configurationStore.registerChangeListener(this)\n        refreshMode()\n    }\n\n    override fun onResume() {\n        super.onResume()\n        refreshMode()\n    }\n\n    override fun onStop() {\n        active = false\n        DataStore.configurationStore.unregisterChangeListener(this)\n        detach()\n        super.onStop()\n    }\n\n    private fun clearSnapshot() {\n        snapshotJob?.cancel()\n        snapshotJob = null\n        snapshot = ServiceControlSnapshot.EMPTY\n    }\n\n    private fun detach() {\n        publication.detach()\n        val previous = connection\n        connection = null\n        clearSnapshot()\n        previous?.disconnect(this)\n    }\n\n    private fun refreshMode() {\n        if (!active) return\n        rootMode = isRootServiceControlMode(DataStore.serviceMode)\n        if (!rootMode) {\n            detach()\n        } else if (connection == null) {\n            val owner = publication.attach() ?: return\n            val current = HubConnection(HubConnection.CONNECTION_ID_SERVICE_CONTROL)\n            connection = current\n            current.connect(this, object : HubConnection.Callback {\n                override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) = Unit\n\n                override fun cbServiceControlChanged(snapshot: LongArray) {\n                    if (canPublish(current) && publication.acceptsLive(owner))\n                        ServiceControlSnapshot.decode(snapshot)?.let { this@ServiceControlActivity.snapshot = it }\n                }\n\n                override fun onServiceConnected(service: IHubService) {\n                    if (!canPublish(current)) return\n                    val ticket = publication.connected(owner) ?: return\n                    clearSnapshot()\n                    snapshotJob = lifecycleScope.launch {\n                        // HubConnection retains service identity and event watermark checks.\n                        val raw = withContext(Dispatchers.IO) {\n                            try { service.serviceControlSnapshot } catch (_: android.os.RemoteException) { null }\n                        } ?: return@launch\n                        val decoded = ServiceControlSnapshot.decode(raw) ?: return@launch\n                        if (canPublish(current) && publication.acceptsSnapshot(owner, ticket) &&\n                            current.noteServiceControlSnapshot(service, decoded.eventAt)) snapshot = decoded\n                    }\n                }\n\n                override fun onServiceDisconnected() {\n                    if (connection === current && publication.disconnected(owner)) clearSnapshot()\n                    // Android reconnects an existing binding when the service returns.\n                }\n            })\n        }\n    }\n\n    private fun canPublish(source: HubConnection): Boolean =\n        active && connection === source && !isFinishing && !isDestroyed &&\n            isRootServiceControlMode(DataStore.serviceMode)\n\n    override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {\n        if (key == Key.SERVICE_MODE) runOnUiThread { refreshMode() }\n    }\n}\n\n"
     if expected.count(old) != 1:
         raise SystemExit("Missing Service Control lifecycle anchor")
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread ownership of a visible screen's binding and connected snapshot request. */\ninternal class ServiceControlPublication {\n    class Binding internal constructor()\n    class Request internal constructor()\n\n    private var binding: Binding? = null\n    private var request: Request? = null\n\n    fun attach(): Binding? {\n        if (binding != null) return null\n        return Binding().also { binding = it }\n    }\n\n    fun connected(owner: Binding): Request? {\n        if (binding !== owner) return null\n        return Request().also { request = it }\n    }\n\n    fun acceptsLive(owner: Binding): Boolean = binding === owner && request != null\n\n    fun acceptsSnapshot(owner: Binding, ticket: Request): Boolean =\n        binding === owner && request === ticket\n\n    fun disconnected(owner: Binding): Boolean {\n        if (binding !== owner) return false\n        request = null\n        return true\n    }\n\n    fun detach() {\n        binding = null\n        request = null\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublication.kt") != "package com.niefigger.hub.ui.servicecontrol\n\n/** Main-thread ownership of a visible screen's binding and connected snapshot request. */\ninternal class ServiceControlPublication {\n    class Binding internal constructor()\n    class Request internal constructor()\n\n    private var binding: Binding? = null\n    private var request: Request? = null\n\n    fun attach(): Binding? {\n        if (binding != null) return null\n        return Binding().also { binding = it }\n    }\n\n    fun connected(owner: Binding): Request? {\n        if (binding !== owner) return null\n        return Request().also { request = it }\n    }\n\n    fun acceptsLive(owner: Binding): Boolean = binding === owner && request != null\n\n    fun acceptsSnapshot(owner: Binding, ticket: Request): Boolean =\n        binding === owner && request === ticket\n\n    fun disconnected(owner: Binding): Boolean {\n        if (binding !== owner) return false\n        request = null\n        return true\n    }\n\n    fun detach() {\n        binding = null\n        request = null\n    }\n}\n":
         raise SystemExit("Service Control publication policy differs from reviewed implementation")
     return expected.replace(old, new, 1)
 
@@ -3287,7 +3287,7 @@ def reconstruct_service_control_preferences(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing Service Control preference anchor: " + old[:80])
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread compare-before-write for a field dialog; not a storage transaction. */\ninternal object ServiceControlFieldEdit {\n    fun commit(\n        baseline: String, draft: String, allowed: () -> Boolean,\n        read: () -> String, write: (String) -> Unit,\n    ): Boolean {\n        if (!allowed() || read() != baseline) return false\n        write(draft.trim())\n        return true\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEdit.kt") != "package com.niefigger.hub.ui.servicecontrol\n\n/** Main-thread compare-before-write for a field dialog; not a storage transaction. */\ninternal object ServiceControlFieldEdit {\n    fun commit(\n        baseline: String, draft: String, allowed: () -> Boolean,\n        read: () -> String, write: (String) -> Unit,\n    ): Boolean {\n        if (!allowed() || read() != baseline) return false\n        write(draft.trim())\n        return true\n    }\n}\n":
         raise SystemExit("Service Control field policy differs from reviewed implementation")
     return expected
 
@@ -3655,6 +3655,25 @@ def verify_backup_ui_file_layout():
     print("Backup UI layout verified: two sources and two test files; import/export state unchanged")
 
 
+def verify_service_control_ui_file_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublication.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt", "app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublicationTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEdit.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt", "app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEditTest.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old Service Control UI path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.servicecontrol\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Service Control UI relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Service Control UI relocation trigger differs: " + new)
+    print("Service Control UI layout verified: two sources and two test files; publication and field admission unchanged")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3755,6 +3774,10 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/ServiceControlActivity.kt":
             expected = reconstruct_service_control_publication(expected, sources)
             expected = reconstruct_service_control_preferences(expected, sources)
+            anchor = "import com.niefigger.hub.ui.compose.HubTheme\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing Service Control Activity imports anchor")
+            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.servicecontrol.ServiceControlPublication\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlFieldEdit\n", 1)
         elif relative == "ui/BackupFragment.kt":
             expected = reconstruct_backup_export_state(expected, sources)
             expected = reconstruct_backup_import_state(expected, sources)
@@ -3808,8 +3831,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorSessionTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEditTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPresentationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/importing/MainImportInbox.kt", "app/src/main/java/com/niefigger/hub/ui/importing/MainImportViewModel.kt", "app/src/test/java/com/niefigger/hub/ui/importing/MainImportInboxTest.kt",
@@ -3944,6 +3967,7 @@ def main():
     verify_assets_file_layout()
     verify_dns_editor_file_layout()
     verify_backup_ui_file_layout()
+    verify_service_control_ui_file_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])

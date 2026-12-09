@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.servicecontrol
 
 /** Main-thread ownership of a visible screen's binding and connected snapshot request. */
 internal class ServiceControlPublication {

@@ -178,10 +178,10 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorSession.kt
       - app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorSessionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
-      - app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt
-      - app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt
-      - app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEdit.kt
+      - app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEditTest.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt
       - app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt

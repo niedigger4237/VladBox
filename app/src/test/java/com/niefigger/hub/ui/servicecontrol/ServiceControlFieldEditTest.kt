@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.servicecontrol
 
 import org.junit.Assert.*
 import org.junit.Test

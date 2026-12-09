@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.servicecontrol
 
 /** Main-thread compare-before-write for a field dialog; not a storage transaction. */
 internal object ServiceControlFieldEdit {
