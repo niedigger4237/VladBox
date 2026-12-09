@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.proto
 
 import com.niefigger.hub.bg.root.RootUnderlayAdmission
 import com.niefigger.hub.bg.root.RootUnderlayIdentity
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 

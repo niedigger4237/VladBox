@@ -12,7 +12,7 @@ import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.fmt.TAG_BYPASS
 import com.niefigger.hub.fmt.TAG_PROXY
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first

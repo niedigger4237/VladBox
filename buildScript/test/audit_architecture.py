@@ -1171,6 +1171,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_lifecycle_imports(expected, relative)
         expected = apply_logging_service_c1(expected, relative)
+        expected = apply_logging_service_c2(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
@@ -1299,6 +1300,7 @@ def reconstruct_root_proxy_recovery(source, sources):
     moved = "\n".join(line[12:] if line else line for line in moved.split("\n"))
     moved = moved.replace("return@withLock", "return").replace("RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)", "corePid()")
     expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Delivery only; the caller owns the observer scope, power mutex and live session state. */\ninternal suspend fun deliverRootRecoveryPowerHint(\n    sequence: Long, idle: Boolean, refill: Boolean,\n    isCurrent: () -> Boolean, corePid: () -> Int?,\n) {\n" + moved + "}\n"
+    expected = apply_logging_service_c2(expected, "bg/proto/RootRecoveryPowerDelivery.kt")
     if sources.get(SOURCE + "bg/proto/RootRecoveryPowerDelivery.kt", "") != expected:
         raise SystemExit("ROOT recovery power delivery changed beyond reviewed extraction")
     source = source[:power_start] + "                deliverRootRecoveryPowerHint(sequence, idle, refill,\n                    isCurrent = {\n                        started && owner.data.proxy === this@RootProxyInstance && !owner.data.destroyed &&\n                            owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING &&\n                            owner.data.selectorSessionId == session && recoveryPowerSequence == sequence\n                    },\n                    corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[power_end:]
@@ -1313,6 +1315,7 @@ def reconstruct_root_proxy_recovery(source, sources):
     moved = moved.replace("RootDaemon.recoveryCorePid(supervisorPid, supervisorMode)", "corePid()")
     moved = "\n".join(line[16:] if line else line for line in moved.split("\n"))
     expected = "package com.niefigger.hub.bg.proto\n\nimport com.niefigger.hub.bg.root.RootUnderlayAdmission\nimport com.niefigger.hub.bg.root.RootUnderlayIdentity\nimport com.niefigger.hub.ktx.Logs\nimport kotlinx.coroutines.Dispatchers\nimport kotlinx.coroutines.withContext\n\n/** Serial delivery in the caller's existing underlay observer coroutine. */\ninternal suspend fun deliverRootUnderlayRecoveryHint(\n    change: RootUnderlayIdentity.Change, underlay: RootUnderlayAdmission.Observation,\n    currentSession: () -> Long?, corePid: () -> Int?,\n) {\n" + moved + "}\n"
+    expected = apply_logging_service_c2(expected, "bg/proto/RootUnderlayRecoveryDelivery.kt")
     if sources.get(SOURCE + "bg/proto/RootUnderlayRecoveryDelivery.kt", "") != expected:
         raise SystemExit("ROOT underlay recovery delivery changed beyond reviewed extraction")
     source = source[:underlay_start] + "                    deliverRootUnderlayRecoveryHint(change, underlay,\n                        currentSession = {\n                            if (rootScope === scope && started && owner.data.proxy === this@RootProxyInstance &&\n                                !owner.data.destroyed && owner.data.state == BaseService.State.Connected &&\n                                owner.data.rootHealth == RootHealth.RUNNING) owner.data.selectorSessionId else null\n                        },\n                        corePid = { RootDaemon.recoveryCorePid(supervisorPid, supervisorMode) })\n" + source[underlay_end:]
@@ -1447,6 +1450,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_root_b2(expected, relative)
         expected = apply_logging_root_b3(expected, relative)
         expected = apply_logging_service_c1(expected, relative)
+        expected = apply_logging_service_c2(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -2247,6 +2251,7 @@ def verify_subscription_storage_entry(sources):
             expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_editor_imports(expected, relative)
+        expected = apply_logging_service_c2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4216,6 +4221,29 @@ def verify_logging_service_callers_c1(sources):
     print("Service logging callers c1 verified: eight exact import-only changes")
 
 
+LOGGING_SERVICE_C2 = ("bg/SubscriptionUpdater.kt", "bg/proto/ProxyInstance.kt", "bg/proto/RootProxyInstance.kt", "bg/proto/RootRecoveryPowerDelivery.kt", "bg/proto/RootTrafficLooper.kt", "bg/proto/RootUnderlayRecoveryDelivery.kt", "bg/proto/TestInstance.kt", "bg/proto/TrafficLooper.kt")
+
+
+def apply_logging_service_c2(expected, relative):
+    if relative in LOGGING_SERVICE_C2:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed service c2 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_service_callers_c2(sources):
+    checkpoint = "d80a24bc9c235dd5528077f67d5e146cfa68459a"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_SERVICE_C2:
+        path = SOURCE + relative
+        expected = apply_logging_service_c2(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Service c2 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Service logging callers c2 verified: eight exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4727,6 +4755,7 @@ def main():
     verify_logging_root_callers_b3(sources)
     verify_logging_root_callers_b4(sources)
     verify_logging_service_callers_c1(sources)
+    verify_logging_service_callers_c2(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

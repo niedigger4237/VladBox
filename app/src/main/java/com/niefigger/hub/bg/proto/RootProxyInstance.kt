@@ -23,7 +23,7 @@ import com.niefigger.hub.bg.root.RootTunNetworkMonitor
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.Key
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /**
  * Runs the profile in an external sing-box executed as root instead of the in-process core.

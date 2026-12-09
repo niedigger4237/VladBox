@@ -9,7 +9,7 @@ import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.TAG_PROXY
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.net.HttpURLConnection

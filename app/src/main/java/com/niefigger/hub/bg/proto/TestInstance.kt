@@ -4,7 +4,7 @@ import com.google.gson.JsonParser
 import com.niefigger.hub.bg.GuardedProcessPool
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.buildConfig
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.*
 import kotlinx.coroutines.selects.select
 import com.niefigger.hub.bg.core.LibcoreBox

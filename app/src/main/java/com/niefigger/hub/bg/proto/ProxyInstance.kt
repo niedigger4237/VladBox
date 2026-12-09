@@ -4,7 +4,7 @@ import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.ServiceNotification
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.buildConfig
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

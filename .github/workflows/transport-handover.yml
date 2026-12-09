@@ -318,6 +318,10 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/ktx/Logs.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/ProxyInstance.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootTrafficLooper.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/TestInstance.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/TrafficLooper.kt
       - app/src/main/java/com/niefigger/hub/bg/Executable.kt
       - app/src/main/java/com/niefigger/hub/bg/root/TetherConntrack.kt
       - app/src/main/java/com/niefigger/hub/bg/root/TetherIpv6.kt
