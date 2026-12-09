@@ -7,6 +7,7 @@ on:
       - 'buildScript/test/audit_architecture.py'
       - 'buildScript/test/verify_namespace_contract.py'
       - 'buildScript/test/audit_package_structure.py'
+      - 'buildScript/test/inventory_ktx_layout.py'
       - 'buildScript/test/verify_room_schema_baseline.py'
       - '.github/workflows/architecture-audit.yml'
   workflow_dispatch:
@@ -25,6 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/architecture-packages.txt"
+          python3 -B buildScript/test/inventory_ktx_layout.py | tee "$RUNNER_TEMP/architecture-ktx-layout.txt"
           python3 -B buildScript/test/audit_architecture.py | tee "$RUNNER_TEMP/architecture-metrics.txt"
           python3 -B buildScript/test/verify_room_schema_baseline.py | tee "$RUNNER_TEMP/architecture-room.txt"
       - uses: actions/upload-artifact@v6

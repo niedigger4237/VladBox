@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Read-only candidate inventory for the remaining legacy ktx package.
+
+A token match is a review lead, not proof of a resolved Kotlin reference.
+Include external compatibility sources, Java callers, wildcard imports,
+generated facade names and path-sensitive build/test references.
+"""
+from collections import defaultdict
+from pathlib import Path
+import re
+import subprocess
+
+ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = "com.niefigger.hub.ktx"
+SOURCE = "app/src/main/java/com/niefigger/hub/ktx/"
+TRACKED = subprocess.check_output(
+    ["git", "ls-files", "-z"], cwd=ROOT
+).decode("utf-8").split("\0")
+FILES = sorted(p for p in TRACKED if p.startswith(SOURCE) and p.endswith(".kt"))
+IMPORT = re.compile(r"^\s*import\s+" + re.escape(PACKAGE) + r"\.[^\s;]+(?:\s+as\s+\w+)?")
+CANDIDATES = {
+    "Browsers.kt": ("launchCustomTab", "BrowsersKt"),
+    "Dimens.kt": ("dp2px", "dp2pxf", "DimensKt"),
+    "Layouts.kt": ("FixedLinearLayoutManager", "LayoutsKt"),
+}
+TEXT_SUFFIXES = {".kt", ".kts", ".java", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".gradle", ".pro", ".properties", ".go", ".c", ".h", ".cpp", ".md", ".txt", ".json", ".toml", ".cfg", ".cmake", ".rules"}
+tokens = {name: re.compile(r"(?<![\w$])(?:" + "|".join(map(re.escape, names)) + r")(?![\w$])")
+          for name, names in CANDIDATES.items()}
+imports = defaultdict(list)
+references = defaultdict(list)
+paths = defaultdict(list)
+for path in sorted(p for p in TRACKED if p):
+    file = ROOT / path
+    if path == "buildScript/test/inventory_ktx_layout.py" or not file.is_file() or file.is_symlink():
+        continue
+    if file.suffix not in TEXT_SUFFIXES:
+        continue
+    try:
+        content = file.read_text(encoding="utf-8")
+    except UnicodeDecodeError:
+        print("Non-UTF-8 tracked text candidate:", path)
+        continue
+    for number, line in enumerate(content.splitlines(), 1):
+        match = IMPORT.match(line)
+        if match:
+            imports[match.group().strip()].append(f"{path}:{number}")
+        for name, pattern in tokens.items():
+            if path != SOURCE + name and pattern.search(line):
+                references[name].append(f"{path}:{number}")
+        for source in FILES:
+            name = Path(source).name
+            if path != source and ("ktx/" + name in line or "ktx." + name[:-3] + "Kt" in line):
+                paths[name].append(f"{path}:{number}")
+print("Remaining ktx source files:", len(FILES))
+for path in FILES:
+    print(" ", path)
+print("\nExplicit and wildcard imports (including aliases):")
+for name, locations in sorted(imports.items()):
+    print(name, len(locations))
+    for location in locations:
+        print(" ", location)
+print("\nCandidate symbol references (review leads, not resolved references):")
+for name in CANDIDATES:
+    print(name, len(references[name]))
+    for location in references[name]:
+        print(" ", location)
+print("\nPath and JVM facade references:")
+for path in FILES:
+    name = Path(path).name
+    print(name, len(paths[name]))
+    for location in paths[name]:
+        print(" ", location)
