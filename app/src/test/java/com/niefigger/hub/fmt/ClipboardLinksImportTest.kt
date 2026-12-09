@@ -1,7 +1,7 @@
 package com.niefigger.hub.fmt
 
 import com.niefigger.hub.group.RawUpdater
-import com.niefigger.hub.ktx.SubscriptionFoundException
+import com.niefigger.hub.fmt.importing.SubscriptionFoundException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

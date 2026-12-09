@@ -5,7 +5,7 @@ import com.niefigger.hub.fmt.PortableChainBundle
 import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonExport
-import com.niefigger.hub.ktx.SubscriptionFoundException
+import com.niefigger.hub.fmt.importing.SubscriptionFoundException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

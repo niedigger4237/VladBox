@@ -78,7 +78,7 @@ import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.SubscriptionFoundException
+import com.niefigger.hub.fmt.importing.SubscriptionFoundException
 import com.niefigger.hub.extensions.alert
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.util.display.dp2px

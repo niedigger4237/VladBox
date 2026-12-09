@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.fmt.importing
 
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.fmt.AbstractBean
@@ -16,8 +16,6 @@ import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
 import com.niefigger.hub.fmt.anytls.parseAnytls
 import okhttp3.HttpUrl
-
-// Sub
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 

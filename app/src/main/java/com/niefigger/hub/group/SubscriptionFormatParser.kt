@@ -10,6 +10,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import org.yaml.snakeyaml.error.YAMLException
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.fmt.importing.parseProxies
 import com.niefigger.hub.util.encoding.decodeBase64UrlSafe
 import com.niefigger.hub.util.logging.Logs
 

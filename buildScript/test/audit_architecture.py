@@ -2013,6 +2013,7 @@ def verify_subscription_storage_entry(sources):
             dispatch = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.fmt.wireguard.WireGuardBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.v2ray.parseV2Ray\nimport org.json.JSONArray\nimport org.json.JSONObject\nimport org.json.JSONTokener\nimport org.yaml.snakeyaml.error.YAMLException\nimport com.niefigger.hub.ktx.*\n\n/** Format dispatch shared by subscription refresh and manual profile import. */\ninternal object SubscriptionFormatParser {\n" + moved + "\n\n" + wg + "\n}\n"
             dispatch = apply_logging_wildcard_d3(dispatch, "group/SubscriptionFormatParser.kt")
             dispatch = apply_format_base64_caller(dispatch, "group/SubscriptionFormatParser.kt")
+            dispatch = apply_format_profile_caller(dispatch, "group/SubscriptionFormatParser.kt")
             if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != dispatch:
                 raise SystemExit("Subscription format dispatch differs from reviewed extraction")
             expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
@@ -3199,6 +3200,7 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_json_caller(expected, relative)
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -4028,6 +4030,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4390,6 +4393,7 @@ def verify_logging_ui_callers_d1(sources):
         expected = apply_logging_ui_d1(git("show", checkpoint + ":" + path), relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("UI d1 logging caller changed beyond reviewed import or trigger: " + path)
     print("UI logging callers d1 verified: seven exact import-only changes")
@@ -4440,6 +4444,7 @@ def verify_logging_wildcard_callers_d3(sources):
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_base64_caller(expected, relative)
         expected = apply_format_json_caller(expected, relative)
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4496,6 +4501,9 @@ def verify_logging_final_callers_d5(sources):
             expected, _ = extract_format_base64(expected)
             expected, _ = extract_format_defaults(expected)
             expected, _ = extract_format_json(expected)
+            expected = relocate_format_profile(expected)
+            path = SOURCE + FORMAT_PROFILE_OWNER
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
     stale = []
@@ -4694,6 +4702,7 @@ def verify_network_explicit_d2(sources):
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in NETWORK_EXPLICIT_D2:
         expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
+        expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
             raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
@@ -4884,12 +4893,14 @@ def verify_format_base64_layout(sources):
     remaining, owner = extract_format_base64(git("show", checkpoint + ":" + old))
     remaining, _ = extract_format_defaults(remaining)
     remaining, _ = extract_format_json(remaining)
-    if sources.get(old) != remaining or sources.get(new) != owner:
+    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != owner:
         raise SystemExit("Base64 extraction changed reviewed helper or remaining Formats source")
-    if sources.get(caller) != apply_format_base64_caller(git("show", checkpoint + ":" + caller), caller.removeprefix(SOURCE)):
+    relative = caller.removeprefix(SOURCE)
+    expected = apply_format_base64_caller(git("show", checkpoint + ":" + caller), relative)
+    if sources.get(caller) != apply_format_profile_caller(expected, relative):
         raise SystemExit("Base64 caller changed beyond reviewed import")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    if any("- " + path not in workflow for path in (old, new, caller)):
+    if any("- " + path not in workflow for path in (SOURCE + FORMAT_PROFILE_OWNER, new, caller)):
         raise SystemExit("Missing Base64 extraction regression trigger")
     unexpected = []
     token = re.compile(r"\bdecodeBase64UrlSafe\b")
@@ -4950,7 +4961,7 @@ def verify_format_defaults_layout(sources):
     callers = FORMAT_DEFAULTS_EXPLICIT + FORMAT_DEFAULTS_WILDCARD
     remaining, owner = extract_format_defaults(git("show", checkpoint + ":" + old))
     remaining, _ = extract_format_json(remaining)
-    if sources.get(old) != remaining or sources.get(new) != owner:
+    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != owner:
         raise SystemExit("Default-values extraction changed the reviewed helper or remaining Formats source")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in callers:
@@ -5018,7 +5029,7 @@ def verify_format_json_layout(sources):
     old = SOURCE + "ktx/Formats.kt"
     new = SOURCE + "util/json/JsonExtensions.kt"
     remaining, owner = extract_format_json(git("show", checkpoint + ":" + old))
-    if sources.get(old) != remaining or sources.get(new) != owner:
+    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != owner:
         raise SystemExit("JSON extraction changed reviewed bodies or remaining Formats source")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in FORMAT_JSON_CALLERS:
@@ -5039,6 +5050,63 @@ def verify_format_json_layout(sources):
         if legacy.search(value) or (path not in allowed and re.search(r"\b" + distinct + r"\b", value)):
             raise SystemExit("Unreviewed JSON extension reference: " + path)
     print("JSON extensions verified: eight exact helpers and six import-only consumers")
+
+
+FORMAT_PROFILE_OWNER = "fmt/importing/ProfileLinkParser.kt"
+FORMAT_PROFILE_CALLERS = {
+    "ui/MainActivity.kt": ("parseProxies", False),
+    "ui/ConfigurationFragment.kt": ("SubscriptionFoundException", False),
+    "ui/ScannerActivity.kt": ("SubscriptionFoundException", True),
+    "group/SubscriptionFormatParser.kt": ("parseProxies", True),
+    "fmt/ClipboardLinksImportTest.kt": ("SubscriptionFoundException", False),
+    "group/SubscriptionFormatParserTest.kt": ("SubscriptionFoundException", False),
+    "widget/QrImportPayloadTest.kt": ("SubscriptionFoundException", False),
+}
+
+
+def relocate_format_profile(value):
+    old_package = "package " + PREFIX + ".ktx\n"
+    label = "// Sub\n\n"
+    if value.count(old_package) != 1 or value.count(label) != 1:
+        raise SystemExit("Missing historical profile link parser package or section")
+    return value.replace(old_package, "package " + PREFIX + ".fmt.importing\n", 1).replace(label, "", 1)
+
+
+def apply_format_profile_caller(value, relative):
+    if relative not in FORMAT_PROFILE_CALLERS:
+        return value
+    name, wildcard = FORMAT_PROFILE_CALLERS[relative]
+    old = "import " + PREFIX + ".ktx." + ("*" if wildcard else name) + "\n"
+    new = "import " + PREFIX + ".fmt.importing." + name + "\n"
+    if value.count(old) != 1:
+        raise SystemExit("Missing reviewed profile import anchor: " + relative)
+    return value.replace(old, (old if wildcard else "") + new, 1)
+
+
+def verify_format_profile_layout(sources):
+    checkpoint = "362f6e2ef7fb150ed4c2ce4623d6a5473c963599"
+    old = SOURCE + "ktx/Formats.kt"
+    new = SOURCE + FORMAT_PROFILE_OWNER
+    expected = relocate_format_profile(git("show", checkpoint + ":" + old))
+    if old in sources or (ROOT / old).exists() or sources.get(new) != expected:
+        raise SystemExit("Legacy Formats source returned or the reviewed profile link parser changed")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    if "- " + old in workflow or "- " + new not in workflow:
+        raise SystemExit("Profile link parser regression trigger changed")
+    allowed = {new}
+    for relative in FORMAT_PROFILE_CALLERS:
+        source_root = SOURCE.replace("/main/", "/test/") if relative.endswith("Test.kt") else SOURCE
+        path = source_root + relative
+        expected = apply_format_profile_caller(git("show", checkpoint + ":" + path), relative)
+        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+            raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
+        allowed.add(path)
+    tokens = re.compile(r"\b(?:parseProxies|SubscriptionFoundException|FormatsKt)\b|ktx/Formats\.kt")
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if path not in allowed and path.endswith((".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".sh")):
+            if tokens.search((ROOT / path).read_text(encoding="utf-8")):
+                raise SystemExit("Unreviewed profile link parser or old Formats reference: " + path)
+    print("Profile link parser verified: exact definitions, seven caller imports and Formats.kt retired")
 
 
 def report_format_helper_consumers():
@@ -5370,6 +5438,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_format_profile_caller(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -5443,6 +5512,7 @@ def verify_dialog_extension_layout(sources):
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
+        expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5502,6 +5572,7 @@ def verify_export_document_layout(sources):
         expected = apply_logging_wildcard_d4(expected, relative)
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
+        expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5549,6 +5620,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_logging_wildcard_d4(expected, relative)
             expected = apply_logging_final_d5(expected, relative)
             expected = apply_network_explicit_d2(expected, relative)
+            expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -5592,6 +5664,7 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_logging_wildcard_d4(expected, path.removeprefix(SOURCE))
         expected = apply_logging_final_d5(expected, path.removeprefix(SOURCE))
         expected = apply_network_explicit_d2(expected, path)
+        expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -5651,6 +5724,7 @@ def main():
     verify_format_base64_layout(sources)
     verify_format_defaults_layout(sources)
     verify_format_json_layout(sources)
+    verify_format_profile_layout(sources)
     report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

@@ -53,7 +53,7 @@ import com.niefigger.hub.ktx.isPlay
 import com.niefigger.hub.ktx.isPreview
 import com.niefigger.hub.extensions.launchCustomTab
 import com.niefigger.hub.util.coroutines.onMainDispatcher
-import com.niefigger.hub.ktx.parseProxies
+import com.niefigger.hub.fmt.importing.parseProxies
 import com.niefigger.hub.ktx.readableMessage
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.Util
