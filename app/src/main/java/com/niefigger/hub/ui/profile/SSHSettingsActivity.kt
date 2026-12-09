@@ -78,7 +78,7 @@ class SSHSettingsActivity : ProfileSettingsActivity<SSHBean>() {
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.SshProfileScreen(
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@SSHSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

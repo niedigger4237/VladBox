@@ -81,7 +81,7 @@ class ShadowTLSSettingsActivity : ProfileSettingsActivity<ShadowTLSBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.TlsProxyScreen(
                     shadow = true,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@ShadowTLSSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

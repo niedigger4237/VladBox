@@ -64,7 +64,7 @@ class SocksSettingsActivity : ProfileSettingsActivity<SOCKSBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.SimpleProxyScreen(
                     shadowsocks = false,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@SocksSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

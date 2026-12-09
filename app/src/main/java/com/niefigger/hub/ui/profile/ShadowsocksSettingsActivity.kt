@@ -80,7 +80,7 @@ class ShadowsocksSettingsActivity : ProfileSettingsActivity<ShadowsocksBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.SimpleProxyScreen(
                     shadowsocks = true,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@ShadowsocksSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

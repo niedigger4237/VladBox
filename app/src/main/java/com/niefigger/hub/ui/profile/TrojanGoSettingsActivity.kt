@@ -75,7 +75,7 @@ class TrojanGoSettingsActivity : ProfileSettingsActivity<TrojanGoBean>() {
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.TrojanGoProfileScreen(
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@TrojanGoSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

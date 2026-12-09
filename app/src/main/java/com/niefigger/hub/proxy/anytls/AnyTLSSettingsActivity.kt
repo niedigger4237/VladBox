@@ -69,7 +69,7 @@ class AnyTLSSettingsActivity : ProfileSettingsActivity<AnyTLSBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.TlsProxyScreen(
                     shadow = false,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@AnyTLSSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

@@ -271,7 +271,7 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.VlessProfileScreen(
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@StandardV2RaySettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions,
                     protocol = if (this@StandardV2RaySettingsActivity is HttpSettingsActivity) "HTTP" else if (editingVless()) "VLESS" else if (this@StandardV2RaySettingsActivity is TrojanSettingsActivity) "Trojan" else "VMess"

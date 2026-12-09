@@ -77,6 +77,17 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
+      - app/src/main/java/com/niefigger/hub/ktx/Utils.kt
+      - app/src/main/java/com/niefigger/hub/proxy/anytls/AnyTLSSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/proxy/shadowtls/ShadowTLSSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/HysteriaSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/MieruSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/NaiveSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/SSHSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/ShadowsocksSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/TrojanGoSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/TuicSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt

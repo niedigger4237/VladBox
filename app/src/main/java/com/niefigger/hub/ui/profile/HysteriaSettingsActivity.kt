@@ -105,7 +105,7 @@ class HysteriaSettingsActivity : ProfileSettingsActivity<HysteriaBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.QuicProfileScreen(
                     tuic = false,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@HysteriaSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

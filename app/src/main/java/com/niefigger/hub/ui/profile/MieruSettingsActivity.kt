@@ -76,7 +76,7 @@ class MieruSettingsActivity : ProfileSettingsActivity<MieruBean>() {
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.MieruProfileScreen(
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@MieruSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

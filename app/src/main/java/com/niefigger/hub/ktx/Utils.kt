@@ -39,6 +39,8 @@ import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.MainActivity
 import com.niefigger.hub.ui.ThemedActivity
+import com.niefigger.hub.util.coroutines.processCoroutineScope
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay

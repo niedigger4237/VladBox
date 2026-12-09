@@ -73,7 +73,7 @@ class ConfigSettingActivity :
                             }
                         }
                     },
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@ConfigSettingActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

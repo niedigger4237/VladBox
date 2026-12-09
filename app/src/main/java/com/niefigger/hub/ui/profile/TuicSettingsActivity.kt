@@ -88,7 +88,7 @@ class TuicSettingsActivity : ProfileSettingsActivity<TuicBean>() {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.QuicProfileScreen(
                     tuic = true,
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@TuicSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

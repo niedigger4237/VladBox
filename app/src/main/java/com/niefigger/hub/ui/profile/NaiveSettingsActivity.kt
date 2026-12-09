@@ -66,7 +66,7 @@ class NaiveSettingsActivity : ProfileSettingsActivity<NaiveBean>() {
         host.setContent {
             com.niefigger.hub.ui.compose.HubTheme {
                 com.niefigger.hub.ui.compose.NaiveProfileScreen(
-                    onSave = { com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() } },
+                    onSave = { com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() } },
                     onClose = { this@NaiveSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions
                 )

@@ -2233,6 +2233,7 @@ def verify_subscription_storage_entry(sources):
             expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
             expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
         expected = reconstruct_order_only_dao(expected, path)
+        expected = apply_coroutine_editor_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -3078,6 +3079,7 @@ def verify_profile_editor_inventory(sources, workflow):
                 if expected.count(old) != 1:
                     raise SystemExit("Missing historical WireGuard binding anchor")
                 expected = expected.replace(old, new, 1)
+        expected = apply_coroutine_editor_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -4156,6 +4158,45 @@ def verify_coroutine_caller_layout_b2(sources):
     print("Coroutine caller layout b2 verified: eight boot, service and network files; original bodies unchanged")
 
 
+def apply_coroutine_editor_imports(expected, relative):
+    """Reviewed imports and qualified dispatcher references in 13.5a6b3."""
+    changes = {
+        "group/GroupUpdater.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ktx/Utils.kt": (("import kotlinx.coroutines.Dispatchers\n", "import com.niefigger.hub.util.coroutines.processCoroutineScope\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\nimport kotlinx.coroutines.Dispatchers\n"),),
+        "proxy/anytls/AnyTLSSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "proxy/config/ConfigSettingActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "proxy/shadowtls/ShadowTLSSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/HysteriaSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/MieruSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/NaiveSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/SSHSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/ShadowsocksSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/SocksSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/StandardV2RaySettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/TrojanGoSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/TuicSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+        "ui/profile/WireGuardSettingsActivity.kt": (("com.niefigger.hub.ktx.runOnDefaultDispatcher", "com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing editor coroutine reference anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_coroutine_caller_layout_b3(sources):
+    checkpoint = "17ca110f26cd0ec23c99da02ca2f4b56a83469cb"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in ("group/GroupUpdater.kt", "ktx/Utils.kt", "proxy/anytls/AnyTLSSettingsActivity.kt", "proxy/config/ConfigSettingActivity.kt", "proxy/shadowtls/ShadowTLSSettingsActivity.kt", "ui/profile/HysteriaSettingsActivity.kt", "ui/profile/MieruSettingsActivity.kt", "ui/profile/NaiveSettingsActivity.kt", "ui/profile/SSHSettingsActivity.kt", "ui/profile/ShadowsocksSettingsActivity.kt", "ui/profile/SocksSettingsActivity.kt", "ui/profile/StandardV2RaySettingsActivity.kt", "ui/profile/TrojanGoSettingsActivity.kt", "ui/profile/TuicSettingsActivity.kt", "ui/profile/WireGuardSettingsActivity.kt"):
+        path = SOURCE + relative
+        expected = apply_coroutine_editor_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected:
+            raise SystemExit("Editor coroutine caller changed beyond reviewed references: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing editor coroutine regression trigger: " + path)
+    print("Coroutine caller layout b3 verified: fifteen subscription, utility and editor callers")
+
+
 def verify_coroutine_owner_layout(sources):
     """13.5a6a: single original coroutine owner and temporary forwarding facade."""
     checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
@@ -4376,6 +4417,7 @@ def main():
     verify_coroutine_owner_layout(sources)
     verify_coroutine_caller_layout_b1(sources)
     verify_coroutine_caller_layout_b2(sources)
+    verify_coroutine_caller_layout_b3(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

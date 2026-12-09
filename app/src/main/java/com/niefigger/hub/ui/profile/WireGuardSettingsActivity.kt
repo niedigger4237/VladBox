@@ -52,7 +52,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
                     onClose = { this@WireGuardSettingsActivity.onBackPressedDispatcher.onBackPressed() },
                     menuItems = actions,
                     onSave = {
-                        com.niefigger.hub.ktx.runOnDefaultDispatcher { saveAndExit() }
+                        com.niefigger.hub.util.coroutines.runOnDefaultDispatcher { saveAndExit() }
                     }
                 )
             }

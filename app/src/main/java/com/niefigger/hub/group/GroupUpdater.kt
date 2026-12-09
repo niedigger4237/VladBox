@@ -16,6 +16,7 @@ import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.isTLS
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import kotlinx.coroutines.*
 import java.net.Inet4Address
 import java.net.InetAddress
