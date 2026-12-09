@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 import com.niefigger.hub.fmt.AbstractBean;
 import com.niefigger.hub.fmt.KryoConverters;
-import com.niefigger.hub.ktx.NetsKt;
+import com.niefigger.hub.util.network.NetsKt;
 import kotlin.text.StringsKt;
 
 public class HysteriaBean extends AbstractBean {

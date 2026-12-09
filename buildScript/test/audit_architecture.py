@@ -2404,6 +2404,7 @@ def verify_backup_serialization_boundary(sources):
                 raise SystemExit("Missing reviewed Kryo facade import")
             expected = expected.replace(old_import, "import com.niefigger.hub.util.serialization.KryosKt;", 1)
         expected = apply_logging_java_import(expected, current_path)
+        expected = apply_network_java_import(expected, current_path)
         if sources.get(current_path) != expected:
             raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4578,6 +4579,36 @@ def verify_preference_delegate_layout(sources):
     print("Preference delegate layout verified: exact owner, DataStore imports, test fixture and triggers; lexical candidates require review")
 
 
+def apply_network_java_import(value, path):
+    if path not in (SOURCE + "fmt/AbstractBean.java", SOURCE + "fmt/hysteria/HysteriaBean.java"):
+        return value
+    old = "import " + PREFIX + ".ktx.NetsKt;"
+    if value.count(old) != 1:
+        raise SystemExit("Missing historical network facade import: " + path)
+    return value.replace(old, "import " + PREFIX + ".util.network.NetsKt;", 1)
+
+
+def verify_network_java_callers(sources):
+    """13.5a12c: Java callers use the relocated implementation directly."""
+    checkpoint = "10d2795b10572e4fa495b077d8a206bc5ca8d46f"
+    callers = (SOURCE + "fmt/AbstractBean.java", SOURCE + "fmt/hysteria/HysteriaBean.java")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in callers:
+        expected = apply_network_java_import(git("show", checkpoint + ":" + path), path)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Network Java caller or trigger changed beyond reviewed import: " + path)
+    stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./]NetsKt\b")
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if path.endswith(".java"):
+            value = (ROOT / path).read_text(encoding="utf-8")
+            if stale.search(value):
+                unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unmigrated Java network facade references: " + ", ".join(unexpected))
+    print("Network Java callers verified: two exact import-only migrations, no legacy Java FQN")
+
+
 def verify_network_helper_layout(sources):
     """13.5a12b: exact network owner move; temporary legacy forwarding facade."""
     checkpoint = "dab6c9b0a28329d13dbb6840ba88a3f79fba6ef8"
@@ -5211,6 +5242,7 @@ def main():
     report_stream_extension_consumers()
     verify_preference_delegate_layout(sources)
     verify_network_helper_layout(sources)
+    verify_network_java_callers(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

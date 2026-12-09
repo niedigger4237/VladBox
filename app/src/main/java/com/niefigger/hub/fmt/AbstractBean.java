@@ -9,7 +9,7 @@ import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
 
-import com.niefigger.hub.ktx.NetsKt;
+import com.niefigger.hub.util.network.NetsKt;
 import com.niefigger.hub.utils.JavaUtil;
 
 public abstract class AbstractBean extends Serializable {
