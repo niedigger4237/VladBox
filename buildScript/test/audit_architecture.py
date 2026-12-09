@@ -4835,6 +4835,67 @@ def report_network_helper_consumers():
     print("Network helper closure verified: 21 reviewed consumers, one unrelated member, zero legacy references")
 
 
+def report_format_helper_consumers():
+    """13.5a13a: read-only inventory before splitting mixed format helpers."""
+    owner = SOURCE + "ktx/Formats.kt"
+    distinct = ("toStringPretty", "isJsonObjectValid", "getStr", "getBool", "getIntNya",
+                "decodeBase64UrlSafe", "SubscriptionFoundException", "parseProxies",
+                "applyDefaultValues", "FormatsKt")
+    common = ("forEach", "filterIsInstance")
+    names = distinct + common
+    symbols = r"(?:" + "|".join(map(re.escape, names)) + r")"
+    distinct_token = re.compile(r"\b(?:" + "|".join(map(re.escape, distinct)) + r")\b")
+    scope = re.compile(r"(?m)^[ \t]*(?:package[ \t]+com\.niefigger\.hub\.ktx[ \t]*;?[ \t]*$"
+                       r"|import[ \t]+(?:static[ \t]+)?com\.niefigger\.hub\.ktx\.(?:\*|" + symbols +
+                       r"(?:\.\w+)?(?:[ \t]+as[ \t]+\w+)?)[ \t]*;?[ \t]*(?://[^\n]*)?$)")
+    direct = re.compile(r"\bcom[./]niefigger[./]hub[./]ktx[./]" + symbols + r"\b")
+    aliases_pattern = re.compile(r"(?m)^[ \t]*import[ \t]+com\.niefigger\.hub\.ktx\."
+                                 + symbols + r"[ \t]+as[ \t]+(\w+)")
+    common_pattern = re.compile(r"\b(?:forEach|filterIsInstance)\s*(?:\(|\{|<)|::\s*(?:forEach|filterIsInstance)\b")
+    visible = set()
+    direct_count = 0
+    distinct_files = set()
+    common_files = set()
+    common_count = 0
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if path == owner or not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl",
+                                               ".gradle", ".properties", ".go", ".c", ".h", ".cpp",
+                                               ".sh", ".json", ".txt")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        scopes = list(scope.finditer(value))
+        if scopes:
+            visible.add(path)
+            for match in scopes:
+                print("FORMAT_SCOPE", path, match.group(0).strip())
+        for match in direct.finditer(value):
+            direct_count += 1
+            print("FORMAT_DIRECT", f"{path}:{value.count(chr(10), 0, match.start()) + 1}", match.group(0))
+        aliases = aliases_pattern.findall(value)
+        pattern = re.compile(r"\b(?:" + "|".join(map(re.escape, (*distinct, *aliases))) + r")\b") if aliases else distinct_token
+        counts = collections.Counter()
+        for match in pattern.finditer(value):
+            counts[match.group(0)] += 1
+            print("FORMAT_CANDIDATE", f"{path}:{value.count(chr(10), 0, match.start()) + 1}", match.group(0))
+        if counts:
+            distinct_files.add(path)
+            print("FORMAT_FILE", path, dict(sorted(counts.items())))
+        if scopes and path.endswith((".kt", ".kts", ".java")):
+            matches = list(common_pattern.finditer(value))
+            if matches:
+                common_files.add(path)
+                common_count += len(matches)
+                print("FORMAT_COMMON", path, len(matches),
+                      "lines", ",".join(str(value.count("\n", 0, m.start()) + 1) for m in matches))
+    print("FORMAT_VISIBLE_FILES", len(visible))
+    print("FORMAT_DIRECT_REFERENCES", direct_count)
+    print("FORMAT_DISTINCT_FILES", len(distinct_files))
+    print("FORMAT_COMMON_FILES", len(common_files), "candidates", common_count)
+    print("FORMAT_INVENTORY_LIMITS: forEach/filterIsInstance overlap with Kotlin standard library; "
+          "distinct names and aliases may include unrelated members, comments or strings; "
+          "review actual receivers and inline/Java ABI before moving; no semantic resolution")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a/d6/a9b: retain the relocated logger; close the unused legacy stream file."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -5379,6 +5440,7 @@ def main():
     verify_network_wildcard_e1(sources)
     verify_network_wildcard_e2(sources)
     report_network_helper_consumers()
+    report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)
