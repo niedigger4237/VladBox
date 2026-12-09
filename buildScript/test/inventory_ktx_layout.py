@@ -24,6 +24,9 @@ CANDIDATES = {
     "Layouts.kt": ("FixedLinearLayoutManager", "LayoutsKt"),
     "Dialogs.kt": ("alert", "tryToShow", "DialogsKt"),
     "Asyncs.kt": ("processCoroutineScope", "runOnDefaultDispatcher", "runOnLifecycleDispatcher", "onDefaultDispatcher", "runOnIoDispatcher", "onIoDispatcher", "runOnMainDispatcher", "onMainDispatcher", "runBlockingOnMainDispatcher", "AsyncsKt"),
+    "Kryos.kt": ("byteBuffer", "readStringList", "readStringSet", "writeStringList", "marshall", "unmarshall", "KryosKt"),
+    "Logs.kt": ("Logs", "LogsKt"),
+    "Preferences.kt": ("PreferenceProxy", "stringToInt", "stringToIntIfExists", "stringToLong", "PreferencesKt"),
 }
 CANDIDATES = {name: names for name, names in CANDIDATES.items() if SOURCE + name in FILES}
 TEXT_SUFFIXES = {".kt", ".kts", ".java", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".gradle", ".pro", ".properties", ".go", ".c", ".h", ".cpp", ".md", ".txt", ".json", ".toml", ".cfg", ".cmake", ".rules"}

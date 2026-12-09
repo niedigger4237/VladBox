@@ -4242,22 +4242,49 @@ def verify_coroutine_caller_layout_b4(sources):
 
 
 def verify_coroutine_owner_layout(sources):
-    """13.5a6a: single original coroutine owner and temporary forwarding facade."""
+    """13.5a6b5: original coroutine owner, no legacy facade or source references."""
     checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
     old = SOURCE + "ktx/Asyncs.kt"
     new = SOURCE + "util/coroutines/Asyncs.kt"
     expected = git("show", checkpoint + ":" + old).replace(
         "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.coroutines\n", 1)
-    if sources.get(new) != expected:
-        raise SystemExit("Coroutine owner changed beyond package relocation")
-    expected_bridge = "@file:Suppress(\"EXPERIMENTAL_API_USAGE\")\n\npackage com.niefigger.hub.ktx\n\nimport androidx.fragment.app.Fragment\nimport kotlinx.coroutines.CoroutineScope\nimport com.niefigger.hub.util.coroutines.processCoroutineScope as ownedProcessCoroutineScope\nimport com.niefigger.hub.util.coroutines.block as ownedBlock\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher as ownedRunOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnLifecycleDispatcher as ownedRunOnLifecycleDispatcher\nimport com.niefigger.hub.util.coroutines.onDefaultDispatcher as ownedOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnIoDispatcher as ownedRunOnIoDispatcher\nimport com.niefigger.hub.util.coroutines.onIoDispatcher as ownedOnIoDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher as ownedRunOnMainDispatcher\nimport com.niefigger.hub.util.coroutines.onMainDispatcher as ownedOnMainDispatcher\nimport com.niefigger.hub.util.coroutines.runBlockingOnMainDispatcher as ownedRunBlockingOnMainDispatcher\n\n// Temporary source/JVM compatibility during the package relocation.\n// Keep the original scope identity; do not create a second owner.\ninternal val processCoroutineScope = ownedProcessCoroutineScope\n\nfun block(block: suspend CoroutineScope.() -> Unit): suspend CoroutineScope.() -> Unit =\n    ownedBlock(block)\n\nfun runOnDefaultDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnDefaultDispatcher(block)\n\nfun Fragment.runOnLifecycleDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    this.ownedRunOnLifecycleDispatcher(block)\n\nsuspend fun <T> onDefaultDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnDefaultDispatcher(block)\n\nfun runOnIoDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnIoDispatcher(block)\n\nsuspend fun <T> onIoDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnIoDispatcher(block)\n\nfun runOnMainDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnMainDispatcher(block)\n\nsuspend fun <T> onMainDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnMainDispatcher(block)\n\nfun runBlockingOnMainDispatcher(block: suspend CoroutineScope.() -> Unit) {\n    ownedRunBlockingOnMainDispatcher(block)\n}\n"
-    if sources.get(old) != expected_bridge:
-        raise SystemExit("Coroutine compatibility facade changed beyond reviewed forwarding")
+    if sources.get(new) != expected or (ROOT / old).exists():
+        raise SystemExit("Coroutine owner changed beyond relocation or old facade remains")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    for path in (old, new):
-        if "- " + path not in workflow:
-            raise SystemExit("Missing coroutine owner regression trigger: " + path)
-    print("Coroutine owner layout verified: exact dispatcher bodies and one shared scope, temporary forwarding facade")
+    if "- " + new not in workflow or "- " + old in workflow:
+        raise SystemExit("Coroutine owner regression trigger differs")
+    names = ("processCoroutineScope", "runOnDefaultDispatcher", "runOnLifecycleDispatcher",
+             "onDefaultDispatcher", "runOnIoDispatcher", "onIoDispatcher", "runOnMainDispatcher",
+             "onMainDispatcher", "runBlockingOnMainDispatcher")
+    stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:" + "|".join(names + ("block", "AsyncsKt")) + r")\b")
+    # Check every inventoried name, including wildcard consumers and the same-package Utils.
+    # block is a common parameter name; review its three unrelated legacy-package/wildcard users exactly.
+    local_block = {SOURCE + "ui/RouteFragment.kt", SOURCE + "ktx/Utils.kt",
+                   "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt"}
+    unexpected = []
+    callers = set()
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".gradle", ".properties", ".go", ".c", ".h", ".cpp", ".sh", ".json", ".txt")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if stale.search(value) or "ktx/Asyncs.kt" in value:
+            unexpected.append(path + ": stale facade")
+        if path == new or not path.endswith((".kt", ".java", ".kts")):
+            continue
+        for name in names:
+            if re.search(r"\b" + name + r"\b", value):
+                callers.add(path)
+                if "com.niefigger.hub.util.coroutines." + name not in value:
+                    unexpected.append(path + ": missing explicit owner for " + name)
+        old_scope = (re.search(r"(?m)^\s*package\s+com\.niefigger\.hub\.ktx\s*$", value)
+                     or re.search(r"(?m)^\s*import\s+com\.niefigger\.hub\.ktx\.\*", value))
+        if old_scope and re.search(r"\bblock\b", value) and path not in local_block:
+            unexpected.append(path + ": unreviewed block candidate")
+    if unexpected:
+        raise SystemExit("Coroutine reference fence: " + ", ".join(sorted(set(unexpected))))
+    if len(callers) != 46:
+        raise SystemExit("Coroutine caller inventory differs from reviewed 46 files: " + str(len(callers)))
+    print("Coroutine owner layout verified: exact implementation, 46 direct callers, no legacy facade")
 
 
 def verify_dialog_extension_layout(sources):
