@@ -1,6 +1,5 @@
 package com.niefigger.hub.fmt.shadowsocks
 
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.encoding.unUrlSafe
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.json.getIntNya

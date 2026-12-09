@@ -5,7 +5,6 @@ import com.google.gson.Gson
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.trojan.TrojanBean
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.json.getStr

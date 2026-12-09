@@ -148,8 +148,7 @@ WILDCARDS = {
     "widget/StatsBar.kt": ("app", "readableMessage"),
 }
 
-COMPLETED_PHASES = 2
-OWNERS = {owner: region for phase in PHASES[:COMPLETED_PHASES] for owner, region in phase.items()}
+OWNERS = {owner: region for phase in PHASES for owner, region in phase.items()}
 MOVED_IMPORTS = {
     name: PREFIX + "." + owner.rsplit("/", 1)[0].replace("/", ".") + "." + name
     for owner, (_, _, names) in OWNERS.items() for name in names
@@ -176,21 +175,21 @@ def apply_utils_caller(value, path):
     if relative not in WILDCARDS:
         return value
     names = WILDCARDS[relative]
-    new_imports = "".join("import " + MOVED_IMPORTS[name] + "\n" for name in names if name in MOVED_IMPORTS)
+    new_imports = "".join("import " + MOVED_IMPORTS[name] + "\n" for name in names)
     if value.count(WILDCARD) != 1:
         raise SystemExit("Missing reviewed Utils wildcard import: " + path)
-    retained = WILDCARD if COMPLETED_PHASES < len(PHASES) else ""
-    return value.replace(WILDCARD, retained + new_imports, 1)
+    return value.replace(WILDCARD, new_imports, 1)
 
 
 def expected_utils_sources(original):
     """Build each exact owner and account for every declaration in Utils.kt."""
     position = {region: original.index(anchor) for region, anchor in REGIONS.items()}
-    header = original[:min(position.values())]
     ordered = sorted(position, key=position.__getitem__)
     offsets = [position[name] for name in ordered] + [len(original)]
     parts = {region: original[start:end] for region, start, end in zip(ordered, offsets, offsets[1:])}
-    extracted = {region for regions, _, _ in OWNERS.values() for region in regions}
+    extracted = [region for regions, _, _ in OWNERS.values() for region in regions]
+    if sorted(extracted) != sorted(parts):
+        raise SystemExit("Utils partition does not account for every original region exactly once")
     expected = {}
     for relative, (regions, imports, _) in OWNERS.items():
         package = PREFIX + "." + relative.rsplit("/", 1)[0].replace("/", ".")
@@ -200,17 +199,6 @@ def expected_utils_sources(original):
             import_block += "\n"
         body = "\n\n".join(parts[region].rstrip() for region in regions)
         expected[SOURCE + relative] = prefix + "package " + package + "\n\n" + import_block + body + "\n"
-    retained = [name for name in ordered if name not in extracted]
-    if retained:
-        required = {target for phase in PHASES[COMPLETED_PHASES:]
-                    for _, imports, _ in phase.values() for target in imports}
-        lines = re.findall(r"(?m)^import ([\w.]+)$", header)
-        imports = [target for target in lines if target in required]
-        if COMPLETED_PHASES >= 2:
-            imports.append(MOVED_IMPORTS["app"])
-        import_block = "".join("import " + target + "\n" for target in imports)
-        body = "".join(parts[name] for name in retained).rstrip()
-        expected[ORIGINAL] = "package " + PREFIX + ".ktx\n\n" + import_block + "\n" + body + "\n"
     return expected
 
 
@@ -219,7 +207,7 @@ def verify_utils_partition(original, sources, workflow):
     for path, value in expected.items():
         if sources.get(path) != value or "- " + path not in workflow:
             raise SystemExit("Utils declaration owner or trigger differs: " + path)
-    if ORIGINAL not in expected and (ORIGINAL in sources or (ROOT / ORIGINAL).exists() or "- " + ORIGINAL in workflow):
+    if ORIGINAL in sources or (ROOT / ORIGINAL).exists() or "- " + ORIGINAL in workflow:
         raise SystemExit("Retired Utils source or trigger remains")
     return expected
 
@@ -245,13 +233,9 @@ def verify_utils_layout(sources):
     if baseline_wildcards != WILDCARDS.keys():
         raise SystemExit("Utils wildcard inventory differs from reviewed callers")
 
-    legacy_prefix = r"\bcom[./]niefigger[./]hub[./]ktx"
-    if COMPLETED_PHASES == len(PHASES):
-        stale = re.compile(legacy_prefix + r"\b")
-    else:
-        symbols = "|".join(map(re.escape, MOVED_IMPORTS))
-        stale = re.compile(legacy_prefix + r"[./](?:UtilsKt|" + symbols + r")\b")
-    for path in git("ls-files", "--", "app/src", "buildScript", ".github").splitlines():
-        if path.endswith(TEXT_SUFFIXES) and stale.search((ROOT / path).read_text(encoding="utf-8")):
-            raise SystemExit("Unexpected legacy Utils reference: " + path)
-    print("Utils layout verified:", len(expected) - (ORIGINAL in expected), "owners,", callers, "caller files")
+    legacy_package = r"\b(?:L)?com[./]niefigger[./]hub[./]ktx\b"
+    stale = re.compile(legacy_package + r"|\bUtilsKt\b|ktx/(?:Formats|Utils)\.kt")
+    for path in git("ls-files").splitlines():
+        if stale.search(path) or (path.endswith(TEXT_SUFFIXES) and stale.search((ROOT / path).read_text(encoding="utf-8"))):
+            raise SystemExit("Unexpected legacy ktx reference: " + path)
+    print("Utils layout verified:", len(expected), "owners,", callers, "caller files")

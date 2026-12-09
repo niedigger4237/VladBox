@@ -22,7 +22,7 @@ import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.getColorAttr
+import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.SwitchActivity
 import com.niefigger.hub.utils.Theme

@@ -15,7 +15,6 @@ import com.niefigger.hub.fmt.v2ray.setTLS
 import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.network.isIpAddress
 

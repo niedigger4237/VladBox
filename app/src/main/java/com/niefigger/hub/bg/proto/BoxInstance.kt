@@ -11,7 +11,6 @@ import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.fmt.hysteria.buildHysteria1Config
 import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.trojan_go.buildTrojanGoConfig
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.processCoroutineScope
 import com.niefigger.hub.plugin.PluginManager

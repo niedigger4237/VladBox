@@ -34,7 +34,7 @@ import com.niefigger.hub.databinding.LayoutScannerBinding
 import com.niefigger.hub.widget.QrImportPayload
 import com.niefigger.hub.widget.QrScanSession
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
-import com.niefigger.hub.ktx.*
+import com.niefigger.hub.ui.documents.startFilesForResult
 import com.niefigger.hub.fmt.importing.SubscriptionFoundException
 import java.util.concurrent.atomic.AtomicInteger
 

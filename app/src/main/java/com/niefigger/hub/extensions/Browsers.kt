@@ -5,7 +5,7 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.getColorAttr
+import com.niefigger.hub.util.display.getColorAttr
 
 fun Context.launchCustomTab(link: String) {
     CustomTabsIntent.Builder().apply {

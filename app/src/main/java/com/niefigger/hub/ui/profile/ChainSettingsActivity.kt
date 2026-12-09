@@ -14,7 +14,6 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.internal.ChainBean
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.ProfileSelectActivity

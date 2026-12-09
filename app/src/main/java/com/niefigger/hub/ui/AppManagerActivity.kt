@@ -35,7 +35,7 @@ import com.niefigger.hub.databinding.LayoutAppsItemBinding
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.android.app
-import com.niefigger.hub.ktx.crossFadeFrom
+import com.niefigger.hub.ui.layout.crossFadeFrom
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache

@@ -26,7 +26,7 @@ import androidx.core.content.ContextCompat
 import androidx.preference.DropDownPreference
 import androidx.preference.PreferenceViewHolder
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.getColorAttr
+import com.niefigger.hub.util.display.getColorAttr
 
 /**
  * Bend [DropDownPreference] to support

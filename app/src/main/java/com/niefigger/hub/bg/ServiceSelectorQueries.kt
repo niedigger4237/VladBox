@@ -4,7 +4,6 @@ import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.ktx.*
 
 /** Read-only selector checks against the current session and persisted profile snapshots. */
 internal fun BaseService.Data.readSelectorProbeTag(sessionId: Long, profileId: Long): String {

@@ -7,7 +7,6 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.network.USER_AGENT
 import com.niefigger.hub.utils.Util

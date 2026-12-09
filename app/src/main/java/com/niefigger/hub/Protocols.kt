@@ -5,7 +5,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.database.ProxyEntity.Companion.TYPE_NEKO
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.util.android.app
-import com.niefigger.hub.ktx.getColorAttr
+import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.fmt.config.ConfigBean
 
 // Settings for all protocols, built-in or plugin

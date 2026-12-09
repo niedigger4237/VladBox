@@ -531,7 +531,7 @@ def verify_receiver_boundary(sources):
     expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceEvents.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceEvents.kt")
-    if events != expected:
+    if events != apply_utils_caller(expected, SOURCE + "bg/ServiceEvents.kt"):
         raise SystemExit("Extracted service event protocol changed")
     if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
         raise SystemExit("Service receiver forwarding changed")
@@ -5636,7 +5636,7 @@ def verify_small_ui_helper_layout(sources):
         expected = original.replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub." + package + "\n", 1)
         if old == "ktx/Browsers.kt":
             expected = expected.replace("import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.getColorAttr\n", 1)
-        if (ROOT / (SOURCE + old)).exists() or sources.get(SOURCE + new) != expected:
+        if (ROOT / (SOURCE + old)).exists() or sources.get(SOURCE + new) != apply_utils_caller(expected, SOURCE + new):
             raise SystemExit("Small UI helper changed beyond relocation: " + new)
         allowed = {SOURCE + new}
         for relative in callers:

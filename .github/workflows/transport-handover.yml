@@ -83,7 +83,15 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/StunActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/SwitchActivity.kt
       - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
-      - app/src/main/java/com/niefigger/hub/ktx/Utils.kt
+      - app/src/main/java/com/niefigger/hub/util/display/ThemeResources.kt
+      - app/src/main/java/com/niefigger/hub/ui/preferences/PreferenceExtensions.kt
+      - app/src/main/java/com/niefigger/hub/extensions/DialogPresentation.kt
+      - app/src/main/java/com/niefigger/hub/ui/layout/RecyclerScrolling.kt
+      - app/src/main/java/com/niefigger/hub/ui/layout/ViewAnimations.kt
+      - app/src/main/java/com/niefigger/hub/ui/feedback/FragmentFeedback.kt
+      - app/src/main/java/com/niefigger/hub/ui/documents/DocumentLaunchers.kt
+      - app/src/main/java/com/niefigger/hub/ui/connection/ServiceRestart.kt
+      - app/src/main/java/com/niefigger/hub/ui/SimpleMenuPreference.kt
       - app/src/main/java/com/niefigger/hub/util/android/BroadcastReceivers.kt
       - app/src/main/java/com/niefigger/hub/util/android/AppEnvironment.kt
       - app/src/main/java/com/niefigger/hub/Protocols.kt

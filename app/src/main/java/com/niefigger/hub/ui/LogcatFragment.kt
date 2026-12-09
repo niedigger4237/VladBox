@@ -25,8 +25,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.logging.readableMessage
+import com.niefigger.hub.ui.feedback.snackbar
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension

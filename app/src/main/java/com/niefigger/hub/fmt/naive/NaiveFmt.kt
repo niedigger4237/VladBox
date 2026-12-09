@@ -1,6 +1,5 @@
 package com.niefigger.hub.fmt.naive
 
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink

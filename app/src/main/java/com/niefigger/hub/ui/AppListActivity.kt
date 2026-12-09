@@ -31,7 +31,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.databinding.LayoutAppListBinding
 import com.niefigger.hub.databinding.LayoutAppsItemBinding
-import com.niefigger.hub.ktx.crossFadeFrom
+import com.niefigger.hub.ui.layout.crossFadeFrom
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache

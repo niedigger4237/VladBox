@@ -15,7 +15,6 @@ import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.isTLS
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.delegates.getValue
 import com.niefigger.hub.util.logging.readableMessage

@@ -6,7 +6,6 @@ import com.niefigger.hub.database.*
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

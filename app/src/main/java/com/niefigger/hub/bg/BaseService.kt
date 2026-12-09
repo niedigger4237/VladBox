@@ -14,7 +14,6 @@ import com.niefigger.hub.bg.root.RootHealth
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.HubDatabase
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.android.broadcastReceiver
 import com.niefigger.hub.util.logging.readableMessage
 import kotlinx.coroutines.*

@@ -1445,3 +1445,9 @@ Architecture 48432068758 passed at 73e0bbcc. Move the text and throwable helpers
 ### 13.5a14c Extract Android application and broadcast helpers
 
 Architecture 48432206694, Transport 48432206685 and NF-Core 48432206660 passed at c9244510. Move the application accessor, lazy expert setting, three build-variant constants and broadcast receiver helpers to util/android. Preserve the application lookup, preference default timing, package-change registration and one-shot unregister behavior. Update only the source imports of the reviewed callers and the remaining animation helper. Preserve the exact historical comparisons and register every moved owner and caller with Transport.
+
+### 13.5a14d Retire Utils.kt and close the ktx package
+
+Architecture 48432695852, Transport 48432695817 and NF-Core 48432695912 passed at cf21f119. Move theme resources, preference removal, dialogs, RecyclerView scrolling and animations, fragment feedback, document launchers and service restart actions to their owners. Preserve stock Android receivers, default arguments, JVM overloads and callback ordering. Remove the 30 reviewed wildcard imports and the last ktx source. The complete split verifies 19 owners and 65 import-only caller files against the original source. The audit rejects restored ktx sources and runtime or build references, and the previous lifecycle, logging, UI, profile import and serialization comparisons remain exact.
+
+The final checkpoint runs the architecture and Room schema audits and the manual arm64 Preview with JVM tests, NF-Core payload verification and APK signing. Runtime behavior on physical devices requires separate confirmation.

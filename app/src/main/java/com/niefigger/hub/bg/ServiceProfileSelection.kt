@@ -6,7 +6,6 @@ import com.niefigger.hub.R
 import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.HubDatabase
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import kotlinx.coroutines.launch

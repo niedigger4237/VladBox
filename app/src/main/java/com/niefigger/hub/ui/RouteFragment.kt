@@ -35,7 +35,6 @@ import com.niefigger.hub.database.RuleOrderPolicy
 import com.niefigger.hub.database.RoutingRulePersistence
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding
-import com.niefigger.hub.ktx.*
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
