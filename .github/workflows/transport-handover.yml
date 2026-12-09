@@ -318,6 +318,9 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/ktx/Logs.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
+      - app/src/main/java/com/niefigger/hub/utils/KotlinUtil.kt
+      - app/src/main/java/com/niefigger/hub/utils/V2RayNgCompat.kt
+      - app/src/main/java/com/niefigger/hub/utils/WebViewUtil.kt
       - app/src/main/java/com/niefigger/hub/plugin/PluginManager.kt
       - app/src/main/java/com/niefigger/hub/proxy/PreferenceBinding.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/ProxyInstance.kt

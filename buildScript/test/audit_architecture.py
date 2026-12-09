@@ -4270,6 +4270,29 @@ def verify_logging_infra_callers_c3(sources):
     print("Infrastructure logging callers c3 verified: seven exact import-only changes")
 
 
+LOGGING_UTIL_C4 = ("utils/CrashHandler.kt", "utils/KotlinUtil.kt", "utils/SendLog.kt", "utils/V2RayNgCompat.kt", "utils/WebViewUtil.kt")
+
+
+def apply_logging_util_c4(expected, relative):
+    if relative in LOGGING_UTIL_C4:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed utility c4 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_util_callers_c4(sources):
+    checkpoint = "1fe3e25061025da07a93c01ff9ec19cd393a063a"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_UTIL_C4:
+        path = SOURCE + relative
+        expected = apply_logging_util_c4(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Utility c4 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Utility logging callers c4 verified: five exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4337,6 +4360,7 @@ def verify_diagnostic_redactor_layout(sources):
             expected = expected.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
         expected = apply_logging_root_b2(expected, path.removeprefix(SOURCE))
         expected = apply_logging_service_c1(expected, path.removeprefix(SOURCE))
+        expected = apply_logging_util_c4(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
@@ -4786,6 +4810,7 @@ def main():
     verify_logging_service_callers_c1(sources)
     verify_logging_service_callers_c2(sources)
     verify_logging_infra_callers_c3(sources)
+    verify_logging_util_callers_c4(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

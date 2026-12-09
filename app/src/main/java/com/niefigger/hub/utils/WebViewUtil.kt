@@ -5,7 +5,7 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 

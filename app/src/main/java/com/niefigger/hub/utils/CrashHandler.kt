@@ -8,7 +8,7 @@ import com.jakewharton.processphoenix.ProcessPhoenix
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.util.logging.LogRedactor
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ui.BlankActivity
 import java.io.BufferedReader
