@@ -1441,3 +1441,7 @@ Inventory all declarations, explicit and aliased imports, 30 wildcard imports, s
 ### 13.5a14b Extract text, network, coroutine and delegate helpers
 
 Architecture 48432068758 passed at 73e0bbcc. Move the text and throwable helpers, iterable exception aggregation, URL encoding, numeric address and port parsing, HTTP cancellation, socket descriptor accessors, continuation helpers and property delegates to their functional packages. Add explicit imports for the reviewed wildcard consumers and preserve every direct caller body. The native Android reflection stays lazy, the HTTP disconnect keeps its process scope, and GroupUpdater retains the AtomicInteger delegate. Reconstruct every extracted body and the residual Utils.kt from the reviewed source. Preserve the earlier source comparisons and check each new Transport trigger.
+
+### 13.5a14c Extract Android application and broadcast helpers
+
+Architecture 48432206694, Transport 48432206685 and NF-Core 48432206660 passed at c9244510. Move the application accessor, lazy expert setting, three build-variant constants and broadcast receiver helpers to util/android. Preserve the application lookup, preference default timing, package-change registration and one-shot unregister behavior. Update only the source imports of the reviewed callers and the remaining animation helper. Preserve the exact historical comparisons and register every moved owner and caller with Transport.

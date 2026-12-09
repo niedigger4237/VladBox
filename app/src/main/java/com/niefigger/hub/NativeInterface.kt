@@ -11,7 +11,7 @@ import androidx.annotation.RequiresApi
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.utils.PackageCache
 import libcore.BoxPlatformInterface
 import libcore.HubPlatformInterface

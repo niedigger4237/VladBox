@@ -5,7 +5,7 @@ import android.content.res.Configuration
 import androidx.appcompat.app.AppCompatDelegate
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 
 object Theme {
 

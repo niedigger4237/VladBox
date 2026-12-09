@@ -43,7 +43,7 @@ import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache

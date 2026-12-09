@@ -148,7 +148,7 @@ WILDCARDS = {
     "widget/StatsBar.kt": ("app", "readableMessage"),
 }
 
-COMPLETED_PHASES = 1
+COMPLETED_PHASES = 2
 OWNERS = {owner: region for phase in PHASES[:COMPLETED_PHASES] for owner, region in phase.items()}
 MOVED_IMPORTS = {
     name: PREFIX + "." + owner.rsplit("/", 1)[0].replace("/", ".") + "." + name

@@ -80,7 +80,7 @@ import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.fmt.importing.SubscriptionFoundException
 import com.niefigger.hub.extensions.alert
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.display.dp2px
 import com.niefigger.hub.ktx.getColorAttr
 import com.niefigger.hub.ktx.getColour

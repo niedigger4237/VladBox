@@ -27,7 +27,7 @@ import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.tuic.toUri
 import com.niefigger.hub.fmt.v2ray.*
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.SingBoxOptions.MultiplexOptions
 import com.niefigger.hub.SingBoxOptions.OutboundBrutalOptions

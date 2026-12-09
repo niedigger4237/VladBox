@@ -5,8 +5,8 @@ import android.annotation.SuppressLint
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.listenForPackageChanges
+import com.niefigger.hub.util.android.app
+import com.niefigger.hub.util.android.listenForPackageChanges
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

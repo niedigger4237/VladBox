@@ -84,6 +84,12 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/SwitchActivity.kt
       - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
       - app/src/main/java/com/niefigger/hub/ktx/Utils.kt
+      - app/src/main/java/com/niefigger/hub/util/android/BroadcastReceivers.kt
+      - app/src/main/java/com/niefigger/hub/util/android/AppEnvironment.kt
+      - app/src/main/java/com/niefigger/hub/Protocols.kt
+      - app/src/main/java/com/niefigger/hub/utils/PackageCache.kt
+      - app/src/main/java/com/niefigger/hub/utils/Theme.kt
+      - app/src/main/java/com/niefigger/hub/widget/AppListPreference.kt
       - app/src/main/java/com/niefigger/hub/util/text/StringValues.kt
       - app/src/main/java/com/niefigger/hub/util/collections/IterableExtensions.kt
       - app/src/main/java/com/niefigger/hub/util/logging/ReadableMessage.kt

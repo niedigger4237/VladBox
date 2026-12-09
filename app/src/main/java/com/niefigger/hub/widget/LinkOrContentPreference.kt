@@ -8,7 +8,7 @@ import androidx.core.widget.addTextChangedListener
 import androidx.preference.EditTextPreference
 import com.google.android.material.textfield.TextInputLayout
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.readableMessage
 import okhttp3.HttpUrl.Companion.toHttpUrl
 

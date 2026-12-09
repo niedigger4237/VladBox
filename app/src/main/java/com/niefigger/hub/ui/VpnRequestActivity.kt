@@ -18,7 +18,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.broadcastReceiver
+import com.niefigger.hub.util.android.broadcastReceiver
 
 class VpnRequestActivity : AppCompatActivity() {
     private var receiver: BroadcastReceiver? = null

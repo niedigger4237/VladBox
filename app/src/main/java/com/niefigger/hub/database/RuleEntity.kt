@@ -3,7 +3,7 @@ package com.niefigger.hub.database
 import android.os.Parcelable
 import androidx.room.*
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import kotlinx.parcelize.Parcelize
 
 @Entity(tableName = "rules")

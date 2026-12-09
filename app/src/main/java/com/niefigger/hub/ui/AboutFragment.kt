@@ -24,6 +24,8 @@ import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
 import com.niefigger.hub.databinding.LayoutAboutBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.android.app
+import com.niefigger.hub.util.android.isPreview
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher

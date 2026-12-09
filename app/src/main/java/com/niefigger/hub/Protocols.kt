@@ -4,7 +4,7 @@ import android.content.Context
 import com.niefigger.hub.R
 import com.niefigger.hub.database.ProxyEntity.Companion.TYPE_NEKO
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.ktx.getColorAttr
 import com.niefigger.hub.fmt.config.ConfigBean
 

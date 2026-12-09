@@ -26,6 +26,7 @@ import com.niefigger.hub.fmt.toUniversalLink
 import com.niefigger.hub.fmt.PortableChainBundle
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher

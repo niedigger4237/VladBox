@@ -15,7 +15,7 @@ import com.niefigger.hub.group.SubscriptionSchedulePolicy
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import java.util.concurrent.TimeUnit
 
 object SubscriptionUpdater {

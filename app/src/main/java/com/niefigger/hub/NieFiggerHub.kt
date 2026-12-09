@@ -23,8 +23,8 @@ import com.niefigger.hub.bg.root.RootRuntimeLayout
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ktx.isOss
-import com.niefigger.hub.ktx.isPreview
+import com.niefigger.hub.util.android.isOss
+import com.niefigger.hub.util.android.isPreview
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.MainActivity
 import com.niefigger.hub.utils.*

@@ -49,8 +49,8 @@ import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.PluginEntry
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.extensions.alert
-import com.niefigger.hub.ktx.isPlay
-import com.niefigger.hub.ktx.isPreview
+import com.niefigger.hub.util.android.isPlay
+import com.niefigger.hub.util.android.isPreview
 import com.niefigger.hub.extensions.launchCustomTab
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.fmt.importing.parseProxies

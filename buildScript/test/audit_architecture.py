@@ -183,7 +183,7 @@ def verify_profile_editor_boundary(sources):
         expected = expected.replace(line, "")
     expected = reconstruct_order_only_dao(expected, entity_path)
     entity = sources[entity_path]
-    if entity != expected:
+    if entity != apply_utils_caller(expected, SOURCE + "database/ProxyEntity.kt"):
         raise SystemExit("ProxyEntity changed beyond reviewed editor extraction")
     if any(target.startswith(PREFIX + ".ui.") or target.endswith("Activity")
            for target in IMPORT.findall(entity)):
@@ -2422,7 +2422,7 @@ def verify_backup_serialization_boundary(sources):
         expected = apply_logging_java_import(expected, current_path)
         expected = apply_network_java_import(expected, current_path)
         expected = apply_format_defaults_caller(expected, current_path.removeprefix(SOURCE))
-        if sources.get(current_path) != expected:
+        if sources.get(current_path) != apply_utils_caller(expected, current_path):
             raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if (ROOT / old_kryos).exists() or "- " + old_kryos in workflow:
@@ -3758,7 +3758,7 @@ def verify_assets_file_layout():
     expected = apply_logging_ui_d1(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_wildcard_d4(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_final_d5(expected, "ui/RouteSettingsActivity.kt")
-    if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
+    if (ROOT / route).read_text(encoding="utf-8") != apply_utils_caller(expected, route) or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
 
@@ -4291,7 +4291,7 @@ def apply_logging_hub_qualified_followup(expected, relative):
 def verify_logging_hub_qualified_followup(sources):
     path = SOURCE + "NieFiggerHub.kt"
     expected = apply_logging_hub_qualified_followup(git("show", "a0dacd811707dcf76629bdc3938e4f7e8e7b4f92:" + path), "NieFiggerHub.kt")
-    if sources.get(path) != expected:
+    if sources.get(path) != apply_utils_caller(expected, path):
         raise SystemExit("Application logging references changed beyond three reviewed owner names")
     print("Application logging follow-up verified: three qualified references only")
 
@@ -4303,7 +4303,7 @@ def verify_logging_service_callers_c1(sources):
         path = SOURCE + relative
         expected = apply_logging_service_c1(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
             raise SystemExit("Service c1 logging caller changed beyond reviewed import or trigger: " + path)
     print("Service logging callers c1 verified: eight exact import-only changes")
 
@@ -4326,7 +4326,7 @@ def verify_logging_service_callers_c2(sources):
     for relative in LOGGING_SERVICE_C2:
         path = SOURCE + relative
         expected = apply_logging_service_c2(git("show", checkpoint + ":" + path), relative)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
             raise SystemExit("Service c2 logging caller changed beyond reviewed import or trigger: " + path)
     print("Service logging callers c2 verified: eight exact import-only changes")
 
@@ -5260,7 +5260,7 @@ def verify_diagnostic_redactor_layout(sources):
         expected = apply_logging_root_b2(expected, path.removeprefix(SOURCE))
         expected = apply_logging_service_c1(expected, path.removeprefix(SOURCE))
         expected = apply_logging_util_c4(expected, path.removeprefix(SOURCE))
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
     unexpected = []

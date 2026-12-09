@@ -4,10 +4,8 @@ import com.niefigger.hub.bg.ProcessRuntimeState
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Resources
 import android.util.TypedValue
 import android.view.View
@@ -24,36 +22,16 @@ import androidx.preference.Preference
 import androidx.recyclerview.widget.LinearSmoothScroller
 import androidx.recyclerview.widget.RecyclerView
 import com.jakewharton.processphoenix.ProcessPhoenix
-import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
-import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ui.MainActivity
 import com.niefigger.hub.ui.ThemedActivity
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import kotlinx.coroutines.delay
-
-fun broadcastReceiver(callback: (Context, Intent) -> Unit): BroadcastReceiver =
-    object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) = callback(context, intent)
-    }
-
-fun Context.listenForPackageChanges(onetime: Boolean = true, callback: () -> Unit) =
-    object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            callback()
-            if (onetime) context.unregisterReceiver(this)
-        }
-    }.apply {
-        registerReceiver(this, IntentFilter().apply {
-            addAction(Intent.ACTION_PACKAGE_ADDED)
-            addAction(Intent.ACTION_PACKAGE_REMOVED)
-            addDataScheme("package")
-        })
-    }
+import com.niefigger.hub.util.android.app
 
 /**
  * Based on: https://stackoverflow.com/a/26348729/2245107
@@ -90,8 +68,6 @@ fun RecyclerView.scrollTo(index: Int, force: Boolean = false) {
         }
     }, 300L)
 }
-
-val app get() = NieFiggerHub.application
 
 val shortAnimTime by lazy {
     app.resources.getInteger(android.R.integer.config_shortAnimTime).toLong()
@@ -185,8 +161,3 @@ fun Context.getColorAttr(@AttrRes resId: Int): Int {
         theme.resolveAttribute(resId, it, true)
     }.resourceId)
 }
-
-val isExpert: Boolean by lazy { BuildConfig.DEBUG || DataStore.isExpert }
-const val isOss = BuildConfig.FLAVOR == "oss"
-const val isPlay = BuildConfig.FLAVOR == "play"
-const val isPreview = BuildConfig.FLAVOR == "preview"

@@ -20,7 +20,7 @@ import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.HubDatabase
-import com.niefigger.hub.ktx.app
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.getColorAttr
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
