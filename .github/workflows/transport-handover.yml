@@ -96,6 +96,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/GroupInterfaceAdapter.kt
       - app/src/main/java/com/niefigger/hub/ui/GroupUiPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/GroupUiPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/MainPreferencePublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/MainPreferencePublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt

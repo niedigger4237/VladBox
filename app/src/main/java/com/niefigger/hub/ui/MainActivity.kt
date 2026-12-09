@@ -69,6 +69,8 @@ class MainActivity : ThemedActivity(),
     val drawerSelection get() = drawerModel.selection
     val drawerTrafficVisible get() = drawerModel.trafficVisible
     private val navigationPublication = MainNavigationPublication()
+    private val preferencePublication = MainPreferencePublication()
+    private var reloadNotice: Snackbar? = null
     private val groupInterface by lazy { GroupInterfaceAdapter(this) }
     private val importInbox by lazy {
         androidx.lifecycle.ViewModelProvider(this)[MainImportViewModel::class.java].inbox
@@ -456,6 +458,10 @@ class MainActivity : ThemedActivity(),
             drawerSelection.value = id
             if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true
         }
+        refreshBottomBar(fragment)
+    }
+
+    private fun refreshBottomBar(fragment: ToolbarFragment) {
         val show = MainNavigationPresentation.showBottomBar(
             configuration = fragment is ConfigurationFragment,
             dashboard = fragment is DashboardFragment,
@@ -515,6 +521,7 @@ class MainActivity : ThemedActivity(),
     ) {
         ProcessRuntimeState.serviceState = state
         if (state != BaseService.State.Stopped) cancelRootRecovery()
+        if (!state.canStop) clearReloadNotice()
 
         val previousSession = trafficModel.state.value.trafficSessionId
         trafficModel.updateServiceState(state, sessionId)
@@ -557,6 +564,7 @@ class MainActivity : ThemedActivity(),
     private fun attachServiceConnection() {
         val source = connection
         servicePublication.attach(source)
+        preferencePublication.noteBinding(DataStore.serviceMode)
         source.connect(this, object : HubConnection.Callback {
             override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
                 if (ownsConnection(source)) this@MainActivity.stateChanged(state, profileName, msg)
@@ -733,16 +741,59 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
-        when (key) {
-            Key.SERVICE_MODE -> runOnUiThread { onBinderDied() }
-            Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
-                if (ProcessRuntimeState.serviceState.canStop) {
-                    snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
-                        NieFiggerHub.reloadService()
-                    }.show()
+        if (store !== DataStore.configurationStore) return
+        runOnUiThread {
+            if (serviceConnectionClosed || isFinishing || isDestroyed) return@runOnUiThread
+            when (key) {
+                Key.SERVICE_MODE -> reconcileServiceMode()
+                Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
+                    if (ProcessRuntimeState.serviceState.canStop) {
+                        preferencePublication.requestReload()
+                        showReloadNotice()
+                    }
                 }
+                Key.ENABLE_CLASH_API -> refreshNavMenu(DataStore.enableClashAPI)
+                Key.SHOW_BOTTOM_BAR -> refreshCurrentBottomBar()
             }
         }
+    }
+
+    private fun reconcileServiceMode() {
+        if (preferencePublication.needsBinding(DataStore.serviceMode)) onBinderDied()
+    }
+
+    private fun refreshCurrentBottomBar() {
+        if (!navigationPublication.hasPending) {
+            (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)
+                ?.let(::refreshBottomBar)
+        }
+    }
+
+    private fun dismissReloadNotice() {
+        reloadNotice?.dismiss()
+        reloadNotice = null
+    }
+
+    private fun clearReloadNotice() {
+        preferencePublication.clearReload()
+        dismissReloadNotice()
+    }
+
+    private fun showReloadNotice() {
+        if (!ProcessRuntimeState.serviceState.canStop) {
+            clearReloadNotice()
+            return
+        }
+        val ticket = preferencePublication.takeReload() ?: return
+        dismissReloadNotice()
+        val source = connection
+        val mode = DataStore.serviceMode
+        reloadNotice = snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
+            if (preferencePublication.consumeReload(ticket) && ownsConnection(source) &&
+                !isFinishing && DataStore.serviceMode == mode && ProcessRuntimeState.serviceState.canStop) {
+                NieFiggerHub.reloadService()
+            }
+        }.also { it.show() }
     }
 
     private val rootRecoveryPublication = RootRecoveryPublication()
@@ -837,6 +888,11 @@ class MainActivity : ThemedActivity(),
 
     override fun onPostResume() {
         super.onPostResume()
+        preferencePublication.resume()
+        reconcileServiceMode()
+        refreshNavMenu(DataStore.enableClashAPI)
+        refreshCurrentBottomBar()
+        showReloadNotice()
         GroupManager.userInterface = groupInterface
         groupInterface.resume()
         rootRecoveryPublication.resume()
@@ -846,6 +902,8 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onPause() {
+        preferencePublication.pause()
+        dismissReloadNotice()
         groupInterface.pause()
         rootRecoveryPublication.pause()
         cancelRootRecovery()
@@ -875,6 +933,8 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        preferencePublication.close()
+        dismissReloadNotice()
         groupInterface.close()
         if (GroupManager.userInterface === groupInterface) GroupManager.userInterface = null
         releaseImports()
@@ -882,12 +942,12 @@ class MainActivity : ThemedActivity(),
         cancelRootRecovery()
         navigationPublication.close()
         serviceConnectionClosed = true
+        DataStore.configurationStore.unregisterChangeListener(this)
         servicePublication.close()
         serviceSnapshotJob?.cancel()
         historyPublication.stop()
         cancelDashboardHistory()
         super.onDestroy()
-        DataStore.configurationStore.unregisterChangeListener(this)
         connection.disconnect(this)
     }
 
