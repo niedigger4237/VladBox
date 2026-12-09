@@ -2328,7 +2328,9 @@ def verify_kryo_helper_layout(sources):
     # The two other marshall/unmarshall matches are Android Parcel members.
     parcel_members = {SOURCE + "database/BackupImportPlan.kt", SOURCE + "ui/BackupFragment.kt"}
     for path in parcel_members:
-        if sources.get(path) != git("show", checkpoint + ":" + path):
+        expected_member = git("show", checkpoint + ":" + path)
+        expected_member = apply_logging_wildcard_d4(expected_member, path.removeprefix(SOURCE))
+        if sources.get(path) != expected_member:
             raise SystemExit("Reviewed Parcel member caller changed: " + path)
     token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
