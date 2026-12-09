@@ -18,7 +18,7 @@ import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.naive.NaiveBean
 import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.ktx.mkPort
+import com.niefigger.hub.util.network.mkPort
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins

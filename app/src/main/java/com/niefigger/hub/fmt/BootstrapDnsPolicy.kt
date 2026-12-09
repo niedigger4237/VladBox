@@ -3,7 +3,7 @@ package com.niefigger.hub.fmt
 import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
 import com.niefigger.hub.fmt.config.ConfigBean
-import com.niefigger.hub.ktx.isIpAddress
+import com.niefigger.hub.util.network.isIpAddress
 import com.niefigger.hub.utils.JavaUtil.gson
 
 /** Bootstrap must be independently dialable: only literal IP endpoints, no DNS

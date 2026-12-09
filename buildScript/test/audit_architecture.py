@@ -1720,6 +1720,7 @@ def verify_config_builder_entry(sources):
     bootstrap_policy = bootstrap_policy.replace("import com.niefigger.hub.SingBoxOptions.DNSServerOptions\n", "import com.niefigger.hub.SingBoxOptions.DNSServerOptions\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.ktx.isIpAddress\nimport com.niefigger.hub.utils.JavaUtil.gson\n", 1)
     marker = "    fun options(bootstrap: Server): DNSServerOptions = DNSServerOptions().apply {\n"
     bootstrap_policy = bootstrap_policy.replace(marker, "    /** Keep the existing strategy gate for previous chain hops. */\n    fun appendPreviousHopDomain(\n        domainListDNSDirectForce: MutableList<String>, previousBean: AbstractBean?, defaultServerDomainStrategy: String,\n    ) {\n        previousBean?.apply {\n            // don't loopback\n            if (defaultServerDomainStrategy != \"\" && !serverAddress.isIpAddress()) {\n                domainListDNSDirectForce.add(\"full:$serverAddress\")\n            }\n        }\n    }\n\n    /** Collect physical ingress and active Remote hostnames before server assembly. */\n    fun appendIngressDomains(\n        domainListDNSDirectForce: MutableList<String>, bypassDNSBeans: Set<AbstractBean>, dnsServers: DnsRoutingPolicy.Servers,\n    ) {\n        // Bypass Lookup for the first profile\n        bypassDNSBeans.forEach {\n            var serverAddr = it.serverAddress\n\n            if (it is ConfigBean) {\n                var config = mutableMapOf<String, Any>()\n                config = gson.fromJson(it.config, config.javaClass)\n                config[\"server\"]?.apply {\n                    serverAddr = toString()\n                }\n            }\n\n            if (!serverAddr.isIpAddress()) {\n                domainListDNSDirectForce.add(\"full:${serverAddr}\")\n            }\n        }\n\n        // Only the configured Remote transport needs its hostname resolved\n        // through Direct DNS. Unused lines must never alter query routing.\n        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add(\"full:$it\") }\n    }\n\n" + marker, 1)
+    bootstrap_policy = apply_network_explicit_d1(bootstrap_policy, "fmt/BootstrapDnsPolicy.kt")
     if sources.get(bootstrap_path) != bootstrap_policy:
         raise SystemExit("Bootstrap domain collection differs from reviewed extraction")
     # 12.7d5: move explicit DNS compilation and missing asset registration.
@@ -1827,6 +1828,7 @@ def verify_config_builder_entry(sources):
     expected = expected.replace("import com.niefigger.hub.utils.JavaUtil.gson\n", "", 1)
     expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
     expected = apply_logging_infra_c3(expected, "fmt/ConfigBuilder.kt")
+    expected = apply_network_explicit_d1(expected, "fmt/ConfigBuilder.kt")
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
     print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions post-merge validation and managed serialization extractions; remaining generator unchanged")
@@ -4609,6 +4611,37 @@ def verify_network_java_callers(sources):
     print("Network Java callers verified: two exact import-only migrations, no legacy Java FQN")
 
 
+NETWORK_EXPLICIT_D1 = {
+    "fmt/BootstrapDnsPolicy.kt": ("isIpAddress",),
+    "fmt/ConfigBuilder.kt": ("mkPort",),
+    "fmt/anytls/AnyTLSFmt.kt": ("linkBuilder", "toLink",),
+    "fmt/mieru/MieruFmt.kt": ("linkBuilder", "toLink",),
+    "fmt/socks/SOCKSFmt.kt": ("toLink",),
+    "fmt/trojan_go/TrojanGoNativeFmt.kt": ("wrapIPV6Host",),
+    "fmt/tuic/TuicFmt.kt": ("linkBuilder", "toLink",),
+}
+
+def apply_network_explicit_d1(value, relative):
+    for name in NETWORK_EXPLICIT_D1.get(relative, ()):
+        old = "import " + PREFIX + ".ktx." + name + "\n"
+        if value.count(old) != 1:
+            raise SystemExit("Missing reviewed network import: " + relative + ": " + name)
+        value = value.replace(old, "import " + PREFIX + ".util.network." + name + "\n", 1)
+    return value
+
+
+def verify_network_explicit_d1(sources):
+    """13.5a12d1: seven explicit protocol/config callers; exact import-only changes."""
+    checkpoint = "08f6e70c3d0b8aeb827ea30dbc54c4d9cc7a6f50"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in NETWORK_EXPLICIT_D1:
+        path = SOURCE + relative
+        expected = apply_network_explicit_d1(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Network protocol caller or trigger changed beyond reviewed imports: " + path)
+    print("Network d1 verified: seven callers and ten exact import substitutions")
+
+
 def verify_network_helper_layout(sources):
     """13.5a12b: exact network owner move; temporary legacy forwarding facade."""
     checkpoint = "dab6c9b0a28329d13dbb6840ba88a3f79fba6ef8"
@@ -5243,6 +5276,7 @@ def main():
     verify_preference_delegate_layout(sources)
     verify_network_helper_layout(sources)
     verify_network_java_callers(sources)
+    verify_network_explicit_d1(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

@@ -19,8 +19,8 @@
 package com.niefigger.hub.fmt.mieru
 
 import com.niefigger.hub.fmt.requireSingleShareParameters
-import com.niefigger.hub.ktx.linkBuilder
-import com.niefigger.hub.ktx.toLink
+import com.niefigger.hub.util.network.linkBuilder
+import com.niefigger.hub.util.network.toLink
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Native Mieru is registered by the pinned extended core without build tags.

@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt.trojan_go
 
-import com.niefigger.hub.ktx.wrapIPV6Host
+import com.niefigger.hub.util.network.wrapIPV6Host
 import com.niefigger.hub.SingBoxOptions
 
 /** Only the standard Trojan wire protocol can use sing-box's Trojan outbound.

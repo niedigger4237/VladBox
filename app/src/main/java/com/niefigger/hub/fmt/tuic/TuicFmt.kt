@@ -4,8 +4,8 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.requireSingleShareParameters
 import com.niefigger.hub.fmt.shareBoolean
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
-import com.niefigger.hub.ktx.linkBuilder
-import com.niefigger.hub.ktx.toLink
+import com.niefigger.hub.util.network.linkBuilder
+import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.ktx.urlSafe
 import com.niefigger.hub.SingBoxOptions
 import com.niefigger.hub.utils.listByLineOrComma
