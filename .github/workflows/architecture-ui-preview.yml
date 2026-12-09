@@ -1,5 +1,6 @@
 name: Architecture UI checkpoint Preview
 # Explicit checkpoint only: ordinary source commits do not trigger APK builds.
+# Checkpoint 13.5a6: validate completed coroutine relocation and ktx helper moves (7fddc28).
 on:
   push:
     branches: [refactor/architecture]

@@ -1267,3 +1267,7 @@ All three push regressions at 49b8663 passed (Architecture 48318942966, Transpor
 #### 13.5a6b5 follow-up: qualified UI dispatcher references
 
 Architecture run 48319886450 failed its new stale-reference fence on NativeSettingsFragment and SettingsPreferenceFragment; Transport 48319886356 and NF-Core 48319886448 passed. Each UI file retained two fully qualified dispatcher calls despite the explicit imports added earlier. Replace only those four qualified references, extend the exact historical UI import reconstruction by the same substitutions, and retain the stale-reference fence unchanged. No facade restoration or dispatcher behavior changes. Android build not yet run.
+
+### 13.5a6 checkpoint — signed Preview gate
+
+All three push regressions at 7fddc28 passed (Architecture 48322215312, Transport 48322215186, NF-Core 48322215157). Trigger the existing architecture UI checkpoint Preview via its dedicated workflow path, changing only a comment and this journal. Existing parameters fast=true, compile_only=false, run_unit_tests=true, force_core_rebuild=false; no production, core, signing or ordinary push trigger changes. Verify actual signed APK build, Android JVM suite and NF-Core provenance before proceeding with Kryos serialization layout. Device testing remains separate.
