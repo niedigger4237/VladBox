@@ -2661,8 +2661,8 @@ def reconstruct_configuration_presentation(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical configuration presentation anchor")
         expected = expected.replace(old, new, 1)
-    helper = "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.GroupOrder\n\n/** Profile list presentation only; no database, Android view or service ownership. */\ninternal object ProfileListPresentationPolicy {\n    fun <T> filteredIds(\n        profiles: Map<Long, T>, query: String,\n        name: (T) -> String, type: (T) -> String, address: (T) -> String,\n    ): Set<Long> {\n        val lower = query.lowercase()\n        return profiles.filter {\n            name(it.value).lowercase().contains(lower) ||\n                type(it.value).lowercase().contains(lower) ||\n                address(it.value).lowercase().contains(lower)\n        }.keys\n    }\n\n    fun <T> sorted(\n        profiles: List<T>, order: Int,\n        name: (T) -> String, status: (T) -> Int, ping: (T) -> Int,\n    ): List<T> = when (order) {\n        GroupOrder.BY_NAME -> profiles.sortedBy { name(it) }\n        GroupOrder.BY_DELAY -> profiles.sortedBy { if (status(it) == 1) ping(it) else 114514 }\n        else -> profiles\n    }\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt") != helper:
+    helper = "package com.niefigger.hub.ui.profile.list\n\nimport com.niefigger.hub.GroupOrder\n\n/** Profile list presentation only; no database, Android view or service ownership. */\ninternal object ProfileListPresentationPolicy {\n    fun <T> filteredIds(\n        profiles: Map<Long, T>, query: String,\n        name: (T) -> String, type: (T) -> String, address: (T) -> String,\n    ): Set<Long> {\n        val lower = query.lowercase()\n        return profiles.filter {\n            name(it.value).lowercase().contains(lower) ||\n                type(it.value).lowercase().contains(lower) ||\n                address(it.value).lowercase().contains(lower)\n        }.keys\n    }\n\n    fun <T> sorted(\n        profiles: List<T>, order: Int,\n        name: (T) -> String, status: (T) -> Int, ping: (T) -> Int,\n    ): List<T> = when (order) {\n        GroupOrder.BY_NAME -> profiles.sortedBy { name(it) }\n        GroupOrder.BY_DELAY -> profiles.sortedBy { if (status(it) == 1) ping(it) else 114514 }\n        else -> profiles\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicy.kt") != helper:
         raise SystemExit("Profile list presentation differs from reviewed implementation")
     return expected
 
@@ -2675,8 +2675,8 @@ def reconstruct_group_pager_selection(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical group pager anchor")
         expected = expected.replace(old, new, 1)
-    helper = "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Pager-specific group visibility and selection; view callbacks remain with the adapter. */\ninternal object GroupPagerSelectionPolicy {\n    fun loadGroups(\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Unit,\n        countByGroup: (Long) -> Long,\n    ): ArrayList<ProxyGroup> {\n        var groups = ArrayList(allGroups())\n        if (groups.isEmpty()) {\n            createGroup(ProxyGroup(ungrouped = true))\n            groups = ArrayList(allGroups())\n        }\n        groups.find { it.ungrouped }?.let {\n            if (countByGroup(it.id) == 0L) {\n                groups.remove(it)\n            }\n        }\n        return groups\n    }\n\n    /** Return whether the pager should set its current item, preserving the old-list fallback. */\n    fun selectPage(\n        groups: List<ProxyGroup>,\n        readSelected: () -> Long,\n        previousGroups: () -> List<ProxyGroup>,\n        readStoredSelection: () -> Long,\n        writeStoredSelection: (Long) -> Unit,\n        updateIndex: (Int) -> Unit,\n    ): Boolean {\n        var selectedGroup = readSelected()\n        if (selectedGroup > 0L) {\n            updateIndex(groups.indexOfFirst { it.id == selectedGroup })\n            return true\n        } else if (previousGroups().size == 1) {\n            selectedGroup = previousGroups()[0].id\n            if (readStoredSelection() != selectedGroup) {\n                writeStoredSelection(selectedGroup)\n            }\n        }\n        return false\n    }\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt") != helper:
+    helper = "package com.niefigger.hub.ui.profile.list\n\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Pager-specific group visibility and selection; view callbacks remain with the adapter. */\ninternal object GroupPagerSelectionPolicy {\n    fun loadGroups(\n        allGroups: () -> List<ProxyGroup>,\n        createGroup: (ProxyGroup) -> Unit,\n        countByGroup: (Long) -> Long,\n    ): ArrayList<ProxyGroup> {\n        var groups = ArrayList(allGroups())\n        if (groups.isEmpty()) {\n            createGroup(ProxyGroup(ungrouped = true))\n            groups = ArrayList(allGroups())\n        }\n        groups.find { it.ungrouped }?.let {\n            if (countByGroup(it.id) == 0L) {\n                groups.remove(it)\n            }\n        }\n        return groups\n    }\n\n    /** Return whether the pager should set its current item, preserving the old-list fallback. */\n    fun selectPage(\n        groups: List<ProxyGroup>,\n        readSelected: () -> Long,\n        previousGroups: () -> List<ProxyGroup>,\n        readStoredSelection: () -> Long,\n        writeStoredSelection: (Long) -> Unit,\n        updateIndex: (Int) -> Unit,\n    ): Boolean {\n        var selectedGroup = readSelected()\n        if (selectedGroup > 0L) {\n            updateIndex(groups.indexOfFirst { it.id == selectedGroup })\n            return true\n        } else if (previousGroups().size == 1) {\n            selectedGroup = previousGroups()[0].id\n            if (readStoredSelection() != selectedGroup) {\n                writeStoredSelection(selectedGroup)\n            }\n        }\n        return false\n    }\n}\n"
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicy.kt") != helper:
         raise SystemExit("Group pager selection differs from reviewed implementation")
     return expected
 
@@ -2698,7 +2698,7 @@ def reconstruct_drag_order(expected, relative, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical drag order anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt") != "package com.niefigger.hub.ui\n\n/** Rotate existing order slots; the adapter owns its list and pending stable-ID map. */\ninternal object DragOrderPolicy {\n    fun <T> move(\n        from: Int, to: Int,\n        itemAt: (Int) -> T,\n        placeAt: (Int, T) -> Unit,\n        readOrder: (T) -> Long,\n        writeOrder: (T, Long) -> Unit,\n        markUpdated: (T) -> Unit,\n    ) {\n        val first = itemAt(from)\n        var previousOrder = readOrder(first)\n        val (step, range) = if (from < to) Pair(1, from until to) else Pair(\n            -1, from downTo to + 1\n        )\n        for (i in range) {\n            val next = itemAt(i + step)\n            val order = readOrder(next)\n            writeOrder(next, previousOrder)\n            previousOrder = order\n            placeAt(i, next)\n            markUpdated(next)\n        }\n        writeOrder(first, previousOrder)\n        placeAt(to, first)\n        markUpdated(first)\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/reorder/DragOrderPolicy.kt") != "package com.niefigger.hub.ui.reorder\n\n/** Rotate existing order slots; the adapter owns its list and pending stable-ID map. */\ninternal object DragOrderPolicy {\n    fun <T> move(\n        from: Int, to: Int,\n        itemAt: (Int) -> T,\n        placeAt: (Int, T) -> Unit,\n        readOrder: (T) -> Long,\n        writeOrder: (T, Long) -> Unit,\n        markUpdated: (T) -> Unit,\n    ) {\n        val first = itemAt(from)\n        var previousOrder = readOrder(first)\n        val (step, range) = if (from < to) Pair(1, from until to) else Pair(\n            -1, from downTo to + 1\n        )\n        for (i in range) {\n            val next = itemAt(i + step)\n            val order = readOrder(next)\n            writeOrder(next, previousOrder)\n            previousOrder = order\n            placeAt(i, next)\n            markUpdated(next)\n        }\n        writeOrder(first, previousOrder)\n        placeAt(to, first)\n        markUpdated(first)\n    }\n}\n":
         raise SystemExit("Drag order policy differs from reviewed implementation")
     return expected
 
@@ -2722,7 +2722,7 @@ def reconstruct_async_drag_commit(expected, relative, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical async drag anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt") != "package com.niefigger.hub.ui\n\n/**\n * One worker per adapter. Stage immutable order edits, publish only at drag commit,\n * and never hold the monitor during database writes.\n */\ninternal class DragCommitQueue<T> {\n    private val staged = LinkedHashMap<Long, T>()\n    private val queued = LinkedHashMap<Long, T>()\n    private var running = false\n\n    @Synchronized\n    fun stage(id: Long, edit: T) {\n        staged[id] = edit\n    }\n\n    /** True grants the caller ownership of the sole drain worker. */\n    @Synchronized\n    fun submit(): Boolean {\n        queued.putAll(staged)\n        staged.clear()\n        if (running || queued.isEmpty()) return false\n        running = true\n        return true\n    }\n\n    @Synchronized\n    private fun take(): Map<Long, T>? {\n        if (queued.isEmpty()) {\n            running = false\n            return null\n        }\n        return LinkedHashMap(queued).also { queued.clear() }\n    }\n\n    /** Only the caller that acquired submit ownership may drain. */\n    fun drain(write: (List<T>) -> Unit) {\n        while (true) {\n            val batch = take() ?: return\n            try {\n                write(batch.values.toList())\n            } catch (failure: Throwable) {\n                synchronized(this) {\n                    // Retry the whole failed batch on the next submit; newer\n                    // committed edits for the same ID always take precedence.\n                    val newer = LinkedHashMap(queued)\n                    queued.clear()\n                    queued.putAll(batch)\n                    queued.putAll(newer)\n                    running = false\n                }\n                throw failure\n            }\n        }\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/reorder/DragCommitQueue.kt") != "package com.niefigger.hub.ui.reorder\n\n/**\n * One worker per adapter. Stage immutable order edits, publish only at drag commit,\n * and never hold the monitor during database writes.\n */\ninternal class DragCommitQueue<T> {\n    private val staged = LinkedHashMap<Long, T>()\n    private val queued = LinkedHashMap<Long, T>()\n    private var running = false\n\n    @Synchronized\n    fun stage(id: Long, edit: T) {\n        staged[id] = edit\n    }\n\n    /** True grants the caller ownership of the sole drain worker. */\n    @Synchronized\n    fun submit(): Boolean {\n        queued.putAll(staged)\n        staged.clear()\n        if (running || queued.isEmpty()) return false\n        running = true\n        return true\n    }\n\n    @Synchronized\n    private fun take(): Map<Long, T>? {\n        if (queued.isEmpty()) {\n            running = false\n            return null\n        }\n        return LinkedHashMap(queued).also { queued.clear() }\n    }\n\n    /** Only the caller that acquired submit ownership may drain. */\n    fun drain(write: (List<T>) -> Unit) {\n        while (true) {\n            val batch = take() ?: return\n            try {\n                write(batch.values.toList())\n            } catch (failure: Throwable) {\n                synchronized(this) {\n                    // Retry the whole failed batch on the next submit; newer\n                    // committed edits for the same ID always take precedence.\n                    val newer = LinkedHashMap(queued)\n                    queued.clear()\n                    queued.putAll(batch)\n                    queued.putAll(newer)\n                    running = false\n                }\n                throw failure\n            }\n        }\n    }\n}\n":
         raise SystemExit("Drag commit queue differs from reviewed implementation")
     return expected
 
@@ -3674,6 +3674,29 @@ def verify_service_control_ui_file_layout():
     print("Service Control UI layout verified: two sources and two test files; publication and field admission unchanged")
 
 
+def verify_profile_list_file_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new, package in (
+        ("app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/main/java/com/niefigger/hub/ui/reorder/DragCommitQueue.kt", "com.niefigger.hub.ui.reorder"),
+        ("app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt", "app/src/test/java/com/niefigger/hub/ui/reorder/DragCommitQueueTest.kt", "com.niefigger.hub.ui.reorder"),
+        ("app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/main/java/com/niefigger/hub/ui/reorder/DragOrderPolicy.kt", "com.niefigger.hub.ui.reorder"),
+        ("app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt", "app/src/test/java/com/niefigger/hub/ui/reorder/DragOrderPolicyTest.kt", "com.niefigger.hub.ui.reorder"),
+        ("app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/main/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicy.kt", "com.niefigger.hub.ui.profile.list"),
+        ("app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt", "app/src/test/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicyTest.kt", "com.niefigger.hub.ui.profile.list"),
+        ("app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/main/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicy.kt", "com.niefigger.hub.ui.profile.list"),
+        ("app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt", "app/src/test/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicyTest.kt", "com.niefigger.hub.ui.profile.list"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old profile/group list helper path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Profile/group list relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Profile/group list relocation trigger differs: " + new)
+    print("Profile/group list layout verified: four sources and four test files; selection and reorder unchanged")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3798,6 +3821,13 @@ def verify_ui_entry_checkpoint(sources):
                 expected = reconstruct_profile_test_result_persistence(expected, sources)
                 expected = reconstruct_legacy_ping_results(expected, sources)
                 expected = reconstruct_url_test_batch(expected, sources)
+            anchor = "package com.niefigger.hub.ui\n\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing profile/group list imports anchor")
+            imports = "import com.niefigger.hub.ui.reorder.DragCommitQueue\nimport com.niefigger.hub.ui.reorder.DragOrderPolicy\n"
+            if relative == "ui/ConfigurationFragment.kt":
+                imports += "import com.niefigger.hub.ui.profile.list.GroupPagerSelectionPolicy\nimport com.niefigger.hub.ui.profile.list.ProfileListPresentationPolicy\n"
+            expected = expected.replace(anchor, anchor + imports, 1)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -3807,10 +3837,10 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt", "app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt",
                  "app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/reorder/DragOrderPolicy.kt", "app/src/test/java/com/niefigger/hub/ui/reorder/DragOrderPolicyTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/reorder/DragCommitQueue.kt", "app/src/test/java/com/niefigger/hub/ui/reorder/DragCommitQueueTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt", "app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt", "app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt", "app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt",
@@ -3888,11 +3918,21 @@ def verify_editor_checkpoint_fixtures():
         ("app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt", 4),
         ("app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt", 5),
     ):
-        current = (ROOT / path).read_text(encoding="utf-8")
-        if current != git("show", ref + ":" + path):
-            raise SystemExit("UI/editor checkpoint fixture changed without review: " + path)
-        if len(re.findall(r"@Test\b", current)) != count or "- " + path not in workflow:
-            raise SystemExit("UI/editor checkpoint fixture registration changed: " + path)
+        relocated = {
+            "app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt": ("app/src/test/java/com/niefigger/hub/ui/reorder/DragCommitQueueTest.kt", "com.niefigger.hub.ui.reorder"),
+            "app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt": ("app/src/test/java/com/niefigger/hub/ui/reorder/DragOrderPolicyTest.kt", "com.niefigger.hub.ui.reorder"),
+            "app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt": ("app/src/test/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicyTest.kt", "com.niefigger.hub.ui.profile.list"),
+            "app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt": ("app/src/test/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicyTest.kt", "com.niefigger.hub.ui.profile.list"),
+        }
+        current_path, package = relocated.get(path, (path, None))
+        expected = git("show", ref + ":" + path)
+        if package is not None:
+            expected = expected.replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
+        current = (ROOT / current_path).read_text(encoding="utf-8")
+        if current != expected:
+            raise SystemExit("UI/editor checkpoint fixture changed without review: " + current_path)
+        if len(re.findall(r"@Test\b", current)) != count or "- " + current_path not in workflow:
+            raise SystemExit("UI/editor checkpoint fixture registration changed: " + current_path)
         total += count
     old_removal = git("show", previous + ":app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt")
     old_count = len(re.findall(r"@Test\b", old_removal))
@@ -3968,6 +4008,7 @@ def main():
     verify_dns_editor_file_layout()
     verify_backup_ui_file_layout()
     verify_service_control_ui_file_layout()
+    verify_profile_list_file_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])

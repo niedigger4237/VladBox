@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.reorder
 
 /**
  * One worker per adapter. Stage immutable order edits, publish only at drag commit,

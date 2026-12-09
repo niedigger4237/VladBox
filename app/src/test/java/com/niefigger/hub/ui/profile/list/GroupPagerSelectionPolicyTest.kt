@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.profile.list
 
 import com.niefigger.hub.database.ProxyGroup
 import org.junit.Assert.*

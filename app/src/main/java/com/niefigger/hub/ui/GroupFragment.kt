@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.reorder.DragCommitQueue
+import com.niefigger.hub.ui.reorder.DragOrderPolicy
 import android.content.Intent
 import android.os.Bundle
 import android.text.format.Formatter

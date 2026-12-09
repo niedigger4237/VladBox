@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.reorder
 
 /** Rotate existing order slots; the adapter owns its list and pending stable-ID map. */
 internal object DragOrderPolicy {

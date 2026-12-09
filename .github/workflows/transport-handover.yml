@@ -150,14 +150,14 @@ on:
       - app/src/main/java/com/niefigger/hub/proxy/config/ConfigSettingActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/CustomConfigProfileScreen.kt
       - app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt
-      - app/src/main/java/com/niefigger/hub/ui/DragCommitQueue.kt
-      - app/src/test/java/com/niefigger/hub/ui/DragCommitQueueTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/DragOrderPolicy.kt
-      - app/src/test/java/com/niefigger/hub/ui/DragOrderPolicyTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/GroupPagerSelectionPolicy.kt
-      - app/src/test/java/com/niefigger/hub/ui/GroupPagerSelectionPolicyTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/ProfileListPresentationPolicy.kt
-      - app/src/test/java/com/niefigger/hub/ui/ProfileListPresentationPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/reorder/DragCommitQueue.kt
+      - app/src/test/java/com/niefigger/hub/ui/reorder/DragCommitQueueTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/reorder/DragOrderPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/reorder/DragOrderPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/list/GroupPagerSelectionPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicy.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/list/ProfileListPresentationPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/GroupFragment.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileGroupListPersistence.kt
       - app/src/test/java/com/niefigger/hub/database/ProfileGroupListPersistenceTest.kt

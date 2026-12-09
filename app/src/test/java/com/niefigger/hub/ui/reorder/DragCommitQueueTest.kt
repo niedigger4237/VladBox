@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.reorder
 
 import org.junit.Assert.*
 import org.junit.Test
