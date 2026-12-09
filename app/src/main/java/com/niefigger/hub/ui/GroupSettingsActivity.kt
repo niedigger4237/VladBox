@@ -25,8 +25,8 @@ import com.niefigger.hub.database.*
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.applyDefaultValues
-import com.niefigger.hub.ktx.onMainDispatcher
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.widget.ListListener
 import com.niefigger.hub.widget.OutboundPreference
 import kotlinx.parcelize.Parcelize

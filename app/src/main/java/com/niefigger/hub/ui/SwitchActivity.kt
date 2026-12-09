@@ -5,7 +5,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
-import com.niefigger.hub.ktx.runOnMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 
 class SwitchActivity : ThemedActivity(R.layout.layout_empty),
     ConfigurationFragment.SelectCallback {

@@ -5,9 +5,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.view.isVisible
 import com.niefigger.hub.R
 import com.niefigger.hub.databinding.LayoutStunBinding
-import com.niefigger.hub.ktx.onMainDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.ktx.readableMessage
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import libcore.Libcore
 
 class StunActivity : ThemedActivity() {

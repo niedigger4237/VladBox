@@ -36,8 +36,8 @@ import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.crossFadeFrom
-import com.niefigger.hub.ktx.onMainDispatcher
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.ListListener
 import kotlinx.coroutines.Dispatchers

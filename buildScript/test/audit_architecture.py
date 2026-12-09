@@ -3080,6 +3080,7 @@ def verify_profile_editor_inventory(sources, workflow):
                     raise SystemExit("Missing historical WireGuard binding anchor")
                 expected = expected.replace(old, new, 1)
         expected = apply_coroutine_editor_imports(expected, relative)
+        expected = apply_coroutine_ui_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -3628,6 +3629,7 @@ def verify_assets_file_layout():
             raise SystemExit("Assets relocation trigger differs: " + new)
     route = "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt"
     expected = git("show", checkpoint + ":" + route).replace("import com.niefigger.hub.ui.EditConfigPreference\n", "import com.niefigger.hub.ui.EditConfigPreference\nimport com.niefigger.hub.ui.assets.OnlineSrsPicker\n", 1)
+    expected = apply_coroutine_ui_imports(expected, "ui/RouteSettingsActivity.kt")
     if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
@@ -3898,6 +3900,7 @@ def verify_ui_entry_checkpoint(sources):
                 expected = expected.replace("import com.niefigger.hub.ktx.parcelableCompat", "import com.niefigger.hub.extensions.parcelableCompat", 1)
         expected = apply_small_ui_helper_imports(expected, relative)
         expected = apply_dialog_extension_imports(expected, relative)
+        expected = apply_coroutine_ui_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4197,6 +4200,47 @@ def verify_coroutine_caller_layout_b3(sources):
     print("Coroutine caller layout b3 verified: fifteen subscription, utility and editor callers")
 
 
+def apply_coroutine_ui_imports(expected, relative):
+    """Reviewed direct imports and explicit wildcard overrides in 13.5a6b4."""
+    changes = {
+        "ui/AppListActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/AppManagerActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/ConfigurationFragment.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"), ("import com.niefigger.hub.ktx.runOnLifecycleDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnLifecycleDispatcher\n"), ("import com.niefigger.hub.ktx.runOnMainDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "ui/GroupSettingsActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/MainActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/RouteSettingsActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/StunActivity.kt": (("import com.niefigger.hub.ktx.onMainDispatcher\n", "import com.niefigger.hub.util.coroutines.onMainDispatcher\n"), ("import com.niefigger.hub.ktx.runOnDefaultDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/SwitchActivity.kt": (("import com.niefigger.hub.ktx.runOnMainDispatcher\n", "import com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "ui/AboutFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnIoDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "ui/BackupFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/GroupFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/LogcatFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/NativeSettingsFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+        "ui/RouteFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/SettingsPreferenceFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/profile/ChainSettingsActivity.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\n"),),
+        "ui/profile/ProfileSettingsActivity.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher\n"),),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing UI coroutine import anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_coroutine_caller_layout_b4(sources):
+    checkpoint = "2c6640b5849554b067b0fd211622fed54f868139"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in ("ui/AppListActivity.kt", "ui/AppManagerActivity.kt", "ui/ConfigurationFragment.kt", "ui/GroupSettingsActivity.kt", "ui/MainActivity.kt", "ui/RouteSettingsActivity.kt", "ui/StunActivity.kt", "ui/SwitchActivity.kt", "ui/AboutFragment.kt", "ui/BackupFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/SettingsPreferenceFragment.kt", "ui/profile/ChainSettingsActivity.kt", "ui/profile/ProfileSettingsActivity.kt"):
+        path = SOURCE + relative
+        expected = apply_coroutine_ui_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected:
+            raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing UI coroutine regression trigger: " + path)
+    print("Coroutine caller layout b4 verified: seventeen UI callers, exact original bodies")
+
+
 def verify_coroutine_owner_layout(sources):
     """13.5a6a: single original coroutine owner and temporary forwarding facade."""
     checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
@@ -4230,6 +4274,7 @@ def verify_dialog_extension_layout(sources):
     for relative in callers:
         path = SOURCE + relative
         expected = apply_dialog_extension_imports(git("show", checkpoint + ":" + path), relative)
+        expected = apply_coroutine_ui_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4284,6 +4329,7 @@ def verify_export_document_layout(sources):
             if expected.count(before) != 1:
                 raise SystemExit("Missing export document import anchor: " + path)
             expected = expected.replace(before, after, 1)
+        expected = apply_coroutine_ui_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4326,6 +4372,7 @@ def verify_small_ui_helper_layout(sources):
             allowed.add(path)
             expected = apply_small_ui_helper_imports(git("show", checkpoint + ":" + path), relative)
             expected = apply_dialog_extension_imports(expected, relative)
+            expected = apply_coroutine_ui_imports(expected, relative)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -4364,6 +4411,7 @@ def verify_parcelable_extension_layout(sources):
         if path == SOURCE + "ui/ConfigurationFragment.kt":
             expected = apply_small_ui_helper_imports(expected, "ui/ConfigurationFragment.kt")
             expected = apply_dialog_extension_imports(expected, "ui/ConfigurationFragment.kt")
+        expected = apply_coroutine_ui_imports(expected, path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -4418,6 +4466,7 @@ def main():
     verify_coroutine_caller_layout_b1(sources)
     verify_coroutine_caller_layout_b2(sources)
     verify_coroutine_caller_layout_b3(sources)
+    verify_coroutine_caller_layout_b4(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

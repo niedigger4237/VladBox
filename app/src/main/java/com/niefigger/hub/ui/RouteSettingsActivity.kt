@@ -44,8 +44,8 @@ import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.onMainDispatcher
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.AppListPreference
 import com.niefigger.hub.widget.ListListener

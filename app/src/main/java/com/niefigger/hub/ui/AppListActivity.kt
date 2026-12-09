@@ -32,8 +32,8 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.databinding.LayoutAppListBinding
 import com.niefigger.hub.databinding.LayoutAppsItemBinding
 import com.niefigger.hub.ktx.crossFadeFrom
-import com.niefigger.hub.ktx.onMainDispatcher
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.ListListener
 import kotlinx.coroutines.Dispatchers

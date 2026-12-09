@@ -77,6 +77,11 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/SettingsVisibilityPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/AppListActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/AppManagerActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/StunActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/SwitchActivity.kt
       - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
       - app/src/main/java/com/niefigger/hub/ktx/Utils.kt
       - app/src/main/java/com/niefigger/hub/proxy/anytls/AnyTLSSettingsActivity.kt

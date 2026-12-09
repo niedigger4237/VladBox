@@ -52,10 +52,10 @@ import com.niefigger.hub.extensions.alert
 import com.niefigger.hub.ktx.isPlay
 import com.niefigger.hub.ktx.isPreview
 import com.niefigger.hub.extensions.launchCustomTab
-import com.niefigger.hub.ktx.onMainDispatcher
+import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.ktx.parseProxies
 import com.niefigger.hub.ktx.readableMessage
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.Util
 import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
