@@ -4421,6 +4421,7 @@ def verify_logging_wildcard_callers_d3(sources):
     for relative in LOGGING_WILDCARD_D3:
         path = SOURCE + relative
         expected = apply_logging_wildcard_d3(git("show", checkpoint + ":" + path), relative)
+        expected = apply_network_wildcard_e1(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4681,6 +4682,37 @@ def verify_network_explicit_d2(sources):
     if unexpected:
         raise SystemExit("Remaining explicit legacy network references: " + ", ".join(unexpected))
     print("Network d2 verified: four callers, five exact imports; no explicit legacy FQNs in scanned sources")
+
+
+NETWORK_WILDCARD_E1 = {
+    "fmt/hysteria/HysteriaFmt.kt": ("isIpAddress", "linkBuilder", "toLink",),
+    "fmt/naive/NaiveFmt.kt": ("linkBuilder", "toLink",),
+    "fmt/shadowsocks/ShadowsocksFmt.kt": ("linkBuilder", "toLink",),
+    "fmt/trojan_go/TrojanGoFmt.kt": ("isIpAddress", "linkBuilder", "toLink",),
+    "fmt/v2ray/V2RayFmt.kt": ("linkBuilder", "toLink",),
+}
+
+def apply_network_wildcard_e1(value, relative):
+    names = NETWORK_WILDCARD_E1.get(relative, ())
+    if not names:
+        return value
+    anchor = "import " + PREFIX + ".ktx.*\n"
+    if value.count(anchor) != 1:
+        raise SystemExit("Missing reviewed network wildcard: " + relative)
+    return value.replace(anchor, anchor + "".join(
+        "import " + PREFIX + ".util.network." + name + "\n" for name in names), 1)
+
+
+def verify_network_wildcard_e1(sources):
+    """13.5a12e1: five protocol wildcard consumers, exact explicit overrides."""
+    checkpoint = "75cfc444c7e0e1184898613077ba970c7e23a193"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in NETWORK_WILDCARD_E1:
+        path = SOURCE + relative
+        expected = apply_network_wildcard_e1(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Network e1 caller or trigger changed beyond reviewed imports: " + path)
+    print("Network e1 verified: five protocol callers, twelve direct imports; wildcard and bodies retained")
 
 
 def verify_network_helper_layout(sources):
@@ -5324,6 +5356,7 @@ def main():
     verify_network_java_callers(sources)
     verify_network_explicit_d1(sources)
     verify_network_explicit_d2(sources)
+    verify_network_wildcard_e1(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

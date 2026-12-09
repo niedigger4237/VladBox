@@ -6,6 +6,9 @@ import com.niefigger.hub.fmt.requireSingleShareParameters
 import com.niefigger.hub.fmt.shareNonNegativeInt
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.network.isIpAddress
+import com.niefigger.hub.util.network.linkBuilder
+import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.SingBoxOptions
 import com.niefigger.hub.utils.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

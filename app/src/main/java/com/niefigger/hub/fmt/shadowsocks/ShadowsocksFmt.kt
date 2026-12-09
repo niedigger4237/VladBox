@@ -1,6 +1,8 @@
 package com.niefigger.hub.fmt.shadowsocks
 
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.network.linkBuilder
+import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.SingBoxOptions
 import java.util.Base64
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

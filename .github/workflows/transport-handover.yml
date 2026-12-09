@@ -319,6 +319,10 @@ on:
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
       - app/src/main/java/com/niefigger/hub/ktx/Nets.kt
       - app/src/main/java/com/niefigger/hub/util/network/Nets.kt
+      - app/src/main/java/com/niefigger/hub/fmt/hysteria/HysteriaFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/naive/NaiveFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/shadowsocks/ShadowsocksFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/trojan_go/TrojanGoFmt.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/GroupEditor.kt
       - app/src/main/java/com/niefigger/hub/widget/UserAgentPreference.kt
       - app/src/test/java/com/niefigger/hub/fmt/StandardLinkFinalAuditTest.kt
