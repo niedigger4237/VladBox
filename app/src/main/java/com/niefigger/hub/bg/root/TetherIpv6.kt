@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.root
 
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.net.Inet6Address
 import java.net.InetAddress
 

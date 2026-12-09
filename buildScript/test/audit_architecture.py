@@ -4159,6 +4159,35 @@ def verify_logging_root_callers_b3(sources):
     print("ROOT logging callers b3 verified: eight exact import-only changes")
 
 
+LOGGING_ROOT_B4 = ("bg/root/TetherConntrack.kt", "bg/root/TetherIpv6.kt")
+
+
+def verify_logging_root_callers_b4(sources):
+    checkpoint = "f044a65d147b5ea4edbff53ff9cfbb2e0642f8e3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    old = "import com.niefigger.hub.ktx.Logs\n"
+    new = "import com.niefigger.hub.util.logging.Logs\n"
+    for relative in LOGGING_ROOT_B4:
+        path = SOURCE + relative
+        original = git("show", checkpoint + ":" + path)
+        if original.count(old) != 1:
+            raise SystemExit("Missing reviewed ROOT b4 logging import: " + relative)
+        if sources.get(path) != original.replace(old, new, 1) or "- " + path not in workflow:
+            raise SystemExit("ROOT b4 logging caller changed beyond reviewed import or trigger: " + path)
+    stale = []
+    unresolved = []
+    for path, value in sources.items():
+        if not path.startswith(SOURCE + "bg/root/"):
+            continue
+        if re.search(r"com\.niefigger\.hub\.ktx\.(?:Logs|LogsKt)\b", value):
+            stale.append(path)
+        if re.search(r"\bLogs\s*\.", value) and new not in value:
+            unresolved.append(path)
+    if stale or unresolved:
+        raise SystemExit("Review ROOT logging references: legacy=" + ", ".join(stale) + "; missing direct import=" + ", ".join(unresolved))
+    print("ROOT logging callers b4 verified: two exact import-only changes; no legacy ROOT logging references or implicit Logs calls")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4665,6 +4694,7 @@ def main():
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)
+    verify_logging_root_callers_b4(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
