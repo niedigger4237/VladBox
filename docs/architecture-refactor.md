@@ -1415,3 +1415,9 @@ Before splitting ktx/Formats.kt, inventory its JSON helpers (toStringPretty, JSO
 ### 13.5a13b Extract Base64 decoding extension
 
 Architecture 48421720885 passed at eccb45c; job 148724474946 reports 46 visible files, 15 direct references, 23 distinct candidate files and 27 common-name candidates across 12 files. The only inventoried decodeBase64UrlSafe consumer is SubscriptionFormatParser. Extract the exact extension body and Util import to util/encoding/Base64.kt, remove them from ktx/Formats.kt, and add one explicit caller import (retain wildcard). Preserve String(Util.b64Decode(this)), charset behavior, decoder and fallback handling unchanged. Compose exact extraction with the historical final logging d5 and subscription parser extraction/wildcard d3 comparisons, add a dedicated parent-source check and lexical reference fence plus Transport trigger. No compatibility facade for this single-consumer extension; external binaries not verified. Android compilation/device verification pending. Next review CI and remaining JSON, profile import and default initialization dependencies.
+
+### 13.5a13c Extract default-value initialization
+
+At 7e89939 all three push regressions passed. Preview Build 48427196143 at the same SHA passed Android compilation. That run skipped JVM regression tests and APK signing.
+
+Move the exact Serializable.applyDefaultValues extension to util/serialization/DefaultValues.kt. Nine callers replace a direct import and three add an explicit import alongside their existing wildcard. Caller bodies retain the same default initialization, object identity and save/import behavior. The owner and callers have exact source checks, and Transport covers the new path.

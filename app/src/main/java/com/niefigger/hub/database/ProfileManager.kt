@@ -8,7 +8,7 @@ import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 import java.io.IOException
 import java.sql.SQLException
 import java.util.*

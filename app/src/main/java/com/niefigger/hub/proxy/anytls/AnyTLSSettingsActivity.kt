@@ -5,7 +5,7 @@ import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import android.os.Bundle
 import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 import com.niefigger.hub.ui.profile.ProfileSettingsActivity
 import com.niefigger.hub.proxy.PreferenceBinding
 import com.niefigger.hub.proxy.PreferenceBindingManager

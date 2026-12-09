@@ -8,7 +8,7 @@ import com.niefigger.hub.GroupType
 import com.niefigger.hub.R
 import com.niefigger.hub.fmt.Serializable
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 
 @Entity(tableName = "proxy_groups")
 data class ProxyGroup(

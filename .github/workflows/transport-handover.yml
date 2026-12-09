@@ -410,6 +410,7 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/internal/ChainBean.java
       - app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java
       - app/src/main/java/com/niefigger/hub/util/serialization/Kryos.kt
+      - app/src/main/java/com/niefigger/hub/util/serialization/DefaultValues.kt
       - app/src/main/java/com/niefigger/hub/database/ProxyEntity.kt
       - app/src/main/java/com/niefigger/hub/database/ProxyGroup.kt
       - app/src/main/java/com/niefigger/hub/database/SubscriptionBean.java

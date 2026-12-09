@@ -5,7 +5,7 @@ import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.tuic.TuicBean
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 
 class TuicSettingsActivity : ProfileSettingsActivity<TuicBean>() {
 

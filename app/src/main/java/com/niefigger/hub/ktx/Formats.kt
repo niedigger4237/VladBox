@@ -3,7 +3,6 @@ package com.niefigger.hub.ktx
 import com.niefigger.hub.util.logging.Logs
 import com.google.gson.JsonParser
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.fmt.Serializable
 import com.niefigger.hub.fmt.http.parseHttp
 import com.niefigger.hub.fmt.hysteria.parseHysteria1
 import com.niefigger.hub.fmt.hysteria.parseHysteria2
@@ -221,9 +220,4 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
     // every imported bean twice. Preserve full-line names on equal counts.
     return (if (entities.size > entitiesByLine.size) entities else entitiesByLine)
         .onEach { it.initializeDefaultValues() }
-}
-
-fun <T : Serializable> T.applyDefaultValues(): T {
-    initializeDefaultValues()
-    return this
 }

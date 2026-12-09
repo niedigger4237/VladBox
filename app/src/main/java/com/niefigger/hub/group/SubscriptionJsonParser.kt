@@ -8,6 +8,7 @@ import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.serialization.applyDefaultValues
 import org.json.JSONArray
 import org.json.JSONObject
 

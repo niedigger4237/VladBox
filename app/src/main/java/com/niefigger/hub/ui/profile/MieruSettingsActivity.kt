@@ -24,7 +24,7 @@ import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.mieru.MieruBean
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 
 class MieruSettingsActivity : ProfileSettingsActivity<MieruBean>() {
 

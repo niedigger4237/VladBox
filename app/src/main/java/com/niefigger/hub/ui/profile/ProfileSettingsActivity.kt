@@ -40,6 +40,7 @@ import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.databinding.LayoutGroupPickerItemBinding
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.serialization.applyDefaultValues
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher

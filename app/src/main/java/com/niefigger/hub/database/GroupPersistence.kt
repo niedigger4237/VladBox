@@ -1,6 +1,6 @@
 package com.niefigger.hub.database
 
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 
 /** Group persistence operations without selector, UI or scheduling side effects. */
 internal object GroupPersistence {

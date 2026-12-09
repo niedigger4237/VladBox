@@ -3,7 +3,7 @@ package com.niefigger.hub.database
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.internal.ChainBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
-import com.niefigger.hub.ktx.applyDefaultValues
+import com.niefigger.hub.util.serialization.applyDefaultValues
 
 /** One import session; the caller owns the boot fence, Room transaction and notifications. */
 internal class ImportedChainInsertion {
