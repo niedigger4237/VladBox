@@ -18,7 +18,6 @@ import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
 import com.niefigger.hub.fmt.anytls.parseAnytls
 import com.niefigger.hub.utils.JavaUtil.gson
-import com.niefigger.hub.utils.Util
 import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONException
@@ -96,10 +95,6 @@ fun JSONObject.getIntNya(name: String): Int? {
     }
 }
 
-
-fun String.decodeBase64UrlSafe(): String {
-    return String(Util.b64Decode(this))
-}
 
 // Sub
 

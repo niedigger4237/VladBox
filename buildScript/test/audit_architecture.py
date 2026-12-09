@@ -2010,6 +2010,7 @@ def verify_subscription_storage_entry(sources):
             wg = expected[wg_begin:wg_end]
             dispatch = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.fmt.wireguard.WireGuardBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.v2ray.parseV2Ray\nimport org.json.JSONArray\nimport org.json.JSONObject\nimport org.json.JSONTokener\nimport org.yaml.snakeyaml.error.YAMLException\nimport com.niefigger.hub.ktx.*\n\n/** Format dispatch shared by subscription refresh and manual profile import. */\ninternal object SubscriptionFormatParser {\n" + moved + "\n\n" + wg + "\n}\n"
             dispatch = apply_logging_wildcard_d3(dispatch, "group/SubscriptionFormatParser.kt")
+            dispatch = apply_format_base64_caller(dispatch, "group/SubscriptionFormatParser.kt")
             if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != dispatch:
                 raise SystemExit("Subscription format dispatch differs from reviewed extraction")
             expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
@@ -4426,6 +4427,7 @@ def verify_logging_wildcard_callers_d3(sources):
         expected = apply_logging_wildcard_d3(git("show", checkpoint + ":" + path), relative)
         expected = apply_network_wildcard_e1(expected, relative)
         expected = apply_network_wildcard_e2(expected, relative)
+        expected = apply_format_base64_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4477,6 +4479,8 @@ def verify_logging_final_callers_d5(sources):
     for relative in LOGGING_FINAL_D5:
         path = SOURCE + relative
         expected = apply_logging_final_d5(git("show", checkpoint + ":" + path), relative)
+        if relative == "ktx/Formats.kt":
+            expected, _ = extract_format_base64(expected)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
     stale = []
@@ -4833,6 +4837,54 @@ def report_network_helper_consumers():
     if unexpected:
         raise SystemExit("Network helper closure fence: " + "; ".join(unexpected))
     print("Network helper closure verified: 21 reviewed consumers, one unrelated member, zero legacy references")
+
+
+def apply_format_base64_caller(value, relative):
+    if relative != "group/SubscriptionFormatParser.kt":
+        return value
+    anchor = "import " + PREFIX + ".ktx.*\n"
+    if value.count(anchor) != 1:
+        raise SystemExit("Missing historical Base64 caller import anchor")
+    return value.replace(anchor, anchor + "import " + PREFIX + ".util.encoding.decodeBase64UrlSafe\n", 1)
+
+
+def extract_format_base64(value):
+    fragment = "fun String.decodeBase64UrlSafe(): String {\n    return String(Util.b64Decode(this))\n}\n"
+    old_import = "import " + PREFIX + ".utils.Util\n"
+    if value.count(fragment + "\n") != 1 or value.count(old_import) != 1:
+        raise SystemExit("Missing historical Base64 extension or import")
+    remaining = value.replace(old_import, "", 1).replace(fragment + "\n", "", 1)
+    owner = "package " + PREFIX + ".util.encoding\n\n" + old_import + "\n" + fragment
+    return remaining, owner
+
+
+def verify_format_base64_layout(sources):
+    """13.5a13b: exact isolated Base64 extraction and one caller import."""
+    checkpoint = "eccb45c8a44ce15ede52be704b97b1dac244f2f2"
+    old = SOURCE + "ktx/Formats.kt"
+    new = SOURCE + "util/encoding/Base64.kt"
+    caller = SOURCE + "group/SubscriptionFormatParser.kt"
+    remaining, owner = extract_format_base64(git("show", checkpoint + ":" + old))
+    if sources.get(old) != remaining or sources.get(new) != owner:
+        raise SystemExit("Base64 extraction changed reviewed helper or remaining Formats source")
+    if sources.get(caller) != apply_format_base64_caller(git("show", checkpoint + ":" + caller), caller.removeprefix(SOURCE)):
+        raise SystemExit("Base64 caller changed beyond reviewed import")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    if any("- " + path not in workflow for path in (old, new, caller)):
+        raise SystemExit("Missing Base64 extraction regression trigger")
+    unexpected = []
+    token = re.compile(r"\bdecodeBase64UrlSafe\b")
+    stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:FormatsKt[./])?decodeBase64UrlSafe\b")
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if not path.endswith((".kt", ".kts", ".java", ".xml", ".pro", ".aidl", ".gradle",
+                              ".properties", ".go", ".c", ".h", ".cpp", ".sh", ".json", ".txt")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if stale.search(value) or (token.search(value) and path not in (new, caller)):
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed Base64 extension references: " + ", ".join(unexpected))
+    print("Format Base64 extraction verified: exact body, one direct caller, no legacy reference")
 
 
 def report_format_helper_consumers():
@@ -5440,6 +5492,7 @@ def main():
     verify_network_wildcard_e1(sources)
     verify_network_wildcard_e2(sources)
     report_network_helper_consumers()
+    verify_format_base64_layout(sources)
     report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
