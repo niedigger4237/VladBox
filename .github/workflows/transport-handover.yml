@@ -316,7 +316,6 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootIdlePolling.kt
       - app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
-      - app/src/main/java/com/niefigger/hub/ktx/Logs.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
       - app/src/main/java/com/niefigger/hub/ktx/Formats.kt
       - app/src/main/java/com/niefigger/hub/widget/StatsBar.kt

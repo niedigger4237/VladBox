@@ -4470,7 +4470,7 @@ def verify_logging_final_callers_d5(sources):
 
 
 def report_stream_extension_consumers():
-    """Read-only candidate inventory for the remaining ktx InputStream.use(OutputStream)."""
+    """Closure inventory for the removed ktx InputStream.use(OutputStream)."""
     owner = SOURCE + "ktx/Logs.kt"
     paths = git("ls-files", "--", "app/src", "buildScript").splitlines()
     visible = []
@@ -4491,9 +4491,11 @@ def report_stream_extension_consumers():
             visible.append(path)
         # Parenthesized calls, callable references and aliased imports are candidates;
         # ordinary trailing-lambda use { } is not the OutputStream overload.
-        for i, line in enumerate(value.splitlines(), 1):
-            if re.search(r"\buse\s*\(|::\s*use\b|\bLogsKt\b|import\s+com\.niefigger\.hub\.ktx\.use\b", line):
-                calls.append((path, i, scope, line.strip()[:200]))
+        pattern = r"\buse\s*\(|::\s*use\b|\bLogsKt\b|import\s+com\.niefigger\.hub\.ktx\.use\b"
+        for match in re.finditer(pattern, value):
+            i = value.count("\n", 0, match.start()) + 1
+            snippet = value[match.start():].splitlines()[0][:200]
+            calls.append((path, i, scope, snippet))
     print("STREAM_EXTENSION_VISIBLE_FILES", len(visible))
     for path in visible:
         print("STREAM_SCOPE", path)
@@ -4503,25 +4505,32 @@ def report_stream_extension_consumers():
     print("STREAM_EXTENSION_CALL_CANDIDATES", len(calls))
     for path, line, scope, snippet in calls:
         print("STREAM_CANDIDATE", "visible" if scope else "other", f"{path}:{line}", snippet)
-    print("STREAM_INVENTORY_LIMITS: lexical candidates include other overloads, comments and strings; review actual receivers, arguments, aliased imports and JVM usage before relocation")
+    print("STREAM_INVENTORY_LIMITS: lexical candidates include other overloads, comments and strings; not Kotlin overload resolution")
+    if facade:
+        raise SystemExit("Removed stream extension has legacy facade references: " + ", ".join(facade))
+    scoped = sorted({path for path, _, scope, _ in calls if scope})
+    if scoped:
+        raise SystemExit("Review parenthesized use/callable references in former stream extension scope: " + ", ".join(scoped))
+    print("Retired stream extension verified: no legacy facade or candidate calls in former import scope")
 
 
 def verify_logging_owner_layout(sources):
-    """13.5a8a/d6: relocate the object and close the temporary alias; retain stream ABI."""
+    """13.5a8a/d6/a9b: retain the relocated logger; close the unused legacy stream file."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
     old = SOURCE + "ktx/Logs.kt"
     new = SOURCE + "util/logging/Logs.kt"
     original = git("show", checkpoint + ":" + old)
     if sources.get(new) != relocate_logging_owner(original):
         raise SystemExit("Logging owner changed beyond reviewed relocation")
-    expected_stream = "package com.niefigger.hub.ktx\n\nimport java.io.InputStream\nimport java.io.OutputStream\n\nfun InputStream.use(out: OutputStream) {\n    use { input ->\n        out.use { output ->\n            input.copyTo(output)\n        }\n    }\n}"
-    if sources.get(old) != expected_stream:
-        raise SystemExit("Retained stream helper changed or logging alias reintroduced")
+    if (ROOT / old).exists() or old in sources:
+        raise SystemExit("Retired logging/stream source reintroduced")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    for path in (old, new, SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
+    if "- " + old in workflow:
+        raise SystemExit("Retired stream source trigger remains")
+    for path in (new, SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
         if "- " + path not in workflow:
             raise SystemExit("Missing logging regression trigger: " + path)
-        if path not in (old, new):
+        if path != new:
             expected = apply_logging_java_import(git("show", checkpoint + ":" + path), path)
             if sources.get(path) != expected:
                 raise SystemExit("Java logging caller changed beyond import: " + path)
@@ -4533,7 +4542,7 @@ def verify_logging_owner_layout(sources):
                 unexpected.append(path)
     if unexpected:
         raise SystemExit("Unreviewed legacy Java logging references: " + ", ".join(unexpected))
-    print("Logging owner verified: exact object, temporary alias removed, three Java imports and retained stream helper")
+    print("Logging owner verified: exact object, temporary alias removed, three Java imports and unused stream file retired")
 
 
 def verify_diagnostic_redactor_layout(sources):
