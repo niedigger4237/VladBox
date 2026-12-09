@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.profile.testing
 
 import com.niefigger.hub.bg.proto.ActiveProfileChangedException
 import com.niefigger.hub.bg.proto.LatencyControlException

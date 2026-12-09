@@ -1,10 +1,11 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.subscription
 
 import androidx.appcompat.app.AlertDialog
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.R
 import com.niefigger.hub.database.GroupManager
 import com.niefigger.hub.database.ProxyGroup
+import com.niefigger.hub.ui.ThemedActivity
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable

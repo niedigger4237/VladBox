@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.profile.testing
 
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.socks.SOCKSBean

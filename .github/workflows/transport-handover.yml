@@ -93,9 +93,9 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardHistoryPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/recovery/RootRecoveryPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/recovery/RootRecoveryPublicationTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/GroupInterfaceAdapter.kt
-      - app/src/main/java/com/niefigger/hub/ui/GroupUiPublication.kt
-      - app/src/test/java/com/niefigger/hub/ui/GroupUiPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/subscription/GroupInterfaceAdapter.kt
+      - app/src/main/java/com/niefigger/hub/ui/subscription/GroupUiPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/subscription/GroupUiPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/preferences/MainPreferencePublication.kt
       - app/src/test/java/com/niefigger/hub/ui/preferences/MainPreferencePublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
@@ -114,10 +114,10 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt
       - app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/LegacyPingResults.kt
-      - app/src/test/java/com/niefigger/hub/ui/LegacyPingResultsTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/UrlTestBatch.kt
-      - app/src/test/java/com/niefigger/hub/ui/UrlTestBatchTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/testing/LegacyPingResults.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/testing/LegacyPingResultsTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/testing/UrlTestBatch.kt
+      - app/src/test/java/com/niefigger/hub/ui/profile/testing/UrlTestBatchTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGate.kt

@@ -66,6 +66,7 @@ import com.niefigger.hub.ui.connection.MainServicePublication
 import com.niefigger.hub.ui.preferences.MainPreferencePublication
 import com.niefigger.hub.ui.recovery.RootRecoveryPublication
 import com.niefigger.hub.ui.dashboard.DashboardHistoryPublication
+import com.niefigger.hub.ui.subscription.GroupInterfaceAdapter
 
 class MainActivity : ThemedActivity(),
     HubConnection.Callback,
