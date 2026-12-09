@@ -517,8 +517,8 @@ class MainActivity : ThemedActivity(),
         val previousSession = trafficModel.state.value.trafficSessionId
         trafficModel.updateServiceState(state, sessionId)
         binding.stats.changeState(state)
-        if (!state.connected) trafficRestoreJob?.cancel()
-        else if (previousSession != sessionId && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+        if (!state.connected) cancelDashboardHistory()
+        else if (previousSession != sessionId && historyPublication.started)
             restoreDashboardHistory()
         if (msg != null) {
             snackbar(getString(R.string.vpn_error, msg)).show()
@@ -598,19 +598,32 @@ class MainActivity : ThemedActivity(),
     private val trafficModel by lazy {
         androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.ConnectionViewModel::class.java]
     }
+    private val historyPublication = DashboardHistoryPublication()
     private var trafficRestoreJob: Job? = null
 
-    private fun restoreDashboardHistory() {
+    private fun cancelDashboardHistory() {
+        historyPublication.invalidate()
         trafficRestoreJob?.cancel()
-        val binder = connection.service ?: return
-        val sessionId = trafficModel.state.value.trafficSessionId
-        if (sessionId == 0L) return
+        trafficRestoreJob = null
+    }
+
+    private fun restoreDashboardHistory() {
+        cancelDashboardHistory()
+        val source = connection
+        if (!ownsConnection(source)) return
+        val binder = source.service ?: return
+        val state = trafficModel.state.value
+        if (!state.serviceState.connected) return
+        val sessionId = state.trafficSessionId
+        val ticket = historyPublication.begin(source, binder, sessionId) ?: return
         trafficRestoreJob = lifecycleScope.launch {
             val packed = withContext(Dispatchers.IO) {
                 try { binder.getDashboardTrafficHistory(sessionId) }
                 catch (_: RemoteException) { null }
             } ?: return@launch
-            if (connection.service === binder && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            val latestState = trafficModel.state.value
+            if (ownsConnection(source) && historyPublication.consume(ticket, connection,
+                    connection.service, latestState.trafficSessionId, latestState.serviceState.connected)) {
                 trafficModel.restoreTrafficHistory(sessionId, packed)
                 val current = trafficModel.state.value
                 if (current.trafficSessionId == sessionId) {
@@ -633,6 +646,7 @@ class MainActivity : ThemedActivity(),
         val source = connection
         if (!ownsConnection(source) || source.service !== service) return
         val ticket = servicePublication.begin(source) ?: return
+        cancelDashboardHistory()
         serviceSnapshotJob?.cancel()
         serviceSnapshotJob = lifecycleScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
@@ -643,8 +657,15 @@ class MainActivity : ThemedActivity(),
             val sessionId = snapshot.getOrNull(1) ?: return@launch
             val at = snapshot.getOrNull(2) ?: return@launch
             if (!ownsConnection(source) || !servicePublication.accepts(source, ticket) ||
-                !source.noteStateSnapshot(service, at)) return@launch
+                source.service !== service) return@launch
+            if (!source.noteStateSnapshot(service, at)) {
+                // A newer live state won; use its current session for history restoration.
+                restoreDashboardHistory()
+                return@launch
+            }
+            val previousSession = trafficModel.state.value.trafficSessionId
             changeState(state, sessionId = sessionId)
+            if (state.connected && previousSession == sessionId) restoreDashboardHistory()
             refreshSelectorSelection(DataStore.selectedProxy)
             if (state == BaseService.State.Stopped) checkDetachedRootSession()
         }
@@ -660,7 +681,7 @@ class MainActivity : ThemedActivity(),
         if (serviceConnectionClosed || isDestroyed || isFinishing) return
         servicePublication.close()
         serviceSnapshotJob?.cancel()
-        trafficRestoreJob?.cancel()
+        cancelDashboardHistory()
         val previous = connection
         previous.disconnect(this)
         connection = HubConnection(
@@ -782,6 +803,7 @@ class MainActivity : ThemedActivity(),
         foregroundConnection = true
         connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
+        historyPublication.start()
         restoreDashboardHistory()
         // The Room-backed preference may have changed in the service process
         // while this activity was stopped; a local preference listener is insufficient.
@@ -792,7 +814,8 @@ class MainActivity : ThemedActivity(),
         rootRecoveryJob?.cancel()
         rootRecoveryDialog?.dismiss()
         rootRecoveryDialog = null
-        trafficRestoreJob?.cancel()
+        historyPublication.stop()
+        cancelDashboardHistory()
         foregroundConnection = false
         connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
@@ -804,7 +827,8 @@ class MainActivity : ThemedActivity(),
         serviceConnectionClosed = true
         servicePublication.close()
         serviceSnapshotJob?.cancel()
-        trafficRestoreJob?.cancel()
+        historyPublication.stop()
+        cancelDashboardHistory()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)

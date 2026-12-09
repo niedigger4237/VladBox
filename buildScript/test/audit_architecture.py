@@ -3393,6 +3393,26 @@ def reconstruct_main_service_publication(expected, sources):
     return expected
 
 
+def reconstruct_dashboard_history_publication(expected, sources):
+    for old, new in (
+        ("        if (!state.connected) trafficRestoreJob?.cancel()\n        else if (previousSession != sessionId && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))\n            restoreDashboardHistory()", "        if (!state.connected) cancelDashboardHistory()\n        else if (previousSession != sessionId && historyPublication.started)\n            restoreDashboardHistory()"),
+        ("    private var trafficRestoreJob: Job? = null\n\n    private fun restoreDashboardHistory() {\n        trafficRestoreJob?.cancel()\n        val binder = connection.service ?: return\n        val sessionId = trafficModel.state.value.trafficSessionId\n        if (sessionId == 0L) return\n        trafficRestoreJob = lifecycleScope.launch {", "    private val historyPublication = DashboardHistoryPublication()\n    private var trafficRestoreJob: Job? = null\n\n    private fun cancelDashboardHistory() {\n        historyPublication.invalidate()\n        trafficRestoreJob?.cancel()\n        trafficRestoreJob = null\n    }\n\n    private fun restoreDashboardHistory() {\n        cancelDashboardHistory()\n        val source = connection\n        if (!ownsConnection(source)) return\n        val binder = source.service ?: return\n        val state = trafficModel.state.value\n        if (!state.serviceState.connected) return\n        val sessionId = state.trafficSessionId\n        val ticket = historyPublication.begin(source, binder, sessionId) ?: return\n        trafficRestoreJob = lifecycleScope.launch {"),
+        ("            if (connection.service === binder && lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {\n                trafficModel.restoreTrafficHistory(sessionId, packed)", "            val latestState = trafficModel.state.value\n            if (ownsConnection(source) && historyPublication.consume(ticket, connection,\n                    connection.service, latestState.trafficSessionId, latestState.serviceState.connected)) {\n                trafficModel.restoreTrafficHistory(sessionId, packed)"),
+        ("        val ticket = servicePublication.begin(source) ?: return\n        serviceSnapshotJob?.cancel()", "        val ticket = servicePublication.begin(source) ?: return\n        cancelDashboardHistory()\n        serviceSnapshotJob?.cancel()"),
+        ("            if (!ownsConnection(source) || !servicePublication.accepts(source, ticket) ||\n                !source.noteStateSnapshot(service, at)) return@launch\n            changeState(state, sessionId = sessionId)", "            if (!ownsConnection(source) || !servicePublication.accepts(source, ticket) ||\n                source.service !== service) return@launch\n            if (!source.noteStateSnapshot(service, at)) {\n                // A newer live state won; use its current session for history restoration.\n                restoreDashboardHistory()\n                return@launch\n            }\n            val previousSession = trafficModel.state.value.trafficSessionId\n            changeState(state, sessionId = sessionId)\n            if (state.connected && previousSession == sessionId) restoreDashboardHistory()"),
+        ("        servicePublication.close()\n        serviceSnapshotJob?.cancel()\n        trafficRestoreJob?.cancel()\n        val previous = connection", "        servicePublication.close()\n        serviceSnapshotJob?.cancel()\n        cancelDashboardHistory()\n        val previous = connection"),
+        ("        super.onStart()\n        restoreDashboardHistory()\n        // The Room-backed preference", "        super.onStart()\n        historyPublication.start()\n        restoreDashboardHistory()\n        // The Room-backed preference"),
+        ("        rootRecoveryDialog = null\n        trafficRestoreJob?.cancel()\n        foregroundConnection = false", "        rootRecoveryDialog = null\n        historyPublication.stop()\n        cancelDashboardHistory()\n        foregroundConnection = false"),
+        ("        servicePublication.close()\n        serviceSnapshotJob?.cancel()\n        trafficRestoreJob?.cancel()\n        super.onDestroy()", "        servicePublication.close()\n        serviceSnapshotJob?.cancel()\n        historyPublication.stop()\n        cancelDashboardHistory()\n        super.onDestroy()"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing Dashboard history publication anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/DashboardHistoryPublication.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread permission for a visible Activity to restore one traffic history snapshot. */\ninternal class DashboardHistoryPublication {\n    class Ticket internal constructor(\n        internal val source: Any,\n        internal val binder: Any,\n        internal val session: Long,\n    )\n\n    var started = false\n        private set\n    private var pending: Ticket? = null\n\n    fun start() {\n        started = true\n        pending = null\n    }\n\n    fun stop() {\n        started = false\n        pending = null\n    }\n\n    fun invalidate() {\n        pending = null\n    }\n\n    fun begin(source: Any, binder: Any, session: Long): Ticket? {\n        if (!started || session <= 0L) return null\n        return Ticket(source, binder, session).also { pending = it }\n    }\n\n    fun consume(ticket: Ticket, source: Any, binder: Any?, session: Long, connected: Boolean): Boolean {\n        if (pending !== ticket) return false\n        pending = null\n        return started && connected && ticket.source === source &&\n            ticket.binder === binder && ticket.session == session\n    }\n}\n":
+        raise SystemExit("Dashboard history publication differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3429,6 +3449,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_main_import_resume_owner(expected)
             expected = reconstruct_main_import_result_publication(expected, sources)
             expected = reconstruct_main_service_publication(expected, sources)
+            expected = reconstruct_dashboard_history_publication(expected, sources)
         elif relative == "ui/compose/HubDrawer.kt":
             old = "onClick = { if (id == selected) drawer.closeDrawers() else activity.displayFragmentWithId(id) }"
             if expected.count(old) != 1:
@@ -3515,7 +3536,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt", "app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainImportResultPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportResultPublicationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/MainServicePublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainServicePublicationTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/MainServicePublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainServicePublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/DashboardHistoryPublication.kt", "app/src/test/java/com/niefigger/hub/ui/DashboardHistoryPublicationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)
