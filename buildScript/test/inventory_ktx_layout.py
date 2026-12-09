@@ -27,6 +27,12 @@ CANDIDATES = {
     "Kryos.kt": ("byteBuffer", "readStringList", "readStringSet", "writeStringList", "marshall", "unmarshall", "KryosKt"),
     "Logs.kt": ("Logs", "LogsKt"),
     "Preferences.kt": ("PreferenceProxy", "stringToInt", "stringToIntIfExists", "stringToLong", "PreferencesKt"),
+    "Utils.kt": ("blankAsNull", "forEachTry", "readableMessage", "useCancellable", "parsePort",
+                 "broadcastReceiver", "listenForPackageChanges", "resolveResourceId", "parseNumericAddress",
+                 "showAllowingStateLoss", "pathSafe", "urlSafe", "unUrlSafe", "shortAnimTime",
+                 "crossFadeFrom", "startFilesForResult", "needReload", "needRestart", "triggerFullRestart",
+                 "getColour", "getColorAttr", "isExpert", "isOss", "isPlay", "isPreview",
+                 "tryResume", "tryResumeWithException", "UtilsKt"),
 }
 CANDIDATES = {name: names for name, names in CANDIDATES.items() if SOURCE + name in FILES}
 TEXT_SUFFIXES = {".kt", ".kts", ".java", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".gradle", ".pro", ".properties", ".go", ".c", ".h", ".cpp", ".md", ".txt", ".json", ".toml", ".cfg", ".cmake", ".rules"}
@@ -36,6 +42,8 @@ imports = defaultdict(list)
 references = defaultdict(list)
 coroutine_symbols = defaultdict(set)
 paths = defaultdict(list)
+utils_scope = defaultdict(list)
+utils_ambiguous = re.compile(r"\b(?:app|fileDescriptor|int|remove|scrollTo|snackbar|getValue|setValue|by)\b")
 for path in sorted(p for p in TRACKED if p):
     file = ROOT / path
     if path == "buildScript/test/inventory_ktx_layout.py" or not file.is_file() or file.is_symlink():
@@ -47,10 +55,20 @@ for path in sorted(p for p in TRACKED if p):
     except UnicodeDecodeError:
         print("Non-UTF-8 tracked text candidate:", path)
         continue
+    utils_scope_visible = (
+        "Utils.kt" in CANDIDATES and path != SOURCE + "Utils.kt"
+        and file.suffix in (".kt", ".kts", ".java")
+        and any(IMPORT.match(line) or line.strip() == "package " + PACKAGE
+                for line in content.splitlines())
+    )
     for number, line in enumerate(content.splitlines(), 1):
         match = IMPORT.match(line)
         if match:
             imports[match.group().strip()].append(f"{path}:{number}")
+        if utils_scope_visible and not line.lstrip().startswith(("import ", "package ", "//", "*")):
+            names = sorted(set(utils_ambiguous.findall(line)))
+            if names:
+                utils_scope[path].append(f"{number} ({', '.join(names)})")
         if path.endswith((".kt", ".java", ".kts")) and "Asyncs.kt" in CANDIDATES and path not in (SOURCE + "Asyncs.kt", "app/src/main/java/com/niefigger/hub/util/coroutines/Asyncs.kt"):
             for symbol in CANDIDATES["Asyncs.kt"]:
                 if re.search(r"(?<![\w$])" + re.escape(symbol) + r"(?![\w$])", line):
@@ -80,6 +98,10 @@ for name in CANDIDATES:
 print("\nCoroutine candidate symbols by caller (review before import migration):")
 for path, symbols in sorted(coroutine_symbols.items()):
     print(path + ": " + ", ".join(sorted(symbols)))
+if "Utils.kt" in CANDIDATES:
+    print("\nUtils member/delegate candidates in legacy scope (review receiver and delegate types):")
+    for path, locations in sorted(utils_scope.items()):
+        print(path + ": " + ", ".join(locations))
 print("\nPath and JVM facade references:")
 for path in FILES:
     name = Path(path).name

@@ -1429,3 +1429,11 @@ Architecture 48429371462, Transport 48429371480 and NF-Core 48429371463 passed a
 ### 13.5a13e Move profile link parsing and retire Formats.kt
 
 Architecture 48429857061, Transport 48429857193 and NF-Core 48429856969 passed at 362f6e2e. Move parseProxies and SubscriptionFoundException to fmt/importing/ProfileLinkParser.kt. The parser is shared by subscription format dispatch and direct profile-link import from MainActivity. Preserve URL handling, list selection, bean default initialization, subscription link payloads and exception handling. Update four production callers and three test imports. The last declarations move together, so the same commit removes Formats.kt and replaces its Transport trigger. The historical Base64, defaults, JSON and logging comparisons still check the exact remaining parser. Audit tracked sources for references to the retired source path and JVM facade.
+
+### 13.5a13f Signed Preview checkpoint
+
+Architecture 48430293521, Transport 48430293533 and NF-Core 48430293513 passed at 456ffb04. Manual Preview Build 48430807678 passed at the same SHA with JVM regression tests, arm64 APK assembly, NF-Core payload comparison and apksigner verification. GitHub Actions uploaded APK artifact 16346773151 and JVM reports 16347523633.
+
+### 13.5a14a Audit the remaining Utils.kt
+
+Inventory all declarations, explicit and aliased imports, 30 wildcard imports, same-package visibility, JVM facade candidates and build paths. Review ambiguous member names against receiver types. The socket descriptor candidates use ParcelFileDescriptor members, the integer candidates use buffer or preference APIs and the Compose state delegates use Compose operators. GroupUpdater delegates its progress property to AtomicInteger and uses the legacy getValue/setValue pair. The settings preference removal, fragment snackbar, RecyclerView scrolling and dialog helpers have distinct Android receivers. No tracked consumer of the UtilsKt facade was identified. Preserve the unused overloads and helpers during relocation. Correct the standalone redaction experiment's stale import and command path. The experiment passed 36 redaction cases and its preservation checks.
