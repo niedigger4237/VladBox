@@ -3119,7 +3119,7 @@ def reconstruct_assets_admission(expected, sources):
     if len(re.findall(r"\bloading\b", expected)) != 9:
         raise SystemExit("Assets loading reference inventory changed")
     expected = re.sub(r"\bloading\b", "operations.busy", expected)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread screen admission only; BackupAssets still owns storage locks and revision tickets. */\ninternal class AssetOperationAdmission {\n    class Ticket internal constructor(internal val fileName: String?)\n    private var exclusive: Ticket? = null\n    private val files = mutableMapOf<String, Ticket>()\n\n    val busy: Boolean get() = exclusive != null || files.isNotEmpty()\n    val exclusiveActive: Boolean get() = exclusive != null\n\n    fun isUpdating(name: String): Boolean = name in files\n\n    fun beginExclusive(): Ticket? {\n        if (busy) return null\n        return Ticket(null).also { exclusive = it }\n    }\n\n    fun beginFile(name: String): Ticket? {\n        if (exclusive != null || name in files) return null\n        return Ticket(name).also { files[name] = it }\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        val name = ticket.fileName\n        if (name == null) {\n            if (exclusive !== ticket) return false\n            exclusive = null\n        } else {\n            if (files[name] !== ticket) return false\n            files.remove(name)\n        }\n        return true\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/assets/AssetOperationAdmission.kt") != "package com.niefigger.hub.ui.assets\n\n/** Main-thread screen admission only; BackupAssets still owns storage locks and revision tickets. */\ninternal class AssetOperationAdmission {\n    class Ticket internal constructor(internal val fileName: String?)\n    private var exclusive: Ticket? = null\n    private val files = mutableMapOf<String, Ticket>()\n\n    val busy: Boolean get() = exclusive != null || files.isNotEmpty()\n    val exclusiveActive: Boolean get() = exclusive != null\n\n    fun isUpdating(name: String): Boolean = name in files\n\n    fun beginExclusive(): Ticket? {\n        if (busy) return null\n        return Ticket(null).also { exclusive = it }\n    }\n\n    fun beginFile(name: String): Ticket? {\n        if (exclusive != null || name in files) return null\n        return Ticket(name).also { files[name] = it }\n    }\n\n    fun finish(ticket: Ticket): Boolean {\n        val name = ticket.fileName\n        if (name == null) {\n            if (exclusive !== ticket) return false\n            exclusive = null\n        } else {\n            if (files[name] !== ticket) return false\n            files.remove(name)\n        }\n        return true\n    }\n}\n":
         raise SystemExit("Assets operation admission differs from reviewed implementation")
     return expected
 
@@ -3141,7 +3141,7 @@ def reconstruct_assets_publication(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical Assets publication anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt") != "package com.niefigger.hub.ui\n\n/** Latest requested list wins; destroyed screens never publish a result. */\ninternal class AssetListPublication {\n    private var generation = 0L\n    private var closed = false\n\n    fun begin(): Long = ++generation\n\n    fun canPublish(id: Long): Boolean = !closed && id == generation\n\n    fun close() {\n        closed = true\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt") != "package com.niefigger.hub.ui.assets\n\n/** Latest requested list wins; destroyed screens never publish a result. */\ninternal class AssetListPublication {\n    private var generation = 0L\n    private var closed = false\n\n    fun begin(): Long = ++generation\n\n    fun canPublish(id: Long): Boolean = !closed && id == generation\n\n    fun close() {\n        closed = true\n    }\n}\n":
         raise SystemExit("Assets publication differs from reviewed implementation")
     return expected
 
@@ -3591,6 +3591,32 @@ def verify_dashboard_presentation_layout():
     print("Dashboard presentation layout verified: eight sources and three test files; tested bodies unchanged")
 
 
+def verify_assets_file_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt", "app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt", "app/src/test/java/com/niefigger/hub/ui/assets/AssetListPublicationTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt", "app/src/main/java/com/niefigger/hub/ui/assets/AssetOperationAdmission.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt", "app/src/test/java/com/niefigger/hub/ui/assets/AssetOperationAdmissionTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/OnlineSrsPicker.kt", "app/src/main/java/com/niefigger/hub/ui/assets/OnlineSrsPicker.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old Assets policy/picker path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.assets\n", 1)
+        if old.endswith("/OnlineSrsPicker.kt"):
+            expected = expected.replace("import com.niefigger.hub.fmt.SrsSourcePolicy\n", "import com.niefigger.hub.fmt.SrsSourcePolicy\nimport com.niefigger.hub.ui.ThemedActivity\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Assets relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Assets relocation trigger differs: " + new)
+    route = "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt"
+    expected = git("show", checkpoint + ":" + route).replace("import com.niefigger.hub.ui.EditConfigPreference\n", "import com.niefigger.hub.ui.EditConfigPreference\nimport com.niefigger.hub.ui.assets.OnlineSrsPicker\n", 1)
+    if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
+        raise SystemExit("Route settings SRS picker consumer changed beyond import")
+    print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3677,6 +3703,10 @@ def verify_ui_entry_checkpoint(sources):
         elif relative == "ui/AssetsActivity.kt":
             expected = reconstruct_assets_admission(expected, sources)
             expected = reconstruct_assets_publication(expected, sources)
+            anchor = "import com.niefigger.hub.fmt.SrsCoreValidation\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing AssetsActivity imports anchor")
+            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.assets.AssetListPublication\nimport com.niefigger.hub.ui.assets.AssetOperationAdmission\nimport com.niefigger.hub.ui.assets.OnlineSrsPicker\n", 1)
         elif relative == "ui/DnsRulesActivity.kt":
             expected = reconstruct_dns_rule_editor(expected, sources)
             expected = reconstruct_dns_rule_session(expected, sources)
@@ -3726,8 +3756,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/profile/CustomConfigEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardFileEditState.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardFileEditStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt", "app/src/test/java/com/niefigger/hub/ui/profile/WireGuardEditorBindingsTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt", "app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/assets/AssetOperationAdmission.kt", "app/src/test/java/com/niefigger/hub/ui/assets/AssetOperationAdmissionTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt", "app/src/test/java/com/niefigger/hub/ui/assets/AssetListPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt", "app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorSession.kt", "app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorSessionTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt",
@@ -3865,6 +3895,7 @@ def main():
     verify_main_activity_file_layout()
     verify_dashboard_policy_layout()
     verify_dashboard_presentation_layout()
+    verify_assets_file_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])

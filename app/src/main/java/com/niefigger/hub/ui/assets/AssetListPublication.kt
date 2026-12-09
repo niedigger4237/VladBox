@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.assets
 
 /** Latest requested list wins; destroyed screens never publish a result. */
 internal class AssetListPublication {

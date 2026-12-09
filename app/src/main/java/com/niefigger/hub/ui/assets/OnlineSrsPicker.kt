@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.assets
 
 import android.text.Editable
 import android.text.TextWatcher
@@ -14,6 +14,7 @@ import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.database.BackupAssets
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.SrsSourcePolicy
+import com.niefigger.hub.ui.ThemedActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

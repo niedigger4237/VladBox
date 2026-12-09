@@ -505,7 +505,7 @@ def verify_application_identity():
         path + "fmt/SrsSourcePolicy.kt",
         path + "plugin/Plugins.kt",
         path + "ui/AssetsActivity.kt",
-        path + "ui/OnlineSrsPicker.kt",
+        path + "ui/assets/OnlineSrsPicker.kt",
         "app/src/test/java/com/niefigger/hub/fmt/SrsMetadataTest.kt",
         "app/src/test/java/com/niefigger/hub/fmt/SrsSourcePolicyTest.kt",
     }
@@ -521,7 +521,8 @@ def verify_application_identity():
         residual = [line for line in content.splitlines() if re.search(r"\bSagerNet\b", line)]
         if residual:
             require(source in allowed, "Unexpected retained Application token: " + source)
-            original_lines = git("show", previous_ref + ":" + source).splitlines()
+            historical_source = path + "ui/OnlineSrsPicker.kt" if source == path + "ui/assets/OnlineSrsPicker.kt" else source
+            original_lines = git("show", previous_ref + ":" + historical_source).splitlines()
             expected_lines = [line for line in original_lines if re.search(r"\bSagerNet\b", line)
                               and line in residual]
             require(residual == expected_lines, "Reviewed external label changed: " + source)

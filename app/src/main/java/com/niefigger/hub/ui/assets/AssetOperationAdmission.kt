@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.assets
 
 /** Main-thread screen admission only; BackupAssets still owns storage locks and revision tickets. */
 internal class AssetOperationAdmission {

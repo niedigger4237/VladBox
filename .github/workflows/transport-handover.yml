@@ -166,10 +166,12 @@ on:
       - app/src/test/java/com/niefigger/hub/database/RouteRuleResetTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/AssetsActivity.kt
-      - app/src/main/java/com/niefigger/hub/ui/AssetOperationAdmission.kt
-      - app/src/test/java/com/niefigger/hub/ui/AssetOperationAdmissionTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/AssetListPublication.kt
-      - app/src/test/java/com/niefigger/hub/ui/AssetListPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/assets/OnlineSrsPicker.kt
+      - app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/assets/AssetOperationAdmission.kt
+      - app/src/test/java/com/niefigger/hub/ui/assets/AssetOperationAdmissionTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/assets/AssetListPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt
       - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorStateTest.kt
