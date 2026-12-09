@@ -82,6 +82,9 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt
       - app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt
+      - app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt
+      - app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DashboardFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt

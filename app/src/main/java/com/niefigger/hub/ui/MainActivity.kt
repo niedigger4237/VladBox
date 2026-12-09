@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -68,6 +69,13 @@ class MainActivity : ThemedActivity(),
     val drawerSelection get() = drawerModel.selection
     val drawerTrafficVisible get() = drawerModel.trafficVisible
     private val navigationPublication = MainNavigationPublication()
+    private val importInbox by lazy {
+        androidx.lifecycle.ViewModelProvider(this)[MainImportViewModel::class.java].inbox
+    }
+    private val importOwner = Any()
+    private var importResumed = false
+    private var importJob: Job? = null
+    private var importDialog: androidx.appcompat.app.AlertDialog? = null
 
     // Old tasks can contain historical Fragment and Parcelable class names.
     // Reject only incompatible transient UI state, never persistent data.
@@ -129,8 +137,8 @@ class MainActivity : ThemedActivity(),
         DataStore.configurationStore.registerChangeListener(this)
         GroupManager.userInterface = GroupInterfaceAdapter(this)
 
-        if (intent?.action == Intent.ACTION_VIEW) {
-            onNewIntent(intent)
+        if (importInbox.admitInitial(restoredState?.getBoolean("hub_initial_import_handled", false) == true)) {
+            intent?.takeIf { it.action == Intent.ACTION_VIEW }?.data?.let(::enqueueIntentImport)
         }
 
         refreshNavMenu(DataStore.enableClashAPI)
@@ -158,6 +166,7 @@ class MainActivity : ThemedActivity(),
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("hub_ui_state_schema", 1)
+        outState.putBoolean("hub_initial_import_handled", importInbox.initialHandled)
         super.onSaveInstanceState(outState)
         val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         outState.putInt("hub_drawer_selection", destinationId(displayed) ?: drawerSelection.value)
@@ -178,16 +187,19 @@ class MainActivity : ThemedActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        intent.data?.let(::enqueueIntentImport)
+    }
 
-        val uri = intent.data ?: return
+    private fun enqueueIntentImport(uri: Uri) {
+        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash")
+            MainImportInbox.Kind.SUBSCRIPTION else MainImportInbox.Kind.PROFILE
+        enqueueImport(uri, kind)
+    }
 
-        runOnDefaultDispatcher {
-            if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash") {
-                importSubscription(uri)
-            } else {
-                importProfile(uri)
-            }
-        }
+    private fun enqueueImport(uri: Uri, kind: MainImportInbox.Kind) {
+        if (isFinishing || isDestroyed) return
+        importInbox.offer(uri.toString(), kind)
+        pumpImports()
     }
 
     fun urlTest(): Int {
@@ -197,121 +209,148 @@ class MainActivity : ThemedActivity(),
         return connection.service!!.urlTest()
     }
 
-    suspend fun importSubscription(uri: Uri) {
-        val group: ProxyGroup
+    suspend fun importSubscription(uri: Uri) = onMainDispatcher {
+        enqueueImport(uri, MainImportInbox.Kind.SUBSCRIPTION)
+    }
 
-        val url = uri.getQueryParameter("url")
-        if (!url.isNullOrBlank()) {
-            group = ProxyGroup(type = GroupType.SUBSCRIPTION)
-            val subscription = SubscriptionBean()
-            group.subscription = subscription
+    suspend fun importProfile(uri: Uri) = onMainDispatcher {
+        enqueueImport(uri, MainImportInbox.Kind.PROFILE)
+    }
 
-            // cleartext format
-            subscription.link = url
-            group.name = uri.getQueryParameter("name")
-        } else {
-            val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return
+    private class PreparedImport(
+        val title: Int,
+        val message: String,
+        val subscription: Boolean = false,
+        val count: Int? = null,
+        val apply: suspend () -> Unit,
+    )
+
+    private fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
+        val uri = Uri.parse(request.uri)
+        if (request.kind == MainImportInbox.Kind.SUBSCRIPTION) {
+            val url = uri.getQueryParameter("url")
+            val group = if (!url.isNullOrBlank()) {
+                ProxyGroup(type = GroupType.SUBSCRIPTION).also {
+                    it.subscription = SubscriptionBean().apply { link = url }
+                    it.name = uri.getQueryParameter("name")
+                }
+            } else {
+                val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return null
+                com.niefigger.hub.fmt.parseUniversalSubscription(data)
+            }
+            val name = group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
+                ?: group.subscription?.token
+            if (name.isNullOrBlank()) return null
+            group.name = group.name.takeIf { !it.isNullOrBlank() }
+                ?: ("Subscription #" + System.currentTimeMillis())
+            return PreparedImport(R.string.subscription_import,
+                getString(R.string.subscription_import_message, name), subscription = true) {
+                GroupManager.createGroup(group)
+                GroupUpdater.startUpdate(group, true)
+            }
+        }
+        if (uri.scheme == "sn" && uri.host == "bundle") {
+            val bundle = com.niefigger.hub.fmt.PortableChainBundle.parse(uri.toString())
+            val count = bundle.beans.size + bundle.chains.size
+            return PreparedImport(R.string.profile_import,
+                resources.getQuantityString(R.plurals.added, count, count), count = count) {
+                ProfileManager.createImportedChains(DataStore.selectedGroupForImport(), bundle.beans, bundle.chains)
+            }
+        }
+        val profile = parseProxies(uri.toString()).getOrNull(0) ?: error(getString(R.string.no_proxies_found))
+        return PreparedImport(R.string.profile_import,
+            getString(R.string.profile_import_message, profile.displayName()), count = 1) {
+            ProfileManager.createProfile(DataStore.selectedGroupForImport(), profile)
+        }
+    }
+
+    private fun canPresentImport(): Boolean =
+        importResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && canNavigate()
+
+    private fun pumpImports() {
+        if (!canPresentImport() || importDialog != null) return
+        val request = importInbox.claim(importOwner) ?: return
+        importJob = lifecycleScope.launch {
             try {
-                group = com.niefigger.hub.fmt.parseUniversalSubscription(data)
+                val prepared = withContext(Dispatchers.Default) { prepareImport(request) }
+                if (!canPresentImport() || !importInbox.owns(importOwner, request)) return@launch
+                if (prepared == null) {
+                    importInbox.complete(importOwner, request)
+                    pumpImports()
+                } else {
+                    if (prepared.subscription) displayFragmentWithId(R.id.nav_group)
+                    val dialog = MaterialAlertDialogBuilder(this@MainActivity)
+                        .setTitle(prepared.title)
+                        .setMessage(prepared.message)
+                        .setPositiveButton(R.string.yes) { _, _ ->
+                            if (canPresentImport() && importInbox.complete(importOwner, request))
+                                applyConfirmedImport(prepared)
+                        }
+                        .setNegativeButton(android.R.string.cancel, null)
+                        .create()
+                    showImportDialog(request, dialog)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (canPresentImport() && importInbox.owns(importOwner, request)) {
+                    val dialog = MaterialAlertDialogBuilder(this@MainActivity)
+                        .setMessage(e.readableMessage)
+                        .setPositiveButton(android.R.string.ok, null)
+                        .create()
+                    showImportDialog(request, dialog)
+                }
+            } finally {
+                if (!canPresentImport() && importInbox.owns(importOwner, request)) importInbox.release(importOwner)
+            }
+        }
+    }
+
+    private fun showImportDialog(request: MainImportInbox.Request, dialog: androidx.appcompat.app.AlertDialog) {
+        importDialog = dialog
+        dialog.setOnDismissListener {
+            if (importDialog === dialog) {
+                importDialog = null
+                if (importInbox.owns(importOwner, request)) {
+                    if (canPresentImport()) importInbox.complete(importOwner, request)
+                    else importInbox.release(importOwner)
+                }
+                pumpImports()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun applyConfirmedImport(prepared: PreparedImport) {
+        // Confirmed storage work keeps its existing non-Activity-scoped lifetime.
+        runOnDefaultDispatcher {
+            try {
+                prepared.apply()
+                val count = prepared.count
+                if (count != null) onMainDispatcher {
+                    if (canPresentImport()) {
+                        displayFragmentWithId(R.id.nav_configuration)
+                        snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 onMainDispatcher {
-                    alert(e.readableMessage).show()
+                    if (canPresentImport()) alert(e.readableMessage).show()
                 }
-                return
             }
         }
-
-        val name = group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
-        ?: group.subscription?.token
-        if (name.isNullOrBlank()) return
-
-        group.name = group.name.takeIf { !it.isNullOrBlank() }
-            ?: ("Subscription #" + System.currentTimeMillis())
-
-        onMainDispatcher {
-
-            displayFragmentWithId(R.id.nav_group)
-
-            MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.subscription_import)
-                .setMessage(getString(R.string.subscription_import_message, name))
-                .setPositiveButton(R.string.yes) { _, _ ->
-                    runOnDefaultDispatcher {
-                        finishImportSubscription(group)
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-
-        }
-
     }
 
-    private suspend fun finishImportSubscription(subscription: ProxyGroup) {
-        GroupManager.createGroup(subscription)
-        GroupUpdater.startUpdate(subscription, true)
-    }
-
-    suspend fun importProfile(uri: Uri) {
-        if (uri.scheme == "sn" && uri.host == "bundle") {
-            val bundle = try {
-                com.niefigger.hub.fmt.PortableChainBundle.parse(uri.toString())
-            } catch (e: Exception) {
-                onMainDispatcher { alert(e.readableMessage).show() }
-                return
-            }
-            val count = bundle.beans.size + bundle.chains.size
-            onMainDispatcher {
-                MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.profile_import)
-                    .setMessage(resources.getQuantityString(R.plurals.added, count, count))
-                    .setPositiveButton(R.string.yes) { _, _ ->
-                        runOnDefaultDispatcher {
-                            try {
-                                ProfileManager.createImportedChains(DataStore.selectedGroupForImport(), bundle.beans, bundle.chains)
-                                onMainDispatcher {
-                                    displayFragmentWithId(R.id.nav_configuration)
-                                    snackbar(resources.getQuantityString(R.plurals.added, count, count)).show()
-                                }
-                            } catch (e: Exception) {
-                                onMainDispatcher { alert(e.readableMessage).show() }
-                            }
-                        }
-                    }.setNegativeButton(android.R.string.cancel, null).show()
-            }
-            return
-        }
-        val profile = try {
-            parseProxies(uri.toString()).getOrNull(0) ?: error(getString(R.string.no_proxies_found))
-        } catch (e: Exception) {
-            onMainDispatcher {
-                alert(e.readableMessage).show()
-            }
-            return
-        }
-
-        onMainDispatcher {
-            MaterialAlertDialogBuilder(this@MainActivity).setTitle(R.string.profile_import)
-                .setMessage(getString(R.string.profile_import_message, profile.displayName()))
-                .setPositiveButton(R.string.yes) { _, _ ->
-                    runOnDefaultDispatcher {
-                        finishImportProfile(profile)
-                    }
-                }
-                .setNegativeButton(android.R.string.cancel, null)
-                .show()
-        }
-
-    }
-
-    private suspend fun finishImportProfile(profile: AbstractBean) {
-        val targetId = DataStore.selectedGroupForImport()
-
-        ProfileManager.createProfile(targetId, profile)
-
-        onMainDispatcher {
-            displayFragmentWithId(R.id.nav_configuration)
-
-            snackbar(resources.getQuantityString(R.plurals.added, 1, 1)).show()
-        }
+    private fun releaseImports() {
+        importResumed = false
+        importInbox.release(importOwner)
+        importJob?.cancel()
+        importJob = null
+        val previous = importDialog
+        importDialog = null
+        previous?.dismiss()
     }
 
     override fun missingPlugin(profileName: String, pluginName: String) {
@@ -651,6 +690,17 @@ class MainActivity : ThemedActivity(),
         checkDetachedRootSession()
     }
 
+    override fun onPostResume() {
+        super.onPostResume()
+        importResumed = true
+        pumpImports()
+    }
+
+    override fun onPause() {
+        releaseImports()
+        super.onPause()
+    }
+
     override fun onStart() {
         connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
@@ -670,6 +720,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        releaseImports()
         navigationPublication.close()
         serviceSnapshotJob?.cancel()
         super.onDestroy()
