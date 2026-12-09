@@ -1981,6 +1981,7 @@ def verify_subscription_storage_entry(sources):
             cipher_end = expected.index("\n\n    fun parseWireGuard", cipher_begin)
             cipher = expected[cipher_begin:cipher_end]
             clash = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.R\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.http.HttpBean\nimport com.niefigger.hub.fmt.hysteria.HysteriaBean\nimport com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\nimport com.niefigger.hub.fmt.socks.SOCKSBean\nimport com.niefigger.hub.fmt.trojan.TrojanBean\nimport com.niefigger.hub.fmt.tuic.TuicBean\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\nimport com.niefigger.hub.fmt.v2ray.VMessBean\nimport com.niefigger.hub.fmt.v2ray.isTLS\nimport com.niefigger.hub.fmt.v2ray.setTLS\nimport com.niefigger.hub.fmt.anytls.AnyTLSBean\nimport org.yaml.snakeyaml.TypeDescription\nimport org.yaml.snakeyaml.Yaml\nimport com.niefigger.hub.ktx.*\n\n/** Decode Clash YAML into the caller's existing list; format fallback stays in RawUpdater. */\ninternal object SubscriptionClashParser {\n    @Suppress(\"UNCHECKED_CAST\")\n    fun parse(text: String, proxies: MutableList<AbstractBean>): List<AbstractBean> {\n" + moved + "\n    }\n\n" + cipher + "\n}\n"
+            clash = apply_network_wildcard_e2(clash, "group/SubscriptionClashParser.kt")
             if sources.get(SOURCE + "group/SubscriptionClashParser.kt") != clash:
                 raise SystemExit("Subscription Clash parser differs from reviewed extraction")
             expected = expected[:begin] + "                return SubscriptionClashParser.parse(text, proxies)" + expected[end:]
@@ -2037,6 +2038,7 @@ def verify_subscription_storage_entry(sources):
             if sources.get(SOURCE + "group/SubscriptionResponseMetadata.kt") != metadata:
                 raise SystemExit("Subscription response metadata differs from reviewed extraction")
             acquisition = acquisition[:metadata_begin] + "            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->\n                Util.getStringBox(response.getHeader(header))\n            }" + acquisition[metadata_end:]
+            acquisition = apply_network_wildcard_e2(acquisition, "group/SubscriptionAcquisition.kt")
             if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != acquisition:
                 raise SystemExit("Subscription acquisition differs from reviewed extraction")
             expected = expected[:begin] + "        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)" + expected[end:]
@@ -2274,6 +2276,7 @@ def verify_subscription_storage_entry(sources):
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d3(expected, relative)
+        expected = apply_network_wildcard_e2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4422,6 +4425,7 @@ def verify_logging_wildcard_callers_d3(sources):
         path = SOURCE + relative
         expected = apply_logging_wildcard_d3(git("show", checkpoint + ":" + path), relative)
         expected = apply_network_wildcard_e1(expected, relative)
+        expected = apply_network_wildcard_e2(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4713,6 +4717,35 @@ def verify_network_wildcard_e1(sources):
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network e1 caller or trigger changed beyond reviewed imports: " + path)
     print("Network e1 verified: five protocol callers, twelve direct imports; wildcard and bodies retained")
+
+
+NETWORK_WILDCARD_E2 = {
+    "group/GroupUpdater.kt": ("isIpAddress",),
+    "group/SubscriptionAcquisition.kt": ("USER_AGENT",),
+    "group/SubscriptionClashParser.kt": ("isIpAddress",),
+}
+
+def apply_network_wildcard_e2(value, relative):
+    names = NETWORK_WILDCARD_E2.get(relative, ())
+    if not names:
+        return value
+    anchor = "import " + PREFIX + ".ktx.*\n"
+    if value.count(anchor) != 1:
+        raise SystemExit("Missing reviewed subscription network wildcard: " + relative)
+    return value.replace(anchor, anchor + "".join(
+        "import " + PREFIX + ".util.network." + name + "\n" for name in names), 1)
+
+
+def verify_network_wildcard_e2(sources):
+    """13.5a12e2: three subscription callers; exact import-only changes."""
+    checkpoint = "d164981ecf2d143c843861920a0a94aa575b37b2"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in NETWORK_WILDCARD_E2:
+        path = SOURCE + relative
+        expected = apply_network_wildcard_e2(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Network e2 caller or trigger changed beyond reviewed imports: " + path)
+    print("Network e2 verified: three subscription callers, three direct imports; wildcard and bodies retained")
 
 
 def verify_network_helper_layout(sources):
@@ -5036,6 +5069,7 @@ def verify_coroutine_caller_layout_b3(sources):
         path = SOURCE + relative
         expected = apply_coroutine_editor_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_wildcard_d3(expected, relative)
+        expected = apply_network_wildcard_e2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Editor coroutine caller changed beyond reviewed references: " + path)
         if "- " + path not in workflow:
@@ -5357,6 +5391,7 @@ def main():
     verify_network_explicit_d1(sources)
     verify_network_explicit_d2(sources)
     verify_network_wildcard_e1(sources)
+    verify_network_wildcard_e2(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

@@ -16,6 +16,7 @@ import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import org.yaml.snakeyaml.TypeDescription
 import org.yaml.snakeyaml.Yaml
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.network.isIpAddress
 
 /** Decode Clash YAML into the caller's existing list; format fallback stays in RawUpdater. */
 internal object SubscriptionClashParser {
