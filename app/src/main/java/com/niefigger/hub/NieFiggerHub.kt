@@ -22,7 +22,7 @@ import com.niefigger.hub.bg.HubConnection
 import com.niefigger.hub.bg.root.RootRuntimeLayout
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.isOss
 import com.niefigger.hub.ktx.isPreview
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher

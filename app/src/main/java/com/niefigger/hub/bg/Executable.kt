@@ -3,7 +3,7 @@ package com.niefigger.hub.bg
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.io.File
 import java.io.IOException
 import androidx.core.text.isDigitsOnly

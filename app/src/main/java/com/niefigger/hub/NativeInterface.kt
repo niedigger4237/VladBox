@@ -10,7 +10,7 @@ import java.io.IOException
 import androidx.annotation.RequiresApi
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.utils.PackageCache
 import libcore.BoxPlatformInterface

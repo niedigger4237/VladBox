@@ -589,6 +589,7 @@ def verify_network_observation_boundary(sources):
     expected = reconstruct_network_transition_policy(expected, sources)
     expected = reconstruct_vpn_network_refresh_policy(expected, sources)
     expected = reconstruct_network_refresh_fence(expected)
+    expected = apply_logging_service_c1(expected, "bg/ServiceNetworkMonitor.kt")
     if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
@@ -622,6 +623,7 @@ def verify_resource_cleanup_boundary(sources):
             raise SystemExit("Cleanup forwarding changed: " + signature)
     expected = "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.ktx.runOnDefaultDispatcher\nimport com.niefigger.hub.utils.DefaultNetworkListener\n\n/** Release the existing service's resources without changing its virtual lifecycle hooks. */\n" + "\n\n".join(bodies) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceResourceCleanup.kt")
+    expected = apply_logging_service_c1(expected, "bg/ServiceResourceCleanup.kt")
     if sources.get(SOURCE + "bg/ServiceResourceCleanup.kt", "") != expected:
         raise SystemExit("Resource cleanup differs from reviewed extraction")
     # Check the concrete destruction paths, including VPN's super.killProcesses
@@ -1167,6 +1169,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
             expected = reconstruct_root_proxy_recovery(expected, sources)
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_lifecycle_imports(expected, relative)
+        expected = apply_logging_service_c1(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
@@ -1442,6 +1445,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_coroutine_lifecycle_imports(expected, relative)
         expected = apply_logging_root_b2(expected, relative)
         expected = apply_logging_root_b3(expected, relative)
+        expected = apply_logging_service_c1(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -4188,6 +4192,29 @@ def verify_logging_root_callers_b4(sources):
     print("ROOT logging callers b4 verified: two exact import-only changes; no legacy ROOT logging references or implicit Logs calls")
 
 
+LOGGING_SERVICE_C1 = ("NativeInterface.kt", "NieFiggerHub.kt", "bg/Executable.kt", "bg/GuardedProcessPool.kt", "bg/RootService.kt", "bg/ServiceNetworkMonitor.kt", "bg/ServiceNotification.kt", "bg/ServiceResourceCleanup.kt")
+
+
+def apply_logging_service_c1(expected, relative):
+    if relative in LOGGING_SERVICE_C1:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed service c1 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_service_callers_c1(sources):
+    checkpoint = "e9012b029d157e2ebf8808d9900801c637cda880"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_SERVICE_C1:
+        path = SOURCE + relative
+        expected = apply_logging_service_c1(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Service c1 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Service logging callers c1 verified: eight exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4254,6 +4281,7 @@ def verify_diagnostic_redactor_layout(sources):
         else:
             expected = expected.replace("com.niefigger.hub.ktx.LogRedactor", "com.niefigger.hub.util.logging.LogRedactor")
         expected = apply_logging_root_b2(expected, path.removeprefix(SOURCE))
+        expected = apply_logging_service_c1(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
@@ -4327,6 +4355,7 @@ def verify_coroutine_caller_layout_b1(sources):
     for relative in ("NieFiggerHub.kt", "bg/HubConnection.kt", "bg/ServiceNotification.kt", "net/LocalResolverImpl.kt", "TempDatabase.kt", "database/preference/PublicDatabase.kt"):
         path = SOURCE + relative
         expected = apply_coroutine_caller_imports(git("show", checkpoint + ":" + path), relative)
+        expected = apply_logging_service_c1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
@@ -4359,6 +4388,7 @@ def verify_coroutine_caller_layout_b2(sources):
     for relative in ("BootReceiver.kt", "bg/RootService.kt", "bg/ServiceResourceCleanup.kt", "utils/DefaultNetworkListener.kt", "bg/ServiceEvents.kt", "bg/ServiceProfileSelection.kt", "bg/ServiceSessionLifecycle.kt", "bg/proto/BoxInstance.kt"):
         path = SOURCE + relative
         expected = apply_coroutine_lifecycle_imports(git("show", checkpoint + ":" + path), relative)
+        expected = apply_logging_service_c1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + path not in workflow:
@@ -4695,6 +4725,7 @@ def main():
     verify_logging_root_callers_b2(sources)
     verify_logging_root_callers_b3(sources)
     verify_logging_root_callers_b4(sources)
+    verify_logging_service_callers_c1(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

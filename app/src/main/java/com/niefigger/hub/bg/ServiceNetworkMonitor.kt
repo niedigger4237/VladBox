@@ -11,7 +11,7 @@ import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.bg.proto.isRawCoreConfig
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.utils.DefaultNetworkListener
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers

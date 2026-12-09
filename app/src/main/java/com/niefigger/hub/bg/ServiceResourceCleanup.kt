@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg
 
 import com.niefigger.hub.bg.BaseService.State
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.DefaultNetworkListener
 
