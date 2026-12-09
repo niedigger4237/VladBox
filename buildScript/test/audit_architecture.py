@@ -4233,12 +4233,30 @@ def apply_logging_service_c1(expected, relative):
     return expected
 
 
+def apply_logging_hub_qualified_followup(expected, relative):
+    if relative == "NieFiggerHub.kt":
+        old = "com.niefigger.hub.ktx.Logs"
+        if expected.count(old) != 3:
+            raise SystemExit("Missing three reviewed application logging references")
+        return expected.replace(old, "com.niefigger.hub.util.logging.Logs")
+    return expected
+
+
+def verify_logging_hub_qualified_followup(sources):
+    path = SOURCE + "NieFiggerHub.kt"
+    expected = apply_logging_hub_qualified_followup(git("show", "a0dacd811707dcf76629bdc3938e4f7e8e7b4f92:" + path), "NieFiggerHub.kt")
+    if sources.get(path) != expected:
+        raise SystemExit("Application logging references changed beyond three reviewed owner names")
+    print("Application logging follow-up verified: three qualified references only")
+
+
 def verify_logging_service_callers_c1(sources):
     checkpoint = "e9012b029d157e2ebf8808d9900801c637cda880"
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in LOGGING_SERVICE_C1:
         path = SOURCE + relative
         expected = apply_logging_service_c1(git("show", checkpoint + ":" + path), relative)
+        expected = apply_logging_hub_qualified_followup(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Service c1 logging caller changed beyond reviewed import or trigger: " + path)
     print("Service logging callers c1 verified: eight exact import-only changes")
@@ -4594,6 +4612,7 @@ def verify_coroutine_caller_layout_b1(sources):
         expected = apply_coroutine_caller_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
+        expected = apply_logging_hub_qualified_followup(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
@@ -4990,6 +5009,7 @@ def main():
     verify_logging_wildcard_callers_d2(sources)
     verify_logging_wildcard_callers_d3(sources)
     verify_logging_wildcard_callers_d4(sources)
+    verify_logging_hub_qualified_followup(sources)
     verify_logging_final_callers_d5(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)

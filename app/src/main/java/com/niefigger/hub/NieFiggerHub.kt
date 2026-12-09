@@ -120,7 +120,7 @@ class NieFiggerHub : Application(),
             routingRecovered = runCatching {
                 com.niefigger.hub.database.RouteProfiles.recoverOnStartup()
             }.onFailure {
-                com.niefigger.hub.ktx.Logs.w("Routing profile recovery failed; managed config generation will retry", it)
+                com.niefigger.hub.util.logging.Logs.w("Routing profile recovery failed; managed config generation will retry", it)
             }.isSuccess
             // Retire stored Legacy engine selection, including upgrades from old builds.
             // Removing the boot-affecting key also invalidates any old ROOT boot inputs.
@@ -301,7 +301,7 @@ class NieFiggerHub : Application(),
                 ContextCompat.startForegroundService(application, intent)
             } catch (e: Exception) {
                 // A restricted background launch can be retried when the UI is visible.
-                com.niefigger.hub.ktx.Logs.w("ROOT boot adoption: Android service launch unavailable", e)
+                com.niefigger.hub.util.logging.Logs.w("ROOT boot adoption: Android service launch unavailable", e)
             }
         }
 
@@ -315,7 +315,7 @@ class NieFiggerHub : Application(),
             try {
                 ContextCompat.startForegroundService(application, intent)
             } catch (e: Exception) {
-                com.niefigger.hub.ktx.Logs.w("ROOT recovery service launch unavailable", e)
+                com.niefigger.hub.util.logging.Logs.w("ROOT recovery service launch unavailable", e)
                 android.widget.Toast.makeText(application, R.string.root_cleanup_unconfirmed,
                     android.widget.Toast.LENGTH_LONG).show()
             }
