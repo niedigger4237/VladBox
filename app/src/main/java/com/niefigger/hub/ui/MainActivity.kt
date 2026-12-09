@@ -72,7 +72,7 @@ class MainActivity : ThemedActivity(),
     private val importInbox by lazy {
         androidx.lifecycle.ViewModelProvider(this)[MainImportViewModel::class.java].inbox
     }
-    private val importOwner = Any()
+    private var importOwner = Any()
     private var importResumed = false
     private var importJob: Job? = null
     private var importDialog: androidx.appcompat.app.AlertDialog? = null
@@ -265,17 +265,18 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun canPresentImport(): Boolean =
-        importResumed && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && canNavigate()
+        importResumed && canNavigate()
 
     private fun pumpImports() {
         if (!canPresentImport() || importDialog != null) return
-        val request = importInbox.claim(importOwner) ?: return
+        val owner = importOwner
+        val request = importInbox.claim(owner) ?: return
         importJob = lifecycleScope.launch {
             try {
                 val prepared = withContext(Dispatchers.Default) { prepareImport(request) }
-                if (!canPresentImport() || !importInbox.owns(importOwner, request)) return@launch
+                if (!canPresentImport() || !importInbox.owns(owner, request)) return@launch
                 if (prepared == null) {
-                    importInbox.complete(importOwner, request)
+                    importInbox.complete(owner, request)
                     pumpImports()
                 } else {
                     if (prepared.subscription) displayFragmentWithId(R.id.nav_group)
@@ -283,37 +284,37 @@ class MainActivity : ThemedActivity(),
                         .setTitle(prepared.title)
                         .setMessage(prepared.message)
                         .setPositiveButton(R.string.yes) { _, _ ->
-                            if (canPresentImport() && importInbox.complete(importOwner, request))
+                            if (canPresentImport() && importInbox.complete(owner, request))
                                 applyConfirmedImport(prepared)
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .create()
-                    showImportDialog(request, dialog)
+                    showImportDialog(owner, request, dialog)
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                if (canPresentImport() && importInbox.owns(importOwner, request)) {
+                if (canPresentImport() && importInbox.owns(owner, request)) {
                     val dialog = MaterialAlertDialogBuilder(this@MainActivity)
                         .setMessage(e.readableMessage)
                         .setPositiveButton(android.R.string.ok, null)
                         .create()
-                    showImportDialog(request, dialog)
+                    showImportDialog(owner, request, dialog)
                 }
             } finally {
-                if (!canPresentImport() && importInbox.owns(importOwner, request)) importInbox.release(importOwner)
+                if (!canPresentImport() && importInbox.owns(owner, request)) importInbox.release(owner)
             }
         }
     }
 
-    private fun showImportDialog(request: MainImportInbox.Request, dialog: androidx.appcompat.app.AlertDialog) {
+    private fun showImportDialog(owner: Any, request: MainImportInbox.Request, dialog: androidx.appcompat.app.AlertDialog) {
         importDialog = dialog
         dialog.setOnDismissListener {
             if (importDialog === dialog) {
                 importDialog = null
-                if (importInbox.owns(importOwner, request)) {
-                    if (canPresentImport()) importInbox.complete(importOwner, request)
-                    else importInbox.release(importOwner)
+                if (importInbox.owns(owner, request)) {
+                    if (canPresentImport()) importInbox.complete(owner, request)
+                    else importInbox.release(owner)
                 }
                 pumpImports()
             }
@@ -346,6 +347,7 @@ class MainActivity : ThemedActivity(),
     private fun releaseImports() {
         importResumed = false
         importInbox.release(importOwner)
+        importOwner = Any()
         importJob?.cancel()
         importJob = null
         val previous = importDialog
