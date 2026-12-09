@@ -78,10 +78,10 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/HubDrawer.kt
-      - app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt
-      - app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt
-      - app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt
+      - app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPublicationTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPresentation.kt
+      - app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPresentationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt
       - app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt
       - app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt

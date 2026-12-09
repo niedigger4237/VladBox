@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.navigation
 
 /** Destination-specific bottom bar policy, independent of previous screens. */
 internal object MainNavigationPresentation {

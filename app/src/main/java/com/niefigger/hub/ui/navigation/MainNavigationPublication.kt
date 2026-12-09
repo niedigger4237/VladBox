@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.navigation
 
 /** Main-thread admission and latest committed destination publication. */
 internal class MainNavigationPublication {

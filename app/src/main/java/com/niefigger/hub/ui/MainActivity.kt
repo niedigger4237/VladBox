@@ -57,6 +57,8 @@ import com.niefigger.hub.ktx.parseProxies
 import com.niefigger.hub.ktx.readableMessage
 import com.niefigger.hub.ktx.runOnDefaultDispatcher
 import com.niefigger.hub.utils.Util
+import com.niefigger.hub.ui.navigation.MainNavigationPublication
+import com.niefigger.hub.ui.navigation.MainNavigationPresentation
 
 class MainActivity : ThemedActivity(),
     HubConnection.Callback,

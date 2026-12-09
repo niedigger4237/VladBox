@@ -3304,7 +3304,7 @@ def reconstruct_main_navigation(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing MainActivity navigation anchor: " + old[:80])
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread admission and latest committed destination publication. */\ninternal class MainNavigationPublication {\n    class Ticket internal constructor()\n\n    private var pending: Ticket? = null\n    private var closed = false\n\n    val hasPending: Boolean get() = pending != null\n\n    fun begin(allowed: Boolean): Ticket? {\n        if (closed || !allowed) return null\n        return Ticket().also { pending = it }\n    }\n\n    fun complete(ticket: Ticket, displayed: Boolean): Boolean {\n        if (closed || pending !== ticket) return false\n        pending = null\n        return displayed\n    }\n\n    fun close() {\n        closed = true\n        pending = null\n    }\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt") != "package com.niefigger.hub.ui.navigation\n\n/** Main-thread admission and latest committed destination publication. */\ninternal class MainNavigationPublication {\n    class Ticket internal constructor()\n\n    private var pending: Ticket? = null\n    private var closed = false\n\n    val hasPending: Boolean get() = pending != null\n\n    fun begin(allowed: Boolean): Ticket? {\n        if (closed || !allowed) return null\n        return Ticket().also { pending = it }\n    }\n\n    fun complete(ticket: Ticket, displayed: Boolean): Boolean {\n        if (closed || pending !== ticket) return false\n        pending = null\n        return displayed\n    }\n\n    fun close() {\n        closed = true\n        pending = null\n    }\n}\n":
         raise SystemExit("Main navigation publication policy differs from reviewed implementation")
     return expected
 
@@ -3317,7 +3317,7 @@ def reconstruct_main_navigation_presentation(expected, sources):
         if expected.count(old) != 1:
             raise SystemExit("Missing navigation presentation anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt") != "package com.niefigger.hub.ui\n\n/** Destination-specific bottom bar policy, independent of previous screens. */\ninternal object MainNavigationPresentation {\n    fun showBottomBar(configuration: Boolean, dashboard: Boolean, preference: Boolean): Boolean =\n        configuration || (!dashboard && preference)\n}\n":
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPresentation.kt") != "package com.niefigger.hub.ui.navigation\n\n/** Destination-specific bottom bar policy, independent of previous screens. */\ninternal object MainNavigationPresentation {\n    fun showBottomBar(configuration: Boolean, dashboard: Boolean, preference: Boolean): Boolean =\n        configuration || (!dashboard && preference)\n}\n":
         raise SystemExit("Navigation presentation policy differs from reviewed implementation")
     return expected
 
@@ -3474,6 +3474,25 @@ def reconstruct_main_import_suspend_signature(expected):
     return expected.replace(old, "    private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {", 1)
 
 
+def verify_navigation_file_layout(sources):
+    # The tested checkpoint remains the source of truth for moved file bodies.
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    for old, new in (
+        ("app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPublicationTest.kt"),
+        ("app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt", "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPresentation.kt"),
+        ("app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPresentationTest.kt"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old navigation path still exists: " + old)
+        original = git("show", checkpoint + ":" + old)
+        expected = original.replace("package com.niefigger.hub.ui\n",
+                                    "package com.niefigger.hub.ui.navigation\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Navigation relocation changed reviewed content: " + new)
+    print("Navigation layout verified: two policies and two tests moved without logic changes")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3516,6 +3535,10 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_group_ui_owner(expected, sources)
             expected = reconstruct_main_preference_publication(expected, sources)
             expected = reconstruct_main_import_suspend_signature(expected)
+            anchor = "import com.niefigger.hub.utils.Util\n"
+            if expected.count(anchor) != 1:
+                raise SystemExit("Missing navigation imports anchor")
+            expected = expected.replace(anchor, "import com.niefigger.hub.utils.Util\nimport com.niefigger.hub.ui.navigation.MainNavigationPublication\nimport com.niefigger.hub.ui.navigation.MainNavigationPresentation\n", 1)
         elif relative == "ui/GroupInterfaceAdapter.kt":
             if expected != "package com.niefigger.hub.ui\n\nimport com.google.android.material.dialog.MaterialAlertDialogBuilder\nimport com.niefigger.hub.R\nimport com.niefigger.hub.database.GroupManager\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.ktx.onMainDispatcher\nimport com.niefigger.hub.ktx.runOnMainDispatcher\nimport kotlinx.coroutines.delay\nimport kotlin.coroutines.resume\nimport kotlin.coroutines.suspendCoroutine\n\nclass GroupInterfaceAdapter(val context: ThemedActivity) : GroupManager.Interface {\n\n    override suspend fun confirm(message: String): Boolean {\n        return suspendCoroutine {\n            runOnMainDispatcher {\n                MaterialAlertDialogBuilder(context).setTitle(R.string.confirm)\n                    .setMessage(message)\n                    .setPositiveButton(R.string.yes) { _, _ -> it.resume(true) }\n                    .setNegativeButton(R.string.no) { _, _ -> it.resume(false) }\n                    .setOnCancelListener { _ -> it.resume(false) }\n                    .show()\n            }\n        }\n    }\n\n    override suspend fun onUpdateSuccess(\n        group: ProxyGroup,\n        changed: Int,\n        added: List<String>,\n        updated: Map<String, String>,\n        deleted: List<String>,\n        duplicate: List<String>,\n        byUser: Boolean\n    ) {\n        if (changed == 0 && duplicate.isEmpty()) {\n            if (byUser) context.snackbar(\n                    context.getString(\n                            R.string.group_no_difference, group.displayName()\n                    )\n            ).show()\n        } else {\n            context.snackbar(context.getString(R.string.group_updated, group.name, changed)).show()\n\n            var status = \"\"\n            if (added.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_added, added.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n            if (updated.isNotEmpty()) {\n                status += context.getString(R.string.group_changed,\n                        updated.map { it }.joinToString(\"\\n\", postfix = \"\\n\\n\") {\n                            if (it.key == it.value) it.key else \"${it.key} => ${it.value}\"\n                        })\n            }\n            if (deleted.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_deleted, deleted.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n            if (duplicate.isNotEmpty()) {\n                status += context.getString(\n                        R.string.group_duplicate, duplicate.joinToString(\"\\n\", postfix = \"\\n\\n\")\n                )\n            }\n\n            onMainDispatcher {\n                delay(1000L)\n\n                MaterialAlertDialogBuilder(context).setTitle(\n                        context.getString(\n                                R.string.group_diff, group.displayName()\n                        )\n                ).setMessage(status.trim()).setPositiveButton(android.R.string.ok, null).show()\n            }\n\n        }\n\n    }\n\n    override suspend fun onUpdateFailure(group: ProxyGroup, message: String) {\n        onMainDispatcher {\n            context.snackbar(message).show()\n        }\n    }\n\n    override suspend fun alert(message: String) {\n        return suspendCoroutine {\n            runOnMainDispatcher {\n                MaterialAlertDialogBuilder(context).setTitle(R.string.ooc_warning)\n                    .setMessage(message)\n                    .setPositiveButton(android.R.string.ok) { _, _ -> it.resume(Unit) }\n                    .setOnCancelListener { _ -> it.resume(Unit) }\n                    .show()\n            }\n        }\n    }\n\n}":
                 raise SystemExit("Historical subscription adapter differs")
@@ -3602,8 +3625,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/navigation/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/navigation/MainNavigationPresentationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainImportInbox.kt", "app/src/main/java/com/niefigger/hub/ui/MainImportViewModel.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportInboxTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainImportResultPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainImportResultPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/MainServicePublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainServicePublicationTest.kt",
@@ -3729,6 +3752,7 @@ def main():
     verify_order_only_sql(sources)
     verify_data_access_checkpoint(sources)
     verify_ui_entry_checkpoint(sources)
+    verify_navigation_file_layout(sources)
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
