@@ -114,6 +114,7 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
       - app/src/main/java/com/niefigger/hub/extensions/ParcelableCompat.kt
       - app/src/main/java/com/niefigger/hub/ui/ProfileSelectActivity.kt
+      - app/src/main/java/com/github/shadowsocks/plugin/fragment/AlertDialogFragment.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt
       - app/src/test/java/com/niefigger/hub/database/ProfileTestResultPersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/testing/LegacyPingResults.kt

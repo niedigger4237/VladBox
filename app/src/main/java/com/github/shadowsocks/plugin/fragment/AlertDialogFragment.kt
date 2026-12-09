@@ -1,6 +1,6 @@
 package com.github.shadowsocks.plugin.fragment
 
-import com.niefigger.hub.ktx.parcelableCompat
+import com.niefigger.hub.extensions.parcelableCompat
 import android.app.Activity
 import android.content.DialogInterface
 import android.os.Bundle

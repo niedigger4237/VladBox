@@ -4060,11 +4060,12 @@ def verify_parcelable_extension_layout(sources):
     callers = (
         "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt",
         "app/src/main/java/com/niefigger/hub/ui/ProfileSelectActivity.kt",
+        "app/src/main/java/com/github/shadowsocks/plugin/fragment/AlertDialogFragment.kt",
     )
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in callers:
         expected = git("show", checkpoint + ":" + path).replace("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.extensions.parcelableCompat\n", 1)
-        if sources.get(path) != expected:
+        if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
         if "- " + path not in workflow:
@@ -4079,7 +4080,7 @@ def verify_parcelable_extension_layout(sources):
             unexpected.append(path)
     if unexpected:
         raise SystemExit("Unreviewed Parcelable compatibility references: " + ", ".join(unexpected))
-    print("Parcelable extension layout verified: two overloads, two callers and Android compatibility branches unchanged")
+    print("Parcelable extension layout verified: two overloads, three callers and Android compatibility branches unchanged")
 
 
 def main():
