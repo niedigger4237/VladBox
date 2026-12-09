@@ -40,6 +40,7 @@ import com.niefigger.hub.ui.backup.BackupImportState
 import com.niefigger.hub.databinding.LayoutImportBinding
 import com.niefigger.hub.databinding.LayoutProgressBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.extensions.alert

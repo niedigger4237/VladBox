@@ -16,6 +16,7 @@ import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.preference.EditTextPreferenceModifiers
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
