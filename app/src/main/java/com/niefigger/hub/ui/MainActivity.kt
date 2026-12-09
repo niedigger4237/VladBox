@@ -134,7 +134,7 @@ class MainActivity : ThemedActivity(),
 
         setContentView(binding.root)
         changeState(BaseService.State.Idle)
-        connection.connect(this, this)
+        attachServiceConnection()
         DataStore.configurationStore.registerChangeListener(this)
         GroupManager.userInterface = GroupInterfaceAdapter(this)
 
@@ -204,10 +204,9 @@ class MainActivity : ThemedActivity(),
     }
 
     fun urlTest(): Int {
-        if (!ProcessRuntimeState.serviceState.connected || connection.service == null) {
-            error("not started")
-        }
-        return connection.service!!.urlTest()
+        val service = connection.service
+        if (!ProcessRuntimeState.serviceState.connected || service == null) error("not started")
+        return service.urlTest()
     }
 
     suspend fun importSubscription(uri: Uri) = onMainDispatcher {
@@ -544,7 +543,58 @@ class MainActivity : ThemedActivity(),
         changeState(state, msg, true, sessionId)
     }
 
-    val connection = HubConnection(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
+    private val servicePublication = MainServicePublication()
+    private var serviceConnectionClosed = false
+    private var foregroundConnection = true
+    var connection = HubConnection(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND, true)
+        private set
+
+    private fun ownsConnection(source: HubConnection): Boolean =
+        !serviceConnectionClosed && !isDestroyed && servicePublication.owns(source)
+
+    private fun attachServiceConnection() {
+        val source = connection
+        servicePublication.attach(source)
+        source.connect(this, object : HubConnection.Callback {
+            override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+                if (ownsConnection(source)) this@MainActivity.stateChanged(state, profileName, msg)
+            }
+
+            override fun stateChangedWithSession(state: BaseService.State, profileName: String?, msg: String?, sessionId: Long) {
+                if (ownsConnection(source)) this@MainActivity.stateChangedWithSession(state, profileName, msg, sessionId)
+            }
+
+            override fun cbSpeedUpdate(stats: SpeedDisplayData) {
+                if (ownsConnection(source)) this@MainActivity.cbSpeedUpdate(stats)
+            }
+
+            override fun cbTrafficUpdate(data: TrafficData) {
+                if (ownsConnection(source)) this@MainActivity.cbTrafficUpdate(data)
+            }
+
+            override fun cbSelectorUpdate(id: Long) {
+                if (ownsConnection(source)) this@MainActivity.cbSelectorUpdate(id)
+            }
+
+            override fun missingPlugin(profileName: String, pluginName: String) {
+                if (ownsConnection(source)) this@MainActivity.missingPlugin(profileName, pluginName)
+            }
+
+            override fun onServiceConnected(service: IHubService) {
+                if (ownsConnection(source)) this@MainActivity.onServiceConnected(service)
+            }
+
+            override fun onServiceDisconnected() {
+                if (ownsConnection(source)) this@MainActivity.onServiceDisconnected()
+            }
+
+            override fun onBinderDied() {
+                // A queued death notification must not replace an already reconnected service.
+                if (ownsConnection(source) && source.service == null) this@MainActivity.onBinderDied()
+            }
+        })
+    }
+
     private val trafficModel by lazy {
         androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.ConnectionViewModel::class.java]
     }
@@ -580,6 +630,9 @@ class MainActivity : ThemedActivity(),
     override fun onServiceConnected(service: IHubService) {
         // A ROOT supervisor transition can occupy the service's Main dispatcher.
         // Never wait synchronously for its Binder snapshot on the UI thread.
+        val source = connection
+        if (!ownsConnection(source) || source.service !== service) return
+        val ticket = servicePublication.begin(source) ?: return
         serviceSnapshotJob?.cancel()
         serviceSnapshotJob = lifecycleScope.launch {
             val snapshot = withContext(Dispatchers.IO) {
@@ -589,7 +642,8 @@ class MainActivity : ThemedActivity(),
                 ?: return@launch
             val sessionId = snapshot.getOrNull(1) ?: return@launch
             val at = snapshot.getOrNull(2) ?: return@launch
-            if (!connection.noteStateSnapshot(service, at)) return@launch
+            if (!ownsConnection(source) || !servicePublication.accepts(source, ticket) ||
+                !source.noteStateSnapshot(service, at)) return@launch
             changeState(state, sessionId = sessionId)
             refreshSelectorSelection(DataStore.selectedProxy)
             if (state == BaseService.State.Stopped) checkDetachedRootSession()
@@ -597,14 +651,25 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onServiceDisconnected() {
+        servicePublication.disconnected(connection)
         serviceSnapshotJob?.cancel()
         changeState(BaseService.State.Idle)
     }
+
     override fun onBinderDied() {
+        if (serviceConnectionClosed || isDestroyed || isFinishing) return
+        servicePublication.close()
         serviceSnapshotJob?.cancel()
+        trafficRestoreJob?.cancel()
+        val previous = connection
+        previous.disconnect(this)
+        connection = HubConnection(
+            if (foregroundConnection) HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND
+            else HubConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND,
+            true,
+        )
         changeState(BaseService.State.Idle)
-        connection.disconnect(this)
-        connection.connect(this, this)
+        attachServiceConnection()
     }
 
     private val connect = registerForActivityResult(VpnRequestActivity.StartService()) {
@@ -645,7 +710,7 @@ class MainActivity : ThemedActivity(),
 
     override fun onPreferenceDataStoreChanged(store: PreferenceDataStore, key: String) {
         when (key) {
-            Key.SERVICE_MODE -> onBinderDied()
+            Key.SERVICE_MODE -> runOnUiThread { onBinderDied() }
             Key.PROXY_APPS, Key.BYPASS_MODE, Key.INDIVIDUAL -> {
                 if (ProcessRuntimeState.serviceState.canStop) {
                     snackbar(getString(R.string.need_reload)).setAction(R.string.apply) {
@@ -714,6 +779,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onStart() {
+        foregroundConnection = true
         connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)
         super.onStart()
         restoreDashboardHistory()
@@ -727,6 +793,7 @@ class MainActivity : ThemedActivity(),
         rootRecoveryDialog?.dismiss()
         rootRecoveryDialog = null
         trafficRestoreJob?.cancel()
+        foregroundConnection = false
         connection.updateConnectionId(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND)
         super.onStop()
     }
@@ -734,7 +801,10 @@ class MainActivity : ThemedActivity(),
     override fun onDestroy() {
         releaseImports()
         navigationPublication.close()
+        serviceConnectionClosed = true
+        servicePublication.close()
         serviceSnapshotJob?.cancel()
+        trafficRestoreJob?.cancel()
         super.onDestroy()
         GroupManager.userInterface = null
         DataStore.configurationStore.unregisterChangeListener(this)
