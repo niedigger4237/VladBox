@@ -95,7 +95,7 @@ internal object BackupAssets {
     private fun cleanupRevisionMarkers(block: () -> Unit) {
         // Asset deletion/restore has already committed. A cleanup failure
         // must not report that the committed operation failed; retry at startup.
-        runCatching(block).onFailure { com.niefigger.hub.ktx.Logs.w(it) }
+        runCatching(block).onFailure { com.niefigger.hub.util.logging.Logs.w(it) }
     }
 
     fun recoverOnStartup() = withLock {

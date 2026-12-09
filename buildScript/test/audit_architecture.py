@@ -2421,7 +2421,8 @@ def verify_backup_storage_checkpoint(sources):
         "app/src/main/java/com/niefigger/hub/database/BackupBoundedWriter.kt",
     )
     for path in paths:
-        if sources.get(path) != git("show", ref + ":" + path):
+        expected = apply_logging_final_d5(git("show", ref + ":" + path), path.removeprefix(SOURCE))
+        if sources.get(path) != expected:
             raise SystemExit("Backup storage boundary changed without review: " + path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in paths + (
@@ -3162,6 +3163,7 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_coroutine_ui_imports(expected, relative)
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
+        expected = apply_logging_final_d5(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -3713,6 +3715,7 @@ def verify_assets_file_layout():
     expected = apply_coroutine_ui_imports(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_ui_d1(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_wildcard_d4(expected, "ui/RouteSettingsActivity.kt")
+    expected = apply_logging_final_d5(expected, "ui/RouteSettingsActivity.kt")
     if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
@@ -3987,6 +3990,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_coroutine_ui_imports(expected, relative)
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
+        expected = apply_logging_final_d5(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4401,6 +4405,52 @@ def verify_logging_wildcard_callers_d4(sources):
     print("Wildcard logging callers d4 verified: seven direct imports with original wildcard and bodies retained")
 
 
+LOGGING_FINAL_D5 = ("ktx/Formats.kt", "ui/MainActivity.kt", "database/BackupAssets.kt", "database/RouteProfiles.kt")
+
+
+def apply_logging_final_d5(expected, relative):
+    if relative == "ktx/Formats.kt":
+        old = "package com.niefigger.hub.ktx\n\n"
+        if expected.count(old) != 1 or "import com.niefigger.hub.util.logging.Logs\n" in expected:
+            raise SystemExit("Missing same-package logging import anchor: " + relative)
+        return expected.replace(old, old + "import com.niefigger.hub.util.logging.Logs\n", 1)
+    if relative in LOGGING_FINAL_D5:
+        old = "com.niefigger.hub.ktx.Logs"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing qualified logging reference: " + relative)
+        return expected.replace(old, "com.niefigger.hub.util.logging.Logs", 1)
+    return expected
+
+
+def verify_logging_final_callers_d5(sources):
+    checkpoint = "2f204092a8e37af62557fb10bced31b87dd18f18"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_FINAL_D5:
+        path = SOURCE + relative
+        expected = apply_logging_final_d5(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
+    stale = []
+    implicit = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        # LogsKt is the separate retained InputStream extension facade.
+        if re.search(r"com[./]niefigger[./]hub[./]ktx[./]Logs\b", value):
+            stale.append(path)
+        if not path.endswith((".kt", ".java", ".kts")) or path == SOURCE + "util/logging/Logs.kt":
+            continue
+        if re.search(r"(?m)^import com\.niefigger\.hub\.util\.logging\.Logs(?:;)?\s*$", value):
+            continue
+        code_lines = "\n".join(line for line in value.splitlines() if not line.lstrip().startswith(("//", "*", "/*")))
+        if re.search(r"(?<![\w.])Logs\s*\.", code_lines):
+            implicit.append(path)
+    if stale or implicit:
+        raise SystemExit("Review remaining logging references: legacy=" + ", ".join(stale) + "; implicit=" + ", ".join(implicit))
+    print("Logging d5 verified: four exact reference edits; no legacy owner FQNs or unqualified member calls without direct import in scanned sources")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4662,6 +4712,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_coroutine_ui_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
+        expected = apply_logging_final_d5(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -4733,6 +4784,7 @@ def verify_dialog_extension_layout(sources):
         expected = apply_coroutine_ui_imports(expected, relative)
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
+        expected = apply_logging_final_d5(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4790,6 +4842,7 @@ def verify_export_document_layout(sources):
         expected = apply_coroutine_ui_imports(expected, relative)
         expected = apply_logging_ui_d1(expected, relative)
         expected = apply_logging_wildcard_d4(expected, relative)
+        expected = apply_logging_final_d5(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4835,6 +4888,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_coroutine_ui_imports(expected, relative)
             expected = apply_logging_ui_d1(expected, relative)
             expected = apply_logging_wildcard_d4(expected, relative)
+            expected = apply_logging_final_d5(expected, relative)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -4876,6 +4930,7 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_coroutine_ui_imports(expected, path.removeprefix(SOURCE))
         expected = apply_logging_ui_d1(expected, path.removeprefix(SOURCE))
         expected = apply_logging_wildcard_d4(expected, path.removeprefix(SOURCE))
+        expected = apply_logging_final_d5(expected, path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -4935,6 +4990,7 @@ def main():
     verify_logging_wildcard_callers_d2(sources)
     verify_logging_wildcard_callers_d3(sources)
     verify_logging_wildcard_callers_d4(sources)
+    verify_logging_final_callers_d5(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

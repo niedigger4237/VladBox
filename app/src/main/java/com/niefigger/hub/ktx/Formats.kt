@@ -1,5 +1,6 @@
 package com.niefigger.hub.ktx
 
+import com.niefigger.hub.util.logging.Logs
 import com.google.gson.JsonParser
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.Serializable

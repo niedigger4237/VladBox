@@ -96,7 +96,7 @@ class MainActivity : ThemedActivity(),
     private fun compatibleUiState(state: Bundle?): Bundle? = try {
         state?.takeIf { it.getInt("hub_ui_state_schema", 0) == 1 }
     } catch (e: RuntimeException) {
-        com.niefigger.hub.ktx.Logs.w(e)
+        com.niefigger.hub.util.logging.Logs.w(e)
         null
     }
 

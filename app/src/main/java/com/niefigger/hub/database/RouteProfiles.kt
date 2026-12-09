@@ -172,7 +172,7 @@ object RouteProfiles {
             RouteSwitchTransaction.recover(previous, ::applyActive,
                 { persist(it.profiles, it.selected) }, switchJournal::clear)
         }
-        com.niefigger.hub.ktx.Logs.i("Recovered interrupted routing profile switch")
+        com.niefigger.hub.util.logging.Logs.i("Recovered interrupted routing profile switch")
     }
 
     internal fun recoverOnStartup() = withDependencyFence { Unit }
