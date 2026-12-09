@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.util.serialization
 
 import android.os.Parcel
 import android.os.Parcelable

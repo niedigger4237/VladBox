@@ -2282,6 +2282,40 @@ def verify_subscription_storage_entry(sources):
     print("Subscription/storage entry verified: 15 reviewed sources, extracted parsers, acquisition, preparation, admission, removal validation, mutation, profile comparison, imported chain insertion, profile removal, group removal, group persistence, rule persistence, default template and backup preference merge; Android JVM registration verified")
 
 
+def verify_kryo_helper_layout(sources):
+    """13.5a7: keep all nine helper bodies and the Java converter byte contract."""
+    checkpoint = "cc492975886511d0437de6978618902d3b4266ad"
+    old = SOURCE + "ktx/Kryos.kt"
+    new = SOURCE + "util/serialization/Kryos.kt"
+    converter = SOURCE + "fmt/KryoConverters.java"
+    expected = git("show", checkpoint + ":" + old).replace(
+        "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.serialization\n", 1)
+    if sources.get(new) != expected or (ROOT / old).exists():
+        raise SystemExit("Kryo helper changed beyond package relocation")
+    expected_converter = git("show", checkpoint + ":" + converter).replace(
+        "import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;", 1)
+    if sources.get(converter) != expected_converter:
+        raise SystemExit("Kryo Java converter changed beyond reviewed facade import")
+    # The two other marshall/unmarshall matches are Android Parcel members.
+    parcel_members = {SOURCE + "database/BackupImportPlan.kt", SOURCE + "ui/BackupFragment.kt"}
+    for path in parcel_members:
+        if sources.get(path) != git("show", checkpoint + ":" + path):
+            raise SystemExit("Reviewed Parcel member caller changed: " + path)
+    token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
+    stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
+    allowed = {new, converter} | parcel_members
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if stale.search(value) or "ktx/Kryos.kt" in value or (token.search(value) and path not in allowed):
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed Kryo helper references: " + ", ".join(unexpected))
+    print("Kryo helper layout verified: original helper bodies, Java facade import and native Parcel member callers")
+
+
 def verify_backup_serialization_boundary(sources):
     """12.8f3a: freeze the reviewed binary codec sources, not just their version markers."""
     ref = "ba241ed0637d2835f7d9a5ba6d1e899ddc8d7cf9"
@@ -2315,12 +2349,25 @@ def verify_backup_serialization_boundary(sources):
         "app/src/main/java/com/niefigger/hub/database/ProxyGroup.kt",
         "app/src/main/java/com/niefigger/hub/database/SubscriptionBean.java",
     )
+    old_kryos = SOURCE + "ktx/Kryos.kt"
+    new_kryos = SOURCE + "util/serialization/Kryos.kt"
     for path in paths:
         expected = reconstruct_order_only_dao(git("show", ref + ":" + path), path)
-        if sources.get(path) != expected:
-            raise SystemExit("Backup serialization changed without compatibility review: " + path)
+        current_path = path
+        if path == old_kryos:
+            current_path = new_kryos
+            expected = expected.replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.serialization\n", 1)
+        elif path == SOURCE + "fmt/KryoConverters.java":
+            old_import = "import com.niefigger.hub.ktx.KryosKt;"
+            if expected.count(old_import) != 1:
+                raise SystemExit("Missing reviewed Kryo facade import")
+            expected = expected.replace(old_import, "import com.niefigger.hub.util.serialization.KryosKt;", 1)
+        if sources.get(current_path) != expected:
+            raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
-    for path in paths + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",
+    if (ROOT / old_kryos).exists() or "- " + old_kryos in workflow:
+        raise SystemExit("Legacy Kryos source or trigger remains")
+    for path in tuple(new_kryos if path == old_kryos else path for path in paths) + ("app/src/test/java/com/niefigger/hub/database/BackupSerializationCompatibilityTest.kt",
                          "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt",
                          "app/src/test/java/com/niefigger/hub/fmt/SnProfileFieldAuditTest.kt",
                          "app/src/test/java/com/niefigger/hub/fmt/v2ray/V2RayBackupMigrationTest.kt",
@@ -4519,6 +4566,7 @@ def main():
     verify_config_finalization_regression_registration()
     verify_subscription_storage_entry(sources)
     verify_backup_serialization_boundary(sources)
+    verify_kryo_helper_layout(sources)
     verify_backup_storage_checkpoint(sources)
     verify_data_access_entry(sources)
     report_string_set_consumers(sources)
