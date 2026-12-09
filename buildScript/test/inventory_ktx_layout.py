@@ -31,6 +31,7 @@ tokens = {name: re.compile(r"(?<![\w$])(?:" + "|".join(map(re.escape, names)) + 
           for name, names in CANDIDATES.items()}
 imports = defaultdict(list)
 references = defaultdict(list)
+coroutine_symbols = defaultdict(set)
 paths = defaultdict(list)
 for path in sorted(p for p in TRACKED if p):
     file = ROOT / path
@@ -47,6 +48,12 @@ for path in sorted(p for p in TRACKED if p):
         match = IMPORT.match(line)
         if match:
             imports[match.group().strip()].append(f"{path}:{number}")
+        if path.endswith((".kt", ".java", ".kts")) and "Asyncs.kt" in CANDIDATES and path not in (SOURCE + "Asyncs.kt", "app/src/main/java/com/niefigger/hub/util/coroutines/Asyncs.kt"):
+            for symbol in CANDIDATES["Asyncs.kt"]:
+                if re.search(r"(?<![\w$])" + re.escape(symbol) + r"(?![\w$])", line):
+                    coroutine_symbols[path].add(symbol)
+            if "com.niefigger.hub.ktx.block" in line or "AsyncsKt.block" in line:
+                coroutine_symbols[path].add("block")
         for name, pattern in tokens.items():
             if path != SOURCE + name and pattern.search(line):
                 references[name].append(f"{path}:{number}")
@@ -67,6 +74,9 @@ for name in CANDIDATES:
     print(name, len(references[name]))
     for location in references[name]:
         print(" ", location)
+print("\nCoroutine candidate symbols by caller (review before import migration):")
+for path, symbols in sorted(coroutine_symbols.items()):
+    print(path + ": " + ", ".join(sorted(symbols)))
 print("\nPath and JVM facade references:")
 for path in FILES:
     name = Path(path).name

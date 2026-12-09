@@ -4083,6 +4083,25 @@ def apply_dialog_extension_imports(expected, relative):
     return expected
 
 
+def verify_coroutine_owner_layout(sources):
+    """13.5a6a: single original coroutine owner and temporary forwarding facade."""
+    checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
+    old = SOURCE + "ktx/Asyncs.kt"
+    new = SOURCE + "util/coroutines/Asyncs.kt"
+    expected = git("show", checkpoint + ":" + old).replace(
+        "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.coroutines\n", 1)
+    if sources.get(new) != expected:
+        raise SystemExit("Coroutine owner changed beyond package relocation")
+    expected_bridge = "@file:Suppress(\"EXPERIMENTAL_API_USAGE\")\n\npackage com.niefigger.hub.ktx\n\nimport androidx.fragment.app.Fragment\nimport kotlinx.coroutines.CoroutineScope\nimport com.niefigger.hub.util.coroutines.processCoroutineScope as ownedProcessCoroutineScope\nimport com.niefigger.hub.util.coroutines.block as ownedBlock\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher as ownedRunOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnLifecycleDispatcher as ownedRunOnLifecycleDispatcher\nimport com.niefigger.hub.util.coroutines.onDefaultDispatcher as ownedOnDefaultDispatcher\nimport com.niefigger.hub.util.coroutines.runOnIoDispatcher as ownedRunOnIoDispatcher\nimport com.niefigger.hub.util.coroutines.onIoDispatcher as ownedOnIoDispatcher\nimport com.niefigger.hub.util.coroutines.runOnMainDispatcher as ownedRunOnMainDispatcher\nimport com.niefigger.hub.util.coroutines.onMainDispatcher as ownedOnMainDispatcher\nimport com.niefigger.hub.util.coroutines.runBlockingOnMainDispatcher as ownedRunBlockingOnMainDispatcher\n\n// Temporary source/JVM compatibility during the package relocation.\n// Keep the original scope identity; do not create a second owner.\ninternal val processCoroutineScope = ownedProcessCoroutineScope\n\nfun block(block: suspend CoroutineScope.() -> Unit): suspend CoroutineScope.() -> Unit =\n    ownedBlock(block)\n\nfun runOnDefaultDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnDefaultDispatcher(block)\n\nfun Fragment.runOnLifecycleDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    this.ownedRunOnLifecycleDispatcher(block)\n\nsuspend fun <T> onDefaultDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnDefaultDispatcher(block)\n\nfun runOnIoDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnIoDispatcher(block)\n\nsuspend fun <T> onIoDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnIoDispatcher(block)\n\nfun runOnMainDispatcher(block: suspend CoroutineScope.() -> Unit) =\n    ownedRunOnMainDispatcher(block)\n\nsuspend fun <T> onMainDispatcher(block: suspend CoroutineScope.() -> T) =\n    ownedOnMainDispatcher(block)\n\nfun runBlockingOnMainDispatcher(block: suspend CoroutineScope.() -> Unit) {\n    ownedRunBlockingOnMainDispatcher(block)\n}\n"
+    if sources.get(old) != expected_bridge:
+        raise SystemExit("Coroutine compatibility facade changed beyond reviewed forwarding")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in (old, new):
+        if "- " + path not in workflow:
+            raise SystemExit("Missing coroutine owner regression trigger: " + path)
+    print("Coroutine owner layout verified: exact dispatcher bodies and one shared scope, temporary forwarding facade")
+
+
 def verify_dialog_extension_layout(sources):
     checkpoint = "3281710df4f90fc2d2493f152995ec63b181273e"
     old = SOURCE + "ktx/Dialogs.kt"
@@ -4281,6 +4300,7 @@ def main():
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
     verify_dialog_extension_layout(sources)
+    verify_coroutine_owner_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)
