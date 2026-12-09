@@ -676,6 +676,7 @@ def verify_session_lifecycle_boundary(sources):
         path = SOURCE + "bg/" + name
         original = git("show", "d94fb5981999aa420e61df6f94bc1a518d31f133:" + path)
         original = apply_coroutine_lifecycle_imports(original, "bg/" + name)
+        original = apply_logging_service_c1(original, "bg/" + name)
         if sources[path] != original:
             raise SystemExit("Concrete service changed during lifecycle extraction: " + name)
     print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
