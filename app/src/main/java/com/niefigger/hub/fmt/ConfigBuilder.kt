@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt
 
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 import android.widget.Toast
 import com.niefigger.hub.*

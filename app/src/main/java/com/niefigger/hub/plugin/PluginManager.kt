@@ -5,7 +5,7 @@ import android.content.pm.ProviderInfo
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.BaseService
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.plugin.Plugins
 import java.io.File
 import java.io.FileNotFoundException

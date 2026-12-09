@@ -10,7 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import com.niefigger.hub.util.coroutines.processCoroutineScope

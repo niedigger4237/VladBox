@@ -3,7 +3,7 @@ package com.niefigger.hub.proxy
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.readableMessage
 
 object Type {

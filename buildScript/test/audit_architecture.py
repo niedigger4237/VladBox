@@ -1451,6 +1451,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_root_b3(expected, relative)
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
+        expected = apply_logging_infra_c3(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -1810,6 +1811,7 @@ def verify_config_builder_entry(sources):
     expected = expected[:begin] + "        val json = serializeManagedConfig(it) { proxy.requireBean().customConfigJson }" + expected[begin + len(original):]
     expected = expected.replace("import com.niefigger.hub.utils.JavaUtil.gson\n", "", 1)
     expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
+    expected = apply_logging_infra_c3(expected, "fmt/ConfigBuilder.kt")
     if sources.get(path) != expected:
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
     print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions post-merge validation and managed serialization extractions; remaining generator unchanged")
@@ -2252,6 +2254,7 @@ def verify_subscription_storage_entry(sources):
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_editor_imports(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
+        expected = apply_logging_infra_c3(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -4244,6 +4247,29 @@ def verify_logging_service_callers_c2(sources):
     print("Service logging callers c2 verified: eight exact import-only changes")
 
 
+LOGGING_INFRA_C3 = ("database/ProfileManager.kt", "extensions/Dialogs.kt", "fmt/ConfigBuilder.kt", "net/LocalResolverImpl.kt", "plugin/PluginManager.kt", "proxy/PreferenceBinding.kt", "utils/DefaultNetworkListener.kt")
+
+
+def apply_logging_infra_c3(expected, relative):
+    if relative in LOGGING_INFRA_C3:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed infrastructure c3 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_infra_callers_c3(sources):
+    checkpoint = "8e05af56a4847fc4ddcf6545d8da400f6306ed59"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_INFRA_C3:
+        path = SOURCE + relative
+        expected = apply_logging_infra_c3(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Infrastructure c3 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Infrastructure logging callers c3 verified: seven exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4385,6 +4411,7 @@ def verify_coroutine_caller_layout_b1(sources):
         path = SOURCE + relative
         expected = apply_coroutine_caller_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_service_c1(expected, relative)
+        expected = apply_logging_infra_c3(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
@@ -4418,6 +4445,7 @@ def verify_coroutine_caller_layout_b2(sources):
         path = SOURCE + relative
         expected = apply_coroutine_lifecycle_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_service_c1(expected, relative)
+        expected = apply_logging_infra_c3(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + path not in workflow:
@@ -4558,6 +4586,7 @@ def verify_dialog_extension_layout(sources):
     expected = git("show", checkpoint + ":" + old).replace(
         "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.extensions\n", 1).replace(
         "import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.Logs\n", 1)
+    expected = apply_logging_infra_c3(expected, "extensions/Dialogs.kt")
     if (ROOT / old).exists() or sources.get(new) != expected:
         raise SystemExit("Dialog extensions changed beyond package and import")
     callers = ("ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/MainActivity.kt")
@@ -4756,6 +4785,7 @@ def main():
     verify_logging_root_callers_b4(sources)
     verify_logging_service_callers_c1(sources)
     verify_logging_service_callers_c2(sources)
+    verify_logging_infra_callers_c3(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
