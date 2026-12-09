@@ -13,7 +13,7 @@ import com.niefigger.hub.aidl.IHubServiceCallback
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.aidl.TrafficData
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.runOnMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 
 class HubConnection(
     private var connectionId: Int,

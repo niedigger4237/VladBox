@@ -23,7 +23,7 @@ import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.getColorAttr
-import com.niefigger.hub.ktx.runOnMainDispatcher
+import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.SwitchActivity
 import com.niefigger.hub.utils.Theme
 import kotlinx.coroutines.sync.Mutex

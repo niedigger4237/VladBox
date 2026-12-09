@@ -6,7 +6,7 @@ import androidx.room.RoomDatabase
 import dev.matrix.roomigrant.GenerateRoomMigrations
 import com.niefigger.hub.Key
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.processCoroutineScope
+import com.niefigger.hub.util.coroutines.processCoroutineScope
 import kotlinx.coroutines.launch
 
 @Database(entities = [KeyValuePair::class], version = 1)

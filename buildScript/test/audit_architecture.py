@@ -2501,6 +2501,7 @@ def verify_data_access_entry(sources):
             if expected.count(old) != 1:
                 raise SystemExit("Missing historical StringSet writer anchor")
             expected = expected.replace(old, new, 1)
+        expected = apply_coroutine_caller_imports(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected:
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -2533,6 +2534,7 @@ def verify_data_access_checkpoint(sources):
                      "TempDatabase.kt", "bg/root/RootBootInputs.kt"):
         path = SOURCE + relative
         expected = reconstruct_order_only_dao(git("show", "94fa670de18ef4a75423bd7b5ab93612ffb8d5c8:" + path), path)
+        expected = apply_coroutine_caller_imports(expected, relative)
         if sources[path] != expected:
             raise SystemExit("Database owner or boot wrapper changed during data access refactor: " + path)
     print("Data access checkpoint verified: 32 JVM fixture declarations in four classes, database owners and reviewed order-only boot wrapper additions verified")
@@ -4083,6 +4085,39 @@ def apply_dialog_extension_imports(expected, relative):
     return expected
 
 
+def apply_coroutine_caller_imports(expected, relative):
+    """Reviewed direct imports in 13.5a6b1, no caller body changes."""
+    changes = {
+        "NieFiggerHub.kt": "runOnDefaultDispatcher",
+        "bg/HubConnection.kt": "runOnMainDispatcher",
+        "bg/ServiceNotification.kt": "runOnMainDispatcher",
+        "net/LocalResolverImpl.kt": "runOnIoDispatcher",
+        "TempDatabase.kt": "processCoroutineScope",
+        "database/preference/PublicDatabase.kt": "processCoroutineScope",
+    }
+    name = changes.get(relative)
+    if name is not None:
+        old = "import com.niefigger.hub.ktx." + name + "\n"
+        new = "import com.niefigger.hub.util.coroutines." + name + "\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing coroutine caller import anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_coroutine_caller_layout_b1(sources):
+    checkpoint = "5a2984f7ae16ca93cf3f44cb88c6772299fb8e19"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in ("NieFiggerHub.kt", "bg/HubConnection.kt", "bg/ServiceNotification.kt", "net/LocalResolverImpl.kt", "TempDatabase.kt", "database/preference/PublicDatabase.kt"):
+        path = SOURCE + relative
+        expected = apply_coroutine_caller_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected:
+            raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
+        if "- " + path not in workflow:
+            raise SystemExit("Missing coroutine caller regression trigger: " + path)
+    print("Coroutine caller layout b1 verified: six direct imports, original call sites and scope identity")
+
+
 def verify_coroutine_owner_layout(sources):
     """13.5a6a: single original coroutine owner and temporary forwarding facade."""
     checkpoint = "5027e827f67500e6f81a0259a22d3402c66859a6"
@@ -4301,6 +4336,7 @@ def main():
     verify_export_document_layout(sources)
     verify_dialog_extension_layout(sources)
     verify_coroutine_owner_layout(sources)
+    verify_coroutine_caller_layout_b1(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

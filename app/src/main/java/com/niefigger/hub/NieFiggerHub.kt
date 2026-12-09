@@ -25,7 +25,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.isOss
 import com.niefigger.hub.ktx.isPreview
-import com.niefigger.hub.ktx.runOnDefaultDispatcher
+import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.MainActivity
 import com.niefigger.hub.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
