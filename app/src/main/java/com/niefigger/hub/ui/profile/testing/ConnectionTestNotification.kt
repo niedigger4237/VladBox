@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.profile.testing
 
 import android.content.Context
 import androidx.core.app.NotificationCompat

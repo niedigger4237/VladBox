@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.servicecontrol
 
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.root.RootHealth

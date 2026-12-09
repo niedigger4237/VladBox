@@ -117,6 +117,7 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/profile/testing/LegacyPingResults.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/testing/LegacyPingResultsTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/testing/UrlTestBatch.kt
+      - app/src/main/java/com/niefigger/hub/ui/profile/testing/ConnectionTestNotification.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/testing/UrlTestBatchTest.kt
       - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicy.kt
       - app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt
@@ -181,6 +182,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEdit.kt
+      - app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlSnapshot.kt
+      - app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlSnapshotTest.kt
       - app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlFieldEditTest.kt
       - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/backup/BackupExportState.kt

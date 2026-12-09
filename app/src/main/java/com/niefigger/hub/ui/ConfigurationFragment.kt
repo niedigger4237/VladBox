@@ -125,7 +125,7 @@ import com.niefigger.hub.Protocols.getProtocolColor
 import com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity
 import com.niefigger.hub.proxy.config.ConfigSettingActivity
 import com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity
-import com.niefigger.hub.ui.ConnectionTestNotification
+import com.niefigger.hub.ui.profile.testing.ConnectionTestNotification
 import okhttp3.internal.closeQuietly
 import java.net.InetSocketAddress
 import java.net.Socket

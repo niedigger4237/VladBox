@@ -3722,6 +3722,24 @@ def verify_profile_testing_subscription_layout():
     print("Profile testing/subscription layout verified: four sources and three test files; behavior unchanged")
 
 
+def verify_remaining_ui_helper_layout():
+    checkpoint = "98af2960788f494923703b4f32860981cbec4ed3"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for old, new, package in (
+        ("app/src/main/java/com/niefigger/hub/ui/ServiceControlSnapshot.kt", "app/src/main/java/com/niefigger/hub/ui/servicecontrol/ServiceControlSnapshot.kt", "com.niefigger.hub.ui.servicecontrol"),
+        ("app/src/test/java/com/niefigger/hub/ui/ServiceControlSnapshotTest.kt", "app/src/test/java/com/niefigger/hub/ui/servicecontrol/ServiceControlSnapshotTest.kt", "com.niefigger.hub.ui.servicecontrol"),
+        ("app/src/main/java/com/niefigger/hub/ui/ConnectionTestNotification.kt", "app/src/main/java/com/niefigger/hub/ui/profile/testing/ConnectionTestNotification.kt", "com.niefigger.hub.ui.profile.testing"),
+    ):
+        if (ROOT / old).exists():
+            raise SystemExit("Old UI helper path still exists: " + old)
+        expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
+        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Remaining UI helper relocation changed reviewed content: " + new)
+        if "- " + new not in workflow or "- " + old in workflow:
+            raise SystemExit("Remaining UI helper relocation trigger differs: " + new)
+    print("Remaining UI helper layout verified: two sources and one test file; snapshot and notification unchanged")
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3828,7 +3846,7 @@ def verify_ui_entry_checkpoint(sources):
             anchor = "import com.niefigger.hub.ui.compose.HubTheme\n"
             if expected.count(anchor) != 1:
                 raise SystemExit("Missing Service Control Activity imports anchor")
-            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.servicecontrol.ServiceControlPublication\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlFieldEdit\n", 1)
+            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.servicecontrol.ServiceControlPublication\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlFieldEdit\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlSnapshot\n", 1)
         elif relative == "ui/BackupFragment.kt":
             expected = reconstruct_backup_export_state(expected, sources)
             expected = reconstruct_backup_import_state(expected, sources)
@@ -3856,6 +3874,10 @@ def verify_ui_entry_checkpoint(sources):
             if relative == "ui/ConfigurationFragment.kt":
                 imports += "import com.niefigger.hub.ui.profile.list.GroupPagerSelectionPolicy\nimport com.niefigger.hub.ui.profile.list.ProfileListPresentationPolicy\nimport com.niefigger.hub.ui.profile.testing.LegacyPingResults\nimport com.niefigger.hub.ui.profile.testing.UrlTestBatch\nimport com.niefigger.hub.ui.profile.testing.UrlTestOutcome\n"
             expected = expected.replace(anchor, anchor + imports, 1)
+            if relative == "ui/ConfigurationFragment.kt":
+                if expected.count("import com.niefigger.hub.ui.ConnectionTestNotification") != 1:
+                    raise SystemExit("Missing connection test notification import anchor")
+                expected = expected.replace("import com.niefigger.hub.ui.ConnectionTestNotification", "import com.niefigger.hub.ui.profile.testing.ConnectionTestNotification", 1)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4040,6 +4062,7 @@ def main():
     verify_service_control_ui_file_layout()
     verify_profile_list_file_layout()
     verify_profile_testing_subscription_layout()
+    verify_remaining_ui_helper_layout()
     verify_editor_checkpoint_fixtures()
     current = measure(sources)
     verify_ui_boundary(sources, current[3])
