@@ -15,6 +15,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.preference.EditTextPreferenceModifiers
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.utils.Theme
 import com.niefigger.hub.ui.*
 

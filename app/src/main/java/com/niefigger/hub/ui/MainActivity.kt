@@ -51,7 +51,7 @@ import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.ktx.alert
 import com.niefigger.hub.ktx.isPlay
 import com.niefigger.hub.ktx.isPreview
-import com.niefigger.hub.ktx.launchCustomTab
+import com.niefigger.hub.extensions.launchCustomTab
 import com.niefigger.hub.ktx.onMainDispatcher
 import com.niefigger.hub.ktx.parseProxies
 import com.niefigger.hub.ktx.readableMessage

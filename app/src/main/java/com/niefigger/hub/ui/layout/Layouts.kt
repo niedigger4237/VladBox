@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.ui.layout
 
 import android.graphics.Rect
 import androidx.recyclerview.widget.LinearLayoutManager

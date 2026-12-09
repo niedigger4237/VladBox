@@ -53,6 +53,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.databinding.LayoutAssetItemBinding
 import com.niefigger.hub.databinding.LayoutAssetsBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import java.io.File
 import java.util.Date
 

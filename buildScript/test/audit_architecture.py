@@ -3886,6 +3886,7 @@ def verify_ui_entry_checkpoint(sources):
                 if expected.count("import com.niefigger.hub.ktx.parcelableCompat") != 1:
                     raise SystemExit("Missing Parcelable compatibility import anchor")
                 expected = expected.replace("import com.niefigger.hub.ktx.parcelableCompat", "import com.niefigger.hub.extensions.parcelableCompat", 1)
+        expected = apply_small_ui_helper_imports(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4049,6 +4050,63 @@ def verify_diagnostic_redactor_layout(sources):
     print("Diagnostic redactor layout verified: original algorithm, five fixtures and seven callers unchanged")
 
 
+def apply_small_ui_helper_imports(expected, relative):
+    """Exact reviewed import edits for 13.5a4, shared by historical checks."""
+    changes = {
+        "ui/AboutFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.extensions.launchCustomTab\n"),),
+        "ui/MainActivity.kt": (("import com.niefigger.hub.ktx.launchCustomTab\n", "import com.niefigger.hub.extensions.launchCustomTab\n"),),
+        "ui/ConfigurationFragment.kt": (("import com.niefigger.hub.ktx.FixedLinearLayoutManager\n", "import com.niefigger.hub.ui.layout.FixedLinearLayoutManager\n"), ("import com.niefigger.hub.ktx.dp2px\n", "import com.niefigger.hub.util.display.dp2px\n"),),
+        "ui/AssetsActivity.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.ui.layout.FixedLinearLayoutManager\n"),),
+        "ui/GroupFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.ui.layout.FixedLinearLayoutManager\n"),),
+        "ui/RouteFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.ui.layout.FixedLinearLayoutManager\n"),),
+        "ui/SettingsPreferenceFragment.kt": (("import com.niefigger.hub.ktx.*\n", "import com.niefigger.hub.ktx.*\nimport com.niefigger.hub.ui.layout.FixedLinearLayoutManager\n"),),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing small UI helper import anchor: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def verify_small_ui_helper_layout(sources):
+    checkpoint = "c24c684c237d1f0682611ca42e385c8916e792db"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    moves = (
+        ("ktx/Browsers.kt", "extensions/Browsers.kt", "extensions", ("launchCustomTab", "BrowsersKt"), ("ui/AboutFragment.kt", "ui/MainActivity.kt")),
+        ("ktx/Dimens.kt", "util/display/Dimens.kt", "util.display", ("dp2px", "dp2pxf", "DimensKt"), ("ui/ConfigurationFragment.kt",)),
+        ("ktx/Layouts.kt", "ui/layout/Layouts.kt", "ui.layout", ("FixedLinearLayoutManager", "LayoutsKt"), ("ui/AssetsActivity.kt", "ui/ConfigurationFragment.kt", "ui/GroupFragment.kt", "ui/RouteFragment.kt", "ui/SettingsPreferenceFragment.kt")),
+    )
+    for old, new, package, names, callers in moves:
+        original = git("show", checkpoint + ":" + SOURCE + old)
+        expected = original.replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub." + package + "\n", 1)
+        if old == "ktx/Browsers.kt":
+            expected = expected.replace("import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.getColorAttr\n", 1)
+        if (ROOT / (SOURCE + old)).exists() or sources.get(SOURCE + new) != expected:
+            raise SystemExit("Small UI helper changed beyond relocation: " + new)
+        allowed = {SOURCE + new}
+        for relative in callers:
+            path = SOURCE + relative
+            allowed.add(path)
+            expected = apply_small_ui_helper_imports(git("show", checkpoint + ":" + path), relative)
+            if sources.get(path) != expected:
+                raise SystemExit("Small UI helper caller changed beyond import: " + path)
+        for path in allowed:
+            if "- " + path not in workflow:
+                raise SystemExit("Missing small UI helper regression trigger: " + path)
+        token = re.compile(r"\b(?:" + "|".join(map(re.escape, names)) + r")\b")
+        stale = re.compile(r"com\.niefigger\.hub\.ktx\.(?:" + "|".join(map(re.escape, names)) + r")\b")
+        unexpected = []
+        for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+            if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
+                continue
+            value = (ROOT / path).read_text(encoding="utf-8")
+            if stale.search(value) or (token.search(value) and path not in allowed):
+                unexpected.append(path)
+        if unexpected:
+            raise SystemExit("Unreviewed small UI helper references: " + ", ".join(unexpected))
+    print("Small UI helper layout verified: three files and seven callers, exact bodies")
+
+
 def verify_parcelable_extension_layout(sources):
     """Package-only Android compatibility helper relocation; preserve both overloads."""
     checkpoint = "9177e048cf42397c9cb9a9cb33c4779371933542"
@@ -4065,6 +4123,8 @@ def verify_parcelable_extension_layout(sources):
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in callers:
         expected = git("show", checkpoint + ":" + path).replace("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.extensions.parcelableCompat\n", 1)
+        if path == SOURCE + "ui/ConfigurationFragment.kt":
+            expected = apply_small_ui_helper_imports(expected, "ui/ConfigurationFragment.kt")
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -4112,6 +4172,7 @@ def main():
     verify_root_native_queries(sources)
     verify_diagnostic_redactor_layout(sources)
     verify_parcelable_extension_layout(sources)
+    verify_small_ui_helper_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)

@@ -23,6 +23,7 @@ CANDIDATES = {
     "Dimens.kt": ("dp2px", "dp2pxf", "DimensKt"),
     "Layouts.kt": ("FixedLinearLayoutManager", "LayoutsKt"),
 }
+CANDIDATES = {name: names for name, names in CANDIDATES.items() if SOURCE + name in FILES}
 TEXT_SUFFIXES = {".kt", ".kts", ".java", ".xml", ".aidl", ".py", ".sh", ".yml", ".yaml", ".gradle", ".pro", ".properties", ".go", ".c", ".h", ".cpp", ".md", ".txt", ".json", ".toml", ".cfg", ".cmake", ".rules"}
 tokens = {name: re.compile(r"(?<![\w$])(?:" + "|".join(map(re.escape, names)) + r")(?![\w$])")
           for name, names in CANDIDATES.items()}

@@ -24,6 +24,7 @@ import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
 import com.niefigger.hub.databinding.LayoutAboutBinding
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.extensions.launchCustomTab
 import com.niefigger.hub.plugin.PluginManager.loadString
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.ListListener

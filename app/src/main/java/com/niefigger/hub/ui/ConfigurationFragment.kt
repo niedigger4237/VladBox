@@ -76,12 +76,12 @@ import com.niefigger.hub.fmt.v2ray.XrayJsonExport
 import com.niefigger.hub.fmt.toUniversalLink
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.group.RawUpdater
-import com.niefigger.hub.ktx.FixedLinearLayoutManager
+import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.ktx.Logs
 import com.niefigger.hub.ktx.SubscriptionFoundException
 import com.niefigger.hub.ktx.alert
 import com.niefigger.hub.ktx.app
-import com.niefigger.hub.ktx.dp2px
+import com.niefigger.hub.util.display.dp2px
 import com.niefigger.hub.ktx.getColorAttr
 import com.niefigger.hub.ktx.getColour
 import com.niefigger.hub.ktx.isIpAddress

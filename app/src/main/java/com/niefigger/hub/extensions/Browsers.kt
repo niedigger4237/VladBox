@@ -1,10 +1,11 @@
-  package com.niefigger.hub.ktx
+  package com.niefigger.hub.extensions
 
 import android.content.Context
 import android.net.Uri
 import androidx.browser.customtabs.CustomTabColorSchemeParams
 import androidx.browser.customtabs.CustomTabsIntent
 import com.niefigger.hub.R
+import com.niefigger.hub.ktx.getColorAttr
 
 fun Context.launchCustomTab(link: String) {
     CustomTabsIntent.Builder().apply {

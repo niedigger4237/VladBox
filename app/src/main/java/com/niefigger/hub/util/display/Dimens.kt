@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.util.display
 
 import android.content.res.Resources
 import kotlin.math.ceil
