@@ -3292,6 +3292,23 @@ def reconstruct_service_control_preferences(expected, sources):
     return expected
 
 
+def reconstruct_main_navigation(expected, sources):
+    for old, new in (
+        ("import android.annotation.SuppressLint\n", ""),
+        ("    val drawerTrafficVisible get() = drawerModel.trafficVisible\n", "    val drawerTrafficVisible get() = drawerModel.trafficVisible\n    private val navigationPublication = MainNavigationPublication()\n"),
+        ("        if (restoredState == null) {\n            displayFragmentWithId(R.id.nav_configuration)\n        }\n        onBackPressedDispatcher.addCallback {\n            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {", "        val restoredFragment = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment\n        if (restoredFragment == null) {\n            displayFragmentWithId(R.id.nav_configuration)\n        } else {\n            publishNavigation(restoredFragment)\n        }\n        onBackPressedDispatcher.addCallback {\n            if (!navigationPublication.hasPending &&\n                supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {"),
+        ("        compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }\n", "        compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }\n        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)?.let(::publishNavigation)\n"),
+        ("    override fun onNavigationItemSelected(item: MenuItem): Boolean {\n        if (item.isChecked) binding.drawerLayout.closeDrawers() else {\n            return displayFragmentWithId(item.itemId)\n        }\n        return true\n    }\n\n\n    @SuppressLint(\"CommitTransaction\")\n    fun displayFragment(fragment: ToolbarFragment) {\n        if (fragment is ConfigurationFragment) {\n            binding.stats.allowShow = true\n            binding.stats.performShow()\n        } else if (fragment is DashboardFragment || !DataStore.showBottomBar) {\n            binding.stats.allowShow = false\n            binding.stats.performHide()\n        }\n        supportFragmentManager.beginTransaction()\n            .replace(R.id.fragment_holder, fragment)\n            .commitAllowingStateLoss()\n        binding.drawerLayout.closeDrawers()\n    }\n\n    fun openDashboard() {\n        displayFragment(DashboardFragment())\n        binding.stats.allowShow = false\n        binding.stats.performHide()\n    }\n\n    fun displayFragmentWithId(@IdRes id: Int): Boolean {\n        when (id) {\n            R.id.nav_configuration -> {\n                displayFragment(ConfigurationFragment())\n            }\n\n            R.id.nav_group -> displayFragment(GroupFragment())\n            R.id.nav_route -> displayFragment(RouteFragment())\n            R.id.nav_settings -> displayFragment(SettingsFragment())\n            R.id.nav_traffic -> displayFragment(WebviewFragment())\n            R.id.nav_tools -> displayFragment(ToolsFragment())\n            R.id.nav_warp -> displayFragment(WarpFragment())\n            R.id.nav_proton -> displayFragment(ProtonFragment())\n            R.id.nav_logcat -> displayFragment(LogcatFragment())\n            R.id.nav_about -> displayFragment(AboutFragment())\n            else -> return false\n        }\n        drawerSelection.value = id\n        if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true\n        return true\n    }\n\n", "    override fun onNavigationItemSelected(item: MenuItem): Boolean = selectDrawerDestination(item.itemId)\n\n    fun selectDrawerDestination(@IdRes id: Int): Boolean {\n        if (!canNavigate()) return false\n        val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment\n        if (!navigationPublication.hasPending && destinationId(displayed) == id) {\n            binding.drawerLayout.closeDrawers()\n            return true\n        }\n        return displayFragmentWithId(id)\n    }\n\n    private fun canNavigate(): Boolean =\n        android.os.Looper.myLooper() == android.os.Looper.getMainLooper() &&\n            !isFinishing && !isDestroyed &&\n            !supportFragmentManager.isStateSaved && !supportFragmentManager.isDestroyed\n\n    private fun destinationId(fragment: ToolbarFragment?): Int? = when (fragment) {\n        is ConfigurationFragment -> R.id.nav_configuration\n        is GroupFragment -> R.id.nav_group\n        is RouteFragment -> R.id.nav_route\n        is SettingsFragment -> R.id.nav_settings\n        is WebviewFragment -> R.id.nav_traffic\n        is ToolsFragment -> R.id.nav_tools\n        is WarpFragment -> R.id.nav_warp\n        is ProtonFragment -> R.id.nav_proton\n        is LogcatFragment -> R.id.nav_logcat\n        is AboutFragment -> R.id.nav_about\n        else -> null\n    }\n\n    private fun publishNavigation(fragment: ToolbarFragment) {\n        destinationId(fragment)?.let { id ->\n            drawerSelection.value = id\n            if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true\n        }\n        if (fragment is ConfigurationFragment) {\n            binding.stats.allowShow = true\n            binding.stats.performShow()\n        } else if (fragment is DashboardFragment || !DataStore.showBottomBar) {\n            binding.stats.allowShow = false\n            binding.stats.performHide()\n        }\n    }\n\n    private fun navigate(fragment: ToolbarFragment): Boolean {\n        val ticket = navigationPublication.begin(canNavigate()) ?: return false\n        supportFragmentManager.beginTransaction()\n            .replace(R.id.fragment_holder, fragment)\n            .runOnCommit {\n                if (navigationPublication.complete(ticket,\n                        supportFragmentManager.findFragmentById(R.id.fragment_holder) === fragment) &&\n                    !isFinishing && !isDestroyed) {\n                    publishNavigation(fragment)\n                }\n            }\n            .commit()\n        binding.drawerLayout.closeDrawers()\n        return true\n    }\n\n    fun displayFragment(fragment: ToolbarFragment) {\n        navigate(fragment)\n    }\n\n    fun openDashboard() {\n        displayFragment(DashboardFragment())\n    }\n\n    fun displayFragmentWithId(@IdRes id: Int): Boolean {\n        val fragment = when (id) {\n            R.id.nav_configuration -> ConfigurationFragment()\n            R.id.nav_group -> GroupFragment()\n            R.id.nav_route -> RouteFragment()\n            R.id.nav_settings -> SettingsFragment()\n            R.id.nav_traffic -> WebviewFragment()\n            R.id.nav_tools -> ToolsFragment()\n            R.id.nav_warp -> WarpFragment()\n            R.id.nav_proton -> ProtonFragment()\n            R.id.nav_logcat -> LogcatFragment()\n            R.id.nav_about -> AboutFragment()\n            else -> return false\n        }\n        return navigate(fragment)\n    }\n\n"),
+        ("    override fun onDestroy() {\n        serviceSnapshotJob?.cancel()", "    override fun onDestroy() {\n        navigationPublication.close()\n        serviceSnapshotJob?.cancel()"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing MainActivity navigation anchor: " + old[:80])
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt") != "package com.niefigger.hub.ui\n\n/** Main-thread admission and latest committed destination publication. */\ninternal class MainNavigationPublication {\n    class Ticket internal constructor()\n\n    private var pending: Ticket? = null\n    private var closed = false\n\n    val hasPending: Boolean get() = pending != null\n\n    fun begin(allowed: Boolean): Ticket? {\n        if (closed || !allowed) return null\n        return Ticket().also { pending = it }\n    }\n\n    fun complete(ticket: Ticket, displayed: Boolean): Boolean {\n        if (closed || pending !== ticket) return false\n        pending = null\n        return displayed\n    }\n\n    fun close() {\n        closed = true\n        pending = null\n    }\n}\n":
+        raise SystemExit("Main navigation publication policy differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3301,6 +3318,7 @@ def verify_ui_entry_checkpoint(sources):
         "ui/compose/SettingsViewModel.kt",
         "ui/compose/ProfileUiState.kt",
         "ui/MainActivity.kt",
+        "ui/compose/HubDrawer.kt",
         "ui/DashboardFragment.kt",
         "ui/NativeSettingsFragment.kt",
         "ui/ConfigurationFragment.kt",
@@ -3320,6 +3338,13 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_connection_reducer(expected, sources)
         elif relative == "ui/compose/SettingsViewModel.kt":
             expected = reconstruct_settings_visibility(expected, sources)
+        elif relative == "ui/MainActivity.kt":
+            expected = reconstruct_main_navigation(expected, sources)
+        elif relative == "ui/compose/HubDrawer.kt":
+            old = "onClick = { if (id == selected) drawer.closeDrawers() else activity.displayFragmentWithId(id) }"
+            if expected.count(old) != 1:
+                raise SystemExit("Missing drawer navigation anchor")
+            expected = expected.replace(old, "onClick = { activity.selectDrawerDestination(id) }", 1)
         elif relative == "ui/profile/ProfileSettingsActivity.kt":
             expected = reconstruct_profile_editor_menu(expected, sources)
             expected = reconstruct_profile_editor_save_gate(expected, sources)
@@ -3396,7 +3421,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/BackupExportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupExportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)

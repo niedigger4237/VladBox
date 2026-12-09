@@ -52,7 +52,7 @@ fun installHubDrawer(activity: MainActivity, params: DrawerLayout.LayoutParams) 
                                 label = { Text(activity.getString(title)) },
                                 selected = id == selected,
                                 colors = NavigationDrawerItemDefaults.colors(unselectedTextColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.onSecondaryContainer),
-                                onClick = { if (id == selected) drawer.closeDrawers() else activity.displayFragmentWithId(id) },
+                                onClick = { activity.selectDrawerDestination(id) },
                                 icon = {
                                     HubDrawerIcon(id, if (id == selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
                                 }

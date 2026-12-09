@@ -4,7 +4,6 @@ import com.niefigger.hub.bg.ProcessRuntimeState
 import androidx.compose.runtime.collectAsState
 
 import android.Manifest.permission.POST_NOTIFICATIONS
-import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -68,6 +67,7 @@ class MainActivity : ThemedActivity(),
     private val drawerModel by lazy { androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.DrawerViewModel::class.java] }
     val drawerSelection get() = drawerModel.selection
     val drawerTrafficVisible get() = drawerModel.trafficVisible
+    private val navigationPublication = MainNavigationPublication()
 
     // Old tasks can contain historical Fragment and Parcelable class names.
     // Reject only incompatible transient UI state, never persistent data.
@@ -103,11 +103,15 @@ class MainActivity : ThemedActivity(),
         }
         drawerSelection.value = restoredState?.getInt("hub_drawer_selection", R.id.nav_configuration) ?: R.id.nav_configuration
 
-        if (restoredState == null) {
+        val restoredFragment = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
+        if (restoredFragment == null) {
             displayFragmentWithId(R.id.nav_configuration)
+        } else {
+            publishNavigation(restoredFragment)
         }
         onBackPressedDispatcher.addCallback {
-            if (supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
+            if (!navigationPublication.hasPending &&
+                supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
                 displayFragmentWithId(R.id.nav_configuration)
@@ -161,6 +165,7 @@ class MainActivity : ThemedActivity(),
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
         // The framework may deliver the original Bundle again after onStart.
         compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }
+        (supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)?.let(::publishNavigation)
     }
 
     fun refreshNavMenu(clashApi: Boolean) {
@@ -364,16 +369,42 @@ class MainActivity : ThemedActivity(),
             .show()
     }
 
-    override fun onNavigationItemSelected(item: MenuItem): Boolean {
-        if (item.isChecked) binding.drawerLayout.closeDrawers() else {
-            return displayFragmentWithId(item.itemId)
+    override fun onNavigationItemSelected(item: MenuItem): Boolean = selectDrawerDestination(item.itemId)
+
+    fun selectDrawerDestination(@IdRes id: Int): Boolean {
+        if (!canNavigate()) return false
+        val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
+        if (!navigationPublication.hasPending && destinationId(displayed) == id) {
+            binding.drawerLayout.closeDrawers()
+            return true
         }
-        return true
+        return displayFragmentWithId(id)
     }
 
+    private fun canNavigate(): Boolean =
+        android.os.Looper.myLooper() == android.os.Looper.getMainLooper() &&
+            !isFinishing && !isDestroyed &&
+            !supportFragmentManager.isStateSaved && !supportFragmentManager.isDestroyed
 
-    @SuppressLint("CommitTransaction")
-    fun displayFragment(fragment: ToolbarFragment) {
+    private fun destinationId(fragment: ToolbarFragment?): Int? = when (fragment) {
+        is ConfigurationFragment -> R.id.nav_configuration
+        is GroupFragment -> R.id.nav_group
+        is RouteFragment -> R.id.nav_route
+        is SettingsFragment -> R.id.nav_settings
+        is WebviewFragment -> R.id.nav_traffic
+        is ToolsFragment -> R.id.nav_tools
+        is WarpFragment -> R.id.nav_warp
+        is ProtonFragment -> R.id.nav_proton
+        is LogcatFragment -> R.id.nav_logcat
+        is AboutFragment -> R.id.nav_about
+        else -> null
+    }
+
+    private fun publishNavigation(fragment: ToolbarFragment) {
+        destinationId(fragment)?.let { id ->
+            drawerSelection.value = id
+            if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true
+        }
         if (fragment is ConfigurationFragment) {
             binding.stats.allowShow = true
             binding.stats.performShow()
@@ -381,38 +412,47 @@ class MainActivity : ThemedActivity(),
             binding.stats.allowShow = false
             binding.stats.performHide()
         }
+    }
+
+    private fun navigate(fragment: ToolbarFragment): Boolean {
+        val ticket = navigationPublication.begin(canNavigate()) ?: return false
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_holder, fragment)
-            .commitAllowingStateLoss()
+            .runOnCommit {
+                if (navigationPublication.complete(ticket,
+                        supportFragmentManager.findFragmentById(R.id.fragment_holder) === fragment) &&
+                    !isFinishing && !isDestroyed) {
+                    publishNavigation(fragment)
+                }
+            }
+            .commit()
         binding.drawerLayout.closeDrawers()
+        return true
+    }
+
+    fun displayFragment(fragment: ToolbarFragment) {
+        navigate(fragment)
     }
 
     fun openDashboard() {
         displayFragment(DashboardFragment())
-        binding.stats.allowShow = false
-        binding.stats.performHide()
     }
 
     fun displayFragmentWithId(@IdRes id: Int): Boolean {
-        when (id) {
-            R.id.nav_configuration -> {
-                displayFragment(ConfigurationFragment())
-            }
-
-            R.id.nav_group -> displayFragment(GroupFragment())
-            R.id.nav_route -> displayFragment(RouteFragment())
-            R.id.nav_settings -> displayFragment(SettingsFragment())
-            R.id.nav_traffic -> displayFragment(WebviewFragment())
-            R.id.nav_tools -> displayFragment(ToolsFragment())
-            R.id.nav_warp -> displayFragment(WarpFragment())
-            R.id.nav_proton -> displayFragment(ProtonFragment())
-            R.id.nav_logcat -> displayFragment(LogcatFragment())
-            R.id.nav_about -> displayFragment(AboutFragment())
+        val fragment = when (id) {
+            R.id.nav_configuration -> ConfigurationFragment()
+            R.id.nav_group -> GroupFragment()
+            R.id.nav_route -> RouteFragment()
+            R.id.nav_settings -> SettingsFragment()
+            R.id.nav_traffic -> WebviewFragment()
+            R.id.nav_tools -> ToolsFragment()
+            R.id.nav_warp -> WarpFragment()
+            R.id.nav_proton -> ProtonFragment()
+            R.id.nav_logcat -> LogcatFragment()
+            R.id.nav_about -> AboutFragment()
             else -> return false
         }
-        drawerSelection.value = id
-        if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true
-        return true
+        return navigate(fragment)
     }
 
     private fun changeState(
@@ -629,6 +669,7 @@ class MainActivity : ThemedActivity(),
     }
 
     override fun onDestroy() {
+        navigationPublication.close()
         serviceSnapshotJob?.cancel()
         super.onDestroy()
         GroupManager.userInterface = null
