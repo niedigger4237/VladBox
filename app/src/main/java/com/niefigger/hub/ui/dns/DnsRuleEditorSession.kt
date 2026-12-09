@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dns
 
 import androidx.compose.runtime.mutableStateOf
 import com.niefigger.hub.fmt.ManagedDnsRules

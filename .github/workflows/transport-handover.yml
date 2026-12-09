@@ -173,10 +173,10 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/assets/AssetListPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/assets/AssetListPublicationTest.kt
       - app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt
-      - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorState.kt
-      - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorStateTest.kt
-      - app/src/main/java/com/niefigger/hub/ui/DnsRuleEditorSession.kt
-      - app/src/test/java/com/niefigger/hub/ui/DnsRuleEditorSessionTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorState.kt
+      - app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorStateTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/dns/DnsRuleEditorSession.kt
+      - app/src/test/java/com/niefigger/hub/ui/dns/DnsRuleEditorSessionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt
       - app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt

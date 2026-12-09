@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.dns
 
 import com.niefigger.hub.fmt.ManagedDnsRules.Rule
 import org.junit.Assert.*
