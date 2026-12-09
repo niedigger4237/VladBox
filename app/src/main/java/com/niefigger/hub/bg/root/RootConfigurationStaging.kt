@@ -5,7 +5,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot
 import com.niefigger.hub.bg.root.RootDaemon.Mode
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.io.File
 
 /** Stage and validate the live configuration only after prior-supervisor cleanup. */

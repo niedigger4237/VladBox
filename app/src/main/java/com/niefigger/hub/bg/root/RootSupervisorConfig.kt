@@ -8,7 +8,7 @@ import com.niefigger.hub.bg.root.RootDaemon.Mode
 import com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE
 import com.niefigger.hub.bg.root.RootDaemon.HEV_TUN_DEVICE
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Native supervisor schema serialization. Runtime ownership and lazy private inputs stay in RootDaemon. */
 internal fun RootDaemon.buildSupervisorConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String?, matcher: Boolean, downstreams: List<String>?, downstreamIpv6: List<String>, serviceControl: JsonObject, tetherDnsHijack: Boolean, gatewayDnsPort: Int?, schema: Int, owner: String, gson: Gson, matcherPath: () -> String, ignoredInterfaces: () -> List<String>, tunInterfacesFromConfig: (String) -> List<String>): String {

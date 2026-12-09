@@ -2,7 +2,7 @@ package com.niefigger.hub.bg.root
 
 import com.google.gson.JsonParser
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Called only after the ROOT boot monitor has been quiesced and cleanup verified.
  * A prepared absolute path is carried unchanged into boot and live configs.

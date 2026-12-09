@@ -1,6 +1,6 @@
 package com.niefigger.hub.bg.root
 
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import java.io.File
 
 /** Minimal `su` helper. Every call is a separate `su -c` so no state is shared. */

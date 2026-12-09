@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.root
 
 import com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** App-owned tether rules. Caller retains the original session monitor and ownership checks. */
 internal fun reconcileRootTetherRules(applied: DownstreamSnapshot, observed: DownstreamSnapshot?, repairForward: Boolean) {

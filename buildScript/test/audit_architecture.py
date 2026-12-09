@@ -844,6 +844,7 @@ def verify_root_config_transforms(sources):
     stage_end = expected_start.index("\n        mark(\"install and validate configs\")", stage_start)
     stage_body = expected_start[stage_start:stage_end]
     expected_stage = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.NieFiggerHub\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\nimport java.io.File\n\n/** Stage and validate the live configuration only after prior-supervisor cleanup. */\ninternal fun RootDaemon.stageRootConfiguration(\n    mode: Mode, core: RootCore.Active, managed: Boolean, ipv6: Boolean,\n    stagedCorePath: String, tproxyPort: Int, effectiveConfig: String, baseConfig: String,\n    flowToken: String?, useMatcher: Boolean, daemonDownstreams: List<String>?,\n    dynamicDownstreams: DownstreamSnapshot?, serviceControl: JsonObject, gatewayDnsPort: Int?,\n    withLogFile: (String) -> String, mark: (String) -> Unit,\n): String? {\n" + "\n".join(line[4:] if line else line for line in stage_body.split("\n")) + "    return null\n}\n"
+    expected_stage = apply_logging_root_imports(expected_stage, "bg/root/RootConfigurationStaging.kt")
     if sources.get(SOURCE + "bg/root/RootConfigurationStaging.kt", "") != expected_stage:
         raise SystemExit("ROOT configuration staging changed beyond reviewed extraction")
     expected_start = expected_start[:stage_start] + "        stageRootConfiguration(mode, core, managed, ipv6, stagedCorePath, tproxyPort,\n            effectiveConfig, baseConfig, flowToken, useMatcher, daemonDownstreams,\n            dynamicDownstreams, serviceControl, gatewayDnsPort, ::withLogFile, ::mark)?.let { return it }\n" + expected_start[stage_end:]
@@ -878,7 +879,8 @@ def verify_root_config_transforms(sources):
     if expected_start not in sources[path]:
         raise SystemExit("ROOT transform activation/startup changed beyond reviewed boot, admission, staging, launch, readiness and state publication extraction")
     boot_path = SOURCE + "bg/root/RootBoot.kt"
-    if sources.get(boot_path, "") != git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path):
+    expected_boot_source = apply_logging_root_imports(git("show", "51ea9231f96562f3401020fcde1f30d9806182a9:" + boot_path), "bg/root/RootBoot.kt")
+    if sources.get(boot_path, "") != expected_boot_source:
         raise SystemExit("ROOT boot publication/monitor transaction changed")
     print("Root config transforms verified: local route exclusions, private SOCKS admission, exact boot preparation and startup/publication")
 
@@ -904,6 +906,7 @@ def verify_root_supervisor_config(sources):
     strings = original(r"(?m)^    private fun strings\(list: List<String>\).*\n")
     ints = original(r"(?m)^    private fun ints\(list: List<Int>\).*\n")
     expected = "package com.niefigger.hub.bg.root\n\nimport com.google.gson.Gson\nimport com.google.gson.JsonArray\nimport com.google.gson.JsonNull\nimport com.google.gson.JsonObject\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE\nimport com.niefigger.hub.bg.root.RootDaemon.HEV_TUN_DEVICE\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\n\n/** Native supervisor schema serialization. Runtime ownership and lazy private inputs stay in RootDaemon. */\n" + moved + "\n\n" + cidrs + "\n\n" + strings + "\n" + ints + "\n"
+    expected = apply_logging_root_imports(expected, "bg/root/RootSupervisorConfig.kt")
     if sources.get(SOURCE + "bg/root/RootSupervisorConfig.kt", "") != expected:
         raise SystemExit("ROOT supervisor schema serialization changed")
     if "    fun buildConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String? = null, matcher: Boolean = false, downstreams: List<String>? = null, downstreamIpv6: List<String> = emptyList(), serviceControl: JsonObject = ServiceControl.toJson(), tetherDnsHijack: Boolean = false, gatewayDnsPort: Int? = null): String =\n        buildSupervisorConfig(mode, corePath, tproxyPort, ipv6, singBoxConfig, flowToken, matcher,\n            downstreams, downstreamIpv6, serviceControl, tetherDnsHijack, gatewayDnsPort, SCHEMA, OWNER, gson,\n            { matcherBinary.absolutePath }, ::ignoredInterfaces, ::tunInterfacesFromConfig)\n" not in daemon:
@@ -1035,7 +1038,8 @@ def verify_root_downstream_discovery(sources):
         raise SystemExit("Missing downstream discovery checkpoint")
     moved = "\n".join(line[4:] for line in match.group(0).rstrip().splitlines())
     moved = moved.replace("internal fun resolveDownstreams(\n    mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,\n    allowIdleFastPath: Boolean = false,\n    allowStartupEmptyFastPath: Boolean = false,\n): DownstreamSnapshot?", "internal fun RootDaemon.discoverRootDownstreams(\n    mode: Mode, requireReliable: Boolean, ipv6: Boolean,\n    allowIdleFastPath: Boolean, allowStartupEmptyFastPath: Boolean,\n    internalInterfaces: Set<String>, ignoredInterfaces: () -> List<String>,\n): DownstreamSnapshot?", 1)
-    if sources.get(SOURCE + "bg/root/RootDownstreamDiscovery.kt", "") != "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\n\n/** Read-only downstream discovery. Applied state and refresh transactions remain in RootDaemon. */\n" + moved + "\n":
+    expected_discovery = apply_logging_root_imports("package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.Mode\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.ktx.Logs\n\n/** Read-only downstream discovery. Applied state and refresh transactions remain in RootDaemon. */\n" + moved + "\n", "bg/root/RootDownstreamDiscovery.kt")
+    if sources.get(SOURCE + "bg/root/RootDownstreamDiscovery.kt", "") != expected_discovery:
         raise SystemExit("ROOT downstream discovery changed beyond reviewed extraction")
     expected = baseline.replace(match.group(0), "    internal fun resolveDownstreams(\n        mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,\n        allowIdleFastPath: Boolean = false,\n        allowStartupEmptyFastPath: Boolean = false,\n    ): DownstreamSnapshot? =\n        discoverRootDownstreams(mode, requireReliable, ipv6, allowIdleFastPath, allowStartupEmptyFastPath,\n            internalInterfaces, ::ignoredInterfaces)\n", 1)
     def discovery_region(source):
@@ -1087,6 +1091,7 @@ def verify_root_tether_reconciliation(sources):
         return "\n".join(line[4:] for line in value.rstrip().splitlines())
     expected = "package com.niefigger.hub.bg.root\n\nimport com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot\nimport com.niefigger.hub.ktx.Logs\n\n/** App-owned tether rules. Caller retains the original session monitor and ownership checks. */\ninternal fun reconcileRootTetherRules(applied: DownstreamSnapshot, observed: DownstreamSnapshot?, repairForward: Boolean) {\n" + dedent(original) + "\n}\n\n"
     expected += dedent(clear.group(0)).replace("private fun clearAppTetherRules()", "internal fun clearRootTetherRules()", 1) + "\n"
+    expected = apply_logging_root_imports(expected, "bg/root/RootTetherReconciliation.kt")
     if sources.get(SOURCE + "bg/root/RootTetherReconciliation.kt", "") != expected:
         raise SystemExit("ROOT tether reconciliation or dual cleanup changed")
     expected_owner = baseline.replace(original, "        reconcileRootTetherRules(applied, observed, repairForward)", 1)
@@ -4084,6 +4089,27 @@ def apply_logging_java_import(expected, path):
     return expected
 
 
+def apply_logging_root_imports(expected, relative):
+    """13.5a8b1: only reviewed explicit ROOT logging imports."""
+    if relative in ("bg/root/RootBoot.kt", "bg/root/RootConfigurationStaging.kt", "bg/root/RootCore.kt", "bg/root/RootDownstreamDiscovery.kt", "bg/root/RootPersistentDnsCache.kt", "bg/root/RootShell.kt", "bg/root/RootSupervisorConfig.kt", "bg/root/RootTetherReconciliation.kt"):
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed ROOT logging import: " + relative)
+        expected = expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_root_callers_b1(sources):
+    checkpoint = "e5f3292b70500912fde2f4bff639f926549d017e"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in ("bg/root/RootBoot.kt", "bg/root/RootConfigurationStaging.kt", "bg/root/RootCore.kt", "bg/root/RootDownstreamDiscovery.kt", "bg/root/RootPersistentDnsCache.kt", "bg/root/RootShell.kt", "bg/root/RootSupervisorConfig.kt", "bg/root/RootTetherReconciliation.kt"):
+        path = SOURCE + relative
+        expected = apply_logging_root_imports(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("ROOT logging caller changed beyond reviewed import or trigger: " + path)
+    print("ROOT logging callers b1 verified: eight exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4586,6 +4612,7 @@ def main():
     verify_root_native_queries(sources)
     verify_diagnostic_redactor_layout(sources)
     verify_logging_owner_layout(sources)
+    verify_logging_root_callers_b1(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

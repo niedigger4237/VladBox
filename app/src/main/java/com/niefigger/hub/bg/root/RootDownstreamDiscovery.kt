@@ -3,7 +3,7 @@ package com.niefigger.hub.bg.root
 import com.niefigger.hub.bg.root.RootDaemon.Mode
 import com.niefigger.hub.bg.root.RootDaemon.DownstreamSnapshot
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 /** Read-only downstream discovery. Applied state and refresh transactions remain in RootDaemon. */
 internal fun RootDaemon.discoverRootDownstreams(
