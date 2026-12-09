@@ -33,7 +33,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.databinding.LayoutAppsBinding
 import com.niefigger.hub.databinding.LayoutAppsItemBinding
 import com.niefigger.hub.bg.root.RootShell
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.app
 import com.niefigger.hub.ktx.crossFadeFrom
 import com.niefigger.hub.util.coroutines.onMainDispatcher

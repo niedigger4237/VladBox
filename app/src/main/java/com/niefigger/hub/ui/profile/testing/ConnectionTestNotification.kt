@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.core.app.NotificationCompat
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 
 class ConnectionTestNotification(val context: Context, val title: String) {
     private val channelId = "connection-test"

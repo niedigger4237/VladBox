@@ -17,7 +17,7 @@ import com.niefigger.hub.Key
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.ktx.Logs
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ktx.broadcastReceiver
 
 class VpnRequestActivity : AppCompatActivity() {

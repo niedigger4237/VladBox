@@ -318,6 +318,8 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt
       - app/src/main/java/com/niefigger/hub/ktx/Logs.kt
       - app/src/main/java/com/niefigger/hub/util/logging/Logs.kt
+      - app/src/main/java/com/niefigger/hub/ui/EditConfigPreference.kt
+      - app/src/main/java/com/niefigger/hub/ui/VpnRequestActivity.kt
       - app/src/main/java/com/niefigger/hub/utils/KotlinUtil.kt
       - app/src/main/java/com/niefigger/hub/utils/V2RayNgCompat.kt
       - app/src/main/java/com/niefigger/hub/utils/WebViewUtil.kt

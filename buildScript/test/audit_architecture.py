@@ -3151,6 +3151,7 @@ def verify_profile_editor_inventory(sources, workflow):
                 expected = expected.replace(old, new, 1)
         expected = apply_coroutine_editor_imports(expected, relative)
         expected = apply_coroutine_ui_imports(expected, relative)
+        expected = apply_logging_ui_d1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -3700,6 +3701,7 @@ def verify_assets_file_layout():
     route = "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt"
     expected = git("show", checkpoint + ":" + route).replace("import com.niefigger.hub.ui.EditConfigPreference\n", "import com.niefigger.hub.ui.EditConfigPreference\nimport com.niefigger.hub.ui.assets.OnlineSrsPicker\n", 1)
     expected = apply_coroutine_ui_imports(expected, "ui/RouteSettingsActivity.kt")
+    expected = apply_logging_ui_d1(expected, "ui/RouteSettingsActivity.kt")
     if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
@@ -3820,6 +3822,7 @@ def verify_remaining_ui_helper_layout():
         if (ROOT / old).exists():
             raise SystemExit("Old UI helper path still exists: " + old)
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
+        expected = apply_logging_ui_d1(expected, new.removeprefix(SOURCE))
         if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
             raise SystemExit("Remaining UI helper relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
@@ -3971,6 +3974,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_small_ui_helper_imports(expected, relative)
         expected = apply_dialog_extension_imports(expected, relative)
         expected = apply_coroutine_ui_imports(expected, relative)
+        expected = apply_logging_ui_d1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4293,6 +4297,29 @@ def verify_logging_util_callers_c4(sources):
     print("Utility logging callers c4 verified: five exact import-only changes")
 
 
+LOGGING_UI_D1 = ("ui/AppManagerActivity.kt", "ui/ConfigurationFragment.kt", "ui/EditConfigPreference.kt", "ui/GroupSettingsActivity.kt", "ui/RouteSettingsActivity.kt", "ui/VpnRequestActivity.kt", "ui/profile/testing/ConnectionTestNotification.kt")
+
+
+def apply_logging_ui_d1(expected, relative):
+    if relative in LOGGING_UI_D1:
+        old = "import com.niefigger.hub.ktx.Logs\n"
+        if expected.count(old) != 1:
+            raise SystemExit("Missing reviewed UI d1 logging import: " + relative)
+        return expected.replace(old, "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_ui_callers_d1(sources):
+    checkpoint = "02e838ba760039f28fd64af86b2a868250ad29bc"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_UI_D1:
+        path = SOURCE + relative
+        expected = apply_logging_ui_d1(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("UI d1 logging caller changed beyond reviewed import or trigger: " + path)
+    print("UI logging callers d1 verified: seven exact import-only changes")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4550,6 +4577,7 @@ def verify_coroutine_caller_layout_b4(sources):
     for relative in ("ui/AppListActivity.kt", "ui/AppManagerActivity.kt", "ui/ConfigurationFragment.kt", "ui/GroupSettingsActivity.kt", "ui/MainActivity.kt", "ui/RouteSettingsActivity.kt", "ui/StunActivity.kt", "ui/SwitchActivity.kt", "ui/AboutFragment.kt", "ui/BackupFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/SettingsPreferenceFragment.kt", "ui/profile/ChainSettingsActivity.kt", "ui/profile/ProfileSettingsActivity.kt"):
         path = SOURCE + relative
         expected = apply_coroutine_ui_imports(git("show", checkpoint + ":" + path), relative)
+        expected = apply_logging_ui_d1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -4619,6 +4647,7 @@ def verify_dialog_extension_layout(sources):
         path = SOURCE + relative
         expected = apply_dialog_extension_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_coroutine_ui_imports(expected, relative)
+        expected = apply_logging_ui_d1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4674,6 +4703,7 @@ def verify_export_document_layout(sources):
                 raise SystemExit("Missing export document import anchor: " + path)
             expected = expected.replace(before, after, 1)
         expected = apply_coroutine_ui_imports(expected, relative)
+        expected = apply_logging_ui_d1(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Export document caller changed beyond imports: " + path)
         allowed.add(path)
@@ -4717,6 +4747,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_small_ui_helper_imports(git("show", checkpoint + ":" + path), relative)
             expected = apply_dialog_extension_imports(expected, relative)
             expected = apply_coroutine_ui_imports(expected, relative)
+            expected = apply_logging_ui_d1(expected, relative)
             if sources.get(path) != expected:
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
@@ -4756,6 +4787,7 @@ def verify_parcelable_extension_layout(sources):
             expected = apply_small_ui_helper_imports(expected, "ui/ConfigurationFragment.kt")
             expected = apply_dialog_extension_imports(expected, "ui/ConfigurationFragment.kt")
         expected = apply_coroutine_ui_imports(expected, path.removeprefix(SOURCE))
+        expected = apply_logging_ui_d1(expected, path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -4811,6 +4843,7 @@ def main():
     verify_logging_service_callers_c2(sources)
     verify_logging_infra_callers_c3(sources)
     verify_logging_util_callers_c4(sources)
+    verify_logging_ui_callers_d1(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)
