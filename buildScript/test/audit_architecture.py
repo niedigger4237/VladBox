@@ -3309,6 +3309,19 @@ def reconstruct_main_navigation(expected, sources):
     return expected
 
 
+def reconstruct_main_navigation_presentation(expected, sources):
+    for old, new in (
+        ("        if (fragment is ConfigurationFragment) {\n            binding.stats.allowShow = true\n            binding.stats.performShow()\n        } else if (fragment is DashboardFragment || !DataStore.showBottomBar) {\n            binding.stats.allowShow = false\n            binding.stats.performHide()\n        }", "        val show = MainNavigationPresentation.showBottomBar(\n            configuration = fragment is ConfigurationFragment,\n            dashboard = fragment is DashboardFragment,\n            preference = DataStore.showBottomBar,\n        )\n        binding.stats.allowShow = show\n        if (show) binding.stats.performShow() else binding.stats.performHide()"),
+        ("        outState.putInt(\"hub_drawer_selection\", drawerSelection.value)\n        super.onSaveInstanceState(outState)", "        super.onSaveInstanceState(outState)\n        val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment\n        outState.putInt(\"hub_drawer_selection\", destinationId(displayed) ?: drawerSelection.value)"),
+    ):
+        if expected.count(old) != 1:
+            raise SystemExit("Missing navigation presentation anchor")
+        expected = expected.replace(old, new, 1)
+    if sources.get("app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt") != "package com.niefigger.hub.ui\n\n/** Destination-specific bottom bar policy, independent of previous screens. */\ninternal object MainNavigationPresentation {\n    fun showBottomBar(configuration: Boolean, dashboard: Boolean, preference: Boolean): Boolean =\n        configuration || (!dashboard && preference)\n}\n":
+        raise SystemExit("Navigation presentation policy differs from reviewed implementation")
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -3340,6 +3353,7 @@ def verify_ui_entry_checkpoint(sources):
             expected = reconstruct_settings_visibility(expected, sources)
         elif relative == "ui/MainActivity.kt":
             expected = reconstruct_main_navigation(expected, sources)
+            expected = reconstruct_main_navigation_presentation(expected, sources)
         elif relative == "ui/compose/HubDrawer.kt":
             old = "onClick = { if (id == selected) drawer.closeDrawers() else activity.displayFragmentWithId(id) }"
             if expected.count(old) != 1:
@@ -3422,7 +3436,8 @@ def verify_ui_entry_checkpoint(sources):
                  "app/src/main/java/com/niefigger/hub/ui/BackupImportState.kt", "app/src/test/java/com/niefigger/hub/ui/BackupImportStateTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlPublication.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlPublicationTest.kt",
                  "app/src/main/java/com/niefigger/hub/ui/ServiceControlFieldEdit.kt", "app/src/test/java/com/niefigger/hub/ui/ServiceControlFieldEditTest.kt",
-                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt"):
+                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPublication.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPublicationTest.kt",
+                 "app/src/main/java/com/niefigger/hub/ui/MainNavigationPresentation.kt", "app/src/test/java/com/niefigger/hub/ui/MainNavigationPresentationTest.kt"):
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing UI policy regression source or trigger: " + path)
     verify_profile_editor_inventory(sources, workflow)

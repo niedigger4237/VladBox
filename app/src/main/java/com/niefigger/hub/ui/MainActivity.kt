@@ -158,8 +158,9 @@ class MainActivity : ThemedActivity(),
 
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putInt("hub_ui_state_schema", 1)
-        outState.putInt("hub_drawer_selection", drawerSelection.value)
         super.onSaveInstanceState(outState)
+        val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
+        outState.putInt("hub_drawer_selection", destinationId(displayed) ?: drawerSelection.value)
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -405,13 +406,13 @@ class MainActivity : ThemedActivity(),
             drawerSelection.value = id
             if (::navigation.isInitialized) navigation.menu.findItem(id)?.isChecked = true
         }
-        if (fragment is ConfigurationFragment) {
-            binding.stats.allowShow = true
-            binding.stats.performShow()
-        } else if (fragment is DashboardFragment || !DataStore.showBottomBar) {
-            binding.stats.allowShow = false
-            binding.stats.performHide()
-        }
+        val show = MainNavigationPresentation.showBottomBar(
+            configuration = fragment is ConfigurationFragment,
+            dashboard = fragment is DashboardFragment,
+            preference = DataStore.showBottomBar,
+        )
+        binding.stats.allowShow = show
+        if (show) binding.stats.performShow() else binding.stats.performHide()
     }
 
     private fun navigate(fragment: ToolbarFragment): Boolean {
