@@ -4578,6 +4578,59 @@ def verify_preference_delegate_layout(sources):
     print("Preference delegate layout verified: exact owner, DataStore imports, test fixture and triggers; lexical candidates require review")
 
 
+def verify_network_helper_layout(sources):
+    """13.5a12b: exact network owner move; temporary legacy forwarding facade."""
+    checkpoint = "dab6c9b0a28329d13dbb6840ba88a3f79fba6ef8"
+    old = SOURCE + "ktx/Nets.kt"
+    new = SOURCE + "util/network/Nets.kt"
+    expected = git("show", checkpoint + ":" + old).replace(
+        "package " + PREFIX + ".ktx\n", "package " + PREFIX + ".util.network\n", 1)
+    if sources.get(new) != expected:
+        raise SystemExit("Network helper implementation changed beyond package relocation")
+    bridge = """@file:Suppress("SpellCheckingInspection")
+
+package com.niefigger.hub.ktx
+
+import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.util.network.USER_AGENT as NETWORK_USER_AGENT
+import com.niefigger.hub.util.network.isIpAddress as networkIsIpAddress
+import com.niefigger.hub.util.network.isIpAddressV6 as networkIsIpAddressV6
+import com.niefigger.hub.util.network.linkBuilder as networkLinkBuilder
+import com.niefigger.hub.util.network.mkPort as networkMkPort
+import com.niefigger.hub.util.network.toLink as networkToLink
+import com.niefigger.hub.util.network.unwrapIPV6Host as networkUnwrapIPV6Host
+import com.niefigger.hub.util.network.wrapIPV6Host as networkWrapIPV6Host
+import com.niefigger.hub.util.network.wrapUri as networkWrapUri
+import okhttp3.HttpUrl
+
+// Temporary compatibility facade while network helper callers migrate.
+fun linkBuilder() = networkLinkBuilder()
+
+fun HttpUrl.Builder.toLink(scheme: String, appendDefaultPort: Boolean = true): String =
+    this.networkToLink(scheme, appendDefaultPort)
+
+fun String.isIpAddress(): Boolean = this.networkIsIpAddress()
+
+fun String.isIpAddressV6(): Boolean = this.networkIsIpAddressV6()
+
+fun String.unwrapIPV6Host(): String = this.networkUnwrapIPV6Host()
+
+fun String.wrapIPV6Host(): String = this.networkWrapIPV6Host()
+
+fun AbstractBean.wrapUri(): String = this.networkWrapUri()
+
+fun mkPort(): Int = networkMkPort()
+
+const val USER_AGENT = NETWORK_USER_AGENT
+"""
+    if sources.get(old) != bridge:
+        raise SystemExit("Temporary network compatibility facade changed without review")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    if any("- " + path not in workflow for path in (old, new)):
+        raise SystemExit("Missing network helper regression trigger")
+    print("Network helper layout verified: exact owner and temporary forwarding facade; compilation pending")
+
+
 def report_network_helper_consumers():
     """13.5a12a: inventory network helper dependencies before any source relocation."""
     owner = SOURCE + "ktx/Nets.kt"
@@ -5157,6 +5210,7 @@ def main():
     verify_logging_owner_layout(sources)
     report_stream_extension_consumers()
     verify_preference_delegate_layout(sources)
+    verify_network_helper_layout(sources)
     report_network_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)
