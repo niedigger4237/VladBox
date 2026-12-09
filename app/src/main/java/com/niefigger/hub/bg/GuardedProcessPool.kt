@@ -8,7 +8,7 @@ import android.system.OsConstants
 import androidx.annotation.MainThread
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.ktx.Logs
-import com.niefigger.hub.ktx.LogRedactor
+import com.niefigger.hub.util.logging.LogRedactor
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import libcore.Libcore

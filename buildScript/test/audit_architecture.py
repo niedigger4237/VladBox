@@ -4023,6 +4023,7 @@ def verify_diagnostic_redactor_layout(sources):
         "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt",
         "app/src/main/java/com/niefigger/hub/bg/root/RootLogForwardWorker.kt",
         "app/src/main/java/com/niefigger/hub/bg/root/RootTunDiagnosticsWorker.kt",
+        "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt",
     )
     for path in consumers:
         expected = git("show", checkpoint + ":" + path)
@@ -4033,13 +4034,16 @@ def verify_diagnostic_redactor_layout(sources):
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = set(consumers) | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
+    unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
         if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
             continue
         value = (ROOT / path).read_text(encoding="utf-8")
         if "com.niefigger.hub.ktx.LogRedactor" in value or (re.search(r"\bLogRedactor\b", value) and path not in allowed and path != "buildScript/test/transport-jvm/build.gradle.kts"):
-            raise SystemExit("Unreviewed diagnostic redactor reference: " + path)
-    print("Diagnostic redactor layout verified: original algorithm, five fixtures and six callers unchanged")
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed diagnostic redactor references: " + ", ".join(unexpected))
+    print("Diagnostic redactor layout verified: original algorithm, five fixtures and seven callers unchanged")
 
 
 def main():
