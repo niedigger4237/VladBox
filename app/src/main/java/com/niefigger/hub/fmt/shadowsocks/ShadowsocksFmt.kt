@@ -1,6 +1,8 @@
 package com.niefigger.hub.fmt.shadowsocks
 
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.json.getIntNya
+import com.niefigger.hub.util.json.getStr
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.SingBoxOptions

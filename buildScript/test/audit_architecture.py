@@ -1966,6 +1966,7 @@ def verify_subscription_storage_entry(sources):
             original = expected[begin:-2]
             parser = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.fmt.hysteria.parseHysteria1Json\nimport com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\nimport com.niefigger.hub.fmt.trojan_go.parseTrojanGo\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.ktx.*\nimport org.json.JSONArray\nimport org.json.JSONObject\n\n/** JSON profile parsing independent of subscription download and persistence. */\ninternal object SubscriptionJsonParser {\n" + original + "}\n"
             parser = apply_format_defaults_caller(parser, "group/SubscriptionJsonParser.kt")
+            parser = apply_format_json_caller(parser, "group/SubscriptionJsonParser.kt")
             if sources.get(SOURCE + "group/SubscriptionJsonParser.kt") != parser:
                 raise SystemExit("Subscription JSON parser differs from reviewed extraction")
             expected = expected[:begin] + "    fun parseJSON(json: Any, fileName: String = \"\"): List<AbstractBean> =\n        SubscriptionJsonParser.parseJSON(json, fileName)\n" + "}\n"
@@ -3197,6 +3198,7 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_format_json_caller(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
@@ -4437,6 +4439,7 @@ def verify_logging_wildcard_callers_d3(sources):
         expected = apply_network_wildcard_e1(expected, relative)
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_base64_caller(expected, relative)
+        expected = apply_format_json_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4492,6 +4495,7 @@ def verify_logging_final_callers_d5(sources):
         if relative == "ktx/Formats.kt":
             expected, _ = extract_format_base64(expected)
             expected, _ = extract_format_defaults(expected)
+            expected, _ = extract_format_json(expected)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
     stale = []
@@ -4730,6 +4734,7 @@ def verify_network_wildcard_e1(sources):
         path = SOURCE + relative
         expected = apply_network_wildcard_e1(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_defaults_caller(expected, relative)
+        expected = apply_format_json_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network e1 caller or trigger changed beyond reviewed imports: " + path)
     print("Network e1 verified: five protocol callers, twelve direct imports; wildcard and bodies retained")
@@ -4878,6 +4883,7 @@ def verify_format_base64_layout(sources):
     caller = SOURCE + "group/SubscriptionFormatParser.kt"
     remaining, owner = extract_format_base64(git("show", checkpoint + ":" + old))
     remaining, _ = extract_format_defaults(remaining)
+    remaining, _ = extract_format_json(remaining)
     if sources.get(old) != remaining or sources.get(new) != owner:
         raise SystemExit("Base64 extraction changed reviewed helper or remaining Formats source")
     if sources.get(caller) != apply_format_base64_caller(git("show", checkpoint + ":" + caller), caller.removeprefix(SOURCE)):
@@ -4943,12 +4949,14 @@ def verify_format_defaults_layout(sources):
     new = SOURCE + "util/serialization/DefaultValues.kt"
     callers = FORMAT_DEFAULTS_EXPLICIT + FORMAT_DEFAULTS_WILDCARD
     remaining, owner = extract_format_defaults(git("show", checkpoint + ":" + old))
+    remaining, _ = extract_format_json(remaining)
     if sources.get(old) != remaining or sources.get(new) != owner:
         raise SystemExit("Default-values extraction changed the reviewed helper or remaining Formats source")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in callers:
         path = SOURCE + relative
         expected = apply_format_defaults_caller(git("show", checkpoint + ":" + path), relative)
+        expected = apply_format_json_caller(expected, relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Default-values caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
@@ -4961,6 +4969,76 @@ def verify_format_defaults_layout(sources):
         if path not in allowed and path.endswith(suffixes) and token.search((ROOT / path).read_text(encoding="utf-8")):
             raise SystemExit("Unreviewed default-values reference: " + path)
     print("Default-values extension verified: exact body and twelve import-only consumers")
+
+
+FORMAT_JSON_CALLERS = {
+    "fmt/hysteria/HysteriaFmt.kt": ("getBool", "getIntNya", "getStr", "toStringPretty"),
+    "fmt/shadowsocks/ShadowsocksFmt.kt": ("getIntNya", "getStr"),
+    "fmt/trojan_go/TrojanGoFmt.kt": ("toStringPretty",),
+    "fmt/v2ray/V2RayFmt.kt": ("getStr",),
+    "group/SubscriptionJsonParser.kt": ("toStringPretty",),
+    "ui/profile/ConfigEditActivity.kt": ("toStringPretty",),
+}
+
+
+def apply_format_json_caller(value, relative):
+    names = FORMAT_JSON_CALLERS.get(relative)
+    if not names:
+        return value
+    imports = "".join("import " + PREFIX + ".util.json." + name + "\n" for name in names)
+    if relative == "ui/profile/ConfigEditActivity.kt":
+        anchor = "import " + PREFIX + ".ktx.toStringPretty\n"
+    else:
+        anchor = "import " + PREFIX + ".ktx.*\n"
+        imports = anchor + imports
+    if value.count(anchor) != 1:
+        raise SystemExit("Missing reviewed JSON import anchor: " + relative)
+    return value.replace(anchor, imports, 1)
+
+
+def extract_format_json(value):
+    start = value.index("// JSON & Base64\n\n")
+    end = value.index("// Sub\n\n", start)
+    body = value[start:end].removeprefix("// JSON & Base64\n\n").rstrip()
+    imports = (
+        "com.google.gson.JsonParser", PREFIX + ".utils.JavaUtil.gson",
+        "org.json.JSONArray", "org.json.JSONException", "org.json.JSONObject",
+    )
+    remaining = value[:start] + value[end:]
+    lines = "".join("import " + name + "\n" for name in imports)
+    for line in lines.splitlines(keepends=True):
+        if remaining.count(line) != 1:
+            raise SystemExit("Missing historical JSON import: " + line.strip())
+        remaining = remaining.replace(line, "", 1)
+    return remaining, "package " + PREFIX + ".util.json\n\n" + lines + "\n" + body + "\n"
+
+
+def verify_format_json_layout(sources):
+    checkpoint = "e53e8435a64ac14082c16abc65b0f661bfeca86a"
+    old = SOURCE + "ktx/Formats.kt"
+    new = SOURCE + "util/json/JsonExtensions.kt"
+    remaining, owner = extract_format_json(git("show", checkpoint + ":" + old))
+    if sources.get(old) != remaining or sources.get(new) != owner:
+        raise SystemExit("JSON extraction changed reviewed bodies or remaining Formats source")
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in FORMAT_JSON_CALLERS:
+        path = SOURCE + relative
+        expected = apply_format_json_caller(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("JSON caller or regression trigger changed: " + path)
+    if "- " + new not in workflow:
+        raise SystemExit("Missing JSON owner regression trigger")
+    distinct = r"(?:toStringPretty|isJsonObjectValid|getStr|getBool|getIntNya)"
+    legacy = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:FormatsKt[./])?(?:"
+                        + distinct + r"|forEach|filterIsInstance)\b")
+    allowed = {new, *(SOURCE + relative for relative in FORMAT_JSON_CALLERS)}
+    for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
+        if not path.endswith((".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".sh")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if legacy.search(value) or (path not in allowed and re.search(r"\b" + distinct + r"\b", value)):
+            raise SystemExit("Unreviewed JSON extension reference: " + path)
+    print("JSON extensions verified: eight exact helpers and six import-only consumers")
 
 
 def report_format_helper_consumers():
@@ -5572,6 +5650,7 @@ def main():
     report_network_helper_consumers()
     verify_format_base64_layout(sources)
     verify_format_defaults_layout(sources)
+    verify_format_json_layout(sources)
     report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

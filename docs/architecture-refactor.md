@@ -1421,3 +1421,7 @@ Architecture 48421720885 passed at eccb45c; job 148724474946 reports 46 visible 
 At 7e89939 all three push regressions passed. Preview Build 48427196143 at the same SHA passed Android compilation. That run skipped JVM regression tests and APK signing.
 
 Move the exact Serializable.applyDefaultValues extension to util/serialization/DefaultValues.kt. Nine callers replace a direct import and three add an explicit import alongside their existing wildcard. Caller bodies retain the same default initialization, object identity and save/import behavior. The owner and callers have exact source checks, and Transport covers the new path.
+
+### 13.5a13d Extract JSON helpers by receiver
+
+Architecture 48429371462, Transport 48429371480 and NF-Core 48429371463 passed at e53e8435. Move all eight JSON declarations to util/json/JsonExtensions.kt. Hysteria and Shadowsocks read fields from their enclosing JSONObject receiver, V2Ray reads an explicit JSONObject and the four pretty-print call sites operate on JSONObject results. Update six caller files with explicit imports. The reviewed forEach candidates operate on Kotlin arrays, collections or maps, and all four external filterIsInstance candidates operate on Kotlin lists. The two JSON forEach overloads, the JSONArray filter and isJsonObjectValid have no identified in-tree caller and retain their implementations. Exact historical comparisons cover the moved bodies and import-only changes.
