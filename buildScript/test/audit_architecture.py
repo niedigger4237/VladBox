@@ -518,6 +518,7 @@ def verify_receiver_boundary(sources):
     expected += "internal fun Context.registerServiceEvents(data: BaseService.Data) {\n" + dedent(registration.group(0), 8) + "\n}\n\n"
     expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceEvents.kt")
+    expected = apply_logging_wildcard_d2(expected, "bg/ServiceEvents.kt")
     if events != expected:
         raise SystemExit("Extracted service event protocol changed")
     if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
@@ -665,6 +666,7 @@ def verify_session_lifecycle_boundary(sources):
     )
     expected = "package com.niefigger.hub.bg\n\nimport android.app.Service\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Looper\nimport android.widget.Toast\nimport com.niefigger.hub.BootReceiver\nimport com.niefigger.hub.R\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.bg.root.RootHealth\nimport com.niefigger.hub.bg.root.RootLifecyclePolicy\nimport com.niefigger.hub.bg.root.ServiceControl\nimport com.niefigger.hub.database.DataStore\nimport com.niefigger.hub.database.HubDatabase\nimport com.niefigger.hub.ktx.*\nimport com.niefigger.hub.plugin.PluginManager\nimport kotlinx.coroutines.*\nimport java.net.UnknownHostException\n\n/** Start/stop orchestration for the existing Android service and its single session owner. */\n" + "\n\n".join(parts) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceSessionLifecycle.kt")
+    expected = apply_logging_wildcard_d2(expected, "bg/ServiceSessionLifecycle.kt")
     if sources.get(SOURCE + "bg/ServiceSessionLifecycle.kt", "") != expected:
         raise SystemExit("Session lifecycle differs from reviewed extraction")
     for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
@@ -677,6 +679,7 @@ def verify_session_lifecycle_boundary(sources):
         original = git("show", "d94fb5981999aa420e61df6f94bc1a518d31f133:" + path)
         original = apply_coroutine_lifecycle_imports(original, "bg/" + name)
         original = apply_logging_service_c1(original, "bg/" + name)
+        original = apply_logging_wildcard_d2(original, "bg/" + name)
         if sources[path] != original:
             raise SystemExit("Concrete service changed during lifecycle extraction: " + name)
     print("Session lifecycle boundary verified: startup gate, stop/restart ordering, boot adoption and virtual hooks")
@@ -1172,6 +1175,7 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = apply_coroutine_lifecycle_imports(expected, relative)
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
+        expected = apply_logging_wildcard_d2(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
@@ -1452,6 +1456,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
+        expected = apply_logging_wildcard_d2(expected, relative)
         if sources.get(path, "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
@@ -4320,6 +4325,29 @@ def verify_logging_ui_callers_d1(sources):
     print("UI logging callers d1 verified: seven exact import-only changes")
 
 
+LOGGING_WILDCARD_D2 = ("bg/ServiceEvents.kt", "bg/ServiceProfileSelection.kt", "bg/ServiceSessionLifecycle.kt", "bg/VpnService.kt", "bg/proto/BoxInstance.kt")
+
+
+def apply_logging_wildcard_d2(expected, relative):
+    if relative in LOGGING_WILDCARD_D2:
+        old = "import com.niefigger.hub.ktx.*\n"
+        if expected.count(old) != 1 or "import com.niefigger.hub.util.logging.Logs\n" in expected:
+            raise SystemExit("Missing reviewed wildcard d2 logging anchor: " + relative)
+        return expected.replace(old, old + "import com.niefigger.hub.util.logging.Logs\n", 1)
+    return expected
+
+
+def verify_logging_wildcard_callers_d2(sources):
+    checkpoint = "b192fc273cb7bea388c36dcf016fddb063659a79"
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for relative in LOGGING_WILDCARD_D2:
+        path = SOURCE + relative
+        expected = apply_logging_wildcard_d2(git("show", checkpoint + ":" + path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
+            raise SystemExit("Wildcard d2 logging caller changed beyond reviewed import or trigger: " + path)
+    print("Wildcard logging callers d2 verified: five direct imports with original wildcard and bodies retained")
+
+
 def verify_logging_owner_layout(sources):
     """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
@@ -4497,6 +4525,7 @@ def verify_coroutine_caller_layout_b2(sources):
         expected = apply_coroutine_lifecycle_imports(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
+        expected = apply_logging_wildcard_d2(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + path not in workflow:
@@ -4844,6 +4873,7 @@ def main():
     verify_logging_infra_callers_c3(sources)
     verify_logging_util_callers_c4(sources)
     verify_logging_ui_callers_d1(sources)
+    verify_logging_wildcard_callers_d2(sources)
     verify_parcelable_extension_layout(sources)
     verify_small_ui_helper_layout(sources)
     verify_export_document_layout(sources)

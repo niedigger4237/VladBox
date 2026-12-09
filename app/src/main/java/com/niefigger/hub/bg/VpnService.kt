@@ -15,6 +15,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.LOCALHOST
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.ktx.*
+import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.ui.VpnRequestActivity
 import com.niefigger.hub.utils.Subnet
 import android.net.VpnService as BaseVpnService
