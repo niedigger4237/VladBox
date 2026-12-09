@@ -8,7 +8,7 @@ import com.niefigger.hub.ui.profile.testing.LegacyPingResults
 import com.niefigger.hub.ui.profile.testing.UrlTestBatch
 import com.niefigger.hub.ui.profile.testing.UrlTestOutcome
 import com.niefigger.hub.bg.ProcessRuntimeState
-import com.niefigger.hub.ktx.parcelableCompat
+import com.niefigger.hub.extensions.parcelableCompat
 import androidx.compose.runtime.collectAsState
 
 import android.annotation.SuppressLint

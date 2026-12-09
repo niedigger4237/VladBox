@@ -1,4 +1,4 @@
-package com.niefigger.hub.ktx
+package com.niefigger.hub.extensions
 
 import android.content.Intent
 import android.os.Build

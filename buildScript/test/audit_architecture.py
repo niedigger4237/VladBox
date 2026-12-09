@@ -3883,6 +3883,9 @@ def verify_ui_entry_checkpoint(sources):
                 if expected.count("import com.niefigger.hub.ui.ConnectionTestNotification") != 1:
                     raise SystemExit("Missing connection test notification import anchor")
                 expected = expected.replace("import com.niefigger.hub.ui.ConnectionTestNotification", "import com.niefigger.hub.ui.profile.testing.ConnectionTestNotification", 1)
+                if expected.count("import com.niefigger.hub.ktx.parcelableCompat") != 1:
+                    raise SystemExit("Missing Parcelable compatibility import anchor")
+                expected = expected.replace("import com.niefigger.hub.ktx.parcelableCompat", "import com.niefigger.hub.extensions.parcelableCompat", 1)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4046,6 +4049,39 @@ def verify_diagnostic_redactor_layout(sources):
     print("Diagnostic redactor layout verified: original algorithm, five fixtures and seven callers unchanged")
 
 
+def verify_parcelable_extension_layout(sources):
+    """Package-only Android compatibility helper relocation; preserve both overloads."""
+    checkpoint = "9177e048cf42397c9cb9a9cb33c4779371933542"
+    old = "app/src/main/java/com/niefigger/hub/ktx/ParcelableCompat.kt"
+    new = "app/src/main/java/com/niefigger/hub/extensions/ParcelableCompat.kt"
+    expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.extensions\n", 1)
+    if (ROOT / old).exists() or sources.get(new) != expected:
+        raise SystemExit("Parcelable compatibility helper changed beyond relocation")
+    callers = (
+        "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt",
+        "app/src/main/java/com/niefigger/hub/ui/ProfileSelectActivity.kt",
+    )
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    for path in callers:
+        expected = git("show", checkpoint + ":" + path).replace("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.extensions.parcelableCompat\n", 1)
+        if sources.get(path) != expected:
+            raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
+    for path in (new, *callers):
+        if "- " + path not in workflow:
+            raise SystemExit("Missing Parcelable compatibility regression trigger: " + path)
+    allowed = set(callers) | {new}
+    unexpected = []
+    for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
+        if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if "com.niefigger.hub.ktx.parcelableCompat" in value or "com.niefigger.hub.ktx.ParcelableCompatKt" in value or (re.search(r"\bparcelableCompat\b", value) and path not in allowed):
+            unexpected.append(path)
+    if unexpected:
+        raise SystemExit("Unreviewed Parcelable compatibility references: " + ", ".join(unexpected))
+    print("Parcelable extension layout verified: two overloads, two callers and Android compatibility branches unchanged")
+
+
 def main():
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
@@ -4074,6 +4110,7 @@ def main():
     verify_root_native_control(sources)
     verify_root_native_queries(sources)
     verify_diagnostic_redactor_layout(sources)
+    verify_parcelable_extension_layout(sources)
     verify_root_diagnostic_workers(sources)
     verify_root_diagnostics_checkpoint(sources)
     verify_root_downstream_discovery(sources)
