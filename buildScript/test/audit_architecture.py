@@ -4455,7 +4455,7 @@ def verify_logging_final_callers_d5(sources):
             continue
         value = (ROOT / path).read_text(encoding="utf-8")
         # LogsKt is the separate retained InputStream extension facade.
-        if re.search(r"com[./]niefigger[./]hub[./]ktx[./]Logs\b", value):
+        if re.search(r"com[./]niefigger[./]hub[./]ktx[./]Logs\b", value) or re.search(r"(?m)^\s*(?:(?:public|internal|private)\s+)?typealias\s+Logs\s*=", value):
             stale.append(path)
         if not path.endswith((".kt", ".java", ".kts")) or path == SOURCE + "util/logging/Logs.kt":
             continue
@@ -4470,16 +4470,16 @@ def verify_logging_final_callers_d5(sources):
 
 
 def verify_logging_owner_layout(sources):
-    """13.5a8a: move the actual object, preserve its stack depth and Java callers."""
+    """13.5a8a/d6: relocate the object and close the temporary alias; retain stream ABI."""
     checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
     old = SOURCE + "ktx/Logs.kt"
     new = SOURCE + "util/logging/Logs.kt"
     original = git("show", checkpoint + ":" + old)
     if sources.get(new) != relocate_logging_owner(original):
         raise SystemExit("Logging owner changed beyond reviewed relocation")
-    expected_alias = "package com.niefigger.hub.ktx\n\nimport java.io.InputStream\nimport java.io.OutputStream\n\n// Temporary source alias during the logging package migration; no wrapper stack frame.\ntypealias Logs = com.niefigger.hub.util.logging.Logs\n\nfun InputStream.use(out: OutputStream) {\n    use { input ->\n        out.use { output ->\n            input.copyTo(output)\n        }\n    }\n}"
-    if sources.get(old) != expected_alias:
-        raise SystemExit("Logging typealias or retained stream helper changed")
+    expected_stream = "package com.niefigger.hub.ktx\n\nimport java.io.InputStream\nimport java.io.OutputStream\n\nfun InputStream.use(out: OutputStream) {\n    use { input ->\n        out.use { output ->\n            input.copyTo(output)\n        }\n    }\n}"
+    if sources.get(old) != expected_stream:
+        raise SystemExit("Retained stream helper changed or logging alias reintroduced")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in (old, new, SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
         if "- " + path not in workflow:
@@ -4496,7 +4496,7 @@ def verify_logging_owner_layout(sources):
                 unexpected.append(path)
     if unexpected:
         raise SystemExit("Unreviewed legacy Java logging references: " + ", ".join(unexpected))
-    print("Logging owner verified: exact object, compile-time Kotlin alias, three Java imports and retained stream helper")
+    print("Logging owner verified: exact object, temporary alias removed, three Java imports and retained stream helper")
 
 
 def verify_diagnostic_redactor_layout(sources):
