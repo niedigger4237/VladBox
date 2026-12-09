@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.recovery
 
 /** UI-only ownership of discovery and explicit recovery confirmation. */
 internal class RootRecoveryPublication {

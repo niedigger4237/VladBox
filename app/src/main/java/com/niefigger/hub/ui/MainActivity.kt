@@ -59,6 +59,12 @@ import com.niefigger.hub.ktx.runOnDefaultDispatcher
 import com.niefigger.hub.utils.Util
 import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
+import com.niefigger.hub.ui.importing.MainImportInbox
+import com.niefigger.hub.ui.importing.MainImportResultPublication
+import com.niefigger.hub.ui.importing.MainImportViewModel
+import com.niefigger.hub.ui.connection.MainServicePublication
+import com.niefigger.hub.ui.preferences.MainPreferencePublication
+import com.niefigger.hub.ui.recovery.RootRecoveryPublication
 
 class MainActivity : ThemedActivity(),
     HubConnection.Callback,

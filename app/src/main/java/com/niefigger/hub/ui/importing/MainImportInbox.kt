@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.importing
 
 /** In-process main-thread inbox. Requests contain credentials and are never saved to a Bundle. */
 internal class MainImportInbox {

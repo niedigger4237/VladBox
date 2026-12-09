@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.preferences
 
 /** Main-thread preference UI admission. Reload is always explicitly confirmed. */
 internal class MainPreferencePublication {

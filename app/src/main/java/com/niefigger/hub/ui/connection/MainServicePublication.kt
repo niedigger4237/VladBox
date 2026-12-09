@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.connection
 
 /** Main-thread identity of a binding and its latest asynchronous state snapshot. */
 internal class MainServicePublication {

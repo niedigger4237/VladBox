@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.importing
 
 import androidx.lifecycle.ViewModel
 

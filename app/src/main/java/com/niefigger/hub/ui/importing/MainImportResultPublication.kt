@@ -1,4 +1,4 @@
-package com.niefigger.hub.ui
+package com.niefigger.hub.ui.importing
 
 /** Main-thread permission for a confirmed import to publish a single UI result. */
 internal class MainImportResultPublication {
