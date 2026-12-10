@@ -250,8 +250,6 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt
       - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt
       - app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt
-      - app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt
-      - app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/HubConnection.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnService.kt
       - app/src/main/java/com/niefigger/hub/bg/RootService.kt
@@ -399,8 +397,6 @@ on:
       - app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionResponseMetadata.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionResponseMetadataTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionPreparation.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt
@@ -502,12 +498,10 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/dashboard/ChainStatisticsPollingPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardRulePolicy.kt
       - app/src/main/java/com/niefigger/hub/ui/compose/ChainReorderTarget.kt
-      - app/src/main/java/com/niefigger/hub/bg/traffic/DashboardTrafficHistory.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/SessionTrafficBuffer.kt
       - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardConnectionPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/ui/dashboard/DashboardRulePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt
-      - app/src/test/java/com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt
       - app/src/test/java/com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt
       - app/src/main/java/com/niefigger/hub/util/process/Commandline.kt
       - app/src/main/java/com/niefigger/hub/util/diagnostics/CrashRebirthPolicy.kt
@@ -537,6 +531,13 @@ on:
       - app/src/main/java/com/niefigger/hub/protocol/quic/QuicI1Generator.kt
       - app/src/main/java/com/niefigger/hub/generator/proton/ProtonPresets.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt
+      - app/src/main/java/com/niefigger/hub/service/traffic/DashboardTrafficHistory.kt
+      - app/src/main/java/com/niefigger/hub/data/preferences/GlobalSettingsPolicy.kt
+      - app/src/main/java/com/niefigger/hub/subscription/http/SubscriptionResponseMetadata.kt
+      - app/src/test/java/com/niefigger/hub/service/traffic/DashboardTrafficHistoryTest.kt
+      - app/src/test/java/com/niefigger/hub/data/preferences/GlobalSettingsPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/http/SubscriptionResponseMetadataTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/compose/ConnectionTrafficResumeTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

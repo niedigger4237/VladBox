@@ -41,6 +41,18 @@ MOVES = {
     MAIN + "generator/common/QuicI1Generator.kt": (MAIN + "protocol/quic/QuicI1Generator.kt", ("QuicI1Generator",)),
     MAIN + "fmt/DnsTargetCatalog.kt": (MAIN + "config/dns/DnsTargetCatalog.kt", ("DnsTargetCatalog",)),
     MAIN + "fmt/DnsPresets.kt": (MAIN + "config/dns/DnsPresets.kt", ("DnsPresets",)),
+    MAIN + "group/SubscriptionResponseMetadata.kt": (
+        MAIN + "subscription/http/SubscriptionResponseMetadata.kt", ("SubscriptionResponseMetadata",),
+    ),
+    TEST + "group/SubscriptionResponseMetadataTest.kt": (TEST + "subscription/http/SubscriptionResponseMetadataTest.kt", ()),
+    MAIN + "database/GlobalSettingsPolicy.kt": (MAIN + "data/preferences/GlobalSettingsPolicy.kt", ("GlobalSettingsPolicy",)),
+    TEST + "database/GlobalSettingsPolicyTest.kt": (TEST + "data/preferences/GlobalSettingsPolicyTest.kt", ()),
+    MAIN + "bg/traffic/DashboardTrafficHistory.kt": (
+        MAIN + "service/traffic/DashboardTrafficHistory.kt", ("DashboardTrafficHistory", "DashboardTrafficSample"),
+    ),
+    TEST + "bg/traffic/DashboardTrafficHistoryTest.kt": (
+        TEST + "service/traffic/DashboardTrafficHistoryTest.kt", ("DashboardTrafficHistoryTest",),
+    ),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
@@ -48,6 +60,8 @@ IMPLICIT_CALLERS = {
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ManagedDnsRules.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ConfigBuilder.kt": ("com.niefigger.hub.config.dns.DnsPresets",),
+    MAIN + "group/SubscriptionAcquisition.kt": ("com.niefigger.hub.subscription.http.SubscriptionResponseMetadata",),
+    MAIN + "database/DataStore.kt": ("com.niefigger.hub.data.preferences.GlobalSettingsPolicy",),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
 

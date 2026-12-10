@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.data.preferences.GlobalSettingsPolicy
 import android.os.Binder
 import androidx.preference.PreferenceDataStore
 import com.niefigger.hub.CONNECTION_TEST_URL

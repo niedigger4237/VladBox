@@ -48,7 +48,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/fmt/RouteAdvancedConditions.kt")
             kotlin.include("com/niefigger/hub/fmt/SelectorRoutingPolicy.kt")
             // Traffic sampling policies shared by VPN and ROOT.
-            kotlin.include("com/niefigger/hub/bg/traffic/DashboardTrafficHistory.kt")
+            kotlin.include("com/niefigger/hub/service/traffic/DashboardTrafficHistory.kt")
             kotlin.include("com/niefigger/hub/bg/proto/SessionTrafficBuffer.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/RootTrafficSamplingPolicy.kt")
             kotlin.include("com/niefigger/hub/bg/traffic/VpnTrafficScreenState.kt")
@@ -102,7 +102,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/ui/dashboard/DashboardConnectionPolicyTest.kt")
             kotlin.include("com/niefigger/hub/ui/dashboard/DashboardRulePolicyTest.kt")
             kotlin.include("com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt")
-            kotlin.include("com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt")
+            kotlin.include("com/niefigger/hub/service/traffic/DashboardTrafficHistoryTest.kt")
             kotlin.include("com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt")
             kotlin.include("com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt")
@@ -244,7 +244,7 @@ tasks.test {
         includeTestsMatching("com.niefigger.hub.ui.dashboard.DashboardConnectionPolicyTest")
         includeTestsMatching("com.niefigger.hub.ui.dashboard.DashboardRulePolicyTest")
         includeTestsMatching("com.niefigger.hub.ui.compose.ChainReorderTargetTest")
-        includeTestsMatching("com.niefigger.hub.bg.traffic.DashboardTrafficHistoryTest")
+        includeTestsMatching("com.niefigger.hub.service.traffic.DashboardTrafficHistoryTest")
         includeTestsMatching("com.niefigger.hub.bg.proto.SessionTrafficBufferTest")
         isFailOnNoMatchingTests = true
     }

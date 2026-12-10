@@ -1,5 +1,6 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.subscription.http.SubscriptionResponseMetadata
 import android.annotation.SuppressLint
 import androidx.core.net.toUri
 import com.niefigger.hub.R

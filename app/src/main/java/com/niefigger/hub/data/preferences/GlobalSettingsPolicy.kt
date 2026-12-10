@@ -1,4 +1,4 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.preferences
 
 import com.niefigger.hub.Key
 import com.niefigger.hub.util.network.parsePort

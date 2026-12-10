@@ -7,7 +7,7 @@ import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract
-from audit_parent_layout import apply_parent_moves, current_path as layout_path, verify_parent_layout
+from audit_parent_layout import apply_parent_moves, current_path as layout_path, package_for, verify_parent_layout
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
@@ -57,10 +57,10 @@ def measure(sources):
 
 def verify_traffic_boundary(sources):
     """Shared history is owned by traffic, never by the presentation layer."""
-    owner = PREFIX + ".bg.traffic"
     old = PREFIX + ".ui.compose"
     names = ("DashboardTrafficHistory", "DashboardTrafficSample")
-    history_path = SOURCE + "bg/traffic/DashboardTrafficHistory.kt"
+    history_path = layout_path(SOURCE + "bg/traffic/DashboardTrafficHistory.kt")
+    owner = package_for(history_path)
     history = sources.get(history_path, "")
     if not history or PACKAGE.search(history).group(1) != owner:
         raise SystemExit("Missing shared traffic history owner")
@@ -78,7 +78,7 @@ def verify_traffic_boundary(sources):
     buffer = sources[SOURCE + "bg/proto/SessionTrafficBuffer.kt"]
     if any(t.startswith((PREFIX + ".ui.", "androidx.compose.")) for t in IMPORT.findall(buffer)):
         raise SystemExit("SessionTrafficBuffer must not depend on UI")
-    print("Traffic boundary verified: shared history owned by bg.traffic; service buffer independent of UI")
+    print("Traffic boundary verified: shared history owned by", owner, "with no UI dependency in the service buffer")
 
 
 
@@ -290,7 +290,7 @@ def reconstruct_global_settings(expected, sources):
         moved = moved.replace(old, new)
     helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.ktx.parsePort\n\n/** Global preference initialization and local port encoding; storage remains owned by DataStore. */\ninternal object GlobalSettingsPolicy {\n" + moved + "\n}\n"
     path = SOURCE + "database/GlobalSettingsPolicy.kt"
-    if sources.get(path) != apply_utils_caller(helper, path):
+    if sources.get(layout_path(path)) != apply_utils_caller(helper, path):
         raise SystemExit("Global settings policy differs from exact reviewed extraction")
     expected = expected[:begin] + "    fun initGlobal() = GlobalSettingsPolicy.initGlobal(\n        readString = { configurationStore.getString(it) },\n        writeSpeedInterval = { speedInterval = it },\n        readMixedPort = { mixedPort },\n        writeMixedPort = { mixedPort = it },\n    )\n\n    private fun getLocalPort(key: String, default: Int): Int = GlobalSettingsPolicy.getLocalPort(\n        key, default,\n        readString = { configurationStore.getString(it) },\n        readUserIndex = { userIndex },\n    )\n\n    private fun saveLocalPort(key: String, value: Int) = GlobalSettingsPolicy.saveLocalPort(\n        key, value,\n        writeString = { name, encoded -> configurationStore.putString(name, encoded) },\n    )\n\n" + expected[end:]
     return expected.replace("import com.niefigger.hub.ktx.parsePort\n", "", 1)
@@ -323,7 +323,7 @@ def verify_runtime_state_boundary(sources):
     expected = reconstruct_group_selection(expected, sources)
     expected = reconstruct_global_settings(expected, sources)
     expected = apply_preference_delegate_imports(expected)
-    if sources[path] != expected:
+    if sources[path] != apply_parent_moves(expected, path):
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
         raise SystemExit("Runtime dependency in DataStore")
@@ -2043,7 +2043,8 @@ def verify_subscription_storage_entry(sources):
             metadata_body = metadata_body.replace("Util.getStringBox(response.getHeader(\"Subscription-Userinfo\"))", "readHeader(\"Subscription-Userinfo\")", 1)
             metadata_body = metadata_body.replace("Util.getStringBox(response.getHeader(\"content-disposition\"))", "readHeader(\"content-disposition\")", 1)
             metadata = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.utils.Util\n\n/** Apply HTTP metadata after parsing, reading optional headers only when needed. */\ninternal object SubscriptionResponseMetadata {\n    fun apply(\n        proxyGroup: ProxyGroup,\n        subscription: SubscriptionBean,\n        readHeader: (String) -> String,\n    ) {\n" + metadata_body + "\n    }\n}\n"
-            if sources.get(SOURCE + "group/SubscriptionResponseMetadata.kt") != metadata:
+            metadata_path = SOURCE + "group/SubscriptionResponseMetadata.kt"
+            if sources.get(layout_path(metadata_path)) != apply_parent_moves(metadata, metadata_path):
                 raise SystemExit("Subscription response metadata differs from reviewed extraction")
             acquisition = acquisition[:metadata_begin] + "            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->\n                Util.getStringBox(response.getHeader(header))\n            }" + acquisition[metadata_end:]
             acquisition = apply_network_wildcard_e2(acquisition, "group/SubscriptionAcquisition.kt")
@@ -2330,6 +2331,7 @@ def verify_subscription_storage_entry(sources):
                  "app/src/test/java/com/niefigger/hub/database/BackupPreferenceMergeTest.kt",
                  "app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt",
                  "app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt"):
+        path = layout_path(path)
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Subscription JSON regression source or trigger missing: " + path)
     if "app:testPreviewReleaseUnitTest --rerun" not in preview or "inputs.run_unit_tests" not in preview:
@@ -2624,7 +2626,7 @@ def verify_data_access_entry(sources):
             if (ROOT / path).exists():
                 raise SystemExit("Retired preference delegate source remains")
             path = SOURCE + "database/preference/Preferences.kt"
-        if sources.get(path) != expected:
+        if sources.get(path) != apply_parent_moves(expected, path):
             raise SystemExit("Data access entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing data access regression trigger: " + path)
@@ -2632,6 +2634,7 @@ def verify_data_access_entry(sources):
                  "app/src/main/java/com/niefigger/hub/database/GlobalSettingsPolicy.kt", "app/src/test/java/com/niefigger/hub/database/GlobalSettingsPolicyTest.kt",
                  "app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt", "app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt",
                  "app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt"):
+        path = layout_path(path)
         if not (ROOT / path).is_file() or "- " + path not in workflow:
             raise SystemExit("Missing group selection regression source or trigger: " + path)
     print("Data access entry verified: six reviewed preference/storage sources and exact group/global settings/observer extraction")
@@ -2647,13 +2650,13 @@ def verify_data_access_checkpoint(sources):
         ("app/src/test/java/com/niefigger/hub/database/preference/RoomPreferenceDataStoreTest.kt", 10),
         ("app/src/test/java/com/niefigger/hub/database/preference/KeyValuePairCompatibilityTest.kt", 8),
     ):
-        current = (ROOT / path).read_text(encoding="utf-8")
-        expected = git("show", ref + ":" + path)
+        current = (ROOT / layout_path(path)).read_text(encoding="utf-8")
+        expected = apply_parent_moves(git("show", ref + ":" + path), path)
         if path.endswith("/RoomPreferenceDataStoreTest.kt"):
             expected = expected.replace("import " + PREFIX + ".ktx.*\n", "", 1)
         if current != expected:
             raise SystemExit("Data access checkpoint fixture changed without review: " + path)
-        if len(re.findall(r"@Test\b", current)) != count or "- " + path not in workflow:
+        if len(re.findall(r"@Test\b", current)) != count or "- " + layout_path(path) not in workflow:
             raise SystemExit("Data access checkpoint test registration changed: " + path)
     for relative in ("database/HubDatabase.kt", "database/preference/PublicDatabase.kt",
                      "TempDatabase.kt", "bg/root/RootBootInputs.kt"):
@@ -2686,7 +2689,8 @@ def reconstruct_connection_reducer(expected, sources):
         parts.append(signature + "\n" + body + "\n    }")
         expected = expected[:begin] + "        mutableState.update { " + call + " }" + expected[end + len("\n        }"):]
     helper = "package com.niefigger.hub.ui.compose\n\nimport com.niefigger.hub.bg.traffic.DashboardTrafficHistory\n\n/** Pure state transitions; ViewModel retains flow, clock and dashboard cache ownership. */\ninternal object ConnectionStateReducer {\n" + "\n\n".join(parts) + "\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/ui/compose/ConnectionStateReducer.kt") != helper:
+    path = SOURCE + "ui/compose/ConnectionStateReducer.kt"
+    if sources.get(path) != apply_parent_moves(helper, path):
         raise SystemExit("Connection reducer differs from exact reviewed extraction")
     return expected.replace("import com.niefigger.hub.bg.traffic.DashboardTrafficHistory\n", "", 1)
 
@@ -4141,7 +4145,7 @@ def verify_editor_checkpoint_fixtures():
         if package is not None:
             expected = expected.replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
         current = (ROOT / current_path).read_text(encoding="utf-8")
-        if current != expected:
+        if current != apply_parent_moves(expected, path):
             raise SystemExit("UI/editor checkpoint fixture changed without review: " + current_path)
         if len(re.findall(r"@Test\b", current)) != count or "- " + current_path not in workflow:
             raise SystemExit("UI/editor checkpoint fixture registration changed: " + current_path)
@@ -4597,7 +4601,8 @@ def verify_preference_delegate_layout(sources):
         "package " + PREFIX + ".ktx\n", "package " + PREFIX + ".database.preference\n", 1)
     if (ROOT / old).exists() or sources.get(new) != expected:
         raise SystemExit("Preference delegate implementation changed beyond package relocation")
-    if sources.get(data) != apply_preference_delegate_imports(git("show", checkpoint + ":" + data)):
+    expected_data = apply_preference_delegate_imports(git("show", checkpoint + ":" + data))
+    if sources.get(data) != apply_parent_moves(expected_data, data):
         raise SystemExit("DataStore changed beyond preference delegate imports")
     expected_test = git("show", checkpoint + ":" + fixture).replace("import " + PREFIX + ".ktx.*\n", "", 1)
     if (ROOT / fixture).read_text(encoding="utf-8") != expected_test:

@@ -1,4 +1,4 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.preferences
 
 import com.niefigger.hub.Key
 import org.junit.Assert.*

@@ -1,7 +1,7 @@
 package com.niefigger.hub.ui
 
-import com.niefigger.hub.bg.traffic.DashboardTrafficHistory
-import com.niefigger.hub.bg.traffic.DashboardTrafficSample
+import com.niefigger.hub.service.traffic.DashboardTrafficHistory
+import com.niefigger.hub.service.traffic.DashboardTrafficSample
 import android.os.Bundle
 import android.content.BroadcastReceiver
 import android.content.Context

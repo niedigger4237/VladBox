@@ -1,4 +1,4 @@
-package com.niefigger.hub.bg.traffic
+package com.niefigger.hub.service.traffic
 
 import org.junit.Assert.*
 import org.junit.Test

@@ -1,6 +1,6 @@
 package com.niefigger.hub.ui.compose
 
-import com.niefigger.hub.bg.traffic.DashboardTrafficHistory
+import com.niefigger.hub.service.traffic.DashboardTrafficHistory
 
 /** Pure state transitions; ViewModel retains flow, clock and dashboard cache ownership. */
 internal object ConnectionStateReducer {

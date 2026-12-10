@@ -1514,3 +1514,11 @@ Architecture 48482230222, Transport 48482230276 and NF-Core 48482230310 passed a
 ### 14.5 Protocol and DNS leaf owners
 
 Architecture 48482580496, Transport 48482580482 and NF-Core 48482580506 passed at dd61d2dc. Place URI flag/number validation in protocol/link and the shared Proton/WARP QUIC input generator in protocol/quic. The six protocol imports point to the same validation bodies. Put the DNS target catalog and stored-preset resolution in config/dns. ConfigBuilder retains the same preference reads, defaults for remote/direct DNS and construction order. Existing rule labels and target identifiers match the checkpoint exactly. The isolated JVM harness selects the relocated catalog with the same test filters.
+
+### 14.6 Subscription, preference and service leaves
+
+Architecture 48482961132, Transport 48482961218 and NF-Core 48482961175 passed at fcffe964. Move subscription response metadata and its fixture to subscription/http. Move the global preference defaults/port policy and its fixture to data/preferences. Move dashboard traffic history and its fixture to service/traffic. Subscription header order, DataStore preference operations and Binder's packed LongArray samples retain their checkpoint implementation. The transport JVM harness selects the same fixture after its package move. The source, Room, Android, private Binder and historical configuration/backup checks remain in the CI gate.
+
+### Parent migration device boundary
+
+This wave isolates helpers with explicit Kotlin callers. The next wider moves cross runtime class identities. The remaining widget parent includes StatsBar and preferences instantiated from layout/XML, plus QRCodeDialog restored by FragmentManager. Service moves cross the legacy boot, VPN, ROOT and tile wrappers and queued WorkManager names. Room ownership includes three database class names used for schema directories and generated implementations. NativeByeDpi has an FQN encoded in C JNI exports, and the remaining protocol model/converter layout participates in saved profiles and plugin interoperability. A full device regression and explicit review of these compatibility points are needed before relocating the corresponding implementations. The next validation checkpoint for this wave is a manual signed Preview with the Android JVM suite.

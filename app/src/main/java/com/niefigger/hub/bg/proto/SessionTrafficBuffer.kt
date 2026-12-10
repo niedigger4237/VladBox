@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.bg.traffic.DashboardTrafficHistory
-import com.niefigger.hub.bg.traffic.DashboardTrafficSample
+import com.niefigger.hub.service.traffic.DashboardTrafficHistory
+import com.niefigger.hub.service.traffic.DashboardTrafficSample
 
 /** Service-owned, bounded history of existing speed measurements. No timers or I/O. */
 internal class SessionTrafficBuffer {

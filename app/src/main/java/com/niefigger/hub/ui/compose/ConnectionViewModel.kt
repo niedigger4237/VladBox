@@ -1,6 +1,6 @@
 package com.niefigger.hub.ui.compose
 
-import com.niefigger.hub.bg.traffic.DashboardTrafficSample
+import com.niefigger.hub.service.traffic.DashboardTrafficSample
 import androidx.lifecycle.ViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
