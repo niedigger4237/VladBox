@@ -33,7 +33,7 @@ import com.niefigger.hub.util.coroutines.runOnIoDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.navigation.launchCustomTab
 import com.niefigger.hub.plugin.PluginManager.loadString
-import com.niefigger.hub.utils.PackageCache
+import com.niefigger.hub.util.android.PackageCache
 import com.niefigger.hub.ui.layout.ListListener
 import libcore.Libcore
 import com.niefigger.hub.plugin.Plugins

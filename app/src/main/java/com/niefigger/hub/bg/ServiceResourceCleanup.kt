@@ -3,7 +3,7 @@ package com.niefigger.hub.bg
 import com.niefigger.hub.bg.BaseService.State
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.utils.DefaultNetworkListener
+import com.niefigger.hub.net.DefaultNetworkListener
 
 /** Release the existing service's resources without changing its virtual lifecycle hooks. */
 internal fun BaseService.Interface.releaseSessionProcesses() {

@@ -10,6 +10,9 @@ MAIN = "app/src/main/java/com/niefigger/hub/"
 TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
+    MAIN + "utils/CrashHandler.kt": (MAIN + "util/diagnostics/CrashHandler.kt", ("CrashHandler",)),
+    MAIN + "utils/PackageCache.kt": (MAIN + "util/android/PackageCache.kt", ("PackageCache",)),
+    MAIN + "utils/DefaultNetworkListener.kt": (MAIN + "net/DefaultNetworkListener.kt", ("DefaultNetworkListener",)),
     MAIN + "utils/WebViewUtil.kt": (MAIN + "util/android/WebViewUtil.kt", ("WebViewUtil",)),
     MAIN + "utils/SendLog.kt": (MAIN + "util/diagnostics/SendLog.kt", ("SendLog",)),
     MAIN + "utils/Theme.kt": (MAIN + "util/display/Theme.kt", ("Theme",)),
@@ -151,7 +154,12 @@ MOVES = {
     TEST + "database/RoutingRulePersistenceTest.kt": (TEST + "data/route/RoutingRulePersistenceTest.kt", ("RoutingRulePersistenceTest",)),
 }
 IMPLICIT_CALLERS = {
-    MAIN + "NieFiggerHub.kt": ("com.niefigger.hub.util.display.Theme",),
+    MAIN + "NieFiggerHub.kt": (
+        "com.niefigger.hub.util.diagnostics.CrashHandler",
+        "com.niefigger.hub.util.android.PackageCache",
+        "com.niefigger.hub.net.DefaultNetworkListener",
+        "com.niefigger.hub.util.display.Theme",
+    ),
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
     MAIN + "widget/QRCodeDialog.kt": ("com.niefigger.hub.ui.qr.ShareQrCodec",),
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
@@ -298,6 +306,8 @@ QUALIFIED = re.compile(r"\b(?:" + "|".join(map(re.escape, REFERENCES)) + r")\b")
 
 def apply_parent_moves(value, path):
     value = QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
+    if path == MAIN + "NieFiggerHub.kt":
+        value = value.replace("import " + PREFIX + ".utils.*\n", "", 1)
     imports = IMPLICIT_CALLERS.get(path)
     if imports:
         anchor = "package " + package_for(path) + "\n\n"

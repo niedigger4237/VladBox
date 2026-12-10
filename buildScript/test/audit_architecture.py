@@ -605,7 +605,8 @@ def verify_network_observation_boundary(sources):
     expected = reconstruct_vpn_network_refresh_policy(expected, sources)
     expected = reconstruct_network_refresh_fence(expected)
     expected = apply_logging_service_c1(expected, "bg/ServiceNetworkMonitor.kt")
-    if sources.get(SOURCE + "bg/ServiceNetworkMonitor.kt", "") != expected:
+    listener = SOURCE + "bg/ServiceNetworkMonitor.kt"
+    if sources.get(listener, "") != apply_parent_moves(expected, listener):
         raise SystemExit("Network observer differs from reviewed extraction")
     if "        suspend fun preInit() = startNetworkObservation()\n" not in service:
         raise SystemExit("Network observer forwarding changed")
@@ -639,7 +640,8 @@ def verify_resource_cleanup_boundary(sources):
     expected = "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.bg.BaseService.State\nimport com.niefigger.hub.ktx.Logs\nimport com.niefigger.hub.ktx.runOnDefaultDispatcher\nimport com.niefigger.hub.utils.DefaultNetworkListener\n\n/** Release the existing service's resources without changing its virtual lifecycle hooks. */\n" + "\n\n".join(bodies) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceResourceCleanup.kt")
     expected = apply_logging_service_c1(expected, "bg/ServiceResourceCleanup.kt")
-    if sources.get(SOURCE + "bg/ServiceResourceCleanup.kt", "") != expected:
+    cleanup = SOURCE + "bg/ServiceResourceCleanup.kt"
+    if sources.get(cleanup, "") != apply_parent_moves(expected, cleanup):
         raise SystemExit("Resource cleanup differs from reviewed extraction")
     # Check the concrete destruction paths, including VPN's super.killProcesses
     # and ROOT's deferred serialized native teardown.
@@ -1472,7 +1474,7 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(path, "") != apply_utils_caller(expected, path):
+        if sources.get(layout_path(path), "") != apply_utils_caller(expected, path):
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
         "app/src/main/assets/root/tether-crash-watchdog.sh",
@@ -5399,9 +5401,9 @@ def verify_coroutine_caller_layout_b2(sources):
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
+        if sources.get(layout_path(path)) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
-        if "- " + path not in workflow:
+        if "- " + layout_path(path) not in workflow:
             raise SystemExit("Missing lifecycle coroutine regression trigger: " + path)
     print("Coroutine caller layout b2 verified: eight boot, service and network files; original bodies unchanged")
 

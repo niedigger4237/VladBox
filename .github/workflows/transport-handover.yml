@@ -15,7 +15,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/VpnNetworkRefreshPolicy.kt
       - app/src/main/java/com/niefigger/hub/bg/UpstreamDnsSnapshot.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt
-      - app/src/main/java/com/niefigger/hub/utils/DefaultNetworkListener.kt
+      - app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayIdentity.kt
       - app/src/test/java/com/niefigger/hub/bg/UpstreamDnsSnapshotTest.kt
       - app/src/test/java/com/niefigger/hub/bg/NetworkTransitionPolicyTest.kt
@@ -90,7 +90,7 @@ on:
       - app/src/main/java/com/niefigger/hub/util/android/BroadcastReceivers.kt
       - app/src/main/java/com/niefigger/hub/util/android/AppEnvironment.kt
       - app/src/main/java/com/niefigger/hub/Protocols.kt
-      - app/src/main/java/com/niefigger/hub/utils/PackageCache.kt
+      - app/src/main/java/com/niefigger/hub/util/android/PackageCache.kt
       - app/src/main/java/com/niefigger/hub/util/display/Theme.kt
       - app/src/main/java/com/niefigger/hub/widget/AppListPreference.kt
       - app/src/main/java/com/niefigger/hub/util/text/StringValues.kt
@@ -117,6 +117,7 @@ on:
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
+      - app/src/main/java/com/niefigger/hub/plugin/Plugins.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt
       - app/src/main/java/com/niefigger/hub/net/LocalResolverImpl.kt
       - app/src/main/java/com/niefigger/hub/util/coroutines/Asyncs.kt
@@ -373,7 +374,7 @@ on:
       - app/src/main/java/com/niefigger/hub/utils/JavaUtil.java
       - app/src/main/java/com/niefigger/hub/util/diagnostics/SendLog.kt
       - app/src/main/java/com/niefigger/hub/ui/BlankActivity.kt
-      - app/src/main/java/com/niefigger/hub/utils/CrashHandler.kt
+      - app/src/main/java/com/niefigger/hub/util/diagnostics/CrashHandler.kt
       - app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootLogWakeupPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootIdlePollingTest.kt

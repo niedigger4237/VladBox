@@ -487,7 +487,9 @@ def verify_external_plugin_contract():
             for literal in preserved:
                 if '"' + literal + '"' in old:
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
-        require(read(root + new + rename_legacy_bean(name)) == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected)))))))), "External plugin contract changed: " + name)
+        path = root + new + rename_legacy_bean(name)
+        expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))))))
+        require(read(current_path(path)) == apply_parent_moves(expected, path), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))

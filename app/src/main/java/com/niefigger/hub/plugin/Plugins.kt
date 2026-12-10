@@ -9,7 +9,7 @@ import android.os.Build
 import android.widget.Toast
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.plugin.PluginManager.loadString
-import com.niefigger.hub.utils.PackageCache
+import com.niefigger.hub.util.android.PackageCache
 
 object Plugins {
     const val AUTHORITIES_PREFIX_SEKAI_EXE = "io.nekohasekai.sagernet.plugin."

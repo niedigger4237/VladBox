@@ -46,7 +46,7 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.utils.PackageCache
+import com.niefigger.hub.util.android.PackageCache
 import com.niefigger.hub.widget.AppListPreference
 import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.widget.OutboundPreference

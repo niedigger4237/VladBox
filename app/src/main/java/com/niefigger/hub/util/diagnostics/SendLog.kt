@@ -9,7 +9,7 @@ import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.LogRedactor
-import com.niefigger.hub.utils.CrashHandler
+import com.niefigger.hub.util.diagnostics.CrashHandler
 import java.io.File
 import java.io.FileInputStream
 import java.io.IOException

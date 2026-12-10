@@ -1,5 +1,8 @@
 package com.niefigger.hub
 
+import com.niefigger.hub.util.diagnostics.CrashHandler
+import com.niefigger.hub.util.android.PackageCache
+import com.niefigger.hub.net.DefaultNetworkListener
 import com.niefigger.hub.util.display.Theme
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
@@ -28,7 +31,6 @@ import com.niefigger.hub.util.android.isOss
 import com.niefigger.hub.util.android.isPreview
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.MainActivity
-import com.niefigger.hub.utils.*
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import libcore.Libcore

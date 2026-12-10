@@ -6,7 +6,7 @@ import androidx.preference.Preference
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.android.app
-import com.niefigger.hub.utils.PackageCache
+import com.niefigger.hub.util.android.PackageCache
 
 class AppListPreference : Preference {
 

@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.net
 
 import android.annotation.TargetApi
 import android.net.ConnectivityManager

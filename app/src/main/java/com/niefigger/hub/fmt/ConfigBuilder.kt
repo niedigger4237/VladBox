@@ -26,7 +26,7 @@ import com.niefigger.hub.fmt.naive.NaiveBean
 import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.util.network.mkPort
-import com.niefigger.hub.utils.PackageCache
+import com.niefigger.hub.util.android.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.config.ConfigBean

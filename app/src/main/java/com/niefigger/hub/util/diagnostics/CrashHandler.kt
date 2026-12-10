@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.diagnostics
 
 import com.niefigger.hub.util.diagnostics.CrashRebirthPolicy
 import android.annotation.SuppressLint
