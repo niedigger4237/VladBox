@@ -1,0 +1,1554 @@
+{
+  "schema_version": 1,
+  "repository": "niedigger4237/VladBox",
+  "branch": "refactor/architecture",
+  "audited_commit": "9d1dea5da64e96d15575f4337a1e8ec207029428",
+  "complete": false,
+  "historical_preliminary_count": 1376,
+  "counts": {
+    "existing": 20,
+    "keyed_without_old": 8,
+    "missing": 11,
+    "arrays": 23,
+    "plurals": 8,
+    "recovered_english": 14,
+    "current_chat": 143,
+    "total": 227
+  },
+  "priority": "Explicit older agreement > current auto-approved variant > terminology > newly generated translation. Do not infer missing historical approvals.",
+  "entries": [
+    {
+      "key": "menu_route",
+      "old": "Маршруты",
+      "value": "Маршрутизация",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_add",
+      "old": "Создать маршрут",
+      "value": "Добавить правило",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_name",
+      "old": "Название маршрута",
+      "value": "Название маршрутизации",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "cag_route",
+      "old": "Настройки маршрута",
+      "value": "Настройки маршрутизации",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "empty_route",
+      "old": "Пустой маршрут",
+      "value": "Пустая маршрутизация",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "delete_route_prompt",
+      "old": "Вы уверены, что хотите удалить этот маршрут?",
+      "value": "Вы уверены, что хотите удалить эту маршрутизацию?",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_proxy",
+      "old": "Прокси",
+      "value": "Proxy",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_bypass",
+      "old": "Обход",
+      "value": "Bypass",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_block",
+      "old": "Блокировать",
+      "value": "Block",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_manage_assets",
+      "old": "Управление ресурсами маршрутов",
+      "value": "Управление базой геоданных",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "root_flow_metadata",
+      "old": "Метаданные потоков",
+      "value": "Flow Metadata",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "root_ebpf_matcher",
+      "old": "Фильтрация eBPF",
+      "value": "eBPF matcher",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "global_allow_insecure",
+      "old": "Всегда разрешать небезопасные",
+      "value": "Всегда разрешать небезопасные соединения",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "sniff_routing",
+      "old": "Перехватывать результат для Маршрутизации",
+      "value": "Перехватывать результат для маршрутизации",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "route_rules_custom",
+      "old": "Свои ссылки",
+      "value": "Пользовательские ссылки",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "action_import_file",
+      "old": "Импортировать из файла",
+      "value": "Импорт из файла",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "action_import_msg",
+      "old": "Успешно импортировано!",
+      "value": "Импорт успешно завершён!",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "no_proxies_found_in_clipboard",
+      "old": "В буфере обмена не найдено ни одного прокси",
+      "value": "В буфере обмена не найдено прокси-серверов",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "profile_import_message",
+      "old": "Подтвердите, что хотите импортировать профиль %s?",
+      "value": "Импортировать профиль %s?",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "action_export_msg",
+      "old": "Успешно экспортировано!",
+      "value": "Экспорт успешно завершён!",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "service_mode",
+      "value": "Режим VPN",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "metered",
+      "value": "Уведомление о соединении с лимитным тарифным планом",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "metered_summary",
+      "value": "Сообщать системе, что VPN следует рассматривать как сеть с лимитным тарифным планом",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "backup",
+      "value": "Восстановление",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "menu_backup",
+      "value": "Резервная копия",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "service_failed",
+      "value": "Ошибка запуска",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "export_sing_box_clipboard",
+      "value": "NF Core — Копировать конфигурацию",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "export_sing_box_file",
+      "value": "NF Core — Сохранить конфигурацию",
+      "source": "recovered_previous_agreement",
+      "note": "old value not recovered; verify against source"
+    },
+    {
+      "key": "deprecated",
+      "english": "Deprecated",
+      "value": "Устарело",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "list",
+      "english": "List",
+      "value": "Список",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "random",
+      "english": "Random",
+      "value": "Случайный",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "raw",
+      "english": "Raw",
+      "value": "Raw",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "experimental_settings",
+      "english": "Experimental",
+      "value": "Экспериментальные функции",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "api_port",
+      "english": "API Port",
+      "value": "Порт API",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "action_scan_china_apps",
+      "english": "Scan China apps",
+      "value": "Поиск китайских приложений",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "copy_label",
+      "english": "Copy Name",
+      "value": "Копировать название",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "copy_package_name",
+      "english": "Copy Package Name",
+      "value": "Копировать имя пакета",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "open_app",
+      "english": "Open App",
+      "value": "Открыть приложение",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "open_settings",
+      "english": "Open Settings",
+      "value": "Открыть настройки",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "key": "dns_network_select",
+      "index": 0,
+      "english": "auto",
+      "value": "Автоматически",
+      "source": "stage2_auto_approved",
+      "target_key": "dns_network_names",
+      "note": "display only; preserve original entryValues"
+    },
+    {
+      "key": "dns_network_select",
+      "index": 1,
+      "english": "prefer_ipv6",
+      "value": "Предпочитать IPv6",
+      "source": "stage2_auto_approved",
+      "target_key": "dns_network_names",
+      "note": "display only; preserve original entryValues"
+    },
+    {
+      "key": "dns_network_select",
+      "index": 2,
+      "english": "prefer_ipv4",
+      "value": "Предпочитать IPv4",
+      "source": "stage2_auto_approved",
+      "target_key": "dns_network_names",
+      "note": "display only; preserve original entryValues"
+    },
+    {
+      "key": "dns_network_select",
+      "index": 3,
+      "english": "ipv4_only",
+      "value": "Только IPv4",
+      "source": "stage2_auto_approved",
+      "target_key": "dns_network_names",
+      "note": "display only; preserve original entryValues"
+    },
+    {
+      "key": "dns_network_select",
+      "index": 4,
+      "english": "ipv6_only",
+      "value": "Только IPv6",
+      "source": "stage2_auto_approved",
+      "target_key": "dns_network_names",
+      "note": "display only; preserve original entryValues"
+    },
+    {
+      "key": "tun_implementation",
+      "index": 1,
+      "english": "System",
+      "value": "System",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "tun_implementation",
+      "index": 2,
+      "english": "Mixed",
+      "value": "Mixed",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "notification_entry",
+      "index": 1,
+      "english": "500ms",
+      "value": "500 мс",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "notification_entry",
+      "index": 2,
+      "english": "1s",
+      "value": "1 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "notification_entry",
+      "index": 3,
+      "english": "3s",
+      "value": "3 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "notification_entry",
+      "index": 4,
+      "english": "10s",
+      "value": "10 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_timeout_names",
+      "index": 1,
+      "english": "3s",
+      "value": "3 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_timeout_names",
+      "index": 2,
+      "english": "5s",
+      "value": "5 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_timeout_names",
+      "index": 3,
+      "english": "10s",
+      "value": "10 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_timeout_names",
+      "index": 4,
+      "english": "15s",
+      "value": "15 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_timeout_names",
+      "index": 5,
+      "english": "30s",
+      "value": "30 с",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "route_protocol_entry",
+      "index": 0,
+      "english": "TCP and UDP",
+      "value": "TCP и UDP",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "rules_dat_provider",
+      "index": 1,
+      "english": "RunetFreedom (Russia)",
+      "value": "RunetFreedom (Россия)",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "dns_main_names",
+      "index": 0,
+      "english": "Remote (through the proxy)",
+      "value": "Remote (через прокси-сервер)",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "trojan_go_networks_entry",
+      "index": 0,
+      "english": "NONE",
+      "value": "Отсутствует",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "trojan_go_security_entry",
+      "index": 0,
+      "english": "NONE",
+      "value": "Отсутствует",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "hysteria_auth_type",
+      "index": 1,
+      "english": "STRING",
+      "value": "Строка",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "hysteria_protocol",
+      "index": 1,
+      "english": "FakeTCP (Root Required)",
+      "value": "FakeTCP (требуется ROOT)",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "added",
+      "quantity": "one",
+      "english": "Added",
+      "value": "Добавлен %d профиль",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "added",
+      "quantity": "few",
+      "english": "%d proxies added",
+      "value": "Добавлено %d профиля",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "added",
+      "quantity": "many",
+      "english": "%d proxies added",
+      "value": "Добавлено %d профилей",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "added",
+      "quantity": "other",
+      "english": "%d proxies added",
+      "value": "Добавлено профилей: %d",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "removed",
+      "quantity": "one",
+      "english": "Removed",
+      "value": "Удалён %d элемент",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "removed",
+      "quantity": "few",
+      "english": "%d items removed",
+      "value": "Удалено %d элемента",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "removed",
+      "quantity": "many",
+      "english": "%d items removed",
+      "value": "Удалено %d элементов",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "key": "removed",
+      "quantity": "other",
+      "english": "%d items removed",
+      "value": "Удалено элементов: %d",
+      "source": "stage2_auto_approved"
+    },
+    {
+      "english": "Server name (SNI)",
+      "value": "Имя сервера (SNI)",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "uTLS fingerprint",
+      "value": "Отпечаток uTLS",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Allow insecure",
+      "value": "Разрешить небезопасные соединения",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Disable SNI",
+      "value": "Отключить SNI",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Public key",
+      "value": "Публичный ключ",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Short ID",
+      "value": "Short ID",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "ML-DSA-65 verification key (optional)",
+      "value": "Ключ проверки ML-DSA-65 (необязательно)",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Invalid ML-DSA-65 public key",
+      "value": "Некорректный публичный ключ ML-DSA-65",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "X25519MLKEM768",
+      "value": "X25519MLKEM768",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Automatic",
+      "value": "Автоматически",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Enabled",
+      "value": "Включено",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Disabled",
+      "value": "Отключено",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Standard",
+      "value": "Обычная ссылка",
+      "source": "recovered_previous_agreement",
+      "note": "export link context only"
+    },
+    {
+      "english": "SN Link",
+      "value": "SN Link",
+      "source": "recovered_previous_agreement"
+    },
+    {
+      "english": "Search online SRS",
+      "value": "Поиск SRS в онлайн-каталоге",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Online SRS repository",
+      "value": "Онлайн-каталог SRS",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "No matching SRS",
+      "value": "Подходящие SRS не найдены",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Installed",
+      "value": "Установлено",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Loading repository catalog…",
+      "value": "Загрузка онлайн-каталога…",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Catalog error: %s — tap to retry",
+      "value": "Ошибка каталога: %s — нажмите, чтобы повторить",
+      "context": "ui/assets/OnlineSrsPicker.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Empty QR content",
+      "value": "QR-код не содержит данных",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid QR size",
+      "value": "Некорректный размер QR-кода",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "QR content too large; use clipboard or file export",
+      "value": "Содержимое QR-кода слишком большое. Используйте экспорт в буфер обмена или файл",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "QR content too large or invalid; use clipboard or file export",
+      "value": "Содержимое QR-кода слишком большое или некорректное. Используйте экспорт в буфер обмена или файл",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "QR code cannot be reliably decoded; use clipboard or file export",
+      "value": "Не удалось надёжно декодировать QR-код. Используйте экспорт в буфер обмена или файл",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Requested QR format is unsupported for this profile",
+      "value": "Выбранный формат QR-кода не поддерживается этим профилем",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "QR contains no supported profiles",
+      "value": "QR-код не содержит поддерживаемых профилей",
+      "context": "ui/qr",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot verify exported filename",
+      "value": "Не удалось проверить имя экспортированного файла",
+      "context": "util/documents/ExportDocuments.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Document provider cannot preserve the requested file extension",
+      "value": "Поставщик документов не поддерживает указанное расширение файла",
+      "context": "util/documents/ExportDocuments.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Document provider changed the requested file extension",
+      "value": "Поставщик документов изменил указанное расширение файла",
+      "context": "util/documents/ExportDocuments.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to delete profiles",
+      "value": "Не удалось удалить профили",
+      "context": "ui/ConfigurationFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to delete profile",
+      "value": "Не удалось удалить профиль",
+      "context": "ui/ConfigurationFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to save order",
+      "value": "Не удалось сохранить порядок",
+      "context": "ui/ConfigurationFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Group front/landing proxies cannot be represented by portable chain export",
+      "value": "Экспорт переносимой Proxy Chain не поддерживает Front Proxy и Landing Proxy группы",
+      "context": "ui/ConfigurationFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Save update source?",
+      "value": "Сохранить источник обновлений?",
+      "context": "ui/AssetsActivity.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Single sing-box outbound object.",
+      "value": "Отдельный объект Outbound NF Core.",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Complete sing-box configuration.",
+      "value": "Полная конфигурация NF Core.",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Mieru uses the native sing-box engine. No external plugin is required.",
+      "value": "Mieru использует NF Core. Внешний плагин не требуется.",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Native sing-box for compatible profiles without additional encryption.",
+      "value": "NF Core для совместимых профилей без дополнительного шифрования.",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "More options",
+      "value": "Дополнительные параметры",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Open navigation menu",
+      "value": "Открыть меню навигации",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Reorder profile",
+      "value": "Изменить порядок профиля",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Remove missing references",
+      "value": "Удалить отсутствующие ссылки",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Search settings",
+      "value": "Поиск по настройкам",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Log buffer size (KB)",
+      "value": "Размер буфера логов (КБ)",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Concurrent tests",
+      "value": "Одновременные тесты",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Custom MTU",
+      "value": "Пользовательский MTU",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unexpected new line",
+      "value": "Недопустимый перенос строки",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid URL",
+      "value": "Некорректный URL",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Custom ordered list",
+      "value": "Пользовательский упорядоченный список",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Reset to core default",
+      "value": "Сбросить до настроек ядра",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "No endpoint",
+      "value": "Endpoint не указан",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid additional peers JSON",
+      "value": "Некорректный JSON дополнительных пиров",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Download connection is not supported in stream-one mode.",
+      "value": "Соединение для загрузки не поддерживается в режиме stream-one.",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Protection and timers",
+      "value": "Защита и таймеры",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Header protection key",
+      "value": "Ключ защиты заголовков",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Content padding addition",
+      "value": "Дополнительный Padding содержимого",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Rekey after time",
+      "value": "Интервал обновления ключей",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Rekey timeout",
+      "value": "Тайм-аут обновления ключей",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Reject after time",
+      "value": "Время до отклонения",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Keepalive timeout",
+      "value": "Тайм-аут Keepalive",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Max handshake attempts",
+      "value": "Максимальное количество попыток хэндшейка",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Random trailers",
+      "value": "Случайные трейлеры",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Disable cookies",
+      "value": "Отключить cookies",
+      "context": "ui/compose",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Editor session lost. Reopen the profile.",
+      "value": "Сеанс редактирования потерян. Откройте профиль заново.",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to delete",
+      "value": "Не удалось удалить",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Error on createPreferences, please try again.",
+      "value": "Не удалось загрузить настройки. Повторите попытку.",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Chain is incomplete",
+      "value": "Proxy Chain не завершена",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Replace current connection settings?",
+      "value": "Заменить текущие настройки подключения?",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Import",
+      "value": "Импорт",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Export",
+      "value": "Экспорт",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "The exported file contains private keys. Keep it secure.",
+      "value": "Экспортированный файл содержит приватные ключи. Храните его в безопасном месте.",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Detected protocol: %s",
+      "value": "Обнаружен протокол: %s",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot read file",
+      "value": "Не удалось прочитать файл",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot write file",
+      "value": "Не удалось записать файл",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "WireGuard import failed: %s",
+      "value": "Ошибка импорта WireGuard: %s",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "WireGuard export failed: %s",
+      "value": "Ошибка экспорта WireGuard: %s",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "XHTTP advanced settings",
+      "value": "Дополнительные настройки XHTTP",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid XHTTP value",
+      "value": "Некорректное значение XHTTP",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Separate download connection",
+      "value": "Отдельное соединение для загрузки",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Trusted X-Forwarded-For",
+      "value": "Доверенные X-Forwarded-For",
+      "context": "ui/profile",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Traffic (last 60 s)",
+      "value": "Трафик за последние 60 с",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Memory usage",
+      "value": "Использование памяти",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Per-hop traffic",
+      "value": "Трафик по звеньям цепочки",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Proxy Chain statistics",
+      "value": "Статистика Proxy Chain",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "N/A — counter not supported",
+      "value": "Н/Д — счётчик не поддерживается",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Active connections",
+      "value": "Активные соединения",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Local API unavailable",
+      "value": "Локальный API недоступен",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Automatic server selection",
+      "value": "Автоматический выбор сервера",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Automatic failover",
+      "value": "Автоматическое переключение при сбое",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Core routing rules · evaluation order",
+      "value": "Правила маршрутизации ядра · порядок обработки",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "All remaining traffic",
+      "value": "Весь оставшийся трафик",
+      "context": "ui/dashboard and DashboardFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Previous file operation is still finishing",
+      "value": "Предыдущая операция с файлами ещё не завершена",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to open save dialog",
+      "value": "Не удалось открыть диалог сохранения",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Preview truncated. Copy or Save for the full configuration.",
+      "value": "Предпросмотр сокращён. Скопируйте или сохраните полную конфигурацию.",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Validating strategy…",
+      "value": "Проверка стратегии…",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Clear strategy history on save",
+      "value": "Очистить историю стратегий при сохранении",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "ByeDPI validation is unavailable.",
+      "value": "Проверка параметров ByeDPI недоступна.",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "I1 generation failed",
+      "value": "Не удалось сгенерировать I1",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "AWG 3.x options require a compatible WireSock version.",
+      "value": "Параметры AWG 3.x требуют совместимой версии WireSock.",
+      "context": "ui/generator and NativeProtonFragment.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Backup export expired; export again",
+      "value": "Срок действия экспорта резервной копии истёк. Повторите экспорт",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Another restore or service start is in progress",
+      "value": "Уже выполняется восстановление или запуск сервиса",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Routing profile changed. Reopen rules.",
+      "value": "Профиль маршрутизации изменился. Откройте правила заново",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Routing profile changed. Cannot undo deletion.",
+      "value": "Профиль маршрутизации изменился. Отменить удаление невозможно",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to reorder rules",
+      "value": "Не удалось изменить порядок правил",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unable to reset routing rules",
+      "value": "Не удалось сбросить правила маршрутизации",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Missing SRS rule sets",
+      "value": "Отсутствующие наборы правил SRS",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid Bootstrap DNS settings",
+      "value": "Некорректные настройки Bootstrap DNS",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Logs saved",
+      "value": "Логи сохранены",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Warnings & errors",
+      "value": "Предупреждения и ошибки",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot change ROOT boot configuration",
+      "value": "Не удалось изменить настройки автозапуска ROOT",
+      "context": "ui (routing, backup, logs, DNS)",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Use a network CIDR, including prefix length",
+      "value": "Укажите подсеть в формате CIDR с длиной префикса",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid subnet prefix",
+      "value": "Некорректный префикс подсети",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid IPv6 literal",
+      "value": "Некорректная запись IPv6",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid IPv6 address",
+      "value": "Некорректный IPv6-адрес",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Enter the network address, not a host address",
+      "value": "Укажите адрес сети, а не адрес узла",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid CIDR",
+      "value": "Некорректный CIDR",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Manual IPv4 TUN subnet overlaps a connected network: %s",
+      "value": "Заданная подсеть IPv4 TUN пересекается с подключённой сетью: %s",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Manual IPv6 TUN subnet overlaps a connected network: %s",
+      "value": "Заданная подсеть IPv6 TUN пересекается с подключённой сетью: %s",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "No non-overlapping IPv4 TUN subnet found",
+      "value": "Не удалось подобрать непересекающуюся подсеть IPv4 TUN",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "No non-overlapping IPv6 TUN subnet found",
+      "value": "Не удалось подобрать непересекающуюся подсеть IPv6 TUN",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Reset upstream connections done",
+      "value": "Сброс upstream-соединений завершён",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "No valid latency returned",
+      "value": "Не удалось измерить задержку",
+      "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unknown Bootstrap DNS preset",
+      "value": "Неизвестный пресет Bootstrap DNS",
+      "context": "config/dns/BootstrapDnsPolicy.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unknown Bootstrap DNS transport",
+      "value": "Неизвестный транспорт Bootstrap DNS",
+      "context": "config/dns/BootstrapDnsPolicy.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unsupported Bootstrap DNS transport",
+      "value": "Неподдерживаемый транспорт Bootstrap DNS",
+      "context": "config/dns/BootstrapDnsPolicy.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Bootstrap DNS requires a literal IPv4 or IPv6 address",
+      "value": "Для Bootstrap DNS необходимо указать IPv4- или IPv6-адрес",
+      "context": "config/dns/BootstrapDnsPolicy.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid Bootstrap DNS TLS server name",
+      "value": "Некорректное имя TLS-сервера Bootstrap DNS",
+      "context": "config/dns/BootstrapDnsPolicy.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid AWG junk packet parameter",
+      "value": "Некорректный параметр Junk-пакетов AWG",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Jmin must not exceed Jmax",
+      "value": "Jmin не должен превышать Jmax",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "S1–S4 must be within 0..65535",
+      "value": "S1–S4 должны находиться в диапазоне 0–65535",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid H%d range",
+      "value": "Некорректный диапазон H%d",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "H%1$d and H%2$d must not overlap",
+      "value": "Диапазоны H%1$d и H%2$d не должны пересекаться",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Header protection key must contain 32 bytes in Base64",
+      "value": "Ключ защиты заголовков должен содержать 32 байта в кодировке Base64",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Header protection requires S1–S4 of at least 12",
+      "value": "Для защиты заголовков значения S1–S4 должны быть не меньше 12",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "%s: signature must be single-line",
+      "value": "%s: сигнатура должна быть однострочной",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "%s: invalid CPS tag",
+      "value": "%s: некорректный CPS-тег",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "%s: unknown CPS tag",
+      "value": "%s: неизвестный CPS-тег",
+      "context": "fmt/wireguard/AwgValidation.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid WireGuard configuration",
+      "value": "Некорректная конфигурация WireGuard",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "DNS from file was not applied; global DNS is unchanged.",
+      "value": "DNS из файла не применён. Глобальные настройки DNS не изменены.",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Ignored unsupported option: %s",
+      "value": "Неподдерживаемый параметр пропущен: %s",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "At least one peer is required",
+      "value": "Необходимо указать хотя бы один пир",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Conflicting WireGuard Reserved values",
+      "value": "Конфликтующие значения Reserved в WireGuard",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Required WireGuard fields are missing",
+      "value": "Не заполнены обязательные поля WireGuard",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid routing mark",
+      "value": "Некорректная метка маршрутизации",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid WireGuard NAT behavior",
+      "value": "Некорректный режим NAT WireGuard",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid WireGuard resource limits",
+      "value": "Некорректные ограничения ресурсов WireGuard",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Network strategy conflicts with interface or IP binding",
+      "value": "Стратегия сети конфликтует с привязкой к интерфейсу или IP-адресу",
+      "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid ROOT TUN downstream interface name",
+      "value": "Некорректное имя downstream-интерфейса ROOT TUN",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Invalid ROOT ignored interface selector",
+      "value": "Некорректное правило исключения интерфейсов ROOT",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Service Control requires at least one valid start condition",
+      "value": "Для управления режимом VPN необходимо хотя бы одно действительное условие запуска",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "ROOT TUN: cannot install Android hotspot forwarding exceptions",
+      "value": "ROOT TUN: не удалось применить исключения переадресации для точки доступа Android",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Bundled (NF Core)",
+      "value": "Встроенное ядро (NF Core)",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Unavailable",
+      "value": "Недоступно",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot invalidate ROOT boot snapshot",
+      "value": "Не удалось аннулировать загрузочный снимок ROOT",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Cannot fence ROOT boot input change",
+      "value": "Не удалось установить защитный барьер при изменении параметров автозапуска ROOT",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    },
+    {
+      "english": "Managed SOCKS helper inbound is missing",
+      "value": "Отсутствует вспомогательный SOCKS Inbound",
+      "context": "bg/root",
+      "source": "current_chat_auto_approved",
+      "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+    }
+  ]
+}

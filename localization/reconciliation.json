@@ -1,0 +1,4344 @@
+{
+  "schema_version": 1,
+  "review_branch": "review/ru-localization",
+  "review_base_commit": "1a4eea664b9c3e0ee174e8c0a46ce577bf327df8",
+  "main_snapshot": "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015",
+  "registry_source_commit": "4f0f8f3b586ba3ab48af97dcaaf7d0289c68ccf1",
+  "registry_complete": false,
+  "registry_entries": 227,
+  "csv_rows": {
+    "strings": 1167,
+    "arrays": 139
+  },
+  "counts": {
+    "already_matches_current": 37,
+    "keyed_difference": 45,
+    "old_value_mismatch": 2,
+    "not_found_in_csv": 123,
+    "ambiguous_multiple_rows": 5,
+    "english_match_needs_context": 15
+  },
+  "policy": "Read-only reconciliation. No CSV or app resources changed. English-only matches require context verification; exact key/index not sufficient if source differs; preserve preexisting review variants. Historical provenance labels in registry are partial and not independently certified. Unverified keyed entries must be checked against original agreements where available, not treated as confirmed solely on provenance label. No auto overwrites.",
+  "results": [
+    {
+      "entry": 1,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "menu_route",
+        "old": "Маршруты",
+        "value": "Маршрутизация",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 145,
+          "key": "menu_route",
+          "quantity": "",
+          "english": "Route",
+          "current": "Маршрутизация",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 2,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_add",
+        "old": "Создать маршрут",
+        "value": "Добавить правило",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 146,
+          "key": "route_add",
+          "quantity": "",
+          "english": "Add Rule",
+          "current": "Создать маршрут",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 3,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_name",
+        "old": "Название маршрута",
+        "value": "Название маршрутизации",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 148,
+          "key": "route_name",
+          "quantity": "",
+          "english": "Route Name",
+          "current": "Название маршрута",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 4,
+      "method": "resource_key",
+      "status": "old_value_mismatch",
+      "registry": {
+        "key": "cag_route",
+        "old": "Настройки маршрута",
+        "value": "Настройки маршрутизации",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 70,
+          "key": "cag_route",
+          "quantity": "",
+          "english": "Route Settings",
+          "current": "Маршрутизация",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": [
+        "Current Russian differs from historical old text"
+      ]
+    },
+    {
+      "entry": 5,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "empty_route",
+        "old": "Пустой маршрут",
+        "value": "Пустая маршрутизация",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 153,
+          "key": "empty_route",
+          "quantity": "",
+          "english": "Empty Route",
+          "current": "Пустой маршрут",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 6,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "delete_route_prompt",
+        "old": "Вы уверены, что хотите удалить этот маршрут?",
+        "value": "Вы уверены, что хотите удалить эту маршрутизацию?",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 147,
+          "key": "delete_route_prompt",
+          "quantity": "",
+          "english": "Are you sure you want to remove this route?",
+          "current": "Вы уверены, что хотите удалить этот маршрут?",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 7,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_proxy",
+        "old": "Прокси",
+        "value": "Proxy",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 149,
+          "key": "route_proxy",
+          "quantity": "",
+          "english": "Proxy",
+          "current": "Прокси",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 8,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_bypass",
+        "old": "Обход",
+        "value": "Bypass",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 150,
+          "key": "route_bypass",
+          "quantity": "",
+          "english": "Bypass",
+          "current": "Обход",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 9,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_block",
+        "old": "Блокировать",
+        "value": "Block",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 151,
+          "key": "route_block",
+          "quantity": "",
+          "english": "Block",
+          "current": "Блокировать",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 10,
+      "method": "resource_key",
+      "status": "old_value_mismatch",
+      "registry": {
+        "key": "route_manage_assets",
+        "old": "Управление ресурсами маршрутов",
+        "value": "Управление базой геоданных",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 159,
+          "key": "route_manage_assets",
+          "quantity": "",
+          "english": "Manage Route Assets",
+          "current": "Управление наборами правил",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": [
+        "Current Russian differs from historical old text"
+      ]
+    },
+    {
+      "entry": 11,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "root_flow_metadata",
+        "old": "Метаданные потоков",
+        "value": "Flow Metadata",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 623,
+          "key": "root_flow_metadata",
+          "quantity": "",
+          "english": "Flow Metadata",
+          "current": "Метаданные потоков",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 12,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "root_ebpf_matcher",
+        "old": "Фильтрация eBPF",
+        "value": "eBPF matcher",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 625,
+          "key": "root_ebpf_matcher",
+          "quantity": "",
+          "english": "eBPF matcher",
+          "current": "Фильтрация eBPF",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 13,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "global_allow_insecure",
+        "old": "Всегда разрешать небезопасные",
+        "value": "Всегда разрешать небезопасные соединения",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 495,
+          "key": "global_allow_insecure",
+          "quantity": "",
+          "english": "Always allow insecure",
+          "current": "Всегда разрешать небезопасные",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 14,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "sniff_routing",
+        "old": "Перехватывать результат для Маршрутизации",
+        "value": "Перехватывать результат для маршрутизации",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 477,
+          "key": "sniff_routing",
+          "quantity": "",
+          "english": "Sniff result for routing",
+          "current": "Перехватывать результат для Маршрутизации",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 15,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "route_rules_custom",
+        "old": "Свои ссылки",
+        "value": "Пользовательские ссылки",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 538,
+          "key": "route_rules_custom",
+          "quantity": "",
+          "english": "Custom URLs",
+          "current": "Свои ссылки",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 16,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "action_import_file",
+        "old": "Импортировать из файла",
+        "value": "Импорт из файла",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 228,
+          "key": "action_import_file",
+          "quantity": "",
+          "english": "Import from file",
+          "current": "Импортировать из файла",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 17,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "action_import_msg",
+        "old": "Успешно импортировано!",
+        "value": "Импорт успешно завершён!",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 231,
+          "key": "action_import_msg",
+          "quantity": "",
+          "english": "Successfully import!",
+          "current": "Успешно импортировано!",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 18,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "no_proxies_found_in_clipboard",
+        "old": "В буфере обмена не найдено ни одного прокси",
+        "value": "В буфере обмена не найдено прокси-серверов",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 260,
+          "key": "no_proxies_found_in_clipboard",
+          "quantity": "",
+          "english": "No proxies found in the clipboard",
+          "current": "В буфере обмена не найдено ни одного прокси",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 19,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "profile_import_message",
+        "old": "Подтвердите, что хотите импортировать профиль %s?",
+        "value": "Импортировать профиль %s?",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 349,
+          "key": "profile_import_message",
+          "quantity": "",
+          "english": "Confirm you want to import profile %s?",
+          "current": "Подтвердите, что хотите импортировать профиль %s?",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 20,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "action_export_msg",
+        "old": "Успешно экспортировано!",
+        "value": "Экспорт успешно завершён!",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 229,
+          "key": "action_export_msg",
+          "quantity": "",
+          "english": "Successfully export!",
+          "current": "Успешно экспортировано!",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 21,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "service_mode",
+        "value": "Режим VPN",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 46,
+          "key": "service_mode",
+          "quantity": "",
+          "english": "Service Mode",
+          "current": "Сервисный режим",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 22,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "metered",
+        "value": "Уведомление о соединении с лимитным тарифным планом",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 143,
+          "key": "metered",
+          "quantity": "",
+          "english": "Metered Hint",
+          "current": "Подсказка о соединении с лимитным тарифным планом",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 23,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "metered_summary",
+        "value": "Сообщать системе, что VPN следует рассматривать как сеть с лимитным тарифным планом",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 144,
+          "key": "metered_summary",
+          "quantity": "",
+          "english": "Hint system to treat VPN as metered",
+          "current": "Подсказывать системе, что VPN следует рассматривать как сеть с лимитным тарифным планом",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 24,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "backup",
+        "value": "Восстановление",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 418,
+          "key": "backup",
+          "quantity": "",
+          "english": "Backup",
+          "current": "Бэкап",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 25,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "menu_backup",
+        "value": "Резервная копия",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 540,
+          "key": "menu_backup",
+          "quantity": "",
+          "english": "Backup",
+          "current": "Резервная копия",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 26,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "service_failed",
+        "value": "Ошибка запуска",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 196,
+          "key": "service_failed",
+          "quantity": "",
+          "english": "Failed:",
+          "current": "Не удалось:",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 27,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "export_sing_box_clipboard",
+        "value": "NF Core — Копировать конфигурацию",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 740,
+          "key": "export_sing_box_clipboard",
+          "quantity": "",
+          "english": "sing-box — Copy JSON",
+          "current": "sing-box — Копировать JSON",
+          "variant": "",
+          "comment": "",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 28,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "export_sing_box_file",
+        "value": "NF Core — Сохранить конфигурацию",
+        "source": "recovered_previous_agreement",
+        "note": "old value not recovered; verify against source"
+      },
+      "rows": [
+        {
+          "row": 741,
+          "key": "export_sing_box_file",
+          "quantity": "",
+          "english": "sing-box — Save configuration",
+          "current": "sing-box — Сохранить конфигурацию",
+          "variant": "",
+          "comment": "",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 29,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "deprecated",
+        "english": "Deprecated",
+        "value": "Устарело",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 250,
+          "key": "deprecated",
+          "quantity": "",
+          "english": "Deprecated",
+          "current": "Устарело",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 30,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "list",
+        "english": "List",
+        "value": "Список",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 289,
+          "key": "list",
+          "quantity": "",
+          "english": "List",
+          "current": "Список",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 31,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "random",
+        "english": "Random",
+        "value": "Случайный",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 290,
+          "key": "random",
+          "quantity": "",
+          "english": "Random",
+          "current": "Случайно",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 32,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "raw",
+        "english": "Raw",
+        "value": "Raw",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 320,
+          "key": "raw",
+          "quantity": "",
+          "english": "Raw",
+          "current": "Исходные данные",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 33,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "experimental_settings",
+        "english": "Experimental",
+        "value": "Экспериментальные функции",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 359,
+          "key": "experimental_settings",
+          "quantity": "",
+          "english": "Experimental",
+          "current": "Экспериментальные настройки",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 34,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "api_port",
+        "english": "API Port",
+        "value": "Порт API",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 291,
+          "key": "api_port",
+          "quantity": "",
+          "english": "API Port",
+          "current": "Порт API",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 35,
+      "method": "resource_key",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "action_scan_china_apps",
+        "english": "Scan China apps",
+        "value": "Поиск китайских приложений",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 223,
+          "key": "action_scan_china_apps",
+          "quantity": "",
+          "english": "Scan China apps",
+          "current": "Найти китайские приложения",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 36,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "copy_label",
+        "english": "Copy Name",
+        "value": "Копировать название",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 372,
+          "key": "copy_label",
+          "quantity": "",
+          "english": "Copy Name",
+          "current": "Копировать название",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 37,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "copy_package_name",
+        "english": "Copy Package Name",
+        "value": "Копировать имя пакета",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 373,
+          "key": "copy_package_name",
+          "quantity": "",
+          "english": "Copy Package Name",
+          "current": "Копировать имя пакета",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 38,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "open_app",
+        "english": "Open App",
+        "value": "Открыть приложение",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 374,
+          "key": "open_app",
+          "quantity": "",
+          "english": "Open App",
+          "current": "Открыть приложение",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 39,
+      "method": "resource_key",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "open_settings",
+        "english": "Open Settings",
+        "value": "Открыть настройки",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 375,
+          "key": "open_settings",
+          "quantity": "",
+          "english": "Open Settings",
+          "current": "Открыть настройки",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 40,
+      "method": "original_array_key_index",
+      "status": "not_found_in_csv",
+      "registry": {
+        "key": "dns_network_select",
+        "index": 0,
+        "english": "auto",
+        "value": "Автоматически",
+        "source": "stage2_auto_approved",
+        "target_key": "dns_network_names",
+        "note": "display only; preserve original entryValues"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 41,
+      "method": "original_array_key_index",
+      "status": "not_found_in_csv",
+      "registry": {
+        "key": "dns_network_select",
+        "index": 1,
+        "english": "prefer_ipv6",
+        "value": "Предпочитать IPv6",
+        "source": "stage2_auto_approved",
+        "target_key": "dns_network_names",
+        "note": "display only; preserve original entryValues"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 42,
+      "method": "original_array_key_index",
+      "status": "not_found_in_csv",
+      "registry": {
+        "key": "dns_network_select",
+        "index": 2,
+        "english": "prefer_ipv4",
+        "value": "Предпочитать IPv4",
+        "source": "stage2_auto_approved",
+        "target_key": "dns_network_names",
+        "note": "display only; preserve original entryValues"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 43,
+      "method": "original_array_key_index",
+      "status": "not_found_in_csv",
+      "registry": {
+        "key": "dns_network_select",
+        "index": 3,
+        "english": "ipv4_only",
+        "value": "Только IPv4",
+        "source": "stage2_auto_approved",
+        "target_key": "dns_network_names",
+        "note": "display only; preserve original entryValues"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 44,
+      "method": "original_array_key_index",
+      "status": "not_found_in_csv",
+      "registry": {
+        "key": "dns_network_select",
+        "index": 4,
+        "english": "ipv6_only",
+        "value": "Только IPv6",
+        "source": "stage2_auto_approved",
+        "target_key": "dns_network_names",
+        "note": "display only; preserve original entryValues"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 45,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "tun_implementation",
+        "index": 1,
+        "english": "System",
+        "value": "System",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 59,
+          "key": "tun_implementation",
+          "index": 1,
+          "english": "System",
+          "current": "Системная",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 46,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "tun_implementation",
+        "index": 2,
+        "english": "Mixed",
+        "value": "Mixed",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 60,
+          "key": "tun_implementation",
+          "index": 2,
+          "english": "Mixed",
+          "current": "Смешанная",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 47,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "notification_entry",
+        "index": 1,
+        "english": "500ms",
+        "value": "500 мс",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 26,
+          "key": "notification_entry",
+          "index": 1,
+          "english": "500ms",
+          "current": "500 мс",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 48,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "notification_entry",
+        "index": 2,
+        "english": "1s",
+        "value": "1 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 27,
+          "key": "notification_entry",
+          "index": 2,
+          "english": "1s",
+          "current": "1 с",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 49,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "notification_entry",
+        "index": 3,
+        "english": "3s",
+        "value": "3 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 28,
+          "key": "notification_entry",
+          "index": 3,
+          "english": "3s",
+          "current": "3 с",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 50,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "notification_entry",
+        "index": 4,
+        "english": "10s",
+        "value": "10 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 29,
+          "key": "notification_entry",
+          "index": 4,
+          "english": "10s",
+          "current": "10 с",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 51,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_timeout_names",
+        "index": 1,
+        "english": "3s",
+        "value": "3 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 106,
+          "key": "dns_timeout_names",
+          "index": 1,
+          "english": "3s",
+          "current": "3s",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 52,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_timeout_names",
+        "index": 2,
+        "english": "5s",
+        "value": "5 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 107,
+          "key": "dns_timeout_names",
+          "index": 2,
+          "english": "5s",
+          "current": "5s",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 53,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_timeout_names",
+        "index": 3,
+        "english": "10s",
+        "value": "10 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 108,
+          "key": "dns_timeout_names",
+          "index": 3,
+          "english": "10s",
+          "current": "10s",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 54,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_timeout_names",
+        "index": 4,
+        "english": "15s",
+        "value": "15 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 109,
+          "key": "dns_timeout_names",
+          "index": 4,
+          "english": "15s",
+          "current": "15s",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 55,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_timeout_names",
+        "index": 5,
+        "english": "30s",
+        "value": "30 с",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 110,
+          "key": "dns_timeout_names",
+          "index": 5,
+          "english": "30s",
+          "current": "30s",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "dns_engine_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 56,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "route_protocol_entry",
+        "index": 0,
+        "english": "TCP and UDP",
+        "value": "TCP и UDP",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 12,
+          "key": "route_protocol_entry",
+          "index": 0,
+          "english": "TCP and UDP",
+          "current": "TCP и UDP",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 57,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "rules_dat_provider",
+        "index": 1,
+        "english": "RunetFreedom (Russia)",
+        "value": "RunetFreedom (Россия)",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 41,
+          "key": "rules_dat_provider",
+          "index": 1,
+          "english": "RunetFreedom (Russia)",
+          "current": "RunetFreedom (Россия)",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 58,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "dns_main_names",
+        "index": 0,
+        "english": "Remote (through the proxy)",
+        "value": "Remote (через прокси-сервер)",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 4,
+          "key": "dns_main_names",
+          "index": 0,
+          "english": "Remote (through the proxy)",
+          "current": "Remote (through the proxy)",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс. Помечен translatable=false; перед переводом нужна проверка использования.",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 59,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "trojan_go_networks_entry",
+        "index": 0,
+        "english": "NONE",
+        "value": "Отсутствует",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 21,
+          "key": "trojan_go_networks_entry",
+          "index": 0,
+          "english": "NONE",
+          "current": "Нет",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 60,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "trojan_go_security_entry",
+        "index": 0,
+        "english": "NONE",
+        "value": "Отсутствует",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 23,
+          "key": "trojan_go_security_entry",
+          "index": 0,
+          "english": "NONE",
+          "current": "Нет",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 61,
+      "method": "array_key_index",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "hysteria_auth_type",
+        "index": 1,
+        "english": "STRING",
+        "value": "Строка",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 50,
+          "key": "hysteria_auth_type",
+          "index": 1,
+          "english": "STRING",
+          "current": "STRING",
+          "variant": "",
+          "comment": "Русская версия сейчас использует общий ресурс.",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 62,
+      "method": "array_key_index",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "hysteria_protocol",
+        "index": 1,
+        "english": "FakeTCP (Root Required)",
+        "value": "FakeTCP (требуется ROOT)",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 62,
+          "key": "hysteria_protocol",
+          "index": 1,
+          "english": "FakeTCP (Root Required)",
+          "current": "FakeTCP (требуется ROOT)",
+          "variant": "",
+          "comment": "",
+          "file": "arrays.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 63,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "added",
+        "quantity": "one",
+        "english": "Added",
+        "value": "Добавлен %d профиль",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 244,
+          "key": "added",
+          "quantity": "one",
+          "english": "Added",
+          "current": "Добавлено",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 64,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "added",
+        "quantity": "few",
+        "english": "%d proxies added",
+        "value": "Добавлено %d профиля",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 246,
+          "key": "added",
+          "quantity": "few",
+          "english": "%d proxies added",
+          "current": "Добавлено %d прокси",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 65,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "added",
+        "quantity": "many",
+        "english": "%d proxies added",
+        "value": "Добавлено %d профилей",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 247,
+          "key": "added",
+          "quantity": "many",
+          "english": "%d proxies added",
+          "current": "Добавлено %d прокси",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 66,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "added",
+        "quantity": "other",
+        "english": "%d proxies added",
+        "value": "Добавлено профилей: %d",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 245,
+          "key": "added",
+          "quantity": "other",
+          "english": "%d proxies added",
+          "current": "Добавлено %d прокси",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 67,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "removed",
+        "quantity": "one",
+        "english": "Removed",
+        "value": "Удалён %d элемент",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 240,
+          "key": "removed",
+          "quantity": "one",
+          "english": "Removed",
+          "current": "Удалено",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 68,
+      "method": "key_quantity",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "removed",
+        "quantity": "few",
+        "english": "%d items removed",
+        "value": "Удалено %d элемента",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 242,
+          "key": "removed",
+          "quantity": "few",
+          "english": "%d items removed",
+          "current": "Удалено %d элемента",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 69,
+      "method": "key_quantity",
+      "status": "already_matches_current",
+      "registry": {
+        "key": "removed",
+        "quantity": "many",
+        "english": "%d items removed",
+        "value": "Удалено %d элементов",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 243,
+          "key": "removed",
+          "quantity": "many",
+          "english": "%d items removed",
+          "current": "Удалено %d элементов",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 70,
+      "method": "key_quantity",
+      "status": "keyed_difference",
+      "registry": {
+        "key": "removed",
+        "quantity": "other",
+        "english": "%d items removed",
+        "value": "Удалено элементов: %d",
+        "source": "stage2_auto_approved"
+      },
+      "rows": [
+        {
+          "row": 241,
+          "key": "removed",
+          "quantity": "other",
+          "english": "%d items removed",
+          "current": "Удалено %d элемента",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 71,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Server name (SNI)",
+        "value": "Имя сервера (SNI)",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 951,
+          "key": "editor_server_name_sni",
+          "quantity": "",
+          "english": "Server name (SNI)",
+          "current": "Имя сервера (SNI)",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 72,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "uTLS fingerprint",
+        "value": "Отпечаток uTLS",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 449,
+          "key": "utls_fingerprint",
+          "quantity": "",
+          "english": "uTLS fingerprint",
+          "current": "Отпечаток uTLS",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 73,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Allow insecure",
+        "value": "Разрешить небезопасные соединения",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 74,
+      "method": "exact_english",
+      "status": "ambiguous_multiple_rows",
+      "registry": {
+        "english": "Disable SNI",
+        "value": "Отключить SNI",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 435,
+          "key": "tuic_disable_sni",
+          "quantity": "",
+          "english": "Disable SNI",
+          "current": "Отключить SNI",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        },
+        {
+          "row": 519,
+          "key": "tls_disable_sni",
+          "quantity": "",
+          "english": "Disable SNI",
+          "current": "Отключить SNI",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 75,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Public key",
+        "value": "Публичный ключ",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 952,
+          "key": "editor_public_key",
+          "quantity": "",
+          "english": "Public key",
+          "current": "Открытый ключ",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 76,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Short ID",
+        "value": "Short ID",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 953,
+          "key": "editor_short_id",
+          "quantity": "",
+          "english": "Short ID",
+          "current": "Короткий идентификатор",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 77,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "ML-DSA-65 verification key (optional)",
+        "value": "Ключ проверки ML-DSA-65 (необязательно)",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 954,
+          "key": "editor_ml_dsa_65_verification_key_optional",
+          "quantity": "",
+          "english": "ML-DSA-65 verification key (optional)",
+          "current": "Ключ проверки ML-DSA-65 (необязательно)",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 78,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Invalid ML-DSA-65 public key",
+        "value": "Некорректный публичный ключ ML-DSA-65",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 955,
+          "key": "editor_invalid_ml_dsa_65_public_key",
+          "quantity": "",
+          "english": "Invalid ML-DSA-65 public key",
+          "current": "Некорректный открытый ключ ML-DSA-65",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 79,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "X25519MLKEM768",
+        "value": "X25519MLKEM768",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 80,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Automatic",
+        "value": "Автоматически",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 628,
+          "key": "tun_address_automatic",
+          "quantity": "",
+          "english": "Automatic",
+          "current": "Автоматическая",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 81,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Enabled",
+        "value": "Включено",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 1159,
+          "key": "sc_ui_enabled",
+          "quantity": "",
+          "english": "Enabled",
+          "current": "Включено",
+          "variant": "",
+          "comment": "",
+          "file": "service_control_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 82,
+      "method": "exact_english",
+      "status": "ambiguous_multiple_rows",
+      "registry": {
+        "english": "Disabled",
+        "value": "Отключено",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [
+        {
+          "row": 268,
+          "key": "plugin_disabled",
+          "quantity": "",
+          "english": "Disabled",
+          "current": "Отключено",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        },
+        {
+          "row": 1160,
+          "key": "sc_ui_disabled",
+          "quantity": "",
+          "english": "Disabled",
+          "current": "Выключено",
+          "variant": "",
+          "comment": "",
+          "file": "service_control_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 83,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Standard",
+        "value": "Обычная ссылка",
+        "source": "recovered_previous_agreement",
+        "note": "export link context only"
+      },
+      "rows": [
+        {
+          "row": 293,
+          "key": "standard",
+          "quantity": "",
+          "english": "Standard",
+          "current": "Стандарт",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 84,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "SN Link",
+        "value": "SN Link",
+        "source": "recovered_previous_agreement"
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 85,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Search online SRS",
+        "value": "Поиск SRS в онлайн-каталоге",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 86,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Online SRS repository",
+        "value": "Онлайн-каталог SRS",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 87,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "No matching SRS",
+        "value": "Подходящие SRS не найдены",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 88,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Installed",
+        "value": "Установлено",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 89,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Loading repository catalog…",
+        "value": "Загрузка онлайн-каталога…",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 90,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Catalog error: %s — tap to retry",
+        "value": "Ошибка каталога: %s — нажмите, чтобы повторить",
+        "context": "ui/assets/OnlineSrsPicker.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 91,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Empty QR content",
+        "value": "QR-код не содержит данных",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 92,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid QR size",
+        "value": "Некорректный размер QR-кода",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 93,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "QR content too large; use clipboard or file export",
+        "value": "Содержимое QR-кода слишком большое. Используйте экспорт в буфер обмена или файл",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 94,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "QR content too large or invalid; use clipboard or file export",
+        "value": "Содержимое QR-кода слишком большое или некорректное. Используйте экспорт в буфер обмена или файл",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 95,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "QR code cannot be reliably decoded; use clipboard or file export",
+        "value": "Не удалось надёжно декодировать QR-код. Используйте экспорт в буфер обмена или файл",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 96,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Requested QR format is unsupported for this profile",
+        "value": "Выбранный формат QR-кода не поддерживается этим профилем",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 97,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "QR contains no supported profiles",
+        "value": "QR-код не содержит поддерживаемых профилей",
+        "context": "ui/qr",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 98,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot verify exported filename",
+        "value": "Не удалось проверить имя экспортированного файла",
+        "context": "util/documents/ExportDocuments.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 99,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Document provider cannot preserve the requested file extension",
+        "value": "Поставщик документов не поддерживает указанное расширение файла",
+        "context": "util/documents/ExportDocuments.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 100,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Document provider changed the requested file extension",
+        "value": "Поставщик документов изменил указанное расширение файла",
+        "context": "util/documents/ExportDocuments.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 101,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to delete profiles",
+        "value": "Не удалось удалить профили",
+        "context": "ui/ConfigurationFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 102,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to delete profile",
+        "value": "Не удалось удалить профиль",
+        "context": "ui/ConfigurationFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 103,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to save order",
+        "value": "Не удалось сохранить порядок",
+        "context": "ui/ConfigurationFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 104,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Group front/landing proxies cannot be represented by portable chain export",
+        "value": "Экспорт переносимой Proxy Chain не поддерживает Front Proxy и Landing Proxy группы",
+        "context": "ui/ConfigurationFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 105,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Save update source?",
+        "value": "Сохранить источник обновлений?",
+        "context": "ui/AssetsActivity.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 106,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Single sing-box outbound object.",
+        "value": "Отдельный объект Outbound NF Core.",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 107,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Complete sing-box configuration.",
+        "value": "Полная конфигурация NF Core.",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 108,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Mieru uses the native sing-box engine. No external plugin is required.",
+        "value": "Mieru использует NF Core. Внешний плагин не требуется.",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 109,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Native sing-box for compatible profiles without additional encryption.",
+        "value": "NF Core для совместимых профилей без дополнительного шифрования.",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 110,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "More options",
+        "value": "Дополнительные параметры",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 111,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Open navigation menu",
+        "value": "Открыть меню навигации",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 112,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Reorder profile",
+        "value": "Изменить порядок профиля",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 113,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Remove missing references",
+        "value": "Удалить отсутствующие ссылки",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 862,
+          "key": "editor_remove_missing_references",
+          "quantity": "",
+          "english": "Remove missing references",
+          "current": "Удалить ссылки на отсутствующие профили",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 114,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Search settings",
+        "value": "Поиск по настройкам",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1138,
+          "key": "settings_search",
+          "quantity": "",
+          "english": "Search settings",
+          "current": "Поиск по настройкам",
+          "variant": "",
+          "comment": "",
+          "file": "language_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 115,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Log buffer size (KB)",
+        "value": "Размер буфера логов (КБ)",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1140,
+          "key": "settings_log_buffer_kb",
+          "quantity": "",
+          "english": "Log buffer size (KB)",
+          "current": "Размер буфера журнала (КБ)",
+          "variant": "",
+          "comment": "",
+          "file": "language_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 116,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Concurrent tests",
+        "value": "Одновременные тесты",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1142,
+          "key": "settings_concurrent_tests",
+          "quantity": "",
+          "english": "Concurrent tests",
+          "current": "Одновременные проверки",
+          "variant": "",
+          "comment": "",
+          "file": "language_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 117,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Custom MTU",
+        "value": "Пользовательский MTU",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1143,
+          "key": "settings_custom_mtu",
+          "quantity": "",
+          "english": "Custom MTU",
+          "current": "Пользовательский MTU",
+          "variant": "",
+          "comment": "",
+          "file": "language_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 118,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unexpected new line",
+        "value": "Недопустимый перенос строки",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 119,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid URL",
+        "value": "Некорректный URL",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 120,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Custom ordered list",
+        "value": "Пользовательский упорядоченный список",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 121,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Reset to core default",
+        "value": "Сбросить до настроек ядра",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 122,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "No endpoint",
+        "value": "Endpoint не указан",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 123,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Invalid additional peers JSON",
+        "value": "Некорректный JSON дополнительных пиров",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1007,
+          "key": "editor_invalid_additional_peers_json",
+          "quantity": "",
+          "english": "Invalid additional peers JSON",
+          "current": "Некорректный JSON дополнительных узлов",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 124,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Download connection is not supported in stream-one mode.",
+        "value": "Соединение для загрузки не поддерживается в режиме stream-one.",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 125,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Protection and timers",
+        "value": "Защита и таймеры",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 126,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Header protection key",
+        "value": "Ключ защиты заголовков",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 127,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Content padding addition",
+        "value": "Дополнительный Padding содержимого",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 128,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Rekey after time",
+        "value": "Интервал обновления ключей",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 129,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Rekey timeout",
+        "value": "Тайм-аут обновления ключей",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 130,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Reject after time",
+        "value": "Время до отклонения",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 131,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Keepalive timeout",
+        "value": "Тайм-аут Keepalive",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 132,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Max handshake attempts",
+        "value": "Максимальное количество попыток хэндшейка",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 133,
+      "method": "exact_english",
+      "status": "ambiguous_multiple_rows",
+      "registry": {
+        "english": "Random trailers",
+        "value": "Случайные трейлеры",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1003,
+          "key": "editor_random_trailers",
+          "quantity": "",
+          "english": "Random trailers",
+          "current": "Случайные завершающие данные",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        },
+        {
+          "row": 1092,
+          "key": "generator_random_trailers",
+          "quantity": "",
+          "english": "Random trailers",
+          "current": "Случайные завершающие данные",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 134,
+      "method": "exact_english",
+      "status": "ambiguous_multiple_rows",
+      "registry": {
+        "english": "Disable cookies",
+        "value": "Отключить cookies",
+        "context": "ui/compose",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1004,
+          "key": "editor_disable_cookies",
+          "quantity": "",
+          "english": "Disable cookies",
+          "current": "Отключить cookies",
+          "variant": "",
+          "comment": "",
+          "file": "editor_strings.xml"
+        },
+        {
+          "row": 1094,
+          "key": "generator_disable_cookies",
+          "quantity": "",
+          "english": "Disable cookies",
+          "current": "Отключить cookies",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 135,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Editor session lost. Reopen the profile.",
+        "value": "Сеанс редактирования потерян. Откройте профиль заново.",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 136,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to delete",
+        "value": "Не удалось удалить",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 137,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Error on createPreferences, please try again.",
+        "value": "Не удалось загрузить настройки. Повторите попытку.",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 138,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Chain is incomplete",
+        "value": "Proxy Chain не завершена",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 139,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Replace current connection settings?",
+        "value": "Заменить текущие настройки подключения?",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 140,
+      "method": "exact_english",
+      "status": "ambiguous_multiple_rows",
+      "registry": {
+        "english": "Import",
+        "value": "Импорт",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 425,
+          "key": "backup_import",
+          "quantity": "",
+          "english": "Import",
+          "current": "Импортировать",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        },
+        {
+          "row": 1078,
+          "key": "generator_import",
+          "quantity": "",
+          "english": "Import",
+          "current": "Импортировать",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 141,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Export",
+        "value": "Экспорт",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 226,
+          "key": "action_export",
+          "quantity": "",
+          "english": "Export",
+          "current": "Экспортировать",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 142,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "The exported file contains private keys. Keep it secure.",
+        "value": "Экспортированный файл содержит приватные ключи. Храните его в безопасном месте.",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 143,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Detected protocol: %s",
+        "value": "Обнаружен протокол: %s",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 144,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot read file",
+        "value": "Не удалось прочитать файл",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 145,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot write file",
+        "value": "Не удалось записать файл",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 146,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "WireGuard import failed: %s",
+        "value": "Ошибка импорта WireGuard: %s",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 147,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "WireGuard export failed: %s",
+        "value": "Ошибка экспорта WireGuard: %s",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 148,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "XHTTP advanced settings",
+        "value": "Дополнительные настройки XHTTP",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 149,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid XHTTP value",
+        "value": "Некорректное значение XHTTP",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 150,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Separate download connection",
+        "value": "Отдельное соединение для загрузки",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 151,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Trusted X-Forwarded-For",
+        "value": "Доверенные X-Forwarded-For",
+        "context": "ui/profile",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 152,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Traffic (last 60 s)",
+        "value": "Трафик за последние 60 с",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 760,
+          "key": "ui_traffic_last_60_s",
+          "quantity": "",
+          "english": "Traffic (last 60 s)",
+          "current": "Трафик за последние 60 с",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 153,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Memory usage",
+        "value": "Использование памяти",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 763,
+          "key": "ui_memory_usage",
+          "quantity": "",
+          "english": "Memory usage",
+          "current": "Использование памяти",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 154,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Per-hop traffic",
+        "value": "Трафик по звеньям цепочки",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 828,
+          "key": "ui_per_hop_traffic",
+          "quantity": "",
+          "english": "Per-hop traffic",
+          "current": "Трафик каждого узла",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 155,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Proxy Chain statistics",
+        "value": "Статистика Proxy Chain",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 830,
+          "key": "ui_proxy_chain_statistics",
+          "quantity": "",
+          "english": "Proxy Chain statistics",
+          "current": "Статистика цепочки прокси",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 156,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "N/A — counter not supported",
+        "value": "Н/Д — счётчик не поддерживается",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 833,
+          "key": "ui_n_a_counter_not_supported",
+          "quantity": "",
+          "english": "N/A — counter not supported",
+          "current": "Н/Д — счётчик не поддерживается",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 157,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Active connections",
+        "value": "Активные соединения",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 789,
+          "key": "ui_active_connections",
+          "quantity": "",
+          "english": "Active connections",
+          "current": "Активные соединения",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 158,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Local API unavailable",
+        "value": "Локальный API недоступен",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 774,
+          "key": "ui_local_api_unavailable",
+          "quantity": "",
+          "english": "Local API unavailable",
+          "current": "Локальный API недоступен",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 159,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Automatic server selection",
+        "value": "Автоматический выбор сервера",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 803,
+          "key": "ui_automatic_server_selection",
+          "quantity": "",
+          "english": "Automatic server selection",
+          "current": "Автоматический выбор сервера",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 160,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Automatic failover",
+        "value": "Автоматическое переключение при сбое",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 804,
+          "key": "ui_automatic_failover",
+          "quantity": "",
+          "english": "Automatic failover",
+          "current": "Автоматическое переключение при сбое",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 161,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Core routing rules · evaluation order",
+        "value": "Правила маршрутизации ядра · порядок обработки",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 821,
+          "key": "ui_core_routing_rules_evaluation_order",
+          "quantity": "",
+          "english": "Core routing rules · evaluation order",
+          "current": "Правила ядра в порядке применения",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 162,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "All remaining traffic",
+        "value": "Весь оставшийся трафик",
+        "context": "ui/dashboard and DashboardFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 822,
+          "key": "ui_all_remaining_traffic",
+          "quantity": "",
+          "english": "All remaining traffic",
+          "current": "Весь остальной трафик",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 163,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Previous file operation is still finishing",
+        "value": "Предыдущая операция с файлами ещё не завершена",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 848,
+          "key": "ui_previous_file_operation_is_still_finishing",
+          "quantity": "",
+          "english": "Previous file operation is still finishing",
+          "current": "Предыдущая операция с файлами ещё не завершена",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 164,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Unable to open save dialog",
+        "value": "Не удалось открыть диалог сохранения",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 843,
+          "key": "ui_unable_to_open_save_dialog",
+          "quantity": "",
+          "english": "Unable to open save dialog",
+          "current": "Не удалось открыть диалог сохранения",
+          "variant": "",
+          "comment": "",
+          "file": "dashboard_ui_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 165,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Preview truncated. Copy or Save for the full configuration.",
+        "value": "Предпросмотр сокращён. Скопируйте или сохраните полную конфигурацию.",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1032,
+          "key": "generator_preview_truncated_copy_or_save_for_the",
+          "quantity": "",
+          "english": "Preview truncated. Copy or Save for the full configuration.",
+          "current": "Предпросмотр сокращён. Скопируйте или сохраните полную конфигурацию.",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 166,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Validating strategy…",
+        "value": "Проверка стратегии…",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1121,
+          "key": "generator_validating_strategy",
+          "quantity": "",
+          "english": "Validating strategy…",
+          "current": "Проверка стратегии…",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 167,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "Clear strategy history on save",
+        "value": "Очистить историю стратегий при сохранении",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1127,
+          "key": "generator_clear_strategy_history_on_save",
+          "quantity": "",
+          "english": "Clear strategy history on save",
+          "current": "Очистить историю стратегий при сохранении",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 168,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "ByeDPI validation is unavailable.",
+        "value": "Проверка параметров ByeDPI недоступна.",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 169,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "I1 generation failed",
+        "value": "Не удалось сгенерировать I1",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 170,
+      "method": "exact_english",
+      "status": "already_matches_current",
+      "registry": {
+        "english": "AWG 3.x options require a compatible WireSock version.",
+        "value": "Параметры AWG 3.x требуют совместимой версии WireSock.",
+        "context": "ui/generator and NativeProtonFragment.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 1058,
+          "key": "generator_awg_3_x_options_require_a_compatible",
+          "quantity": "",
+          "english": "AWG 3.x options require a compatible WireSock version.",
+          "current": "Параметры AWG 3.x требуют совместимой версии WireSock.",
+          "variant": "",
+          "comment": "",
+          "file": "generator_strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 171,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Backup export expired; export again",
+        "value": "Срок действия экспорта резервной копии истёк. Повторите экспорт",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 172,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Another restore or service start is in progress",
+        "value": "Уже выполняется восстановление или запуск сервиса",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 173,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Routing profile changed. Reopen rules.",
+        "value": "Профиль маршрутизации изменился. Откройте правила заново",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 174,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Routing profile changed. Cannot undo deletion.",
+        "value": "Профиль маршрутизации изменился. Отменить удаление невозможно",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 175,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to reorder rules",
+        "value": "Не удалось изменить порядок правил",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 176,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unable to reset routing rules",
+        "value": "Не удалось сбросить правила маршрутизации",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 177,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Missing SRS rule sets",
+        "value": "Отсутствующие наборы правил SRS",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 178,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid Bootstrap DNS settings",
+        "value": "Некорректные настройки Bootstrap DNS",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 179,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Logs saved",
+        "value": "Логи сохранены",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 180,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Warnings & errors",
+        "value": "Предупреждения и ошибки",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 181,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot change ROOT boot configuration",
+        "value": "Не удалось изменить настройки автозапуска ROOT",
+        "context": "ui (routing, backup, logs, DNS)",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 182,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Use a network CIDR, including prefix length",
+        "value": "Укажите подсеть в формате CIDR с длиной префикса",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 183,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid subnet prefix",
+        "value": "Некорректный префикс подсети",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 184,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid IPv6 literal",
+        "value": "Некорректная запись IPv6",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 185,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid IPv6 address",
+        "value": "Некорректный IPv6-адрес",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 186,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Enter the network address, not a host address",
+        "value": "Укажите адрес сети, а не адрес узла",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 187,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid CIDR",
+        "value": "Некорректный CIDR",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 188,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Manual IPv4 TUN subnet overlaps a connected network: %s",
+        "value": "Заданная подсеть IPv4 TUN пересекается с подключённой сетью: %s",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 189,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Manual IPv6 TUN subnet overlaps a connected network: %s",
+        "value": "Заданная подсеть IPv6 TUN пересекается с подключённой сетью: %s",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 190,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "No non-overlapping IPv4 TUN subnet found",
+        "value": "Не удалось подобрать непересекающуюся подсеть IPv4 TUN",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 191,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "No non-overlapping IPv6 TUN subnet found",
+        "value": "Не удалось подобрать непересекающуюся подсеть IPv6 TUN",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 192,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Reset upstream connections done",
+        "value": "Сброс upstream-соединений завершён",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 193,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "No valid latency returned",
+        "value": "Не удалось измерить задержку",
+        "context": "bg/TunAddressPlan.kt, bg/ServiceEvents.kt, widget/StatsBar.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 194,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unknown Bootstrap DNS preset",
+        "value": "Неизвестный пресет Bootstrap DNS",
+        "context": "config/dns/BootstrapDnsPolicy.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 195,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unknown Bootstrap DNS transport",
+        "value": "Неизвестный транспорт Bootstrap DNS",
+        "context": "config/dns/BootstrapDnsPolicy.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 196,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Unsupported Bootstrap DNS transport",
+        "value": "Неподдерживаемый транспорт Bootstrap DNS",
+        "context": "config/dns/BootstrapDnsPolicy.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 197,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Bootstrap DNS requires a literal IPv4 or IPv6 address",
+        "value": "Для Bootstrap DNS необходимо указать IPv4- или IPv6-адрес",
+        "context": "config/dns/BootstrapDnsPolicy.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 198,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid Bootstrap DNS TLS server name",
+        "value": "Некорректное имя TLS-сервера Bootstrap DNS",
+        "context": "config/dns/BootstrapDnsPolicy.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 199,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid AWG junk packet parameter",
+        "value": "Некорректный параметр Junk-пакетов AWG",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 200,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Jmin must not exceed Jmax",
+        "value": "Jmin не должен превышать Jmax",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 201,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "S1–S4 must be within 0..65535",
+        "value": "S1–S4 должны находиться в диапазоне 0–65535",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 202,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid H%d range",
+        "value": "Некорректный диапазон H%d",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 203,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "H%1$d and H%2$d must not overlap",
+        "value": "Диапазоны H%1$d и H%2$d не должны пересекаться",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 204,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Header protection key must contain 32 bytes in Base64",
+        "value": "Ключ защиты заголовков должен содержать 32 байта в кодировке Base64",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 205,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Header protection requires S1–S4 of at least 12",
+        "value": "Для защиты заголовков значения S1–S4 должны быть не меньше 12",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 206,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "%s: signature must be single-line",
+        "value": "%s: сигнатура должна быть однострочной",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 207,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "%s: invalid CPS tag",
+        "value": "%s: некорректный CPS-тег",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 208,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "%s: unknown CPS tag",
+        "value": "%s: неизвестный CPS-тег",
+        "context": "fmt/wireguard/AwgValidation.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 209,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid WireGuard configuration",
+        "value": "Некорректная конфигурация WireGuard",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 210,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "DNS from file was not applied; global DNS is unchanged.",
+        "value": "DNS из файла не применён. Глобальные настройки DNS не изменены.",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 211,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Ignored unsupported option: %s",
+        "value": "Неподдерживаемый параметр пропущен: %s",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 212,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "At least one peer is required",
+        "value": "Необходимо указать хотя бы один пир",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 213,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Conflicting WireGuard Reserved values",
+        "value": "Конфликтующие значения Reserved в WireGuard",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 214,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Required WireGuard fields are missing",
+        "value": "Не заполнены обязательные поля WireGuard",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 215,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid routing mark",
+        "value": "Некорректная метка маршрутизации",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 216,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid WireGuard NAT behavior",
+        "value": "Некорректный режим NAT WireGuard",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 217,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid WireGuard resource limits",
+        "value": "Некорректные ограничения ресурсов WireGuard",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 218,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Network strategy conflicts with interface or IP binding",
+        "value": "Стратегия сети конфликтует с привязкой к интерфейсу или IP-адресу",
+        "context": "fmt/wireguard/WireGuardConf.kt and WireGuardFmt.kt",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 219,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid ROOT TUN downstream interface name",
+        "value": "Некорректное имя downstream-интерфейса ROOT TUN",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 220,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Invalid ROOT ignored interface selector",
+        "value": "Некорректное правило исключения интерфейсов ROOT",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 221,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Service Control requires at least one valid start condition",
+        "value": "Для управления режимом VPN необходимо хотя бы одно действительное условие запуска",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 222,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "ROOT TUN: cannot install Android hotspot forwarding exceptions",
+        "value": "ROOT TUN: не удалось применить исключения переадресации для точки доступа Android",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 223,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Bundled (NF Core)",
+        "value": "Встроенное ядро (NF Core)",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 224,
+      "method": "exact_english",
+      "status": "english_match_needs_context",
+      "registry": {
+        "english": "Unavailable",
+        "value": "Недоступно",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [
+        {
+          "row": 294,
+          "key": "unavailable",
+          "quantity": "",
+          "english": "Unavailable",
+          "current": "Недоступен",
+          "variant": "",
+          "comment": "",
+          "file": "strings.xml"
+        }
+      ],
+      "notes": []
+    },
+    {
+      "entry": 225,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot invalidate ROOT boot snapshot",
+        "value": "Не удалось аннулировать загрузочный снимок ROOT",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 226,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Cannot fence ROOT boot input change",
+        "value": "Не удалось установить защитный барьер при изменении параметров автозапуска ROOT",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    },
+    {
+      "entry": 227,
+      "method": "exact_english",
+      "status": "not_found_in_csv",
+      "registry": {
+        "english": "Managed SOCKS helper inbound is missing",
+        "value": "Отсутствует вспомогательный SOCKS Inbound",
+        "context": "bg/root",
+        "source": "current_chat_auto_approved",
+        "note": "Verify source match, formatting and user-facing reachability; prior explicit agreements take priority."
+      },
+      "rows": [],
+      "notes": []
+    }
+  ]
+}
