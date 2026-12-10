@@ -20,7 +20,7 @@ import com.niefigger.hub.ui.preferences.remove
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
-import com.niefigger.hub.utils.Theme
+import com.niefigger.hub.util.display.Theme
 import com.niefigger.hub.ui.*
 
 class SettingsPreferenceFragment : PreferenceFragmentCompat() {

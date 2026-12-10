@@ -91,7 +91,7 @@ on:
       - app/src/main/java/com/niefigger/hub/util/android/AppEnvironment.kt
       - app/src/main/java/com/niefigger/hub/Protocols.kt
       - app/src/main/java/com/niefigger/hub/utils/PackageCache.kt
-      - app/src/main/java/com/niefigger/hub/utils/Theme.kt
+      - app/src/main/java/com/niefigger/hub/util/display/Theme.kt
       - app/src/main/java/com/niefigger/hub/widget/AppListPreference.kt
       - app/src/main/java/com/niefigger/hub/util/text/StringValues.kt
       - app/src/main/java/com/niefigger/hub/util/collections/IterableExtensions.kt

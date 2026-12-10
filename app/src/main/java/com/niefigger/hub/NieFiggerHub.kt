@@ -1,5 +1,6 @@
 package com.niefigger.hub
 
+import com.niefigger.hub.util.display.Theme
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
 import android.app.*

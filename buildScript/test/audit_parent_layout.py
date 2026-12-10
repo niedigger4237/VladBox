@@ -12,6 +12,7 @@ TEST = "app/src/test/java/com/niefigger/hub/"
 MOVES = {
     MAIN + "utils/WebViewUtil.kt": (MAIN + "util/android/WebViewUtil.kt", ("WebViewUtil",)),
     MAIN + "utils/SendLog.kt": (MAIN + "util/diagnostics/SendLog.kt", ("SendLog",)),
+    MAIN + "utils/Theme.kt": (MAIN + "util/display/Theme.kt", ("Theme",)),
     MAIN + "utils/Commandline.kt": (MAIN + "util/process/Commandline.kt", ("Commandline",)),
     MAIN + "utils/Subnet.kt": (MAIN + "util/network/Subnet.kt", ("Subnet",)),
     MAIN + "utils/CrashRebirthPolicy.kt": (
@@ -150,6 +151,7 @@ MOVES = {
     TEST + "database/RoutingRulePersistenceTest.kt": (TEST + "data/route/RoutingRulePersistenceTest.kt", ("RoutingRulePersistenceTest",)),
 }
 IMPLICIT_CALLERS = {
+    MAIN + "NieFiggerHub.kt": ("com.niefigger.hub.util.display.Theme",),
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
     MAIN + "widget/QRCodeDialog.kt": ("com.niefigger.hub.ui.qr.ShareQrCodec",),
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),

@@ -25,7 +25,7 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.SwitchActivity
-import com.niefigger.hub.utils.Theme
+import com.niefigger.hub.util.display.Theme
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 

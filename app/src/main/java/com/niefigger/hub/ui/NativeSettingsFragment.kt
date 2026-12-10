@@ -21,7 +21,7 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
-import com.niefigger.hub.utils.Theme
+import com.niefigger.hub.util.display.Theme
 import com.niefigger.hub.ui.*
 
 class NativeSettingsFragment : androidx.fragment.app.Fragment() {

@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.display
 
 import android.content.Context
 import android.content.res.Configuration

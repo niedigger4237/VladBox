@@ -14,7 +14,7 @@ import com.google.android.material.appbar.AppBarLayout
 import com.google.android.material.color.DynamicColors
 import com.google.android.material.snackbar.Snackbar
 import com.niefigger.hub.R
-import com.niefigger.hub.utils.Theme
+import com.niefigger.hub.util.display.Theme
 
 abstract class ThemedActivity : AppCompatActivity {
     constructor() : super()

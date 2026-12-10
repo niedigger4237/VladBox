@@ -1589,3 +1589,7 @@ The standalone namespace-rebrand audit reports a `PublicDatabase.kt` builder mis
 ### 14.17 Assign log export to diagnostics
 
 Architecture 48499106213, Transport 48499106195 and NF-Core 48499106431 passed at `4a169cbf`. LogcatFragment and BlankActivity are the only source consumers of `SendLog`. Move the log export utility to `util/diagnostics` and update their imports. The exact historical redaction comparisons follow the new path. App-UID filtering, redaction stream handling, filename, FileProvider authority and Activity names retain their checkpoint implementations.
+
+### 14.18 Move shared theme selection beside display utilities
+
+Architecture 48519527488, Transport 48519527612 and NF-Core 48519527528 passed at `109d1fe9`. Move `Theme` to `util/display` alongside resource resolution. Application startup resolves it through an explicit import, and the four existing consumers in notifications and UI follow the new owner. The same night-mode preference, numeric palette IDs, resource names and application order are checked against the checkpoint. The notification path still uses the shared display utility.

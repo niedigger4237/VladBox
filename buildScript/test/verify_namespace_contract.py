@@ -5,6 +5,7 @@ import pathlib
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from audit_parent_layout import apply_parent_moves, current_path
 from rename_application import rename_application
 from protocol_layout_rebrand import MOVES, PROTOCOLS, ACTIVITIES, relocate_protocol_formats
 
@@ -677,13 +678,16 @@ def verify_theme_identity():
         before = git("show", previous_ref + ":" + path)
         after = rename_themes(before)
         if before != after:
-            require(read(path) == rename_utilities(relocate_protocol_formats(rename_native_bridge(after))), "Theme consumer changed beyond resource rename: " + path)
+            expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(after)))
+            require(read(current_path(path)) == apply_parent_moves(expected, path),
+                    "Theme consumer changed beyond resource rename and reviewed move: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
                  "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
                  "app/src/main/java/com/niefigger/hub/Constants.kt"):
-        require(read(path) == rename_utilities(relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path)))),
+        expected = rename_utilities(relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path))))
+        require(read(current_path(path)) == apply_parent_moves(expected, path),
                 "Theme application or persisted settings changed: " + path)
     themes = ET.fromstring(read("app/src/main/res/values/themes.xml"))
     names = {style.get("name") for style in themes.findall("style")}
@@ -692,7 +696,7 @@ def verify_theme_identity():
     require("ThemeOverlay.MaterialComponents.MaterialAlertDialog.NieFiggerHub" in names and
             "Widget.MaterialComponents.Chip.Choice.NieFiggerHub" in names,
             "Missing renamed Material overlay/widget")
-    theme = read("app/src/main/java/com/niefigger/hub/utils/Theme.kt")
+    theme = read(current_path("app/src/main/java/com/niefigger/hub/utils/Theme.kt"))
     require(len(re.findall(r"R\.style\.Theme_NieFiggerHub\b|R\.style\.Theme_NieFiggerHub_", theme)) == 42,
             "Theme resource mapping count changed")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
