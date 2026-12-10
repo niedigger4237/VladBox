@@ -1,5 +1,16 @@
 name: Release Build
 on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      publish:
+        type: boolean
+        default: false
+      play:
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       tag:
@@ -14,48 +25,51 @@ on:
         type: boolean
         default: false
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
 env:
   GO_VERSION: "1.26.4"
 jobs:
-  tag:
-    name: Create Tag
+  preflight:
+    name: Validate release inputs
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-      - name: Create or move tag
+      - uses: actions/checkout@v5
+      - name: Validate branch, version and unused tag
         run: |
-          [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]] || { echo "Bad tag: $TAG"; exit 1; }
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]]
+          git check-ref-format "refs/tags/$TAG"
+          test "${TAG#v}" = "$(sed -n 's/^VERSION_NAME=//p' hub.properties)"
           if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
             echo "Tag $TAG already exists; refusing to overwrite it" >&2
             exit 1
+          else
+            test "$?" -eq 2
           fi
-          git tag "$TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$TAG"
-          echo "Tag $TAG -> $GITHUB_SHA"
   native-build:
-    needs: tag
+    needs: preflight
     uses: ./.github/workflows/native-build.yml
     with:
-      ref: refs/tags/${{ inputs.tag }}
+      ref: ${{ github.sha }}
       fast: false
       native_naive: true
   build:
     name: Build OSS APK
     runs-on: ubuntu-latest
     needs:
-      - tag
+      - preflight
       - native-build
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ github.sha }}
       - name: Fix permissions
         run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
       - name: Download Go libraries
@@ -111,6 +125,27 @@ jobs:
           test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASS" && test -n "$ALIAS_PASS" || { echo "Missing signing secrets" >&2; exit 1; }
           printf %s "$KEYSTORE_BASE64" | base64 -d > release.keystore
           test -s release.keystore
+      - name: SRS envelope host regression
+        run: python3 buildScript/test/check_srs_envelope.py --self-test
+      - name: Prepare pinned Xray cores for export validation
+        run: bash buildScript/test/prepare_xray_export_check.sh
+      - name: JVM regression tests (OSS release)
+        env:
+          BUILD_PLUGIN: none
+          XRAY_EXPORT_CHECK_REQUIRED: "1"
+        run: |
+          set -euo pipefail
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: Release-JVM-test-reports
+          path: |
+            app/build/reports/tests/testOssReleaseUnitTest/
+            app/build/test-results/testOssReleaseUnitTest/
+          if-no-files-found: error
       - name: Gradle Build
         env:
           BUILD_PLUGIN: none
@@ -132,15 +167,24 @@ jobs:
           echo "APK=$APK_DIR" >> "$GITHUB_ENV"
       - name: Verify signed NF-Core APK payloads
         run: python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis arm64-v8a armeabi-v7a x86_64
+      - name: Verify release identity and prepare named APKs
+        env:
+          TAG: ${{ inputs.tag }}
+          VERSION_CODE: ${{ github.run_number }}
+        run: |
+          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$((1000 + VERSION_CODE))" --output release-apks
       - uses: actions/upload-artifact@v6
         with:
           name: APKs
-          path: ${{ env.APK }}
+          path: release-apks/
+          if-no-files-found: error
   publish:
     name: Publish Release
-    if: ${{ inputs.publish }}
+    if: ${{ always() && inputs.publish && needs.build.result == 'success' && (needs.play.result == 'success' || (!inputs.play && needs.play.result == 'skipped')) }}
     runs-on: ubuntu-latest
-    needs: build
+    permissions:
+      contents: write
+    needs: [build, play]
     env:
       TAG: ${{ inputs.tag }}
     steps:
@@ -164,20 +208,31 @@ jobs:
             echo "Release $TAG already exists; refusing to overwrite" >&2
             exit 1
           fi
-          gh release create "$TAG" "${apks[@]}" --title "$TAG" --generate-notes --verify-tag
+          mapfile -t sums < <(find artifacts -type f -name SHA256SUMS.txt)
+          test "${#apks[@]}" -eq 3
+          test "${#sums[@]}" -eq 1
+          (cd "$(dirname "${sums[0]}")" && sha256sum -c SHA256SUMS.txt)
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Create the immutable tag only after every requested build has succeeded.
+          git tag "$TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$TAG"
+          notes=(--generate-notes)
+          if [ "${TAG#v}" = 1.0 ]; then notes=(--notes-file docs/release-1.0.md); fi
+          gh release create "$TAG" "${apks[@]}" "${sums[0]}" --title "$TAG" "${notes[@]}" --verify-tag --latest
 
   play:
     name: Build Play Bundle
     if: ${{ inputs.play }}
     runs-on: ubuntu-latest
     needs:
-      - tag
+      - preflight
       - native-build
     steps:
       - name: Checkout
         uses: actions/checkout@v5
         with:
-          ref: refs/tags/${{ inputs.tag }}
+          ref: ${{ github.sha }}
       - name: Fix permissions
         run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
       - name: Download Go libraries
