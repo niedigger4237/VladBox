@@ -1,0 +1,90 @@
+"""Exact source and consumer comparisons for reviewed parent-package moves."""
+
+import re
+import subprocess
+
+from audit_package_structure import PREFIX, ROOT
+
+CHECKPOINT = "8e11498e11005e22e77cb5f5dbec228c1ccbbb27"
+MAIN = "app/src/main/java/com/niefigger/hub/"
+TEST = "app/src/test/java/com/niefigger/hub/"
+
+MOVES = {
+    MAIN + "utils/Commandline.kt": (MAIN + "util/process/Commandline.kt", ("Commandline",)),
+    MAIN + "utils/Subnet.kt": (MAIN + "util/network/Subnet.kt", ("Subnet",)),
+    MAIN + "utils/CrashRebirthPolicy.kt": (
+        MAIN + "util/diagnostics/CrashRebirthPolicy.kt", ("CrashRebirthPolicy",),
+    ),
+    TEST + "utils/CrashRebirthPolicyTest.kt": (TEST + "util/diagnostics/CrashRebirthPolicyTest.kt", ()),
+}
+IMPLICIT_CALLERS = {
+    MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
+}
+TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
+
+
+def git(*args):
+    return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True)
+
+
+def package_for(path):
+    relative = path.removeprefix(MAIN).removeprefix(TEST)
+    directory = relative.rpartition("/")[0].replace("/", ".")
+    return PREFIX + ("." + directory if directory else "")
+
+
+def current_path(path):
+    return MOVES[path][0] if path in MOVES else path
+
+
+REFERENCES = {
+    package_for(old) + "." + symbol: package_for(new) + "." + symbol
+    for old, (new, names) in MOVES.items() for symbol in names
+}
+QUALIFIED = re.compile(r"\b(?:" + "|".join(map(re.escape, REFERENCES)) + r")\b")
+
+
+def apply_parent_moves(value, path):
+    value = QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
+    imports = IMPLICIT_CALLERS.get(path)
+    if imports:
+        anchor = "package " + package_for(path) + "\n\n"
+        if value.count(anchor) != 1:
+            raise SystemExit("Missing implicit caller package: " + path)
+        value = value.replace(anchor, anchor + "".join("import " + name + "\n" for name in imports), 1)
+    if path in MOVES:
+        before = "package " + package_for(path) + "\n"
+        after = "package " + package_for(current_path(path)) + "\n"
+        if value.count(before) != 1:
+            raise SystemExit("Missing original package declaration: " + path)
+        value = value.replace(before, after, 1)
+    return value
+
+
+def reviewed_sources():
+    references = [item for name in REFERENCES for item in ("-e", name)]
+    output = git("grep", "-l", "-F", *references, CHECKPOINT, "--", "app/src")
+    indexed = {line.split(":", 1)[1] for line in output.splitlines()}
+    return indexed | MOVES.keys() | IMPLICIT_CALLERS.keys()
+
+
+def verify_parent_layout():
+    workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
+    tracked = set(git("ls-files").splitlines())
+    for path in sorted(reviewed_sources()):
+        destination = current_path(path)
+        expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
+        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Parent-package move differs from reviewed source: " + destination)
+        if "- " + destination + "\n" not in workflow:
+            raise SystemExit("Missing parent-package regression trigger: " + destination)
+        if path in MOVES and (path in tracked or (ROOT / path).exists() or "- " + path + "\n" in workflow):
+            raise SystemExit("Retired source path remains: " + path)
+    for path in sorted(tracked):
+        if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if QUALIFIED.search(value) or any(old.removeprefix(MAIN).removeprefix(TEST) in value for old in MOVES):
+            raise SystemExit("Unreviewed old parent-package reference: " + path)
+    print("Parent-package moves verified:", len(MOVES), "source/test owners and",
+          len(reviewed_sources() - MOVES.keys()), "consumer files")

@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.diagnostics
 
 import org.junit.Assert.*
 import org.junit.Test

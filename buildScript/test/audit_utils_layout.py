@@ -5,6 +5,7 @@ import re
 import subprocess
 
 from audit_package_structure import PREFIX, ROOT
+from audit_parent_layout import apply_parent_moves, current_path
 
 SOURCE = "app/src/main/java/com/niefigger/hub/"
 ORIGINAL = SOURCE + "ktx/Utils.kt"
@@ -162,7 +163,7 @@ def git(*args):
 
 
 def apply_utils_caller(value, path):
-    """Apply the reviewed explicit and wildcard edits to a historical caller."""
+    """Apply the reviewed Utils imports and subsequent parent-package moves."""
     relative = path.removeprefix(SOURCE)
 
     def replace_import(match):
@@ -173,12 +174,12 @@ def apply_utils_caller(value, path):
 
     value = EXPLICIT_IMPORT.sub(replace_import, value)
     if relative not in WILDCARDS:
-        return value
+        return apply_parent_moves(value, path)
     names = WILDCARDS[relative]
     new_imports = "".join("import " + MOVED_IMPORTS[name] + "\n" for name in names)
     if value.count(WILDCARD) != 1:
         raise SystemExit("Missing reviewed Utils wildcard import: " + path)
-    return value.replace(WILDCARD, new_imports, 1)
+    return apply_parent_moves(value.replace(WILDCARD, new_imports, 1), path)
 
 
 def expected_utils_sources(original):
@@ -205,7 +206,7 @@ def expected_utils_sources(original):
 def verify_utils_partition(original, sources, workflow):
     expected = expected_utils_sources(original)
     for path, value in expected.items():
-        if sources.get(path) != value or "- " + path not in workflow:
+        if sources.get(current_path(path)) != apply_parent_moves(value, path) or "- " + current_path(path) not in workflow:
             raise SystemExit("Utils declaration owner or trigger differs: " + path)
     if ORIGINAL in sources or (ROOT / ORIGINAL).exists() or "- " + ORIGINAL in workflow:
         raise SystemExit("Retired Utils source or trigger remains")
@@ -227,8 +228,9 @@ def verify_utils_layout(sources):
         migrated = apply_utils_caller(original, path)
         if migrated != original:
             callers += 1
-            actual = (ROOT / path).read_text(encoding="utf-8")
-            if actual != migrated or "- " + path not in workflow:
+            destination = current_path(path)
+            actual = (ROOT / destination).read_text(encoding="utf-8")
+            if actual != migrated or "- " + destination not in workflow:
                 raise SystemExit("Utils caller or regression trigger differs: " + path)
     if baseline_wildcards != WILDCARDS.keys():
         raise SystemExit("Utils wildcard inventory differs from reviewed callers")

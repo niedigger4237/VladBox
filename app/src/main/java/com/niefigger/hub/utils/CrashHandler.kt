@@ -1,5 +1,6 @@
 package com.niefigger.hub.utils
 
+import com.niefigger.hub.util.diagnostics.CrashRebirthPolicy
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Build

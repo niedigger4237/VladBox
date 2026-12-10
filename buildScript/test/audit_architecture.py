@@ -7,6 +7,7 @@ import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract
+from audit_parent_layout import verify_parent_layout
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
@@ -5757,6 +5758,7 @@ def main():
     verify_format_json_layout(sources)
     verify_format_profile_layout(sources)
     verify_utils_layout(sources)
+    verify_parent_layout()
     report_format_helper_consumers()
     verify_logging_root_callers_b1(sources)
     verify_logging_root_callers_b2(sources)

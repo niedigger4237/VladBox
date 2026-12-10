@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.network
 
 import com.niefigger.hub.util.network.parseNumericAddress
 import java.net.InetAddress

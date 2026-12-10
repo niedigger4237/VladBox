@@ -108,7 +108,6 @@ on:
       - app/src/main/java/com/niefigger/hub/util/coroutines/ContinuationExtensions.kt
       - app/src/main/java/com/niefigger/hub/util/delegates/PropertyDelegates.kt
       - app/src/main/java/com/niefigger/hub/fmt/http/HttpFmt.kt
-      - app/src/main/java/com/niefigger/hub/utils/Subnet.kt
       - app/src/main/java/com/niefigger/hub/widget/LinkOrContentPreference.kt
       - app/src/main/java/com/niefigger/hub/widget/QRCodeDialog.kt
       - app/src/main/java/com/niefigger/hub/proxy/anytls/AnyTLSSettingsActivity.kt
@@ -515,6 +514,10 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/compose/ChainReorderTargetTest.kt
       - app/src/test/java/com/niefigger/hub/bg/traffic/DashboardTrafficHistoryTest.kt
       - app/src/test/java/com/niefigger/hub/bg/proto/SessionTrafficBufferTest.kt
+      - app/src/main/java/com/niefigger/hub/util/process/Commandline.kt
+      - app/src/main/java/com/niefigger/hub/util/diagnostics/CrashRebirthPolicy.kt
+      - app/src/main/java/com/niefigger/hub/util/network/Subnet.kt
+      - app/src/test/java/com/niefigger/hub/util/diagnostics/CrashRebirthPolicyTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

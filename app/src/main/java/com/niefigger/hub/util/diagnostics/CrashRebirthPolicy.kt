@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.diagnostics
 
 /** Limit automatic recovery, not manual launches. Keep crash reports intact. */
 internal object CrashRebirthPolicy {

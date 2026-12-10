@@ -10,6 +10,7 @@ on:
       - 'hub.properties'
       - 'buildScript/test/audit_architecture.py'
       - 'buildScript/test/audit_utils_layout.py'
+      - 'buildScript/test/audit_parent_layout.py'
       - 'buildScript/test/verify_namespace_contract.py'
       - 'buildScript/test/verify_structure_contracts.py'
       - 'buildScript/test/audit_package_structure.py'
