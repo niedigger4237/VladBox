@@ -183,7 +183,10 @@ internal fun ProtonScreen(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(if (state.importing) stringResource(R.string.generator_importing_configurations) else stringResource(R.string.generator_working))
             }
-            state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            state.error?.let { error ->
+                val message = if (error == "I1 generation failed") stringResource(R.string.generator_i1_failed) else error
+                Text(message, color = MaterialTheme.colorScheme.error)
+            }
             batch?.errors?.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedButton(enabled = state.canReset, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),

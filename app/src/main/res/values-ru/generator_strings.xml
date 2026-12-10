@@ -121,4 +121,7 @@
     <string name="generator_port">Порт: %1$d</string>
     <string name="generator_count">Созданные конфигурации (%1$d)</string>
     <string name="generator_services">Выбрать сервисы (%1$d)</string>
+    <string name="generator_byedpi_validation_unavailable">Проверка параметров ByeDPI недоступна.</string>
+    <string name="generator_byedpi_invalid_arguments">Некорректные параметры ByeDPI.</string>
+    <string name="generator_i1_failed">Не удалось сгенерировать I1</string>
 </resources>

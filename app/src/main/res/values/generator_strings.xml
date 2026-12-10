@@ -121,4 +121,7 @@
     <string name="generator_port">Port: %1$d</string>
     <string name="generator_count">Generated configurations (%1$d)</string>
     <string name="generator_services">Select services (%1$d)</string>
+    <string name="generator_byedpi_validation_unavailable">ByeDPI validation is unavailable.</string>
+    <string name="generator_byedpi_invalid_arguments">Invalid ByeDPI arguments.</string>
+    <string name="generator_i1_failed">I1 generation failed</string>
 </resources>

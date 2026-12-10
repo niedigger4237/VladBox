@@ -144,6 +144,8 @@ internal fun CustomStrategyDialog(
     var validating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val validationUnavailable = stringResource(R.string.generator_byedpi_validation_unavailable)
+    val invalidArguments = stringResource(R.string.generator_byedpi_invalid_arguments)
     AlertDialog(
         onDismissRequest = { if (!validating) dismiss() },
         properties = DialogProperties(dismissOnBackPress = !validating, dismissOnClickOutside = !validating),
@@ -175,11 +177,11 @@ internal fun CustomStrategyDialog(
                                 val tokens = DpiStrategyArguments.customTokens(arguments)
                                 validate(tokens)
                             } catch (e: IllegalArgumentException) {
-                                e.message ?: "Invalid ByeDPI arguments."
+                                e.message ?: invalidArguments
                             } catch (e: java.io.IOException) {
-                                e.message ?: "ByeDPI validation is unavailable."
+                                e.message ?: validationUnavailable
                             } catch (e: IllegalStateException) {
-                                e.message ?: "ByeDPI validation is unavailable."
+                                e.message ?: validationUnavailable
                             }
                         }
                         if (error == null) save(item.copy(name = name.trim(), args = arguments.trim()))

@@ -1,5 +1,6 @@
 package com.niefigger.hub.widget
 
+import com.niefigger.hub.util.android.serviceErrorMessage
 import com.niefigger.hub.ui.compose.serviceModeTitle
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
@@ -377,7 +378,7 @@ class StatsBar @JvmOverloads constructor(
                             if (!current()) break
                             latencyMs.value = elapsed
                             latencyFailed.value = false
-                            if (manual) TooltipCompat.setTooltipText(this@StatsBar, app.getString(
+                            if (manual) TooltipCompat.setTooltipText(this@StatsBar, activity.getString(
                                 if (url.startsWith("https://", true)) R.string.connection_test_available
                                 else R.string.connection_test_available_http, elapsed))
                         } catch (e: Exception) {
@@ -397,7 +398,7 @@ class StatsBar @JvmOverloads constructor(
                                 Logs.w("Latency test failed: $causes")
                             }
                             if (notifyManualFailure) {
-                                activity.snackbar(app.getString(R.string.connection_test_error, e.readableMessage)).show()
+                                activity.snackbar(activity.getString(R.string.connection_test_error, activity.serviceErrorMessage(e.readableMessage))).show()
                                 notifyManualFailure = false
                             }
                         } finally {

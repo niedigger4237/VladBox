@@ -1,5 +1,7 @@
 package com.niefigger.hub.bg
 
+import com.niefigger.hub.util.android.serviceErrorMessage
+import androidx.core.content.ContextCompat
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -304,8 +306,9 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
             } else {
                 Logs.w(exc)
             }
+            val localized = ContextCompat.getContextForLanguage(this@startSessionUnlocked as Context)
             stopRunner(
-                false, getString(R.string.service_failed, exc.readableMessage)
+                false, localized.getString(R.string.service_failed, localized.serviceErrorMessage(exc.readableMessage))
             )
         } finally {
             data.connectingJob = null
