@@ -1,5 +1,5 @@
 name: Release readiness
-# Explicit checkpoint: settings initialization hotfix. No publication.
+# Explicit checkpoint: validate menu arrays and settings crash hotfix. No publication.
 on:
   push:
     branches: [main]
