@@ -8,9 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.provider.Settings
-import android.text.util.Linkify
 import android.view.View
-import android.widget.Toast
 import androidx.activity.result.component1
 import androidx.activity.result.component2
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,17 +18,9 @@ import com.danielstone.materialaboutlibrary.MaterialAboutFragment
 import com.danielstone.materialaboutlibrary.items.MaterialAboutActionItem
 import com.danielstone.materialaboutlibrary.model.MaterialAboutCard
 import com.danielstone.materialaboutlibrary.model.MaterialAboutList
-import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
-import com.niefigger.hub.databinding.LayoutAboutBinding
 import com.niefigger.hub.util.android.app
-import com.niefigger.hub.util.android.isPreview
-import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.util.coroutines.onMainDispatcher
-import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.util.coroutines.runOnIoDispatcher
-import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.navigation.launchCustomTab
 import com.niefigger.hub.plugin.PluginManager.loadString
 import com.niefigger.hub.util.android.PackageCache
@@ -38,18 +28,12 @@ import com.niefigger.hub.ui.layout.ListListener
 import libcore.Libcore
 import com.niefigger.hub.plugin.Plugins
 import androidx.core.net.toUri
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.NieFiggerHub
-import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.util.Util
-import org.json.JSONObject
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
-
-        val binding = LayoutAboutBinding.bind(view)
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_about)
@@ -76,13 +60,6 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
             .replace(R.id.about_fragment_holder, AboutContent())
             .commitAllowingStateLoss()
 
-        runOnDefaultDispatcher {
-            val license = view.context.assets.open("LICENSE").bufferedReader().readText()
-            onMainDispatcher {
-                binding.license.text = license
-                Linkify.addLinks(binding.license, Linkify.EMAIL_ADDRESSES or Linkify.WEB_URLS)
-            }
-        }
     }
 
     class AboutContent : MaterialAboutFragment() {
@@ -121,20 +98,6 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                                     requireContext().launchCustomTab(
                                         "https://github.com/niedigger4237/VladBox"
                                     )
-                                }
-                                .build())
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .text(R.string.check_update_release)
-                                .setOnClickAction {
-                                    checkUpdate(false)
-                                }
-                                .build())
-                        .addItem(
-                            MaterialAboutActionItem.Builder()
-                                .text(R.string.check_update_preview)
-                                .setOnClickAction {
-                                    checkUpdate(true)
                                 }
                                 .build())
                         .addItem(
@@ -209,70 +172,5 @@ class AboutFragment : ToolbarFragment(R.layout.layout_about) {
                 overScrollMode = RecyclerView.OVER_SCROLL_NEVER
             }
         }
-
-        fun checkUpdate(checkPreview: Boolean) {
-            runOnIoDispatcher {
-                try {
-                    val client = Libcore.newHttpClient().apply {
-                        modernTLS()
-                        trySocks5(DataStore.mixedPort)
-                    }
-                    val response = client.newRequest().apply {
-                        if (checkPreview) {
-                            setURL("https://api.github.com/repos/niedigger4237/VladBox/releases/tags/preview")
-                        } else {
-                            setURL("https://api.github.com/repos/niedigger4237/VladBox/releases/latest")
-                        }
-                    }.execute()
-                    val release = JSONObject(Util.getStringBox(response.contentString))
-                    val releaseName = release.getString("name")
-                    val releaseUrl = release.getString("html_url")
-                    var haveUpdate = releaseName.isNotBlank()
-                    haveUpdate = if (isPreview) {
-                        if (checkPreview) {
-                            haveUpdate && releaseName != BuildConfig.PRE_VERSION_NAME
-                        } else {
-                            // User: 1.3.9 pre-1.4.0 Stable: 1.3.9 -> No update
-                            haveUpdate && releaseName != BuildConfig.VERSION_NAME
-                        }
-                    } else {
-                        // User: 1.4.0 Preview: pre-1.4.0 -> No update
-                        // User: 1.4.0 Preview: pre-1.4.1 -> Update
-                        // User: 1.4.0 Stable: 1.4.0 -> No update
-                        // User: 1.4.0 Stable: 1.4.1 -> Update
-                        haveUpdate && !releaseName.contains(BuildConfig.VERSION_NAME)
-                    }
-                    runOnMainDispatcher {
-                        if (haveUpdate) {
-                            val context = requireContext()
-                            MaterialAlertDialogBuilder(context)
-                                .setTitle(R.string.update_dialog_title)
-                                .setMessage(
-                                    context.getString(
-                                        R.string.update_dialog_message,
-                                        NieFiggerHub.appVersionNameForDisplay,
-                                        releaseName
-                                    )
-                                )
-                                .setPositiveButton(R.string.yes) { _, _ ->
-                                    val intent = Intent(Intent.ACTION_VIEW, releaseUrl.toUri())
-                                    context.startActivity(intent)
-                                }
-                                .setNegativeButton(R.string.no, null)
-                                .show()
-                        } else {
-                            Toast.makeText(app, R.string.check_update_no, Toast.LENGTH_SHORT).show()
-                        }
-                    }
-                } catch (e: Exception) {
-                    Logs.w(e)
-                    runOnMainDispatcher {
-                        Toast.makeText(app, e.readableMessage, Toast.LENGTH_SHORT).show()
-                    }
-                }
-            }
-        }
-
     }
-
 }

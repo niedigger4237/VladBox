@@ -1,5 +1,6 @@
 name: Release 1.0 readiness
 # Explicit checkpoint only; ordinary pushes do not run full release builds.
+# Checkpoint: final About screen and versioned GitHub Release title.
 on:
   push:
     branches: [main]
