@@ -31,8 +31,23 @@ def classify(path, line):
         return "historical-audit-or-test"
     if path.startswith("app/src/test/"):
         return "test-fixture"
-    if "Copyright" in line and "contact-sagernet@" in line:
+    if "Copyright" in line and ("contact-sagernet@" in line or "AsteriskBOX contributors" in line):
         return "attribution"
+    if path in {
+        "app/src/main/assets/root/boot-tether-monitor.sh",
+        MAIN + "bg/root/RootBoot.kt", MAIN + "bg/root/RootDaemon.kt",
+        MAIN + "bg/root/RootShutdownHandoff.kt", MAIN + "bg/root/RootWatchDecoder.kt",
+    } and '"asteriskbox"' in line:
+        return "root-owner-compatibility"
+    if (path, line.strip()) in {
+        (MAIN + "bg/root/RootSupervisorConfig.kt", "// as in AsteriskBOX: private/local ranges are never captured, otherwise hotspot clients lose DHCP/gateway"),
+        (MAIN + "fmt/ConfigBuilder.kt", '// as in AsteriskBOX: sing-box redirects TCP itself, "lo" keeps local OUTPUT captured'),
+        (MAIN + "fmt/ConfigBuilder.kt", "// AsteriskBOX keeps root and netd in the whitelist for shared traffic."),
+        ("buildScript/lib/core/build_asteriskd.sh", "# and drops it into jniLibs as libasteriskd.so. Same flags as the upstream AsteriskBOX build."),
+    }:
+        return "upstream-provenance"
+    if path in ("buildScript/lib/core/get_source_env.sh", "libcore/sync_gomod.sh") and re.search(r"\b(?:NF_LIBNEKO_CHECKOUT|COMMIT_LIBNEKO)\b", line):
+        return "upstream-toolchain"
     if (path, line.strip()) in PROVENANCE_COMMENTS:
         return "upstream-provenance"
     if OLD_DIAGNOSTIC.search(line):
@@ -75,6 +90,8 @@ def verify_classification():
         (MAIN + "plugin/Plugins.kt", '"Matsuri"', "plugin-provider-reference"),
         ("libcore/hub.go", "neko_common.RunMode = neko_common.RunMode_NekoBoxForAndroid", "upstream-api"),
         ("libcore/init.sh", 'mv "$GOPATH/bin/gomobile" "$GOPATH/bin/gomobile-matsuri"', "upstream-toolchain"),
+        (MAIN + "bg/root/RootDaemon.kt", 'private const val OWNER = "asteriskbox"', "root-owner-compatibility"),
+        ("buildScript/lib/core/get_source_env.sh", 'export NF_LIBNEKO_CHECKOUT="$NF_APP_ROOT/../nf-libneko-$COMMIT_LIBNEKO"', "upstream-toolchain"),
         (MAIN + "ui/Example.kt", 'Text("VladBox")', "manual-review"),
     )
     for path, line, expected in cases:

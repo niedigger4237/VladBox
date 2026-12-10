@@ -1,6 +1,6 @@
 name: Architecture UI checkpoint Preview
 # Explicit checkpoint only: ordinary source commits do not trigger APK builds.
-# Checkpoint 14.29: validate completed generator ownership and dependency cut (354cca6).
+# Checkpoint 14.30: validate service diagnostic branding and compatibility inventory (81054b9).
 on:
   push:
     branches: [refactor/architecture]
