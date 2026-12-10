@@ -37,7 +37,7 @@
 
 - Пользовательские профили маршрутизации и правила Proxy, Bypass и Block.
 - Фильтрация по доменам, IP-адресам, портам, приложениям, протоколам и наборам правил.
-- Modern DNS, Split DNS, Direct DNS, Remote DNS, System DNS и Bootstrap DNS.
+- DNS, Split DNS, Direct DNS, Remote DNS, System DNS и Bootstrap DNS.
 - DNS Rules, DNS Hijacking, FakeDNS и постоянный DNS-кэш для совместимых конфигураций.
 - GeoIP и Geosite в формате SRS: встроенные наборы, каталог SagerNet и RunetFreedom, пользовательские источники и обновление баз.
 - Sniffing и разрешение доменных имён.

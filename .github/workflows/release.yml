@@ -5,6 +5,9 @@ on:
       tag:
         required: true
         type: string
+      test_version_code:
+        type: number
+        default: 0
       publish:
         type: boolean
         default: false
@@ -31,6 +34,7 @@ concurrency:
   cancel-in-progress: false
 env:
   GO_VERSION: "1.26.4"
+  TEST_VERSION_CODE: ${{ !inputs.publish && inputs.test_version_code || 0 }}
 jobs:
   preflight:
     name: Validate release inputs
@@ -60,6 +64,8 @@ jobs:
           fi
       - name: Verify English and Russian localization
         run: python3 buildScript/test/verify_localization.py
+      - name: Verify preference menu initialization
+        run: python3 buildScript/test/verify_preference_initialization.py
   native-build:
     needs: preflight
     uses: ./.github/workflows/native-build.yml
@@ -147,7 +153,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$((1000 + ${{ github.run_number }}))"
+            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -171,7 +177,7 @@ jobs:
           ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true app:assembleOssRelease \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$((1000 + ${{ github.run_number }}))"
+            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
           APK_DIR=app/build/outputs/apk/oss/release
           test -d "$APK_DIR"
           test "$(find "$APK_DIR" -type f -name '*.apk' | wc -l)" -gt 0
@@ -183,7 +189,7 @@ jobs:
           TAG: ${{ inputs.tag }}
           VERSION_CODE: ${{ github.run_number }}
         run: |
-          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$((1000 + VERSION_CODE))" --output release-apks
+          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + VERSION_CODE ))" --output release-apks
       - uses: actions/upload-artifact@v6
         with:
           name: APKs
@@ -315,7 +321,7 @@ jobs:
           ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true -PnativeBundle=true app:bundlePlayRelease \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$((1000 + ${{ github.run_number }}))"
+            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
       - name: Verify signed NF-Core AAB payload
         run: python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
       - uses: actions/upload-artifact@v6

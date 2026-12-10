@@ -9,15 +9,17 @@ import com.niefigger.hub.R
 internal object AppLanguagePreference {
     const val KEY = "appLanguage"
 
-    fun bind(preference: ListPreference) {
+    /** Configure before PreferenceGroup.addPreference dispatches the initial value. */
+    fun configure(preference: ListPreference) {
         preference.isPersistent = false
-        preference.entries = arrayOf(
-            preference.context.getString(R.string.app_language_system),
-            preference.context.getString(R.string.app_language_en),
-            preference.context.getString(R.string.app_language_ru),
-        )
-        preference.entryValues = arrayOf("", "en", "ru")
+        preference.setEntries(R.array.app_language_entries)
+        preference.setEntryValues(R.array.app_language_values)
+        preference.setDefaultValue("")
         preference.summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+    }
+
+    fun bind(preference: ListPreference) {
+        configure(preference)
         val locales = AppCompatDelegate.getApplicationLocales()
         preference.value = if (locales.isEmpty) "" else locales[0]?.language?.takeIf { it == "ru" || it == "en" } ?: ""
         preference.setOnPreferenceChangeListener { _, value ->

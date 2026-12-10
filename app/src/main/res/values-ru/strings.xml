@@ -67,7 +67,7 @@
 <string name="bottomsheet_drag_handle_content_description">Маркер перемещения</string>
 <string name="bypass_apps">Обход</string>
 <string name="bypass_lan_in_core">Обход LAN в ядре</string>
-<string name="cag_dns">Настройки DNS</string>
+<string name="cag_dns">DNS</string>
 <string name="cag_misc">Прочие настройки</string>
 <string name="cag_route">Маршрутизация</string>
 <string name="cag_ws">Настройки WebSocket</string>

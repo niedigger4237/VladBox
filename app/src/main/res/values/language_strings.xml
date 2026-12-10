@@ -10,4 +10,14 @@
     <string name="settings_log_buffer">Log buffer size</string>
     <string name="settings_concurrent_tests">Concurrent tests</string>
     <string name="settings_custom_mtu">Custom MTU</string>
+    <string-array name="app_language_entries">
+        <item>@string/app_language_system</item>
+        <item>@string/app_language_en</item>
+        <item>@string/app_language_ru</item>
+    </string-array>
+    <string-array name="app_language_values" translatable="false">
+        <item></item>
+        <item>en</item>
+        <item>ru</item>
+    </string-array>
 </resources>
