@@ -391,12 +391,6 @@ on:
       - buildScript/lib/core/**
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshLease.kt
       - app/src/main/java/com/niefigger/hub/group/RawUpdater.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionJsonParser.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionJsonParserTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionClashParser.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionClashParserTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionFormatParser.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionAcquisition.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionPreparation.kt
       - app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt
@@ -484,7 +478,6 @@ on:
       - app/src/test/java/com/niefigger/hub/database/BackupRuntimePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/database/RestoreTransactionTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteProfilesBackupTest.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionFormatParserTest.kt
       - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
       - app/src/main/java/com/niefigger/hub/database/RouteSwitchJournal.kt
@@ -538,6 +531,13 @@ on:
       - app/src/test/java/com/niefigger/hub/data/preferences/GlobalSettingsPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/http/SubscriptionResponseMetadataTest.kt
       - app/src/test/java/com/niefigger/hub/ui/compose/ConnectionTrafficResumeTest.kt
+      - app/src/main/java/com/niefigger/hub/subscription/http/SubscriptionAcquisition.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionClashParser.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParser.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionClashParserTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParserTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

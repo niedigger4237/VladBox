@@ -53,6 +53,15 @@ MOVES = {
     TEST + "bg/traffic/DashboardTrafficHistoryTest.kt": (
         TEST + "service/traffic/DashboardTrafficHistoryTest.kt", ("DashboardTrafficHistoryTest",),
     ),
+    MAIN + "group/SubscriptionClashParser.kt": (MAIN + "subscription/parse/SubscriptionClashParser.kt", ("SubscriptionClashParser",)),
+    TEST + "group/SubscriptionClashParserTest.kt": (TEST + "subscription/parse/SubscriptionClashParserTest.kt", ("SubscriptionClashParserTest",)),
+    MAIN + "group/SubscriptionFormatParser.kt": (MAIN + "subscription/parse/SubscriptionFormatParser.kt", ("SubscriptionFormatParser",)),
+    TEST + "group/SubscriptionFormatParserTest.kt": (TEST + "subscription/parse/SubscriptionFormatParserTest.kt", ("SubscriptionFormatParserTest",)),
+    MAIN + "group/SubscriptionJsonParser.kt": (MAIN + "subscription/parse/SubscriptionJsonParser.kt", ("SubscriptionJsonParser",)),
+    TEST + "group/SubscriptionJsonParserTest.kt": (TEST + "subscription/parse/SubscriptionJsonParserTest.kt", ("SubscriptionJsonParserTest",)),
+    MAIN + "group/SubscriptionAcquisition.kt": (
+        MAIN + "subscription/http/SubscriptionAcquisition.kt", ("SubscriptionAcquisition",),
+    ),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
@@ -60,8 +69,17 @@ IMPLICIT_CALLERS = {
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ManagedDnsRules.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ConfigBuilder.kt": ("com.niefigger.hub.config.dns.DnsPresets",),
-    MAIN + "group/SubscriptionAcquisition.kt": ("com.niefigger.hub.subscription.http.SubscriptionResponseMetadata",),
+    MAIN + "group/SubscriptionAcquisition.kt": (
+        "com.niefigger.hub.subscription.http.SubscriptionResponseMetadata",
+        "com.niefigger.hub.subscription.parse.SubscriptionFormatParser",
+    ),
     MAIN + "database/DataStore.kt": ("com.niefigger.hub.data.preferences.GlobalSettingsPolicy",),
+    MAIN + "group/RawUpdater.kt": (
+        "com.niefigger.hub.subscription.http.SubscriptionAcquisition",
+        "com.niefigger.hub.subscription.parse.SubscriptionClashParser",
+        "com.niefigger.hub.subscription.parse.SubscriptionFormatParser",
+        "com.niefigger.hub.subscription.parse.SubscriptionJsonParser",
+    ),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
 

@@ -1,5 +1,9 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.subscription.http.SubscriptionAcquisition
+import com.niefigger.hub.subscription.parse.SubscriptionClashParser
+import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
+import com.niefigger.hub.subscription.parse.SubscriptionJsonParser
 import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*

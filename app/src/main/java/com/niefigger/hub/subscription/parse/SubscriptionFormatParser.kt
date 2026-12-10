@@ -1,4 +1,4 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport

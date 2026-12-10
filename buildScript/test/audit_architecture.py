@@ -1971,7 +1971,7 @@ def verify_subscription_storage_entry(sources):
             parser = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.ProfileJsonNames\nimport com.niefigger.hub.fmt.config.ConfigBean\nimport com.niefigger.hub.fmt.hysteria.parseHysteria1Json\nimport com.niefigger.hub.fmt.shadowsocks.parseShadowsocks\nimport com.niefigger.hub.fmt.trojan_go.parseTrojanGo\nimport com.niefigger.hub.fmt.v2ray.XrayJsonImport\nimport com.niefigger.hub.ktx.*\nimport org.json.JSONArray\nimport org.json.JSONObject\n\n/** JSON profile parsing independent of subscription download and persistence. */\ninternal object SubscriptionJsonParser {\n" + original + "}\n"
             parser = apply_format_defaults_caller(parser, "group/SubscriptionJsonParser.kt")
             parser = apply_format_json_caller(parser, "group/SubscriptionJsonParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionJsonParser.kt") != apply_utils_caller(parser, SOURCE + "group/SubscriptionJsonParser.kt"):
+            if sources.get(layout_path(SOURCE + "group/SubscriptionJsonParser.kt")) != apply_utils_caller(parser, SOURCE + "group/SubscriptionJsonParser.kt"):
                 raise SystemExit("Subscription JSON parser differs from reviewed extraction")
             expected = expected[:begin] + "    fun parseJSON(json: Any, fileName: String = \"\"): List<AbstractBean> =\n        SubscriptionJsonParser.parseJSON(json, fileName)\n" + "}\n"
             expected = expected.replace("import com.niefigger.hub.fmt.hysteria.parseHysteria1Json\n", "", 1)
@@ -1988,7 +1988,7 @@ def verify_subscription_storage_entry(sources):
             cipher = expected[cipher_begin:cipher_end]
             clash = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.R\nimport com.niefigger.hub.fmt.AbstractBean\nimport com.niefigger.hub.fmt.http.HttpBean\nimport com.niefigger.hub.fmt.hysteria.HysteriaBean\nimport com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean\nimport com.niefigger.hub.fmt.socks.SOCKSBean\nimport com.niefigger.hub.fmt.trojan.TrojanBean\nimport com.niefigger.hub.fmt.tuic.TuicBean\nimport com.niefigger.hub.fmt.v2ray.StandardV2RayBean\nimport com.niefigger.hub.fmt.v2ray.VMessBean\nimport com.niefigger.hub.fmt.v2ray.isTLS\nimport com.niefigger.hub.fmt.v2ray.setTLS\nimport com.niefigger.hub.fmt.anytls.AnyTLSBean\nimport org.yaml.snakeyaml.TypeDescription\nimport org.yaml.snakeyaml.Yaml\nimport com.niefigger.hub.ktx.*\n\n/** Decode Clash YAML into the caller's existing list; format fallback stays in RawUpdater. */\ninternal object SubscriptionClashParser {\n    @Suppress(\"UNCHECKED_CAST\")\n    fun parse(text: String, proxies: MutableList<AbstractBean>): List<AbstractBean> {\n" + moved + "\n    }\n\n" + cipher + "\n}\n"
             clash = apply_network_wildcard_e2(clash, "group/SubscriptionClashParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionClashParser.kt") != apply_utils_caller(clash, SOURCE + "group/SubscriptionClashParser.kt"):
+            if sources.get(layout_path(SOURCE + "group/SubscriptionClashParser.kt")) != apply_utils_caller(clash, SOURCE + "group/SubscriptionClashParser.kt"):
                 raise SystemExit("Subscription Clash parser differs from reviewed extraction")
             expected = expected[:begin] + "                return SubscriptionClashParser.parse(text, proxies)" + expected[end:]
             expected = expected.replace(cipher, "    fun clashCipher(cipher: String): String = SubscriptionClashParser.clashCipher(cipher)", 1)
@@ -2018,7 +2018,7 @@ def verify_subscription_storage_entry(sources):
             dispatch = apply_logging_wildcard_d3(dispatch, "group/SubscriptionFormatParser.kt")
             dispatch = apply_format_base64_caller(dispatch, "group/SubscriptionFormatParser.kt")
             dispatch = apply_format_profile_caller(dispatch, "group/SubscriptionFormatParser.kt")
-            if sources.get(SOURCE + "group/SubscriptionFormatParser.kt") != apply_utils_caller(dispatch, SOURCE + "group/SubscriptionFormatParser.kt"):
+            if sources.get(layout_path(SOURCE + "group/SubscriptionFormatParser.kt")) != apply_utils_caller(dispatch, SOURCE + "group/SubscriptionFormatParser.kt"):
                 raise SystemExit("Subscription format dispatch differs from reviewed extraction")
             expected = expected[:begin] + "    @Suppress(\"UNCHECKED_CAST\")\n    suspend fun parseRaw(text: String, fileName: String = \"\", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =\n        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)" + expected[end:]
             expected = expected.replace(wg, "    fun parseWireGuard(conf: String): List<WireGuardBean> = SubscriptionFormatParser.parseWireGuard(conf)", 1)
@@ -2048,7 +2048,7 @@ def verify_subscription_storage_entry(sources):
                 raise SystemExit("Subscription response metadata differs from reviewed extraction")
             acquisition = acquisition[:metadata_begin] + "            SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->\n                Util.getStringBox(response.getHeader(header))\n            }" + acquisition[metadata_end:]
             acquisition = apply_network_wildcard_e2(acquisition, "group/SubscriptionAcquisition.kt")
-            if sources.get(SOURCE + "group/SubscriptionAcquisition.kt") != apply_utils_caller(acquisition, SOURCE + "group/SubscriptionAcquisition.kt"):
+            if sources.get(layout_path(SOURCE + "group/SubscriptionAcquisition.kt")) != apply_utils_caller(acquisition, SOURCE + "group/SubscriptionAcquisition.kt"):
                 raise SystemExit("Subscription acquisition differs from reviewed extraction")
             expected = expected[:begin] + "        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)" + expected[end:]
             expected = expected.replace("    @SuppressLint(\"Recycle\")\n", "", 1)
@@ -4461,6 +4461,7 @@ def verify_logging_wildcard_callers_d3(sources):
         expected = apply_format_json_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d3 verified: four direct imports with original wildcard and bodies retained")
@@ -4796,6 +4797,7 @@ def verify_network_wildcard_e2(sources):
         path = SOURCE + relative
         expected = apply_network_wildcard_e2(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network e2 caller or trigger changed beyond reviewed imports: " + path)
     print("Network e2 verified: three subscription callers, three direct imports; wildcard and bodies retained")
@@ -4830,7 +4832,9 @@ def report_network_helper_consumers():
     visible = set()
     refs = collections.Counter()
     direct_refs = collections.Counter()
-    reviewed = {SOURCE + relative: set(names) for group in (NETWORK_EXPLICIT_D1, NETWORK_WILDCARD_E1, NETWORK_WILDCARD_E2) for relative, names in group.items()}
+    reviewed = {layout_path(SOURCE + relative): set(names)
+                for group in (NETWORK_EXPLICIT_D1, NETWORK_WILDCARD_E1, NETWORK_WILDCARD_E2)
+                for relative, names in group.items()}
     reviewed.update({path: set(names) for path, names in NETWORK_EXPLICIT_D2.items()})
     java = {SOURCE + "fmt/AbstractBean.java": {"NetsKt", "wrapIPV6Host", "unwrapIPV6Host"},
             SOURCE + "fmt/hysteria/HysteriaBean.java": {"NetsKt", "wrapIPV6Host"}}
@@ -4921,8 +4925,9 @@ def verify_format_base64_layout(sources):
     relative = caller.removeprefix(SOURCE)
     expected = apply_format_base64_caller(git("show", checkpoint + ":" + caller), relative)
     expected = apply_format_profile_caller(expected, relative)
-    if sources.get(caller) != apply_utils_caller(expected, caller):
+    if sources.get(layout_path(caller)) != apply_utils_caller(expected, caller):
         raise SystemExit("Base64 caller changed beyond reviewed import")
+    caller = layout_path(caller)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if any("- " + path not in workflow for path in (SOURCE + FORMAT_PROFILE_OWNER, new, caller)):
         raise SystemExit("Missing Base64 extraction regression trigger")
@@ -4993,12 +4998,13 @@ def verify_format_defaults_layout(sources):
         expected = apply_format_defaults_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_json_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Default-values caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
         raise SystemExit("Missing default-values owner regression trigger")
     token = re.compile(r"\bapplyDefaultValues\b")
-    allowed = {new, *(SOURCE + relative for relative in callers)}
+    allowed = {new, *(layout_path(SOURCE + relative) for relative in callers)}
     suffixes = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties",
                 ".go", ".c", ".h", ".cpp", ".sh", ".json", ".txt")
     for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
@@ -5061,6 +5067,7 @@ def verify_format_json_layout(sources):
         path = SOURCE + relative
         expected = apply_format_json_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("JSON caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
@@ -5068,7 +5075,7 @@ def verify_format_json_layout(sources):
     distinct = r"(?:toStringPretty|isJsonObjectValid|getStr|getBool|getIntNya)"
     legacy = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:FormatsKt[./])?(?:"
                         + distinct + r"|forEach|filterIsInstance)\b")
-    allowed = {new, *(SOURCE + relative for relative in FORMAT_JSON_CALLERS)}
+    allowed = {new, *(layout_path(SOURCE + relative) for relative in FORMAT_JSON_CALLERS)}
     for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
         if not path.endswith((".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".sh")):
             continue
