@@ -11,7 +11,8 @@ on:
         description: "Release version/tag (no publication)"
         required: true
 permissions:
-  contents: read
+  # Reusable Release Build declares write permission on its conditional publish job.
+  contents: write
 jobs:
   verify:
     if: github.ref == 'refs/heads/main'
