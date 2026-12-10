@@ -6,11 +6,11 @@
         <item>UDP</item>
     </string-array>
     <string-array name="trojan_go_networks_entry">
-        <item>Нет</item>
+        <item>Отсутствует</item>
         <item>WebSocket</item>
     </string-array>
     <string-array name="trojan_go_security_entry">
-        <item>Нет</item>
+        <item>Отсутствует</item>
         <item>Shadowsocks</item>
     </string-array>
     <string-array name="notification_entry">
@@ -27,8 +27,8 @@
     </string-array>
     <string-array name="tun_implementation">
         <item>gVisor</item>
-        <item>Системная</item>
-        <item>Смешанная</item>
+        <item>System</item>
+        <item>Mixed</item>
     </string-array>
     <string-array name="hysteria_protocol">
         <item>UDP</item>
@@ -58,5 +58,14 @@
         <item>Информация</item>
         <item>Отладка</item>
         <item>Трассировка</item>
+    </string-array>
+    <string-array name="dns_main_names">
+        <item>Remote (через прокси-сервер)</item>
+        <item>Direct</item>
+    </string-array>
+    <string-array name="hysteria_auth_type">
+        <item>@string/plugin_disabled</item>
+        <item>Строка</item>
+        <item>BASE64</item>
     </string-array>
 </resources>

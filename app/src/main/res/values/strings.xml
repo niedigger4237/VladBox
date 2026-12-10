@@ -212,7 +212,7 @@
     <string name="service_proxy">Proxy Service</string>
     <string name="forward_success">Proxy started.</string>
     <string name="invalid_server">Invalid server name</string>
-    <string name="service_failed">Failed: </string>
+    <string name="service_failed">Failed to start: %1$s</string>
     <string name="stop">Stop</string>
     <string name="stopping">Shutting down…</string>
     <string name="vpn_error">%s</string>
@@ -277,12 +277,12 @@
     <string name="add_profile_methods_scan_qr_code">Scan QR code</string>
     <string name="add_profile_methods_manual_settings">Manual Settings</string>
     <plurals name="removed">
-        <item quantity="one">Removed</item>
+        <item quantity="one">%d item removed</item>
         <item quantity="other">%d items removed</item>
     </plurals>
     <plurals name="added">
-        <item quantity="one">Added</item>
-        <item quantity="other">%d proxies added</item>
+        <item quantity="one">%d profile added</item>
+        <item quantity="other">%d profiles added</item>
     </plurals>
     <string name="undo">Undo</string>
     <string name="insecure">Insecure</string>
@@ -336,7 +336,7 @@
     <string name="leastPing" translatable="false">Ping</string>
     <string name="api_port">API Port</string>
     <string name="probe_interval">Balancer observation interval</string>
-    <string name="standard">Standard</string>
+    <string name="standard">Standard link</string>
     <string name="v2rayn" translatable="false">V2RayN</string>
     <string name="available" translatable="false">%dms</string>
     <string name="unavailable">Unavailable</string>

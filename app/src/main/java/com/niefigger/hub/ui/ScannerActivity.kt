@@ -226,9 +226,9 @@ class ScannerActivity : ThemedActivity(),
 
     private fun finishImport() {
         session.close()
-        if (importedN.get() > 0) {
-            Toast.makeText(this, getString(R.string.action_import_msg) + "\n" +
-                importedN.get() + " profile(s)", Toast.LENGTH_LONG).show()
+        val count = importedN.get()
+        if (count > 0) {
+            Toast.makeText(this, resources.getQuantityString(R.plurals.added, count, count), Toast.LENGTH_LONG).show()
         }
         finish()
     }

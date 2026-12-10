@@ -305,7 +305,7 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
                 Logs.w(exc)
             }
             stopRunner(
-                false, "${getString(R.string.service_failed)}: ${exc.readableMessage}"
+                false, getString(R.string.service_failed, exc.readableMessage)
             )
         } finally {
             data.connectingJob = null

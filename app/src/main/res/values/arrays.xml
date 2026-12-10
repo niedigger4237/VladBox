@@ -214,7 +214,7 @@
         <item>proxy</item>
         <item>direct</item>
     </string-array>
-    <string-array name="dns_main_names" translatable="false">
+    <string-array name="dns_main_names">
         <item>Remote (through the proxy)</item>
         <item>Direct</item>
     </string-array>

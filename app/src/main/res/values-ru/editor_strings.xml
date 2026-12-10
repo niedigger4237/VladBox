@@ -93,10 +93,10 @@
     <string name="editor_headers">Заголовки</string>
     <string name="editor_security">Безопасность</string>
     <string name="editor_server_name_sni">Имя сервера (SNI)</string>
-    <string name="editor_public_key">Открытый ключ</string>
-    <string name="editor_short_id">Короткий идентификатор</string>
+    <string name="editor_public_key">Публичный ключ</string>
+    <string name="editor_short_id">Short ID</string>
     <string name="editor_ml_dsa_65_verification_key_optional">Ключ проверки ML-DSA-65 (необязательно)</string>
-    <string name="editor_invalid_ml_dsa_65_public_key">Некорректный открытый ключ ML-DSA-65</string>
+    <string name="editor_invalid_ml_dsa_65_public_key">Некорректный публичный ключ ML-DSA-65</string>
     <string name="editor_automatic_follows_the_tls_fingerprint_enabled_requires_a_hybrid_key_share_in_clienthello_disabled_removes_the_hybrid_group">Автоматический режим следует отпечатку TLS. При включении требуется гибридный обмен ключами в ClientHello, при отключении гибридная группа исключается.</string>
     <string name="editor_tls_parameters">Параметры TLS</string>
     <string name="editor_cipher_suites">Наборы шифров</string>
