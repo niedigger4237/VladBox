@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.common
+package com.niefigger.hub.protocol.quic
 
 import java.net.IDN
 import java.security.SecureRandom

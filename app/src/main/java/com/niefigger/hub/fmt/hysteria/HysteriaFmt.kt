@@ -2,8 +2,8 @@ package com.niefigger.hub.fmt.hysteria
 
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.LOCALHOST
-import com.niefigger.hub.fmt.requireSingleShareParameters
-import com.niefigger.hub.fmt.shareNonNegativeInt
+import com.niefigger.hub.protocol.link.requireSingleShareParameters
+import com.niefigger.hub.protocol.link.shareNonNegativeInt
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.json.getBool

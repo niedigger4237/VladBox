@@ -34,10 +34,20 @@ MOVES = {
     TEST + "widget/QrRoundTripFixture.kt": (TEST + "ui/qr/QrRoundTripFixture.kt", ("QrRoundTripFixture",)),
     TEST + "widget/QrScanSessionTest.kt": (TEST + "ui/qr/QrScanSessionTest.kt", ()),
     TEST + "widget/ShareQrCodecTest.kt": (TEST + "ui/qr/ShareQrCodecTest.kt", ()),
+    MAIN + "fmt/ShareParameterValidation.kt": (
+        MAIN + "protocol/link/ShareParameterValidation.kt",
+        ("requireSingleShareParameters", "shareBoolean", "shareNonNegativeInt", "ShareParameterValidationKt"),
+    ),
+    MAIN + "generator/common/QuicI1Generator.kt": (MAIN + "protocol/quic/QuicI1Generator.kt", ("QuicI1Generator",)),
+    MAIN + "fmt/DnsTargetCatalog.kt": (MAIN + "config/dns/DnsTargetCatalog.kt", ("DnsTargetCatalog",)),
+    MAIN + "fmt/DnsPresets.kt": (MAIN + "config/dns/DnsPresets.kt", ("DnsPresets",)),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
     MAIN + "widget/QRCodeDialog.kt": ("com.niefigger.hub.ui.qr.ShareQrCodec",),
+    MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
+    MAIN + "fmt/ManagedDnsRules.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
+    MAIN + "fmt/ConfigBuilder.kt": ("com.niefigger.hub.config.dns.DnsPresets",),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
 
@@ -87,7 +97,19 @@ def reviewed_sources():
     return indexed | MOVES.keys() | IMPLICIT_CALLERS.keys()
 
 
+HOST_BUILD = "buildScript/test/transport-jvm/build.gradle.kts"
+
+
+def apply_host_layout(value):
+    for old, (new, _) in MOVES.items():
+        value = value.replace(old.split("/java/", 1)[1], new.split("/java/", 1)[1])
+    return QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
+
+
 def verify_parent_layout():
+    host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
+    if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
+        raise SystemExit("Host JVM source selection differs from reviewed relocations")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     tracked = set(git("ls-files").splitlines())
     reviewed = reviewed_sources()

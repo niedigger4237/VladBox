@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.protocol.link
 
 import okhttp3.HttpUrl
 

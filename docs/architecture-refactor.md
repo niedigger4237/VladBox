@@ -1510,3 +1510,7 @@ Architecture 48481929552, Transport 48481929534 and NF-Core 48481929587 passed a
 ### 14.4 Source-only widgets and QR helpers
 
 Architecture 48482230222, Transport 48482230276 and NF-Core 48482230310 passed at 112e00a8. Move insets handling to ui/layout, Snackbar undo to ui/feedback and the QR payload, raster and scan-session helpers with their tests to ui/qr. The moved QR fixtures still render and decode the production raster before import. QRCodeDialog keeps its FragmentManager class identity and imports the relocated codec. StatsBar and the XML-instantiated preference classes retain their names for device inflation coverage. The parser fixture and historical UI caller checks follow the exact imports and source paths.
+
+### 14.5 Protocol and DNS leaf owners
+
+Architecture 48482580496, Transport 48482580482 and NF-Core 48482580506 passed at dd61d2dc. Place URI flag/number validation in protocol/link and the shared Proton/WARP QUIC input generator in protocol/quic. The six protocol imports point to the same validation bodies. Put the DNS target catalog and stored-preset resolution in config/dns. ConfigBuilder retains the same preference reads, defaults for remote/direct DNS and construction order. Existing rule labels and target identifiers match the checkpoint exactly. The isolated JVM harness selects the relocated catalog with the same test filters.

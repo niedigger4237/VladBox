@@ -1,7 +1,7 @@
 package com.niefigger.hub.generator.proton
 
 import android.content.Context
-import com.niefigger.hub.generator.common.QuicI1Generator
+import com.niefigger.hub.protocol.quic.QuicI1Generator
 import com.niefigger.hub.generator.warp.WarpPresets
 import org.json.JSONArray
 import org.json.JSONObject

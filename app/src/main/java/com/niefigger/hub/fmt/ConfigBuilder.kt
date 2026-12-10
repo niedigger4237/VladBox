@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsPresets
 import com.niefigger.hub.util.logging.Logs
 
 import android.widget.Toast

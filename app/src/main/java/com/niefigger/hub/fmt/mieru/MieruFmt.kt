@@ -18,7 +18,7 @@
 
 package com.niefigger.hub.fmt.mieru
 
-import com.niefigger.hub.fmt.requireSingleShareParameters
+import com.niefigger.hub.protocol.link.requireSingleShareParameters
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull

@@ -3,8 +3,8 @@ package com.niefigger.hub.fmt.naive
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
-import com.niefigger.hub.fmt.requireSingleShareParameters
-import com.niefigger.hub.fmt.shareNonNegativeInt
+import com.niefigger.hub.protocol.link.requireSingleShareParameters
+import com.niefigger.hub.protocol.link.shareNonNegativeInt
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 fun parseNaive(link: String): NaiveBean {

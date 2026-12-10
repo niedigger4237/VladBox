@@ -1737,7 +1737,7 @@ def verify_config_builder_entry(sources):
     rules_policy = rules_policy.replace("import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\n", "import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\nimport com.niefigger.hub.SingBoxOptions.RouteOptions\nimport com.niefigger.hub.SingBoxOptions.RuleSet\n", 1)
     marker = "    fun effective(rules: List<Rule>, remoteAvailable: Boolean, bootstrapAvailable: Boolean = false): List<Rule> =\n"
     rules_policy = rules_policy.replace(marker, "    /** Register only active DNS assets before appending the ordered explicit rules. */\n    fun appendTo(\n        dns: DNSOptions, route: RouteOptions, json: String, remoteAvailable: Boolean,\n        bootstrapAvailable: Boolean, registerRuleSets: (List<String>, MutableList<RuleSet>) -> Unit,\n        onPaused: (String, Pause) -> Unit,\n    ) {\n        val managedRules = decode(json)\n        val plan = plan(managedRules, remoteAvailable, bootstrapAvailable)\n        plan.paused.forEach { (id, reason) -> onPaused(id, reason) }\n        val dnsRuleSets = plan.active.flatMap { assetRuleSets(it) }.distinct()\n        val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }\n        if (missingTags.isNotEmpty()) {\n            val additions = mutableListOf<RuleSet>()\n            registerRuleSets(missingTags, additions)\n            route.rule_set = route.rule_set + additions\n        }\n        dns.rules.addAll(options(plan))\n    }\n\n" + marker, 1)
-    if sources.get(rules_path) != rules_policy:
+    if sources.get(rules_path) != apply_parent_moves(rules_policy, rules_path):
         raise SystemExit("Explicit DNS rule assembly differs from reviewed extraction")
     # 12.7d6: move only the final FakeIP and forced Direct rule block.
     begin = expected.index("            // FakeDNS obj\n")
@@ -1833,7 +1833,7 @@ def verify_config_builder_entry(sources):
     expected = expected.replace("import com.niefigger.hub.utils.Util\n", "", 1)
     expected = apply_logging_infra_c3(expected, "fmt/ConfigBuilder.kt")
     expected = apply_network_explicit_d1(expected, "fmt/ConfigBuilder.kt")
-    if sources.get(path) != expected:
+    if sources.get(path) != apply_parent_moves(expected, path):
         raise SystemExit("ConfigBuilder entry changed without reviewed extraction")
     print("ConfigBuilder entry verified: reviewed selector allocation, chain validation, protocol dispatch, chain resolution, hop tag, traffic recording and global DNS strategy, server assembly, bootstrap domains, explicit DNS rule assembly final FakeIP/Direct rules typed route conditions route-derived DNS effective route compilation ROOT TUN SRS finalization built-in route actions post-merge validation and managed serialization extractions; remaining generator unchanged")
 

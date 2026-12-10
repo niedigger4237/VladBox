@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsTargetCatalog
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions

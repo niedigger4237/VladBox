@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 import com.niefigger.hub.database.DataStore
 

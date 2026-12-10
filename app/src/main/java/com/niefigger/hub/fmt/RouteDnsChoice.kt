@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsTargetCatalog
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 

@@ -39,7 +39,7 @@ kotlin {
             kotlin.include("com/niefigger/hub/Constants.kt")
             kotlin.include("com/niefigger/hub/fmt/DnsRuleStrategy.kt")
             kotlin.include("com/niefigger/hub/fmt/ModernDnsValidation.kt")
-            kotlin.include("com/niefigger/hub/fmt/DnsTargetCatalog.kt")
+            kotlin.include("com/niefigger/hub/config/dns/DnsTargetCatalog.kt")
             kotlin.include("com/niefigger/hub/fmt/LogicalRulePolicy.kt")
             kotlin.include("com/niefigger/hub/fmt/ProfileJsonNames.kt")
             // Route ordering and standalone condition policies.

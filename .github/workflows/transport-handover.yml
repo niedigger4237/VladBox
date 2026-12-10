@@ -530,6 +530,13 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/qr/QrRoundTripFixture.kt
       - app/src/test/java/com/niefigger/hub/ui/qr/QrScanSessionTest.kt
       - app/src/test/java/com/niefigger/hub/ui/qr/ShareQrCodecTest.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsPresets.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsTargetCatalog.kt
+      - app/src/main/java/com/niefigger/hub/fmt/RouteDnsChoice.kt
+      - app/src/main/java/com/niefigger/hub/protocol/link/ShareParameterValidation.kt
+      - app/src/main/java/com/niefigger/hub/protocol/quic/QuicI1Generator.kt
+      - app/src/main/java/com/niefigger/hub/generator/proton/ProtonPresets.kt
+      - app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

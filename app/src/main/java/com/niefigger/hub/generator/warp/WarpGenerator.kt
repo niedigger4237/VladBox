@@ -1,7 +1,7 @@
 package com.niefigger.hub.generator.warp
 
 import android.content.Context
-import com.niefigger.hub.generator.common.QuicI1Generator
+import com.niefigger.hub.protocol.quic.QuicI1Generator
 
 /** Stateless configuration rendering; account and seed are owned by the caller. */
 internal class WarpGenerator(context: Context) {

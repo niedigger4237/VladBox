@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 /** Shared labels independent of the reflective DNS rule codec. */
 internal object DnsTargetCatalog {
