@@ -2,7 +2,7 @@ package com.niefigger.hub.ui
 
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
-import com.niefigger.hub.utils.SendLog
+import com.niefigger.hub.util.diagnostics.SendLog
 
 class BlankActivity : AppCompatActivity() {
 

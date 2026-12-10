@@ -11,6 +11,7 @@ TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
     MAIN + "utils/WebViewUtil.kt": (MAIN + "util/android/WebViewUtil.kt", ("WebViewUtil",)),
+    MAIN + "utils/SendLog.kt": (MAIN + "util/diagnostics/SendLog.kt", ("SendLog",)),
     MAIN + "utils/Commandline.kt": (MAIN + "util/process/Commandline.kt", ("Commandline",)),
     MAIN + "utils/Subnet.kt": (MAIN + "util/network/Subnet.kt", ("Subnet",)),
     MAIN + "utils/CrashRebirthPolicy.kt": (

@@ -33,7 +33,7 @@ import com.niefigger.hub.util.documents.ensureExportExtension
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import libcore.Libcore
-import com.niefigger.hub.utils.SendLog
+import com.niefigger.hub.util.diagnostics.SendLog
 
 class LogcatFragment : ToolbarFragment() {
     private val logs = mutableStateOf("")

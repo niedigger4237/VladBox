@@ -5285,9 +5285,11 @@ def verify_diagnostic_redactor_layout(sources):
         expected = apply_logging_root_b2(expected, path.removeprefix(SOURCE))
         expected = apply_logging_service_c1(expected, path.removeprefix(SOURCE))
         expected = apply_logging_util_c4(expected, path.removeprefix(SOURCE))
-        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
+        destination = layout_path(path)
+        if sources.get(destination) != apply_utils_caller(expected, path) or "- " + destination not in workflow:
             raise SystemExit("Diagnostic redactor caller changed beyond relocation: " + path)
     allowed = (set(consumers) - {SOURCE + "ktx/Logs.kt"}) | {SOURCE + "util/logging/Logs.kt"} | {"app/src/main/java/com/niefigger/hub/util/logging/LogRedactor.kt", "app/src/test/java/com/niefigger/hub/util/logging/LogRedactorTest.kt"}
+    allowed = {layout_path(path) for path in allowed}
     unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
         if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro")):

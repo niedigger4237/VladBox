@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.diagnostics
 
 import android.content.Context
 import android.content.Intent

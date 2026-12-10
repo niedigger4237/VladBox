@@ -1585,3 +1585,7 @@ The user's successful in-place upgrade and backup restoration covered Preview `a
 The final Architecture audit [48492572058](https://github.com/niedigger4237/VladBox/actions/runs/48492572058) passed at `fdd45354`. Continue with source-only utilities while the signed device checkpoint is pending. `WebViewUtil` has one in-tree caller, `WebviewFragment`, with no XML, reflection, or stored name references. Move the utility to `util/android` and verify both its exact implementation and the caller import against the historical source. The fragment class, client callbacks, error logging and request response behavior retain their existing implementations.
 
 The standalone namespace-rebrand audit reports a `PublicDatabase.kt` builder mismatch on both this change and the clean `fdd45354` checkout. Its branch-specific snapshot predates the architecture refactor. The architecture audit, signed-layout contract audit and all eight Room schema comparisons pass. The WebView move has no database diff.
+
+### 14.17 Assign log export to diagnostics
+
+Architecture 48499106213, Transport 48499106195 and NF-Core 48499106431 passed at `4a169cbf`. LogcatFragment and BlankActivity are the only source consumers of `SendLog`. Move the log export utility to `util/diagnostics` and update their imports. The exact historical redaction comparisons follow the new path. App-UID filtering, redaction stream handling, filename, FileProvider authority and Activity names retain their checkpoint implementations.

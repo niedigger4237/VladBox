@@ -951,7 +951,7 @@ def verify_utility_identity():
                  "ktx/Kryos.kt", "ktx/ParcelableCompat.kt"):
         require(read(root + path) == rename_utilities(git("show", previous + ":" + root + path)),
                 "Diagnostics or serialization policy changed: " + path)
-    require('"niefigger.log"' in read(root + "utils/SendLog.kt"), "Log file path changed")
+    require('"niefigger.log"' in read(root + "util/diagnostics/SendLog.kt"), "Log file path changed")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                     "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
         if path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".yml", ".yaml", ".sh")):
