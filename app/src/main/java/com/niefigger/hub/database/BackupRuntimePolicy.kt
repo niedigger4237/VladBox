@@ -3,7 +3,7 @@ package com.niefigger.hub.database
 import com.niefigger.hub.Key
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.preference.KeyValuePair
-import com.niefigger.hub.group.SubscriptionRefreshLease
+import com.niefigger.hub.subscription.refresh.SubscriptionRefreshLease
 import java.io.File
 import java.util.UUID
 

@@ -1,4 +1,4 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.subscription.refresh
 
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean

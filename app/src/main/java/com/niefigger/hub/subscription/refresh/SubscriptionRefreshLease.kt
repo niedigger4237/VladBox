@@ -1,4 +1,4 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.subscription.refresh
 
 import java.io.Closeable
 import java.io.File

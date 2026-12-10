@@ -1,4 +1,4 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.subscription.schedule
 
 /** WorkManager uses minutes for periodic work and seconds for the first delay.
  * Evaluate each subscription against its own interval, using Long arithmetic. */

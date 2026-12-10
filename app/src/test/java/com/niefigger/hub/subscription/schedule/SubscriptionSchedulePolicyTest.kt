@@ -1,9 +1,9 @@
-package com.niefigger.hub.group
+package com.niefigger.hub.subscription.schedule
 
 import org.junit.Assert.*
 import org.junit.Test
-import com.niefigger.hub.group.SubscriptionSchedulePolicy.Entry
-import com.niefigger.hub.group.SubscriptionSchedulePolicy.Schedule
+import com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy.Entry
+import com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy.Schedule
 
 class SubscriptionSchedulePolicyTest {
     @Test fun firstUpdateAndOverdueRunWithoutInitialDelay() {

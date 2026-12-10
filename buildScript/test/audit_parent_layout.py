@@ -62,6 +62,54 @@ MOVES = {
     MAIN + "group/SubscriptionAcquisition.kt": (
         MAIN + "subscription/http/SubscriptionAcquisition.kt", ("SubscriptionAcquisition",),
     ),
+    MAIN + "group/SubscriptionDependencyPolicy.kt": (
+        MAIN + "subscription/refresh/SubscriptionDependencyPolicy.kt", ("SubscriptionDependencyPolicy",),
+    ),
+    TEST + "group/SubscriptionDependencyPolicyTest.kt": (
+        TEST + "subscription/refresh/SubscriptionDependencyPolicyTest.kt", ("SubscriptionDependencyPolicyTest",),
+    ),
+    MAIN + "group/SubscriptionPreparation.kt": (
+        MAIN + "subscription/refresh/SubscriptionPreparation.kt", ("SubscriptionPreparation",),
+    ),
+    TEST + "group/SubscriptionPreparationTest.kt": (
+        TEST + "subscription/refresh/SubscriptionPreparationTest.kt", ("SubscriptionPreparationTest",),
+    ),
+    MAIN + "group/SubscriptionRefreshAdmission.kt": (
+        MAIN + "subscription/refresh/SubscriptionRefreshAdmission.kt", ("SubscriptionRefreshAdmission",),
+    ),
+    TEST + "group/SubscriptionRefreshAdmissionTest.kt": (
+        TEST + "subscription/refresh/SubscriptionRefreshAdmissionTest.kt", ("SubscriptionRefreshAdmissionTest",),
+    ),
+    MAIN + "group/SubscriptionRefreshLease.kt": (
+        MAIN + "subscription/refresh/SubscriptionRefreshLease.kt", ("SubscriptionRefreshLease",),
+    ),
+    TEST + "group/SubscriptionRefreshLeaseTest.kt": (
+        TEST + "subscription/refresh/SubscriptionRefreshLeaseTest.kt", ("SubscriptionRefreshLeaseTest",),
+    ),
+    MAIN + "group/SubscriptionRefreshMutation.kt": (
+        MAIN + "subscription/refresh/SubscriptionRefreshMutation.kt", ("SubscriptionRefreshMutation",),
+    ),
+    TEST + "group/SubscriptionRefreshMutationTest.kt": (
+        TEST + "subscription/refresh/SubscriptionRefreshMutationTest.kt", ("SubscriptionRefreshMutationTest",),
+    ),
+    MAIN + "group/SubscriptionRefreshPolicy.kt": (
+        MAIN + "subscription/refresh/SubscriptionRefreshPolicy.kt", ("SubscriptionRefreshPolicy",),
+    ),
+    TEST + "group/SubscriptionRefreshPolicyTest.kt": (
+        TEST + "subscription/refresh/SubscriptionRefreshPolicyTest.kt", ("SubscriptionRefreshPolicyTest",),
+    ),
+    MAIN + "group/SubscriptionRemovalValidation.kt": (
+        MAIN + "subscription/refresh/SubscriptionRemovalValidation.kt", ("SubscriptionRemovalValidation",),
+    ),
+    TEST + "group/SubscriptionRemovalValidationTest.kt": (
+        TEST + "subscription/refresh/SubscriptionRemovalValidationTest.kt", ("SubscriptionRemovalValidationTest",),
+    ),
+    MAIN + "group/SubscriptionSchedulePolicy.kt": (
+        MAIN + "subscription/schedule/SubscriptionSchedulePolicy.kt", ("SubscriptionSchedulePolicy",),
+    ),
+    TEST + "group/SubscriptionSchedulePolicyTest.kt": (
+        TEST + "subscription/schedule/SubscriptionSchedulePolicyTest.kt", ("SubscriptionSchedulePolicyTest",),
+    ),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
@@ -79,6 +127,15 @@ IMPLICIT_CALLERS = {
         "com.niefigger.hub.subscription.parse.SubscriptionClashParser",
         "com.niefigger.hub.subscription.parse.SubscriptionFormatParser",
         "com.niefigger.hub.subscription.parse.SubscriptionJsonParser",
+        "com.niefigger.hub.subscription.refresh.SubscriptionPreparation",
+        "com.niefigger.hub.subscription.refresh.SubscriptionRefreshAdmission",
+        "com.niefigger.hub.subscription.refresh.SubscriptionRefreshMutation",
+        "com.niefigger.hub.subscription.refresh.SubscriptionRefreshPolicy",
+        "com.niefigger.hub.subscription.refresh.SubscriptionRemovalValidation",
+    ),
+    MAIN + "group/GroupUpdater.kt": (
+        "com.niefigger.hub.subscription.refresh.SubscriptionRefreshLease",
+        "com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy",
     ),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")

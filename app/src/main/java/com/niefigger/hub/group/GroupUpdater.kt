@@ -1,5 +1,7 @@
 package com.niefigger.hub.group
 
+import com.niefigger.hub.subscription.refresh.SubscriptionRefreshLease
+import com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy
 import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.*
 import com.niefigger.hub.database.DataStore

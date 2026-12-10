@@ -389,16 +389,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
       - buildScript/lib/core/**
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshLease.kt
       - app/src/main/java/com/niefigger/hub/group/RawUpdater.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionPreparation.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionPreparationTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshAdmission.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshAdmissionTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionRemovalValidation.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionRemovalValidationTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionRefreshMutation.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshMutationTest.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileManager.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileConfigurationChange.kt
       - app/src/test/java/com/niefigger/hub/database/ProfileConfigurationChangeTest.kt
@@ -478,12 +469,9 @@ on:
       - app/src/test/java/com/niefigger/hub/database/BackupRuntimePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/database/RestoreTransactionTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteProfilesBackupTest.kt
-      - app/src/main/java/com/niefigger/hub/group/SubscriptionSchedulePolicy.kt
       - app/src/main/java/com/niefigger/hub/database/RouteProfileFence.kt
       - app/src/main/java/com/niefigger/hub/database/RouteSwitchJournal.kt
       - app/src/main/java/com/niefigger/hub/database/RouteSwitchTransaction.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionRefreshLeaseTest.kt
-      - app/src/test/java/com/niefigger/hub/group/SubscriptionSchedulePolicyTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteProfileFenceTest.kt
       - app/src/test/java/com/niefigger/hub/database/RouteSwitchTransactionTest.kt
       - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardConnectionPolicy.kt
@@ -538,6 +526,23 @@ on:
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionClashParserTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParserTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt
+      - app/src/main/java/com/niefigger/hub/database/ProxyRemovalGuard.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionDependencyPolicy.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionPreparation.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshAdmission.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshLease.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshMutation.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshPolicy.kt
+      - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionRemovalValidation.kt
+      - app/src/main/java/com/niefigger/hub/subscription/schedule/SubscriptionSchedulePolicy.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionDependencyPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionPreparationTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshAdmissionTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshLeaseTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshMutationTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRemovalValidationTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/schedule/SubscriptionSchedulePolicyTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

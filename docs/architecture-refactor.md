@@ -1540,3 +1540,7 @@ Continue by moving internal subscription parsers and refresh policies, the remai
 ### 14.9 Subscription I/O and parsing owners
 
 Architecture [48488675774](https://github.com/niedigger4237/VladBox/actions/runs/48488675774) passed at `c1de453a`. Move internal subscription fetch to subscription/http and Clash, JSON and format dispatch to subscription/parse with their corresponding tests. RawUpdater still exposes the existing parsing entry points. Response handling, metadata, format fallback and the three parser fixtures keep their original bodies. The exact historical import/default/Base64 and network closure checks now resolve the reviewed destinations.
+
+### 14.10 Subscription refresh and scheduling owners
+
+Architecture 48488925912, Transport 48488926053 and NF-Core 48488925855 passed at aced6060. Move the internal refresh preparation, validation, dependency checks, mutation, lease and policy to subscription/refresh, and the interval policy to subscription/schedule. Move all eight corresponding fixtures with their owners. GroupUpdater and RawUpdater keep their existing public entry points. SubscriptionUpdater keeps the current WorkManager class and unique work name, with the legacy worker mapping still verified in Architecture CI. The backup path keeps using the same lease implementation and lock file. The isolated JVM suite tracks the relocated lease and scheduling fixtures.

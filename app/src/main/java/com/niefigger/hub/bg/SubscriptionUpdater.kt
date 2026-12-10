@@ -11,7 +11,7 @@ import androidx.work.multiprocess.RemoteWorkManager
 import com.niefigger.hub.R
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.group.GroupUpdater
-import com.niefigger.hub.group.SubscriptionSchedulePolicy
+import com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.coroutineContext
 import com.niefigger.hub.util.logging.Logs

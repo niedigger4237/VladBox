@@ -1,6 +1,6 @@
 package com.niefigger.hub.database
 
-import com.niefigger.hub.group.SubscriptionDependencyPolicy
+import com.niefigger.hub.subscription.refresh.SubscriptionDependencyPolicy
 
 /** Called under RouteProfiles.withDependencyFence before destructive writes. */
 internal object ProxyRemovalGuard {

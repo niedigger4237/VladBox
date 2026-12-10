@@ -2062,7 +2062,8 @@ def verify_subscription_storage_entry(sources):
             end = expected.index("\n        val duplicate = prepared.duplicates", begin)
             original = expected[begin:end]
             preparation = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\nimport com.niefigger.hub.fmt.AbstractBean\n\n/** Prepare parsed profiles before acquiring the persistence fences. */\ninternal object SubscriptionPreparation {\n    suspend fun prepare(\n        proxies: List<AbstractBean>,\n        proxyGroup: ProxyGroup,\n        subscription: SubscriptionBean,\n        forceResolve: suspend (List<AbstractBean>, Long?) -> Unit,\n    ): SubscriptionRefreshPolicy.Prepared {\n" + original.replace("val prepared = SubscriptionRefreshPolicy.prepare", "return SubscriptionRefreshPolicy.prepare", 1) + "\n    }\n}\n"
-            if sources.get(SOURCE + "group/SubscriptionPreparation.kt") != preparation:
+            policy_path = SOURCE + "group/SubscriptionPreparation.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(preparation, policy_path):
                 raise SystemExit("Subscription preparation differs from reviewed extraction")
             expected = expected[:begin] + "        val prepared = SubscriptionPreparation.prepare(proxies, proxyGroup, subscription) { profiles, groupId ->\n            forceResolve(profiles, groupId)\n        }" + expected[end:]
             # 12.8d1: keep the DB read and cancellation checkpoint inside the original transaction.
@@ -2073,7 +2074,8 @@ def verify_subscription_storage_entry(sources):
             moved = moved.replace("ProcessRuntimeState.serviceState.connected", "isConnected()", 1)
             moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
             admission = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.SubscriptionBean\n\n/** Validate the freshly read subscription inside the caller's existing transaction. */\ninternal object SubscriptionRefreshAdmission {\n    fun requireCurrent(\n        freshGroup: ProxyGroup?,\n        subscription: SubscriptionBean,\n        link: String,\n        byUser: Boolean,\n        isConnected: () -> Boolean,\n    ): Pair<ProxyGroup, SubscriptionBean> {\n" + moved + "\n        return current to settings\n    }\n}\n"
-            if sources.get(SOURCE + "group/SubscriptionRefreshAdmission.kt") != admission:
+            policy_path = SOURCE + "group/SubscriptionRefreshAdmission.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(admission, policy_path):
                 raise SystemExit("Subscription refresh admission differs from reviewed extraction")
             expected = expected[:begin] + "            val (current, settings) = SubscriptionRefreshAdmission.requireCurrent(\n                HubDatabase.groupDao.getById(proxyGroup.id), subscription, link, byUser\n            ) { ProcessRuntimeState.serviceState.connected }" + expected[end:]
             # 12.8d2: retain lazy snapshots and dependency validation before the first write.
@@ -2087,7 +2089,8 @@ def verify_subscription_storage_entry(sources):
             moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
             moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
             removal = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.database.RuleEntity\n\n/** Validate removals before mutations, using snapshots read under the caller's fences. */\ninternal object SubscriptionRemovalValidation {\n    fun requireSafe(\n        removed: List<ProxyEntity>,\n        readRouteRules: () -> List<Pair<String, RuleEntity>>,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ) {\n" + moved + "\n    }\n}\n"
-            if sources.get(SOURCE + "group/SubscriptionRemovalValidation.kt") != removal:
+            policy_path = SOURCE + "group/SubscriptionRemovalValidation.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(removal, policy_path):
                 raise SystemExit("Subscription removal validation differs from reviewed extraction")
             expected = expected[:begin] + "            SubscriptionRemovalValidation.requireSafe(\n                plan.removed,\n                readRouteRules = {\n                    val routes = RouteProfiles.backupSnapshot()\n                    routes.profiles.flatMap { snapshot ->\n                        snapshot.rules.map { snapshot.name to it }\n                    }\n                },\n                readProfiles = { HubDatabase.proxyDao.getAll() },\n                readGroups = { HubDatabase.groupDao.allGroups() },\n            )" + expected[end:]
             # 12.8d3: keep one report per refresh and the same mutation sequence under Room.
@@ -2105,7 +2108,8 @@ def verify_subscription_storage_entry(sources):
             moved = "\n".join(line[4:] if line.startswith("    ") else line for line in moved.split("\n"))
             fields = "\n".join(line[4:] if line.startswith("    ") else line for line in fields.split("\n"))
             mutation = "package com.niefigger.hub.group\n\nimport com.niefigger.hub.database.ProxyEntity\nimport com.niefigger.hub.database.ProxyGroup\n\n/** Apply an admitted refresh plan inside the caller's existing Room transaction.\n * One accumulator per refresh; the caller publishes results only after commit.\n */\ninternal class SubscriptionRefreshMutation {\n" + fields + "\n\n    fun apply(\n        proxyGroup: ProxyGroup,\n        plan: SubscriptionRefreshPolicy.Plan,\n        localChains: List<ProxyEntity>,\n        addProxy: (ProxyEntity) -> Long,\n        updateProxy: (List<ProxyEntity>) -> Unit,\n        deleteProxy: (List<ProxyEntity>) -> Unit,\n        countByGroup: (Long) -> Long,\n    ) {\n" + moved + "\n    }\n}\n"
-            if sources.get(SOURCE + "group/SubscriptionRefreshMutation.kt") != mutation:
+            policy_path = SOURCE + "group/SubscriptionRefreshMutation.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(mutation, policy_path):
                 raise SystemExit("Subscription refresh mutation differs from reviewed extraction")
             expected = expected[:begin] + "            mutation.apply(proxyGroup, plan, localChains,\n                addProxy = { HubDatabase.proxyDao.addProxy(it) },\n                updateProxy = { HubDatabase.proxyDao.updateProxy(it) },\n                deleteProxy = { HubDatabase.proxyDao.deleteProxy(it) },\n                countByGroup = { HubDatabase.proxyDao.countByGroup(it) },\n            )" + expected[end:]
             expected = expected[:fields_begin] + "        val mutation = SubscriptionRefreshMutation()" + expected[fields_end:]
@@ -2290,7 +2294,7 @@ def verify_subscription_storage_entry(sources):
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
+        if sources.get(layout_path(path)) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
@@ -2453,7 +2457,7 @@ def verify_backup_storage_checkpoint(sources):
     )
     for path in paths:
         expected = apply_logging_final_d5(git("show", ref + ":" + path), path.removeprefix(SOURCE))
-        if sources.get(path) != expected:
+        if sources.get(path) != apply_parent_moves(expected, path):
             raise SystemExit("Backup storage boundary changed without review: " + path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in paths + (
