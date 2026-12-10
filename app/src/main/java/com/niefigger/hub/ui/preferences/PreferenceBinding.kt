@@ -1,4 +1,4 @@
-package com.niefigger.hub.proxy
+package com.niefigger.hub.ui.preferences
 
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat

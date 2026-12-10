@@ -1617,3 +1617,7 @@ Architecture [48526716959](https://github.com/niedigger4237/VladBox/actions/runs
 ### 14.22 Retire the legacy utils parent
 
 Architecture 48527127765, Transport 48527127376 and NF-Core 48527127430 passed at `ace91cd5`. Move the four remaining compatibility utilities to the canonical `util` parent. `JavaUtil` and `Util` retain their shared Gson and JSON behavior, `KotlinUtil` retains its JVM method names and extension implementations, and `V2RayNgCompat` retains its legacy input defaults and algorithms. The source move changes their internal JVM package names. The inventory found source call sites with explicit imports and no stored or platform class-name references. All 35 caller changes are import updates. The parent audit now rejects any reintroduced production or build reference to the old utility package.
+
+### 14.23 Own profile preference binding in the UI
+
+Architecture 48527681066, Transport 48527681106 and NF-Core 48527681050 passed at `bbcd6dc6`. Move PreferenceBinding, its Type constants and PreferenceBindingManager from `proxy` to `ui/preferences`. Eight profile editors follow the new owner through explicit imports and qualified references. Field keys, coercions, save/apply callbacks and public Android activity identities match their checkpoints.

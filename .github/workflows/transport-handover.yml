@@ -117,6 +117,7 @@ on:
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
+      - app/src/main/java/com/niefigger/hub/ui/preferences/PreferenceBindingManager.kt
       - app/src/main/java/com/niefigger/hub/util/Util.kt
       - app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt
       - app/src/main/java/com/niefigger/hub/fmt/ssh/SSHFmt.kt
@@ -364,7 +365,7 @@ on:
       - app/src/main/java/com/niefigger/hub/util/android/WebViewUtil.kt
       - app/src/main/java/com/niefigger/hub/ui/WebviewFragment.kt
       - app/src/main/java/com/niefigger/hub/plugin/PluginManager.kt
-      - app/src/main/java/com/niefigger/hub/proxy/PreferenceBinding.kt
+      - app/src/main/java/com/niefigger/hub/ui/preferences/PreferenceBinding.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/ProxyInstance.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/RootTrafficLooper.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/TestInstance.kt

@@ -6,9 +6,9 @@ import android.os.Bundle
 import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.R
 import com.niefigger.hub.ui.profile.ProfileSettingsActivity
-import com.niefigger.hub.proxy.PreferenceBinding
-import com.niefigger.hub.proxy.PreferenceBindingManager
-import com.niefigger.hub.proxy.Type
+import com.niefigger.hub.ui.preferences.PreferenceBinding
+import com.niefigger.hub.ui.preferences.PreferenceBindingManager
+import com.niefigger.hub.ui.preferences.Type
 
 class ShadowTLSSettingsActivity : ProfileSettingsActivity<ShadowTLSBean>() {
 

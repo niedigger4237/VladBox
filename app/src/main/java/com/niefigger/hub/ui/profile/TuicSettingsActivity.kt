@@ -9,17 +9,17 @@ import com.niefigger.hub.util.serialization.applyDefaultValues
 
 class TuicSettingsActivity : ProfileSettingsActivity<TuicBean>() {
 
-    private val extra = com.niefigger.hub.proxy.PreferenceBindingManager()
-    private val tuicHeartbeat = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicHeartbeat"))
-    private val tuicNetwork = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicNetwork"))
-    private val tuicIdleTimeout = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicIdleTimeout"))
-    private val tuicKeepAlive = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicKeepAlive"))
-    private val tuicStreamWindow = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicStreamWindow"))
-    private val tuicConnectionWindow = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicConnectionWindow"))
-    private val tuicMaxStreams = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicMaxStreams"))
-    private val tuicInitialPacket = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "tuicInitialPacket"))
-    private val tuicUdpOverStream = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Bool, "tuicUdpOverStream"))
-    private val tuicDisablePathMtu = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Bool, "tuicDisablePathMtu"))
+    private val extra = com.niefigger.hub.ui.preferences.PreferenceBindingManager()
+    private val tuicHeartbeat = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicHeartbeat"))
+    private val tuicNetwork = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicNetwork"))
+    private val tuicIdleTimeout = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicIdleTimeout"))
+    private val tuicKeepAlive = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicKeepAlive"))
+    private val tuicStreamWindow = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicStreamWindow"))
+    private val tuicConnectionWindow = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicConnectionWindow"))
+    private val tuicMaxStreams = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicMaxStreams"))
+    private val tuicInitialPacket = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "tuicInitialPacket"))
+    private val tuicUdpOverStream = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Bool, "tuicUdpOverStream"))
+    private val tuicDisablePathMtu = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Bool, "tuicDisablePathMtu"))
 
     override fun createEntity() = TuicBean().applyDefaultValues()
 

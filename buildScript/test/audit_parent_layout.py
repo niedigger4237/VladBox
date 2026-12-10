@@ -10,6 +10,12 @@ MAIN = "app/src/main/java/com/niefigger/hub/"
 TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
+    MAIN + "proxy/PreferenceBinding.kt": (
+        MAIN + "ui/preferences/PreferenceBinding.kt", ("PreferenceBinding", "Type"),
+    ),
+    MAIN + "proxy/PreferenceBindingManager.kt": (
+        MAIN + "ui/preferences/PreferenceBindingManager.kt", ("PreferenceBindingManager",),
+    ),
     MAIN + "utils/JavaUtil.java": (MAIN + "util/JavaUtil.java", ("JavaUtil",)),
     MAIN + "utils/KotlinUtil.kt": (
         MAIN + "util/KotlinUtil.kt",

@@ -8,14 +8,14 @@ import com.niefigger.hub.fmt.ssh.SSHBean
 
 class SSHSettingsActivity : ProfileSettingsActivity<SSHBean>() {
 
-    private val extra = com.niefigger.hub.proxy.PreferenceBindingManager()
-    private val privateKeyPath = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "privateKeyPath"))
-    private val outboundDialer = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "outboundDialer"))
-    private val hostKeyAlgorithms = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "hostKeyAlgorithms"))
-    private val clientVersion = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "clientVersion"))
-    private val cipherAlgorithms = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "cipherAlgorithms"))
-    private val macAlgorithms = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "macAlgorithms"))
-    private val kexAlgorithms = extra.add(com.niefigger.hub.proxy.PreferenceBinding(com.niefigger.hub.proxy.Type.Text, "kexAlgorithms"))
+    private val extra = com.niefigger.hub.ui.preferences.PreferenceBindingManager()
+    private val privateKeyPath = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "privateKeyPath"))
+    private val outboundDialer = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "outboundDialer"))
+    private val hostKeyAlgorithms = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "hostKeyAlgorithms"))
+    private val clientVersion = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "clientVersion"))
+    private val cipherAlgorithms = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "cipherAlgorithms"))
+    private val macAlgorithms = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "macAlgorithms"))
+    private val kexAlgorithms = extra.add(com.niefigger.hub.ui.preferences.PreferenceBinding(com.niefigger.hub.ui.preferences.Type.Text, "kexAlgorithms"))
     override fun createEntity() = SSHBean()
 
     override fun SSHBean.init() {

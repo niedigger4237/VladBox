@@ -5,9 +5,9 @@ import androidx.preference.PreferenceFragmentCompat
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.R
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import com.niefigger.hub.proxy.PreferenceBinding
-import com.niefigger.hub.proxy.PreferenceBindingManager
-import com.niefigger.hub.proxy.Type
+import com.niefigger.hub.ui.preferences.PreferenceBinding
+import com.niefigger.hub.ui.preferences.PreferenceBindingManager
+import com.niefigger.hub.ui.preferences.Type
 
 class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
 

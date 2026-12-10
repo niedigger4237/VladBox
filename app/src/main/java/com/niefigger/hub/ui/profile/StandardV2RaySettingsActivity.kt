@@ -11,9 +11,9 @@ import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
-import com.niefigger.hub.proxy.PreferenceBinding
-import com.niefigger.hub.proxy.PreferenceBindingManager
-import com.niefigger.hub.proxy.Type
+import com.niefigger.hub.ui.preferences.PreferenceBinding
+import com.niefigger.hub.ui.preferences.PreferenceBindingManager
+import com.niefigger.hub.ui.preferences.Type
 import com.niefigger.hub.ui.SimpleMenuPreference
 
 abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV2RayBean>() {
