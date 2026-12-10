@@ -1,6 +1,6 @@
 package com.niefigger.hub.util.encoding
 
-import com.niefigger.hub.utils.V2RayNgCompat
+import com.niefigger.hub.util.V2RayNgCompat
 import java.net.URLEncoder
 
 fun String.pathSafe(): String {

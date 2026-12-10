@@ -41,7 +41,7 @@ import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 import org.json.JSONObject
 
 class AboutFragment : ToolbarFragment(R.layout.layout_about) {

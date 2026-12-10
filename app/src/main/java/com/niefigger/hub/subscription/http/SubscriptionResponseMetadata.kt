@@ -2,7 +2,7 @@ package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 
 /** Apply HTTP metadata after parsing, reading optional headers only when needed. */
 internal object SubscriptionResponseMetadata {

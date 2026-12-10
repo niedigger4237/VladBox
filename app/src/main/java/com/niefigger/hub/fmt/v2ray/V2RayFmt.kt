@@ -12,8 +12,8 @@ import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.SingBoxOptions.*
-import com.niefigger.hub.utils.V2RayNgCompat
-import com.niefigger.hub.utils.listByLineOrComma
+import com.niefigger.hub.util.V2RayNgCompat
+import com.niefigger.hub.util.listByLineOrComma
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.json.JSONObject

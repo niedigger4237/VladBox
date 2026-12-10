@@ -8,7 +8,7 @@ import java.util.Set;
 
 import kotlin.collections.CollectionsKt;
 import kotlin.collections.SetsKt;
-import com.niefigger.hub.utils.JavaUtil;
+import com.niefigger.hub.util.JavaUtil;
 
 public class GsonConverters {
 

@@ -4,7 +4,7 @@ package com.niefigger.hub.util.network
 
 import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.utils.V2RayNgCompat
+import com.niefigger.hub.util.V2RayNgCompat
 import okhttp3.HttpUrl
 import java.net.InetSocketAddress
 import java.net.Socket

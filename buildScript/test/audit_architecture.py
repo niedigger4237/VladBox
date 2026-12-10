@@ -1760,7 +1760,8 @@ def verify_config_builder_entry(sources):
     original = expected[begin:end].rstrip()
     moved = "\n".join(line[12:] if line.startswith("            ") else line for line in original.split("\n"))
     route_conditions = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions\nimport com.niefigger.hub.database.RuleEntity\nimport com.niefigger.hub.makeSingBoxRule\nimport com.niefigger.hub.utils.listByLineOrComma\n\n/** Populate typed traffic conditions and return the original domain match for DNS derivation. */\ninternal fun Rule_DefaultOptions.applyManagedRouteConditions(\n    rule: RuleEntity, conditions: RouteConditionValidation.Conditions,\n): List<String>? {\n" + moved + "\n    return domainList\n}\n"
-    if sources.get(SOURCE + "fmt/ManagedRouteConditions.kt") != route_conditions:
+    route_conditions_path = SOURCE + "fmt/ManagedRouteConditions.kt"
+    if sources.get(route_conditions_path) != apply_parent_moves(route_conditions, route_conditions_path):
         raise SystemExit("Typed route conditions differ from reviewed extraction")
     expected = expected[:begin] + "                val domainList = applyManagedRouteConditions(rule, conditions)\n" + expected[end:]
     expected = expected.replace("import com.niefigger.hub.utils.listByLineOrComma\n", "", 1)
@@ -1809,7 +1810,8 @@ def verify_config_builder_entry(sources):
     moved = moved.replace("strategy = genDomainStrategy(true)", "strategy = resolveStrategy()", 1)
     moved = moved.replace("if (DataStore.bypassLanInCore)", "if (bypassLan())", 1)
     built_in_routes = "package com.niefigger.hub.fmt\n\nimport com.google.gson.JsonArray\nimport com.niefigger.hub.SingBoxOptions.RouteOptions\nimport com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions\nimport com.niefigger.hub.utils.JavaUtil.gson\n\n/** Prepend managed route actions, append built-in tail, and capture only the DNS hijack prefix. */\ninternal fun appendManagedBuiltInRoutes(\n    route: RouteOptions, entryInbounds: List<String>, hijack: DnsHijackPolicy.Plan,\n    resolveDestination: () -> Boolean, resolveStrategy: () -> String, bypassLan: () -> Boolean,\n): JsonArray? {\n    var expectedDnsHijackHead: JsonArray? = null\n" + moved + "\n    return expectedDnsHijackHead\n}\n"
-    if sources.get(SOURCE + "fmt/ManagedBuiltInRoutes.kt") != built_in_routes:
+    built_in_routes_path = SOURCE + "fmt/ManagedBuiltInRoutes.kt"
+    if sources.get(built_in_routes_path) != apply_parent_moves(built_in_routes, built_in_routes_path):
         raise SystemExit("Built-in route actions differ from reviewed extraction")
     expected = expected[:begin] + "            expectedDnsHijackHead = appendManagedBuiltInRoutes(\n                route, inboundPlan.entryTags, DnsHijackPolicy.plan(DataStore.hijackDns, needSniff),\n                { DataStore.resolveDestination }, { genDomainStrategy(true) }, { DataStore.bypassLanInCore },\n            ) ?: expectedDnsHijackHead" + expected[end:]
     # 12.7f1: move post-merge validation while preserving the platform SRS fence and warning at the caller.
@@ -1831,7 +1833,8 @@ def verify_config_builder_entry(sources):
     moved = moved.replace("proxy.requireBean().customConfigJson", "profileCustomJson()", 1)
     moved = moved.replace("val json = gson.toJson(configMap)", "return gson.toJson(configMap)", 1)
     serialization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.MyOptions\nimport com.niefigger.hub.utils.JavaUtil.gson\nimport com.niefigger.hub.utils.Util\n\n/** Serialize generated options (including global Custom JSON), then apply the profile override. */\ninternal fun serializeManagedConfig(options: MyOptions, profileCustomJson: () -> String): String {\n" + moved + "\n}\n"
-    if sources.get(SOURCE + "fmt/ManagedConfigSerialization.kt") != serialization:
+    serialization_path = SOURCE + "fmt/ManagedConfigSerialization.kt"
+    if sources.get(serialization_path) != apply_parent_moves(serialization, serialization_path):
         raise SystemExit("Managed config serialization differs from reviewed extraction")
     expected = expected[:begin] + "        val json = serializeManagedConfig(it) { proxy.requireBean().customConfigJson }" + expected[begin + len(original):]
     expected = expected.replace("import com.niefigger.hub.utils.JavaUtil.gson\n", "", 1)
@@ -2363,7 +2366,7 @@ def verify_kryo_helper_layout(sources):
     expected_converter = git("show", checkpoint + ":" + converter).replace(
         "import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;", 1)
     expected_converter = apply_logging_java_import(expected_converter, converter)
-    if sources.get(converter) != expected_converter:
+    if sources.get(converter) != apply_parent_moves(expected_converter, converter):
         raise SystemExit("Kryo Java converter changed beyond reviewed facade import")
     # The two other marshall/unmarshall matches are Android Parcel members.
     parcel_members = {SOURCE + "database/BackupImportPlan.kt", SOURCE + "ui/BackupFragment.kt"}
@@ -4665,7 +4668,7 @@ def verify_network_java_callers(sources):
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in callers:
         expected = apply_network_java_import(git("show", checkpoint + ":" + path), path)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(path) != apply_parent_moves(expected, path) or "- " + path not in workflow:
             raise SystemExit("Network Java caller or trigger changed beyond reviewed import: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./]NetsKt\b")
     unexpected = []
@@ -4823,7 +4826,7 @@ def verify_network_helper_layout(sources):
     new = SOURCE + "util/network/Nets.kt"
     expected = git("show", checkpoint + ":" + old).replace(
         "package " + PREFIX + ".ktx\n", "package " + PREFIX + ".util.network\n", 1)
-    if sources.get(new) != expected or (ROOT / old).exists():
+    if sources.get(new) != apply_parent_moves(expected, new) or (ROOT / old).exists():
         raise SystemExit("Network helper implementation changed beyond package relocation or legacy facade remains")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if "- " + new not in workflow or "- " + old in workflow:
@@ -4888,8 +4891,9 @@ def report_network_helper_consumers():
             elif path in java:
                 if set(counts) != java[path] or "import " + PREFIX + ".util.network.NetsKt;" not in value:
                     unexpected.append(path + ": reviewed Java facade or symbols differ")
-            elif path == unrelated:
-                if counts != {"isIpAddress": 1} or value != git("show", "4e3d49e07ca1a02aa10a6fa342d00eaac4db7a15:" + path):
+            elif path == layout_path(unrelated):
+                baseline = git("show", "4e3d49e07ca1a02aa10a6fa342d00eaac4db7a15:" + unrelated)
+                if counts != {"isIpAddress": 1} or value != apply_parent_moves(baseline, unrelated):
                     unexpected.append(path + ": unrelated IP member changed")
             else:
                 unexpected.append(path + ": unreviewed network helper candidate")
@@ -4898,7 +4902,7 @@ def report_network_helper_consumers():
     print("NETWORK_CANDIDATE_FILES", len(refs), "references", sum(refs.values()))
     print("NETWORK_INVENTORY_LIMITS: lexical names can include unrelated members, comments and strings; "
           "review receivers, aliases, qualified calls, JVM facade and constant usage; no semantic or external binary resolution")
-    if set(refs) != set(reviewed) | set(java) | {unrelated}:
+    if set(refs) != set(reviewed) | set(java) | {layout_path(unrelated)}:
         unexpected.append("consumer file inventory differs from reviewed 21 consumers plus unrelated member")
     if unexpected:
         raise SystemExit("Network helper closure fence: " + "; ".join(unexpected))
@@ -4933,7 +4937,7 @@ def verify_format_base64_layout(sources):
     remaining, owner = extract_format_base64(git("show", checkpoint + ":" + old))
     remaining, _ = extract_format_defaults(remaining)
     remaining, _ = extract_format_json(remaining)
-    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != owner:
+    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != apply_parent_moves(owner, new):
         raise SystemExit("Base64 extraction changed reviewed helper or remaining Formats source")
     relative = caller.removeprefix(SOURCE)
     expected = apply_format_base64_caller(git("show", checkpoint + ":" + caller), relative)
@@ -5073,7 +5077,7 @@ def verify_format_json_layout(sources):
     old = SOURCE + "ktx/Formats.kt"
     new = SOURCE + "util/json/JsonExtensions.kt"
     remaining, owner = extract_format_json(git("show", checkpoint + ":" + old))
-    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != owner:
+    if sources.get(SOURCE + FORMAT_PROFILE_OWNER) != relocate_format_profile(remaining) or sources.get(new) != apply_parent_moves(owner, new):
         raise SystemExit("JSON extraction changed reviewed bodies or remaining Formats source")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for relative in FORMAT_JSON_CALLERS:
@@ -5232,11 +5236,12 @@ def verify_logging_owner_layout(sources):
     if "- " + old in workflow:
         raise SystemExit("Retired stream source trigger remains")
     for path in (new, SOURCE + "fmt/KryoConverters.java", SOURCE + "proxy/legacy/LegacyPluginBean.java", SOURCE + "utils/JavaUtil.java"):
-        if "- " + path not in workflow:
-            raise SystemExit("Missing logging regression trigger: " + path)
+        destination = layout_path(path)
+        if "- " + destination not in workflow:
+            raise SystemExit("Missing logging regression trigger: " + destination)
         if path != new:
             expected = apply_logging_java_import(git("show", checkpoint + ":" + path), path)
-            if sources.get(path) != expected:
+            if sources.get(destination) != apply_parent_moves(expected, path):
                 raise SystemExit("Java logging caller changed beyond import: " + path)
     unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():

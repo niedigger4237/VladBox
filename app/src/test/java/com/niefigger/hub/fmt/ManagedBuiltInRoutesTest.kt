@@ -3,7 +3,7 @@ package com.niefigger.hub.fmt
 import com.google.gson.JsonObject
 import com.niefigger.hub.SingBoxOptions.RouteOptions
 import com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions
-import com.niefigger.hub.utils.JavaUtil.gson
+import com.niefigger.hub.util.JavaUtil.gson
 import org.junit.Assert.*
 import org.junit.Test
 

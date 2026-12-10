@@ -1,7 +1,7 @@
 package com.niefigger.hub.util.json
 
 import com.google.gson.JsonParser
-import com.niefigger.hub.utils.JavaUtil.gson
+import com.niefigger.hub.util.JavaUtil.gson
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject

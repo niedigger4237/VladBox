@@ -117,6 +117,11 @@ on:
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
+      - app/src/main/java/com/niefigger/hub/util/Util.kt
+      - app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ssh/SSHFmt.kt
+      - app/src/main/java/com/niefigger/hub/fmt/gson/GsonConverters.java
+      - app/src/main/java/com/niefigger/hub/SingBoxOptions.java
       - app/src/main/java/com/niefigger/hub/plugin/Plugins.kt
       - app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt
       - app/src/main/java/com/niefigger/hub/net/LocalResolverImpl.kt
@@ -354,8 +359,8 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/v2ray/V2RayFmt.kt
       - app/src/main/java/com/niefigger/hub/ui/EditConfigPreference.kt
       - app/src/main/java/com/niefigger/hub/ui/VpnRequestActivity.kt
-      - app/src/main/java/com/niefigger/hub/utils/KotlinUtil.kt
-      - app/src/main/java/com/niefigger/hub/utils/V2RayNgCompat.kt
+      - app/src/main/java/com/niefigger/hub/util/KotlinUtil.kt
+      - app/src/main/java/com/niefigger/hub/util/V2RayNgCompat.kt
       - app/src/main/java/com/niefigger/hub/util/android/WebViewUtil.kt
       - app/src/main/java/com/niefigger/hub/ui/WebviewFragment.kt
       - app/src/main/java/com/niefigger/hub/plugin/PluginManager.kt
@@ -371,7 +376,7 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/root/RootCore.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootPersistentDnsCache.kt
       - app/src/main/java/com/niefigger/hub/bg/root/RootShell.kt
-      - app/src/main/java/com/niefigger/hub/utils/JavaUtil.java
+      - app/src/main/java/com/niefigger/hub/util/JavaUtil.java
       - app/src/main/java/com/niefigger/hub/util/diagnostics/SendLog.kt
       - app/src/main/java/com/niefigger/hub/ui/BlankActivity.kt
       - app/src/main/java/com/niefigger/hub/util/diagnostics/CrashHandler.kt

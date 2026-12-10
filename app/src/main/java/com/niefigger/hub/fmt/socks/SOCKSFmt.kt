@@ -5,8 +5,8 @@ import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.util.encoding.unUrlSafe
 import com.niefigger.hub.util.encoding.urlSafe
 import com.niefigger.hub.SingBoxOptions
-import com.niefigger.hub.utils.V2RayNgCompat
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.V2RayNgCompat
+import com.niefigger.hub.util.Util
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 

@@ -50,7 +50,7 @@ import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.feedback.alert
 import com.niefigger.hub.ui.feedback.tryToShow
 import kotlinx.coroutines.delay
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File

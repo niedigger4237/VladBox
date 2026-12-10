@@ -29,7 +29,7 @@ import com.niefigger.hub.util.serialization.KryosKt;
 import com.niefigger.hub.util.logging.Logs;
 import com.niefigger.hub.fmt.config.ConfigBean;
 import com.niefigger.hub.proxy.legacy.LegacyPluginBean;
-import com.niefigger.hub.utils.JavaUtil;
+import com.niefigger.hub.util.JavaUtil;
 
 public class KryoConverters {
 

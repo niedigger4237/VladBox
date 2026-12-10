@@ -38,8 +38,8 @@ import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.widget.QRCodeDialog
 import com.niefigger.hub.ui.feedback.UndoSnackbarManager
 import kotlinx.coroutines.delay
-import com.niefigger.hub.utils.Util
-import com.niefigger.hub.utils.toBytesString
+import com.niefigger.hub.util.Util
+import com.niefigger.hub.util.toBytesString
 import java.lang.NumberFormatException
 import java.util.*
 

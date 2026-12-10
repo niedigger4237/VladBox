@@ -1,8 +1,8 @@
 package com.niefigger.hub.fmt.wireguard
 
 import com.niefigger.hub.SingBoxOptions
-import com.niefigger.hub.utils.Util
-import com.niefigger.hub.utils.listByLineOrComma
+import com.niefigger.hub.util.Util
+import com.niefigger.hub.util.listByLineOrComma
 
 fun genReserved(anyStr: String): String {
     try {

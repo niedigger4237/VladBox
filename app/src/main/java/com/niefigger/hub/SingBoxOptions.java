@@ -16,7 +16,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-import com.niefigger.hub.utils.Util;
+import com.niefigger.hub.util.Util;
 
 public class SingBoxOptions {
 

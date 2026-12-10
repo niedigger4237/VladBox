@@ -3,7 +3,7 @@ package com.niefigger.hub.fmt
 import com.google.gson.JsonArray
 import com.niefigger.hub.SingBoxOptions.RouteOptions
 import com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions
-import com.niefigger.hub.utils.JavaUtil.gson
+import com.niefigger.hub.util.JavaUtil.gson
 
 /** Prepend managed route actions, append built-in tail, and capture only the DNS hijack prefix. */
 internal fun appendManagedBuiltInRoutes(

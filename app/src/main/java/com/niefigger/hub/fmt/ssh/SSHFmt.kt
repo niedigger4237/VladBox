@@ -1,7 +1,7 @@
 package com.niefigger.hub.fmt.ssh
 
 import com.niefigger.hub.SingBoxOptions
-import com.niefigger.hub.utils.listByLineOrComma
+import com.niefigger.hub.util.listByLineOrComma
 
 fun buildSingBoxOutboundSSHBean(bean: SSHBean): SingBoxOptions.Outbound_SSHOptions {
     return SingBoxOptions.Outbound_SSHOptions().apply {

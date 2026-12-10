@@ -5,7 +5,7 @@ import androidx.annotation.NonNull;
 import org.jetbrains.annotations.NotNull;
 
 import com.niefigger.hub.fmt.KryoConverters;
-import com.niefigger.hub.utils.JavaUtil;
+import com.niefigger.hub.util.JavaUtil;
 
 public class VMessBean extends StandardV2RayBean {
 

@@ -13,7 +13,7 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

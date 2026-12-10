@@ -36,8 +36,8 @@ import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import libcore.Libcore
 import com.niefigger.hub.NativeInterface
 import com.niefigger.hub.net.LocalResolverImpl
-import com.niefigger.hub.utils.JavaUtil
-import com.niefigger.hub.utils.cleanWebview
+import com.niefigger.hub.util.JavaUtil
+import com.niefigger.hub.util.cleanWebview
 import java.io.File
 import androidx.work.Configuration as WorkConfiguration
 

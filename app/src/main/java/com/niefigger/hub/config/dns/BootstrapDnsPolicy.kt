@@ -6,7 +6,7 @@ import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.util.network.isIpAddress
-import com.niefigger.hub.utils.JavaUtil.gson
+import com.niefigger.hub.util.JavaUtil.gson
 
 /** Bootstrap must be independently dialable: only literal IP endpoints, no DNS
  * dependency, no proxy detour, no insecure TLS option. */

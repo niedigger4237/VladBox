@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.fmt.internal.InternalBean;
-import com.niefigger.hub.utils.JavaUtil;
+import com.niefigger.hub.util.JavaUtil;
 
 public class ConfigBean extends InternalBean {
 

@@ -6,7 +6,7 @@ import com.esotericsoftware.kryo.io.ByteBufferOutput;
 import com.niefigger.hub.fmt.AbstractBean;
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.fmt.trojan.TrojanBean;
-import com.niefigger.hub.utils.JavaUtil;
+import com.niefigger.hub.util.JavaUtil;
 
 public abstract class StandardV2RayBean extends AbstractBean {
 

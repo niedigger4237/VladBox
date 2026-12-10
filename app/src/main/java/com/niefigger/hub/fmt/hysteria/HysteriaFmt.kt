@@ -14,7 +14,7 @@ import com.niefigger.hub.util.network.isIpAddress
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.SingBoxOptions
-import com.niefigger.hub.utils.listByLineOrComma
+import com.niefigger.hub.util.listByLineOrComma
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import java.io.File

@@ -962,14 +962,17 @@ def verify_utility_identity():
         after = rename_utilities(before)
         destination = rename_utilities(path)
         if before != after or path != destination:
-            require(read(destination) == after, "Utility implementation or caller changed beyond rename: " + path)
+            require(read(current_path(destination)) == apply_parent_moves(after, destination),
+                    "Utility implementation or caller changed beyond reviewed moves: " + path)
             count += 1
     require(not (ROOT / (root + "utils/NGUtil.kt")).exists(), "Old utility file remains")
-    require("// Compatibility helpers adapted from v2rayNG" in read(root + "utils/V2RayNgCompat.kt"),
+    require("// Compatibility helpers adapted from v2rayNG" in read(current_path(root + "utils/V2RayNgCompat.kt")),
             "Compatibility helper provenance missing")
     for path in ("ktx/LogRedactor.kt", "utils/CrashHandler.kt", "utils/CrashRebirthPolicy.kt",
                  "ktx/Kryos.kt", "ktx/ParcelableCompat.kt"):
-        require(read(root + path) == rename_utilities(git("show", previous + ":" + root + path)),
+        source = root + path
+        expected = rename_utilities(git("show", previous + ":" + source))
+        require(read(current_path(source)) == apply_parent_moves(expected, source),
                 "Diagnostics or serialization policy changed: " + path)
     require('"niefigger.log"' in read(root + "util/diagnostics/SendLog.kt"), "Log file path changed")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",

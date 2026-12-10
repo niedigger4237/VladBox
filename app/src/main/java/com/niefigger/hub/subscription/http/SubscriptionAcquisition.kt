@@ -11,7 +11,7 @@ import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.network.USER_AGENT
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 import libcore.Libcore
 
 /** Acquire and parse subscription content before refresh preparation or persistence. */

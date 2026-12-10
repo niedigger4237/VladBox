@@ -56,7 +56,7 @@ import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.fmt.importing.parseProxies
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.utils.Util
+import com.niefigger.hub.util.Util
 import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
 import com.niefigger.hub.ui.importing.MainImportInbox

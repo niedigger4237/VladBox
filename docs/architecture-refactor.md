@@ -1613,3 +1613,7 @@ The original PublicDatabase builder comparison differs from the current source b
 ### 14.21 Consolidate Android runtime utility ownership
 
 Architecture [48526716959](https://github.com/niedigger4237/VladBox/actions/runs/48526716959) passed at `16a297a7`. Move the Android package inventory to `util/android`, process crash handling to `util/diagnostics` beside its policy and log export, and the default-network listener to `net` beside the Android resolver. Application startup uses direct imports for the three objects. The last wildcard import of `utils` is retired. The existing Android service and log/diagnostics audits compare the moved implementations and imports against the same historical sources. Thread registration, dynamic receiver registration, listener ownership, fallback, and lifecycle ordering are identical.
+
+### 14.22 Retire the legacy utils parent
+
+Architecture 48527127765, Transport 48527127376 and NF-Core 48527127430 passed at `ace91cd5`. Move the four remaining compatibility utilities to the canonical `util` parent. `JavaUtil` and `Util` retain their shared Gson and JSON behavior, `KotlinUtil` retains its JVM method names and extension implementations, and `V2RayNgCompat` retains its legacy input defaults and algorithms. The source move changes their internal JVM package names. The inventory found source call sites with explicit imports and no stored or platform class-name references. All 35 caller changes are import updates. The parent audit now rejects any reintroduced production or build reference to the old utility package.

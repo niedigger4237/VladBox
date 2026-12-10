@@ -5,7 +5,7 @@ import com.niefigger.hub.IPv6Mode
 import com.niefigger.hub.SingBoxOptions.MyOptions
 import com.niefigger.hub.fmt.ChainTrafficMappingPolicy.DialHop
 import com.niefigger.hub.fmt.ChainTrafficMappingPolicy.Draft
-import com.niefigger.hub.utils.JavaUtil.gson
+import com.niefigger.hub.util.JavaUtil.gson
 import org.junit.Assert.*
 import org.junit.Test
 

@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util
 
 import android.content.ClipData
 import android.content.ClipboardManager

@@ -10,6 +10,14 @@ MAIN = "app/src/main/java/com/niefigger/hub/"
 TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
+    MAIN + "utils/JavaUtil.java": (MAIN + "util/JavaUtil.java", ("JavaUtil",)),
+    MAIN + "utils/KotlinUtil.kt": (
+        MAIN + "util/KotlinUtil.kt",
+        ("KB", "MB", "GB", "cleanWebview", "recreate", "getDrawableByName",
+         "toBytesString", "listByLineOrComma", "KotlinUtilKt"),
+    ),
+    MAIN + "utils/Util.kt": (MAIN + "util/Util.kt", ("Util",)),
+    MAIN + "utils/V2RayNgCompat.kt": (MAIN + "util/V2RayNgCompat.kt", ("V2RayNgCompat",)),
     MAIN + "utils/CrashHandler.kt": (MAIN + "util/diagnostics/CrashHandler.kt", ("CrashHandler",)),
     MAIN + "utils/PackageCache.kt": (MAIN + "util/android/PackageCache.kt", ("PackageCache",)),
     MAIN + "utils/DefaultNetworkListener.kt": (MAIN + "net/DefaultNetworkListener.kt", ("DefaultNetworkListener",)),
@@ -315,8 +323,9 @@ def apply_parent_moves(value, path):
             raise SystemExit("Missing implicit caller package: " + path)
         value = value.replace(anchor, anchor + "".join("import " + name + "\n" for name in imports), 1)
     if path in MOVES:
-        before = "package " + package_for(path) + "\n"
-        after = "package " + package_for(current_path(path)) + "\n"
+        end = ";\n" if path.endswith(".java") else "\n"
+        before = "package " + package_for(path) + end
+        after = "package " + package_for(current_path(path)) + end
         if value.count(before) != 1:
             raise SystemExit("Missing original package declaration: " + path)
         value = value.replace(before, after, 1)
@@ -356,11 +365,12 @@ def verify_parent_layout():
         if path in MOVES and (path in tracked or (ROOT / path).exists() or "- " + path + "\n" in workflow):
             raise SystemExit("Retired source path remains: " + path)
     retired_paths = {path.split("/java/", 1)[1] for path in MOVES}
+    retired_utils = re.compile(r"\bcom[./]niefigger[./]hub[./]utils\b")
     for path in sorted(tracked):
         if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
             continue
         value = (ROOT / path).read_text(encoding="utf-8")
-        if QUALIFIED.search(value) or any(old in value for old in retired_paths):
+        if retired_utils.search(value) or QUALIFIED.search(value) or any(old in value for old in retired_paths):
             raise SystemExit("Unreviewed old parent-package reference: " + path)
     print("Parent-package moves verified:", len(MOVES), "source/test owners and",
           len(reviewed - MOVES.keys()), "consumer files")

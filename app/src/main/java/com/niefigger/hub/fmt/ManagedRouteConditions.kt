@@ -3,7 +3,7 @@ package com.niefigger.hub.fmt
 import com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.makeSingBoxRule
-import com.niefigger.hub.utils.listByLineOrComma
+import com.niefigger.hub.util.listByLineOrComma
 
 /** Populate typed traffic conditions and return the original domain match for DNS derivation. */
 internal fun Rule_DefaultOptions.applyManagedRouteConditions(
