@@ -4,9 +4,14 @@ on:
     branches: [refactor/architecture]
     paths:
       - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
+      - 'app/schemas/**'
+      - 'hub.properties'
       - 'buildScript/test/audit_architecture.py'
       - 'buildScript/test/audit_utils_layout.py'
       - 'buildScript/test/verify_namespace_contract.py'
+      - 'buildScript/test/verify_structure_contracts.py'
       - 'buildScript/test/audit_package_structure.py'
       - 'buildScript/test/inventory_ktx_layout.py'
       - 'buildScript/test/verify_room_schema_baseline.py'
@@ -23,13 +28,14 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Measure architecture and preserve Binder and Room contracts
+      - name: Measure architecture and verify Android contracts
         run: |
           set -euo pipefail
           python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/architecture-packages.txt"
           python3 -B buildScript/test/inventory_ktx_layout.py | tee "$RUNNER_TEMP/architecture-ktx-layout.txt"
           python3 -B buildScript/test/audit_architecture.py | tee "$RUNNER_TEMP/architecture-metrics.txt"
           python3 -B buildScript/test/verify_room_schema_baseline.py | tee "$RUNNER_TEMP/architecture-room.txt"
+          python3 -B buildScript/test/verify_structure_contracts.py | tee "$RUNNER_TEMP/architecture-contracts.txt"
       - uses: actions/upload-artifact@v6
         if: always()
         with:

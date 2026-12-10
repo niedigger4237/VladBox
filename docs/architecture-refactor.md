@@ -1451,3 +1451,24 @@ Architecture 48432206694, Transport 48432206685 and NF-Core 48432206660 passed a
 Architecture 48432695852, Transport 48432695817 and NF-Core 48432695912 passed at cf21f119. Move theme resources, preference removal, dialogs, RecyclerView scrolling and animations, fragment feedback, document launchers and service restart actions to their owners. Preserve stock Android receivers, default arguments, JVM overloads and callback ordering. Remove the 30 reviewed wildcard imports and the last ktx source. The complete split verifies 19 owners and 65 import-only caller files against the original source. The audit rejects restored ktx sources and runtime or build references, and the previous lifecycle, logging, UI, profile import and serialization comparisons remain exact.
 
 The final checkpoint runs the architecture and Room schema audits and the manual arm64 Preview with JVM tests, NF-Core payload verification and APK signing. Runtime behavior on physical devices requires separate confirmation.
+
+## 13.6 Structure closure and signed baseline
+
+The accepted layout checkpoint is `8e11498e11005e22e77cb5f5dbec228c1ccbbb27`. Architecture [48433122508](https://github.com/niedigger4237/VladBox/actions/runs/48433122508), Transport [48433122443](https://github.com/niedigger4237/VladBox/actions/runs/48433122443) and NF-Core [48433122438](https://github.com/niedigger4237/VladBox/actions/runs/48433122438) passed at that SHA. Manual [Preview 48433579498](https://github.com/niedigger4237/VladBox/actions/runs/48433579498) passed the two native build jobs, the Android JVM suite, release assembly, NF-Core payload comparison and apksigner verification. The [signed arm64 APK](https://github.com/niedigger4237/VladBox/actions/runs/48433579498/artifacts/16348381786) and [JVM reports](https://github.com/niedigger4237/VladBox/actions/runs/48433579498/artifacts/16349825198) were uploaded.
+
+The user reports a successful smoke test of that APK on a physical device, with the main features working normally. Full device regression, the per-mode ROOT matrix and upgrade-in-place coverage remain open.
+
+The architecture audit uses the phase 12.1 starting commit `e858a4f3a7edb567890f97e43ab68259ec99d8de` for both measurements. The scope is production Kotlin and Java within the implementation namespace.
+
+| Measure | Phase 12.1 baseline | Phase 13.6 checkpoint |
+| --- | ---: | ---: |
+| Source files | 394 | 532 |
+| Source lines | 59,419 | 63,262 |
+| Packages | 44 | 74 |
+| Distinct explicit package import edges | 297 | 405 |
+| Packages in the largest strongly connected component | 41 | 57 |
+| Explicit implementation-to-UI import sites | 6 | 2 |
+
+Four earlier implementation-to-UI imports were removed. The remaining sites are the two UI theme imports from `bg/ServiceNotification.kt`. The import graph shows increased subdivision and a larger connected cycle. It counts explicit imports and omits runtime initialization, fully qualified calls and implicit same-package edges.
+
+Re-ran package-path, legacy layout, Binder, architecture, Room and scoped namespace checks. The package audit found zero duplicate and unresolved import candidates. The `ktx` inventory is empty across production sources. Searches of runtime sources, resources and build entry points found no retired `com.niefigger.hub.ktx` names or file paths. Historical references live in the audit fixtures and development history. All eight Room schema blobs match the historical baseline. The four AIDL files and two parcel layouts passed the existing Binder audit. The five NativeByeDpi JNI exports match the Kotlin declarations and R8 rules. Manifest routes, legacy launcher/boot/tile aliases and the queued subscription worker mapping passed their compatibility checks. The current architecture audit verifies configuration and backup serialization against the relevant extraction checkpoints, with Android JVM coverage from the signed Preview. Architecture CI also checks the signed checkpoint's Manifest, AIDL inventory, JNI entry files and keep rules during the parent-package migration.
