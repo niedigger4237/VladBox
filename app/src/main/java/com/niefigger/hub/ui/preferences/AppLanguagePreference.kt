@@ -13,10 +13,10 @@ internal object AppLanguagePreference {
         preference.isPersistent = false
         preference.entries = arrayOf(
             preference.context.getString(R.string.app_language_system),
-            preference.context.getString(R.string.app_language_ru),
             preference.context.getString(R.string.app_language_en),
+            preference.context.getString(R.string.app_language_ru),
         )
-        preference.entryValues = arrayOf("", "ru", "en")
+        preference.entryValues = arrayOf("", "en", "ru")
         preference.summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
         val locales = AppCompatDelegate.getApplicationLocales()
         preference.value = if (locales.isEmpty) "" else locales[0]?.language?.takeIf { it == "ru" || it == "en" } ?: ""

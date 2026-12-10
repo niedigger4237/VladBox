@@ -1,6 +1,6 @@
 name: Release 1.0 readiness
 # Explicit checkpoint only; ordinary pushes do not run full release builds.
-# Checkpoint: final About screen and versioned GitHub Release title.
+# Checkpoint: English/Russian localization and app language selector (no publication).
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     uses: ./.github/workflows/release.yml
     with:
-      tag: v1.0
+      tag: '1.0'
       publish: false
       play: false
     secrets: inherit

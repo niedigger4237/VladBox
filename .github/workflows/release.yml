@@ -37,21 +37,28 @@ jobs:
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag }}
+      PUBLISH: ${{ inputs.publish }}
     steps:
       - uses: actions/checkout@v5
-      - name: Validate branch, version and unused tag
+      - name: Validate branch, version and release tag
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
           [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]]
           git check-ref-format "refs/tags/$TAG"
           test "${TAG#v}" = "$(sed -n 's/^VERSION_NAME=//p' hub.properties)"
-          if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null; then
-            echo "Tag $TAG already exists; refusing to overwrite it" >&2
-            exit 1
-          else
-            test "$?" -eq 2
+          if [ "$PUBLISH" = true ]; then
+            for candidate in "${TAG#v}" "v${TAG#v}"; do
+              if git ls-remote --exit-code --tags origin "refs/tags/$candidate" >/dev/null; then
+                echo "Tag $candidate already exists; refusing duplicate release version" >&2
+                exit 1
+              else
+                test "$?" -eq 2
+              fi
+            done
           fi
+      - name: Verify English and Russian localization
+        run: python3 buildScript/test/verify_localization.py
   native-build:
     needs: preflight
     uses: ./.github/workflows/native-build.yml

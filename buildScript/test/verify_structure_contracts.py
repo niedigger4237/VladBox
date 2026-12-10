@@ -61,6 +61,27 @@ def verify_widget_identities():
     print("Android XML and saved-state widget identities verified:", len(classes))
 
 
+def with_reviewed_locale_metadata(path, historical):
+    # Permit exactly the approved locale declarations, not other manifest changes.
+    if path != "app/src/main/AndroidManifest.xml":
+        return historical
+    label = '        android:label="@string/app_name"\n        android:largeHeap'
+    shortcuts = '            android:resource="@xml/shortcuts" />\n\n        <activity\n'
+    require(historical.count(label) == 1 and historical.count(shortcuts) == 1,
+            "Historical locale metadata anchors changed")
+    return historical.replace(label, '        android:label="@string/app_name"\n'
+        '        android:localeConfig="@xml/app_locales"\n        android:largeHeap').replace(
+        shortcuts,
+        '            android:resource="@xml/shortcuts" />\n\n'
+        '        <service\n'
+        '            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"\n'
+        '            android:enabled="false"\n'
+        '            android:exported="false">\n'
+        '            <meta-data android:name="autoStoreLocales" android:value="true" />\n'
+        '        </service>\n\n'
+        '        <activity\n')
+
+
 def main():
     aidl = git("ls-tree", "-r", "--name-only", CHECKPOINT, "--", AIDL).splitlines()
     require(len(aidl) == 4 and git("ls-files", "--", AIDL).splitlines() == aidl,
@@ -70,7 +91,7 @@ def main():
     require(manifests == ["app/src/main/AndroidManifest.xml"], "Manifest inventory changed")
     for path in (*FIXED, *aidl):
         require((ROOT / path).is_file() and matches_reviewed_source(
-            path, (ROOT / path).read_text(encoding="utf-8"), git("show", CHECKPOINT + ":" + path)),
+            path, (ROOT / path).read_text(encoding="utf-8"), with_reviewed_locale_metadata(path, git("show", CHECKPOINT + ":" + path))),
             "Protected Android contract changed: " + path)
     verify_sources()
     verify_jni()

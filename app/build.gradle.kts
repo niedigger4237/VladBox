@@ -19,6 +19,8 @@ android {
         }
     }
     defaultConfig {
+        // Keep only supported UI languages, including dependency resources.
+        resourceConfigurations += listOf("en", "ru")
         val nativeNaive = providers.gradleProperty("nativeNaive").orNull == "true"
         buildConfigField("boolean", "NATIVE_NAIVE", nativeNaive.toString())
         if (nativeNaive) {
@@ -61,9 +63,6 @@ android {
             // Preserve exact verified bytes and avoid a second strip by AGP's older NDK.
             keepDebugSymbols += setOf("**/libsingbox.so", "**/libgojni.so")
         }
-    }
-    androidResources {
-        generateLocaleConfig = true
     }
     sourceSets.getByName("test").resources.srcDir("src/main/assets")
 }
