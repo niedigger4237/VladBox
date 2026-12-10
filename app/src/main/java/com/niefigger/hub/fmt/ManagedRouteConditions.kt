@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.routing.RouteConditionValidation
 import com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.makeSingBoxRule

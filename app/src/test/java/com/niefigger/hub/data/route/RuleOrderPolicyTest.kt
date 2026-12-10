@@ -1,4 +1,4 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.route
 
 import org.junit.Assert.*
 import org.junit.Test

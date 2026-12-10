@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.routing.RouteConditionValidation
 import com.niefigger.hub.config.dns.BootstrapDnsPolicy
 import com.niefigger.hub.config.dns.DnsRoutingPolicy
 import java.net.IDN

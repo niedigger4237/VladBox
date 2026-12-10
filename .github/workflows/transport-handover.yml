@@ -117,6 +117,11 @@ on:
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
+      - app/src/test/java/com/niefigger/hub/data/route/RuleOrderPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/routing/RouteConditionValidationTest.kt
+      - app/src/main/java/com/niefigger/hub/fmt/RouteCustomPolicy.kt
+      - app/src/main/java/com/niefigger/hub/data/route/RuleOrderPolicy.kt
+      - app/src/main/java/com/niefigger/hub/config/routing/RouteConditionValidation.kt
       - app/src/main/java/com/niefigger/hub/generator/proton/ProtonScreen.kt
       - app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt
       - app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt

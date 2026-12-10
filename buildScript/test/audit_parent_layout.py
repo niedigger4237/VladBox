@@ -10,6 +10,10 @@ MAIN = "app/src/main/java/com/niefigger/hub/"
 TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
+    MAIN + "database/RuleOrderPolicy.kt": (MAIN + "data/route/RuleOrderPolicy.kt", ("RuleOrderPolicy",)),
+    TEST + "database/RuleOrderPolicyTest.kt": (TEST + "data/route/RuleOrderPolicyTest.kt", ("RuleOrderPolicyTest",)),
+    MAIN + "fmt/RouteConditionValidation.kt": (MAIN + "config/routing/RouteConditionValidation.kt", ("RouteConditionValidation",)),
+    TEST + "fmt/RouteConditionValidationTest.kt": (TEST + "config/routing/RouteConditionValidationTest.kt", ("RouteConditionValidationTest",)),
     MAIN + "generator/proton/ProtonConfExporter.kt": (MAIN + "config/wireguard/ProtonConfExporter.kt", ("ProtonConfExporter",)),
     MAIN + "generator/proton/ProtonStructuredExporter.kt": (MAIN + "config/wireguard/ProtonStructuredExporter.kt", ("ProtonStructuredExporter",)),
     MAIN + "generator/warp/WarpConfExporter.kt": (MAIN + "config/wireguard/WarpConfExporter.kt", ("WarpConfExporter",)),
@@ -172,6 +176,9 @@ MOVES = {
     TEST + "database/RoutingRulePersistenceTest.kt": (TEST + "data/route/RoutingRulePersistenceTest.kt", ("RoutingRulePersistenceTest",)),
 }
 IMPLICIT_CALLERS = {
+    MAIN + "fmt/ManagedRouteConditions.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
+    MAIN + "fmt/RouteCustomPolicy.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
+    TEST + "fmt/ManagedRouteConditionsTest.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
     MAIN + "generator/proton/ProtonConfExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
     MAIN + "generator/proton/ProtonStructuredExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
     MAIN + "generator/warp/WarpConfExporter.kt": ("com.niefigger.hub.generator.warp.WarpRegistration",),
@@ -200,6 +207,7 @@ IMPLICIT_CALLERS = {
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ManagedDnsRules.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ConfigBuilder.kt": (
+        "com.niefigger.hub.config.routing.RouteConditionValidation",
         "com.niefigger.hub.config.dns.DnsPresets",
         "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
         "com.niefigger.hub.config.dns.DnsClientTuningPolicy",
@@ -239,6 +247,7 @@ IMPLICIT_CALLERS = {
         "com.niefigger.hub.fmt.DnsServerAddress",
     ),
     MAIN + "fmt/DnsServerFmt.kt": (
+        "com.niefigger.hub.config.routing.RouteConditionValidation",
         "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
         "com.niefigger.hub.config.dns.DnsRoutingPolicy",
     ),
@@ -270,6 +279,7 @@ IMPLICIT_CALLERS = {
         "com.niefigger.hub.config.dns.DnsRuleStrategy",
     ),
     TEST + "fmt/RouteDerivedDnsRulesTest.kt": (
+        "com.niefigger.hub.config.routing.RouteConditionValidation",
         "com.niefigger.hub.config.dns.DnsRoutingPolicy",
     ),
     TEST + "fmt/RouteOutboundPolicyTest.kt": (
@@ -295,6 +305,7 @@ IMPLICIT_CALLERS = {
     ),
     MAIN + "database/ProfileManager.kt": (
         "com.niefigger.hub.data.route.RoutingRulePersistence",
+        "com.niefigger.hub.data.route.RuleOrderPolicy",
     ),
     MAIN + "database/RouteRuleReset.kt": (
         "com.niefigger.hub.data.route.RoutingRulePersistence",
@@ -303,7 +314,7 @@ IMPLICIT_CALLERS = {
         "com.niefigger.hub.database.HubDatabase",
         "com.niefigger.hub.database.RouteProfiles",
         "com.niefigger.hub.database.RuleEntity",
-        "com.niefigger.hub.database.RuleOrderPolicy",
+        "com.niefigger.hub.data.route.RuleOrderPolicy",
     ),
     TEST + "database/RoutingRulePersistenceTest.kt": (
         "com.niefigger.hub.database.RuleEntity",

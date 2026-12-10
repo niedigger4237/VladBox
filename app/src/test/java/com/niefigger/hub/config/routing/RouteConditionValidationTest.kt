@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.routing
 
 import org.junit.Assert.*
 import org.junit.Test

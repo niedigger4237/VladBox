@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.routing.RouteConditionValidation
 import com.niefigger.hub.config.dns.DnsPresets
 import com.niefigger.hub.config.dns.BootstrapDnsPolicy
 import com.niefigger.hub.config.dns.DnsClientTuningPolicy

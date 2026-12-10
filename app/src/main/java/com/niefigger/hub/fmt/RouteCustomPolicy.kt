@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.routing.RouteConditionValidation
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.niefigger.hub.SingBoxOptions.Rule_DefaultOptions

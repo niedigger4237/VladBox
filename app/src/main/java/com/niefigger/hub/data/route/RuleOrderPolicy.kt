@@ -1,4 +1,4 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.route
 
 /** Reorder by stable IDs only. Reject stale list snapshots; do not overwrite
  * rule contents or reuse duplicate legacy priority values. */

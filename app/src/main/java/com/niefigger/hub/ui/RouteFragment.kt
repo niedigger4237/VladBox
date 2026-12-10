@@ -31,7 +31,7 @@ import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.RouteRuleReset
 import com.niefigger.hub.database.RuleEntity
-import com.niefigger.hub.database.RuleOrderPolicy
+import com.niefigger.hub.data.route.RuleOrderPolicy
 import com.niefigger.hub.data.route.RoutingRulePersistence
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding

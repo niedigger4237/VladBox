@@ -467,7 +467,7 @@ class RouteSettingsActivity(
         }
 
         val conditions = runCatching {
-            com.niefigger.hub.fmt.RouteConditionValidation.parse(
+            com.niefigger.hub.config.routing.RouteConditionValidation.parse(
                 DataStore.routeDomain, DataStore.routeIP, DataStore.routeSource,
                 DataStore.routePort, DataStore.routeSourcePort)
         }
