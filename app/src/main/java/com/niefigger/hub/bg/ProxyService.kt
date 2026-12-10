@@ -8,7 +8,7 @@ import com.niefigger.hub.NieFiggerHub
 
 open class ProxyService : Service(), BaseService.Interface {
     override val data = BaseService.Data(this)
-    override val tag: String get() = "SagerNetProxyService"
+    override val tag: String get() = "NieFiggerHub:Proxy"
     override fun createNotification(profileName: String): ServiceNotification =
         ServiceNotification(this, profileName, "service-proxy", true)
 
@@ -17,7 +17,7 @@ open class ProxyService : Service(), BaseService.Interface {
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:proxy")
+        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "niefiggerhub:proxy")
             .apply { acquire() }
     }
 

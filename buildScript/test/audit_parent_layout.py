@@ -352,6 +352,34 @@ REFERENCES = {
 QUALIFIED = re.compile(r"\b(?:" + "|".join(map(re.escape, REFERENCES)) + r")\b")
 
 
+# Stage 14.30.2: reviewed diagnostic labels and app-owned notice text.
+BRANDING_CHECKPOINT = "6b384d9686a96a3176ecdbf1bcf22fd4dda3293e"
+BRANDING_REPLACEMENTS = {
+    MAIN + "bg/ProxyService.kt": (("\"SagerNetProxyService\"", "\"NieFiggerHub:Proxy\""), ("\"sagernet:proxy\"", "\"niefiggerhub:proxy\""),),
+    MAIN + "bg/RootService.kt": (("\"SagerNetRootService\"", "\"NieFiggerHub:Root\""), ("\"sagernet:root\"", "\"niefiggerhub:root\""),),
+    MAIN + "bg/VpnService.kt": (("\"SagerNetVpnService\"", "\"NieFiggerHub:VPN\""), ("\"sagernet:vpn\"", "\"niefiggerhub:vpn\""), ("// address & route & MTU ...... use NB4A GUI config", "// Address, routes and MTU use the app's GUI configuration."), ("// Allow Matsuri itself using VPN.", "// Allow the app itself to use the VPN."),),
+    "app/src/main/assets/generator/byedpi-manager/NOTICE.txt": (("VladBox prefixes each imported strategy", "NieFigger Hub prefixes each imported strategy"),),
+}
+
+
+def apply_branding_cleanup(value, path):
+    for before, after in BRANDING_REPLACEMENTS.get(path, ()):
+        value = value.replace(before, after)
+    return value
+
+
+def verify_branding_cleanup():
+    for path, replacements in BRANDING_REPLACEMENTS.items():
+        original = git("show", BRANDING_CHECKPOINT + ":" + path)
+        for before, after in replacements:
+            if original.count(before) != 1 or after in original:
+                raise SystemExit("Missing or ambiguous reviewed branding anchor: " + path)
+        expected = apply_branding_cleanup(original, path)
+        if (ROOT / path).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Branding cleanup changed more than reviewed text: " + path)
+    print("Branding cleanup verified: six diagnostic labels, two comments and one app-owned notice; all other source text unchanged")
+
+
 def apply_parent_moves(value, path):
     value = QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
     if path == MAIN + "NieFiggerHub.kt":
@@ -369,7 +397,7 @@ def apply_parent_moves(value, path):
         if value.count(before) != 1:
             raise SystemExit("Missing original package declaration: " + path)
         value = value.replace(before, after, 1)
-    return value
+    return apply_branding_cleanup(value, path)
 
 
 def reviewed_sources():
@@ -857,6 +885,7 @@ def apply_host_layout(value):
 
 
 def verify_parent_layout():
+    verify_branding_cleanup()
     verify_generator_validation_layout()
     verify_generator_ui_layout()
     verify_generator_state_layout()

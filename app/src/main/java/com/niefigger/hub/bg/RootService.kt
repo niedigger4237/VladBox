@@ -38,7 +38,7 @@ open class RootService : Service(), BaseService.Interface {
     }
 
     override val data = BaseService.Data(this)
-    override val tag: String get() = "SagerNetRootService"
+    override val tag: String get() = "NieFiggerHub:Root"
     override fun createNotification(profileName: String): ServiceNotification =
         ServiceNotification(this, profileName, "service-proxy", true)
 
@@ -50,7 +50,7 @@ open class RootService : Service(), BaseService.Interface {
 
     @SuppressLint("WakelockTimeout")
     override fun acquireWakeLock() {
-        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "sagernet:root")
+        wakeLock = NieFiggerHub.power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "niefiggerhub:root")
             .apply { acquire() }
     }
 
