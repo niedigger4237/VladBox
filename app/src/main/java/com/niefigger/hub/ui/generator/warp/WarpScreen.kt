@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
@@ -56,35 +60,35 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GeneratorHeader("WARP Generator", "Generate a Cloudflare WARP configuration", Icons.Filled.Cloud)
+        GeneratorHeader(stringResource(R.string.generator_073), stringResource(R.string.generator_074), Icons.Filled.Cloud)
         if (state.accountAddress != null) {
-            Text("Using the existing WARP account. No new registration is needed.",
+            Text(stringResource(R.string.generator_075),
                 style = MaterialTheme.typography.bodySmall)
         }
         if (state.output == null || state.busy) {
         WarpTransportChoice(state.transport, enabled && state.accountAddress == null,
             model.availableTransports, model::transport, dpiSettings)
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        GeneratorChoice("Config Format", WarpGenerator.Format.entries, s.format, enabled,
+        GeneratorChoice(stringResource(R.string.generator_035), WarpGenerator.Format.entries, s.format, enabled,
                 { model.settings(s.copy(format = it)) }, Icons.Filled.Description, { format -> when (format) {
                     WarpGenerator.Format.AWG -> "AmneziaWG (.conf)"
                     WarpGenerator.Format.WIRESOCK -> "WireSock (.conf)"
                     WarpGenerator.Format.CLASH -> "Clash / Mihomo (.yaml)"
                     WarpGenerator.Format.XRAY -> "Xray (.json)"
                 } })
-        GeneratorChoice("Endpoint", WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
+        GeneratorChoice(stringResource(R.string.generator_036), WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
                 { model.settings(s.copy(endpointMode = it)) }, Icons.Filled.Dns)
             if (s.endpointMode == WarpPresets.EndpointMode.CUSTOM)
-                GeneratorField("Custom endpoint", s.customEndpoint, enabled) { model.settings(s.copy(customEndpoint = it)) }
-        GeneratorSectionTile("Advanced settings", if (advancedExpanded) "Hide advanced settings" else "Show advanced settings", Icons.Filled.Tune, enabled, advancedExpanded) { advancedExpanded = !advancedExpanded }
+                GeneratorField(stringResource(R.string.generator_076), s.customEndpoint, enabled) { model.settings(s.copy(customEndpoint = it)) }
+        GeneratorSectionTile(stringResource(R.string.generator_038), if (advancedExpanded) stringResource(R.string.generator_039) else stringResource(R.string.generator_040), Icons.Filled.Tune, enabled, advancedExpanded) { advancedExpanded = !advancedExpanded }
         GeneratorExpandable(advancedExpanded) {
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.XRAY) {
-            GeneratorCard("Configuration options") {
+            GeneratorCard(stringResource(R.string.generator_077)) {
                 if (s.format == WarpGenerator.Format.AWG)
-                    GeneratorChoice("Variant", WarpConfExporter.Variant.entries, s.variant, enabled,
+                    GeneratorChoice(stringResource(R.string.generator_078), WarpConfExporter.Variant.entries, s.variant, enabled,
                         { model.settings(s.copy(variant = it)) })
                 if (s.format == WarpGenerator.Format.XRAY || s.variant == WarpConfExporter.Variant.DOMAIN)
-                    GeneratorField("Domain", s.domain, enabled) { model.settings(s.copy(domain = it)) }
+                    GeneratorField(stringResource(R.string.generator_072), s.domain, enabled) { model.settings(s.copy(domain = it)) }
             }
         }
         val defaults = WarpConfigValidation.junk(emptyMap(), xray = s.format == WarpGenerator.Format.XRAY)
@@ -99,10 +103,10 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             onReset = { model.settings(s.copy(junkOverrides = emptyMap())) },
             preset = {
                 val custom = s.junkOverrides.isNotEmpty()
-                GeneratorChoice("Preset", listOf(false, true), custom, enabled, {
+                GeneratorChoice(stringResource(R.string.generator_041), listOf(false, true), custom, enabled, {
                     model.settings(s.copy(junkOverrides = if (it) defaults else emptyMap()))
                 }, Icons.Filled.Description) {
-                    if (it) "Custom" else "Jc ${defaults.getValue("jc")} · ${defaults.getValue("jmin")}–${defaults.getValue("jmax")}"
+                    if (it) stringResource(R.string.generator_042) else "Jc ${defaults.getValue("jc")} · ${defaults.getValue("jmin")}–${defaults.getValue("jmax")}"
                 }
             }) { label ->
                 val key = label.lowercase(java.util.Locale.ROOT)
@@ -123,7 +127,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 { model.settings(s.copy(wireSockIb = it)) })
         } else {
             SignatureEditor(s.i, s.format == WarpGenerator.Format.XRAY, enabled,
-                "Empty fields use the selected variant or bundled packet.",
+                stringResource(R.string.generator_079),
                 { model.settings(s.copy(i = it)) })
         }
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.CLASH) {
@@ -141,11 +145,11 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 }) {
                     GeneratorToggle("AWG 3.1", s.awg31Enabled, enabled) { model.settings(s.copy(awg31Enabled = it)) }
                     if (s.awg31Enabled) {
-                        GeneratorToggle("Random trailers", s.randomTrailers, enabled) { model.settings(s.copy(randomTrailers = it)) }
-                        Text("Requires matching server support. Leave off for standard WARP servers.",
+                        GeneratorToggle(stringResource(R.string.generator_080), s.randomTrailers, enabled) { model.settings(s.copy(randomTrailers = it)) }
+                        Text(stringResource(R.string.generator_081),
                             style = MaterialTheme.typography.bodySmall)
-                        GeneratorToggle("Disable cookies", s.disableCookies, enabled) { model.settings(s.copy(disableCookies = it)) }
-                        Text("Disables local handshake flood protection.", style = MaterialTheme.typography.bodySmall)
+                        GeneratorToggle(stringResource(R.string.generator_082), s.disableCookies, enabled) { model.settings(s.copy(disableCookies = it)) }
+                        Text(stringResource(R.string.generator_083), style = MaterialTheme.typography.bodySmall)
                     }
                 }
         }
@@ -162,11 +166,11 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             })
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK) {
             var expanded by remember { mutableStateOf(false) }
-            GeneratorCard("Split tunneling") {
-                GeneratorToggle("Exclude LAN", s.excludeLan, enabled) {
+            GeneratorCard(stringResource(R.string.generator_048)) {
+                GeneratorToggle(stringResource(R.string.generator_049), s.excludeLan, enabled) {
                     model.settings(s.copy(excludeLan = it, sites = if (it) emptySet() else s.sites))
                 }
-                TextButton(onClick = { expanded = !expanded }) { Text("Select services (${s.sites.size})") }
+                TextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.generator_services, s.sites.size)) }
                 if (expanded) model.presets.siteNames.forEach { (id, name) ->
                     GeneratorToggle(name, id in s.sites, enabled && !s.excludeLan) {
                         model.settings(s.copy(sites = if (it) s.sites + id else s.sites - id))
@@ -178,33 +182,33 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         if (state.busy) {
             if (!useExternalActions) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                OutlinedButton(onClick = model::cancel) { Text("Cancel") }
+                OutlinedButton(onClick = model::cancel) { Text(stringResource(R.string.generator_050)) }
             }
         } else if (!useExternalActions) Button(onClick = model::generate, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Filled.PlayArrow, null)
             Spacer(Modifier.width(8.dp))
-            Text(if (state.accountAddress == null) "Generate Configuration" else "Apply Configuration")
+            Text(if (state.accountAddress == null) stringResource(R.string.generator_084) else stringResource(R.string.generator_085))
         }
         }
         if (!useExternalActions) state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.output?.let { output ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text("Configuration generated", style = MaterialTheme.typography.titleMedium); Text("Ready to use") }
+                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_058), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.generator_059)) }
                 }
             }
-            GeneratorCard("Configuration") {
+            GeneratorCard(stringResource(R.string.generator_086)) {
                 Text(output.fileName)
                 ConfigurationPreview(output.text)
                 GeneratorActions {
-                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Copy") }
-                    FilledTonalButton(onClick = { onSave(output) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text("Save") }
-                    FilledTonalButton(onClick = { onShare(output.text) }) { Text("Share") }
+                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_063)) }
+                    FilledTonalButton(onClick = { onSave(output) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_064)) }
+                    FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_065)) }
                     if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("Import")
+                            Text(stringResource(R.string.generator_066))
                         }
                     }
                 }
@@ -214,32 +218,32 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 model.editConfiguration()
                 scope.launch { scrollState.animateScrollTo(0) }
             }, modifier = Modifier.fillMaxWidth()) {
-                Text("Edit configuration")
+                Text(stringResource(R.string.generator_067))
             }
             OutlinedButton(onClick = model::regenerate, modifier = Modifier.fillMaxWidth()) {
-                Text("Regenerate configuration")
+                Text(stringResource(R.string.generator_087))
             }
         }
         if (state.accountAddress != null && enabled && !useExternalActions) {
             OutlinedButton(onClick = model::requestResetAccount, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text("Reset account")
+                Text(stringResource(R.string.generator_088))
             }
         }
     }
     if (state.resetRequested) {
         AlertDialog(
             onDismissRequest = model::dismissResetAccount,
-            title = { Text("Reset account?") },
-            text = { Text("The current WARP account and generated configuration will be cleared from this app. Your editor settings and previously saved files will be kept. The next generation will register a new account.") },
+            title = { Text(stringResource(R.string.generator_089)) },
+            text = { Text(stringResource(R.string.generator_090)) },
             confirmButton = {
                 TextButton(onClick = model::confirmResetAccount,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text("Reset account")
+                    Text(stringResource(R.string.generator_088))
                 }
             },
             dismissButton = {
-                TextButton(onClick = model::dismissResetAccount) { Text("Cancel") }
+                TextButton(onClick = model::dismissResetAccount) { Text(stringResource(R.string.generator_050)) }
             }
         )
     }
@@ -255,12 +259,15 @@ private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean
             settings = false
         }
     }
-    fun label(t: WarpViewModel.Transport) = if (t == WarpViewModel.Transport.BYEDPI) "ByeDPI (automatic)" else if (t == WarpViewModel.Transport.LOCAL_PROXY) "Local proxy" else "Direct"
+    val byedpiLabel = stringResource(R.string.generator_091)
+    val proxyLabel = stringResource(R.string.generator_092)
+    val directLabel = stringResource(R.string.generator_093)
+    fun label(t: WarpViewModel.Transport) = if (t == WarpViewModel.Transport.BYEDPI) byedpiLabel else if (t == WarpViewModel.Transport.LOCAL_PROXY) proxyLabel else directLabel
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { GeneratorTile("API Connection", label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
+            Box(Modifier.weight(1f)) { GeneratorTile(stringResource(R.string.generator_094), label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
             if (value == WarpViewModel.Transport.BYEDPI) IconButton(onClick = { settings = true }, enabled = enabled) {
-                Icon(Icons.Filled.Settings, contentDescription = "ByeDPI settings")
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_095))
             }
         }
         DropdownMenu(expanded && enabled, { expanded = false }) {
@@ -270,7 +277,7 @@ private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean
                     trailingIcon = if (option == WarpViewModel.Transport.BYEDPI) {
                         {
                             IconButton(onClick = { expanded = false; settings = true }) {
-                                Icon(Icons.Filled.Settings, contentDescription = "ByeDPI settings")
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_095))
                             }
                         }
                     } else null)

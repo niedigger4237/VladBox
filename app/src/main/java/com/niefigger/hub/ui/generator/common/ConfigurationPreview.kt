@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.generator.common
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -28,7 +32,7 @@ internal fun ConfigurationPreview(text: String) {
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         }
         if (preview.length < text.length) {
-            Text("Preview truncated. Copy or Save for the full configuration.",
+            Text(stringResource(R.string.generator_020),
                 style = MaterialTheme.typography.bodySmall)
         }
     }

@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import com.niefigger.hub.generator.warp.AndroidDpiSettings
 import com.niefigger.hub.generator.warp.DpiStrategyCatalog
 import com.niefigger.hub.generator.warp.NativeByeDpi
@@ -31,29 +35,29 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text("ByeDPI settings") },
+        title = { Text(stringResource(R.string.generator_095)) },
         text = {
             Column(
                 Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("General", style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.generator_110), style = MaterialTheme.typography.titleMedium)
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
-                    timeout, { timeout = it }, label = { Text("Probe timeout (seconds)") },
+                    timeout, { timeout = it }, label = { Text(stringResource(R.string.generator_111)) },
                     singleLine = true, isError = seconds == null,
-                    supportingText = { Text("1–120 seconds. Default: 6.") },
+                    supportingText = { Text(stringResource(R.string.generator_112)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                StrategyToggle("Remember successful strategy", settings.rememberSuccessful) {
+                StrategyToggle(stringResource(R.string.generator_113), settings.rememberSuccessful) {
                     settings = settings.copy(rememberSuccessful = it)
                 }
                 TextButton(onClick = { forgetOnSave = true }, enabled = !forgetOnSave) {
-                    Text(if (forgetOnSave) "History will be cleared on save" else "Clear strategy history on save")
+                    Text(if (forgetOnSave) stringResource(R.string.generator_114) else stringResource(R.string.generator_115))
                 }
                 DpiStrategyEditor(settingsState, imported, search, { search = it }, { editing = it })
-                TextButton(onClick = { confirmReset = true }) { Text("Reset to defaults") }
+                TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.generator_006)) }
             }
         },
         confirmButton = {
@@ -64,15 +68,15 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
                 } catch (_: Exception) {
                     saveError = "Unable to save settings"
                 }
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.generator_064)) }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_050)) } }
     )
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text("Reset ByeDPI settings?") },
-            text = { Text("This removes custom strategies and restores all defaults when you save.") },
+            title = { Text(stringResource(R.string.generator_116)) },
+            text = { Text(stringResource(R.string.generator_117)) },
             confirmButton = {
                 TextButton(onClick = {
                     settings = DpiStrategyCatalog.Settings()
@@ -82,9 +86,9 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
                     editing = null
                     saveError = null
                     confirmReset = false
-                }) { Text("Reset") }
+                }) { Text(stringResource(R.string.generator_118)) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("Cancel") } }
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.generator_050)) } }
         )
     }
     editing?.let { item ->

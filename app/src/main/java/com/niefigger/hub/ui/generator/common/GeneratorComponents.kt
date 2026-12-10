@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.generator.common
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -109,7 +113,7 @@ internal fun GeneratorSectionTile(title: String, subtitle: String, icon: ImageVe
 @Composable
 internal fun <T> GeneratorChoice(label: String, options: List<T>, value: T, enabled: Boolean,
                                  change: (T) -> Unit, icon: ImageVector? = null,
-                                 display: (T) -> String = { it.toString() }) {
+                                 display: @Composable (T) -> String = { it.toString() }) {
     var expanded by remember { mutableStateOf(false) }
     LaunchedEffect(enabled) { if (!enabled) expanded = false }
     Box {
@@ -131,7 +135,7 @@ internal fun <T> GeneratorChoice(label: String, options: List<T>, value: T, enab
                     text = { Text(display(option)) },
                     onClick = { expanded = false; change(option) },
                     trailingIcon = if (option == value) {
-                        { Icon(Icons.Filled.Check, contentDescription = "Selected") }
+                        { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.generator_021)) }
                     } else null
                 )
             }
