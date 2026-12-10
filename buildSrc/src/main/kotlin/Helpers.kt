@@ -18,7 +18,7 @@ private lateinit var localProperties: Properties
 fun Project.requireMetadata(): Properties {
     if (!::metadata.isInitialized) {
         metadata = Properties().apply {
-            load(rootProject.file("nb4a.properties").inputStream())
+            load(rootProject.file("hub.properties").inputStream())
         }
     }
     return metadata
@@ -168,12 +168,20 @@ fun Project.setupApp() {
 
         splits.abi {
             reset()
-            isEnable = true
+            val nativeBundle = providers.gradleProperty("nativeBundle").orNull == "true" &&
+                providers.gradleProperty("nativeNaive").orNull == "true"
+            isEnable = !nativeBundle
             isUniversalApk = false
-            include("armeabi-v7a")
-            include("arm64-v8a")
-            include("x86")
-            include("x86_64")
+            if (nativeBundle) {
+                // AAB uses defaultConfig.ndk.abiFilters instead of APK splits.
+            } else if (providers.gradleProperty("previewArm64Only").orNull == "true") {
+                include("arm64-v8a")
+            } else if (providers.gradleProperty("nativeNaive").orNull == "true") {
+                // Match the ROOT core and helper ABIs supplied by native-build.
+                include("armeabi-v7a", "arm64-v8a", "x86_64")
+            } else {
+                include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+            }
         }
 
         flavorDimensions += "vendor"
@@ -195,10 +203,7 @@ fun Project.setupApp() {
                 this as BaseVariantOutputImpl
                 val isPreview = outputFileName.contains("-preview")
                 outputFileName = if (isPreview) {
-                    outputFileName.replace(
-                        project.name,
-                        "NieFigger-Hub-" + requireMetadata().getProperty("PRE_VERSION_NAME")
-                    ).replace("-preview", "")
+                    outputFileName.replace(project.name, "NieFigger-Hub").replace("-preview", "-Preview-Build").replace("-release", "").replace("-oss", "")
                 } else {
                     outputFileName.replace(project.name, "NieFigger-Hub-$versionName")
                         .replace("-release", "")

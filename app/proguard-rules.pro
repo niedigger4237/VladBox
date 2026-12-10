@@ -1,8 +1,7 @@
 -repackageclasses ''
 -allowaccessmodification
 
--keep class io.nekohasekai.sagernet.** { *;}
--keep class moe.matsuri.nb4a.** { *;}
+-keep class com.niefigger.hub.** { *;}
 
 # Clean Kotlin
 -assumenosideeffects class kotlin.jvm.internal.Intrinsics {
@@ -19,14 +18,16 @@
     static void throwUninitializedPropertyAccessException(java.lang.String);
 }
 
-# ini4j
--keep public class org.ini4j.spi.** { <init>(); }
-
 # SnakeYaml
 -keep class org.yaml.snakeyaml.** { *; }
 
 -dontobfuscate
--keepattributes SourceFile
+-keepattributes SourceFile,Signature
+
+# Gson 2.9 reflective types: preserve generic field signatures (e.g. DNS
+# rule SRS lists and routing-profile snapshots) and TypeToken subclasses.
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken { *; }
 
 -dontwarn java.beans.BeanInfo
 -dontwarn java.beans.FeatureDescriptor
@@ -45,3 +46,14 @@
 -dontwarn org.openjsse.javax.net.ssl.SSLSocket
 -dontwarn org.openjsse.net.ssl.OpenJSSE
 -dontwarn java.beans.PropertyVetoException
+
+-keepclasseswithmembernames class com.niefigger.hub.generator.warp.NativeByeDpi {
+    native <methods>;
+}
+
+# Stable framework component identities for in-place APK upgrades.
+-keep class io.nekohasekai.sagernet.BootReceiver { *; }
+-keep class io.nekohasekai.sagernet.bg.TileService { *; }
+-keep class io.nekohasekai.sagernet.bg.VpnService { *; }
+-keep class io.nekohasekai.sagernet.bg.RootService { *; }
+-keep class io.nekohasekai.sagernet.bg.ProxyService { *; }

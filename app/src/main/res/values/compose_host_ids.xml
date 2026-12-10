@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Compose group actions still share these IDs with GroupFragment. -->
+    <item type="id" name="action_clear" />
+    <item type="id" name="action_export_file" />
+    <!-- ToolsFragment uses a programmatic FrameLayout and fragment restoration. -->
+    <item type="id" name="tools_pager" />
+</resources>

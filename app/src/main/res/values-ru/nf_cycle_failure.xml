@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nf_sc_cycle_failed">Сбой рабочего цикла; ожидание следующего условия запуска</string>
+</resources>

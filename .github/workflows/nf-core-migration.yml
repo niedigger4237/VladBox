@@ -1,0 +1,156 @@
+name: NF-Core integration regression
+on:
+  push:
+    branches: [experiment/nf-core, experiment/nf-core-persistent-dns, material-interface, refactor/namespace-rebrand, refactor/architecture]
+    paths:
+      - 'app/src/main/java/**'
+      - 'app/schemas/**'
+      - 'buildScript/test/verify_room_schema_baseline.py'
+      - 'app/src/main/aidl/**'
+      - 'app/src/main/cpp/**'
+      - 'app/src/main/AndroidManifest.xml'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
+      - 'app/src/test/java/**'
+      - 'buildScript/test/transport-jvm/**'
+      - 'app/src/main/assets/root/dns-cache-prepare.sh'
+      - 'buildScript/test/root_dns_cache_prepare.sh'
+      - 'buildScript/test/root_service_handoff.sh'
+      - 'buildScript/test/root_service_handoff.c'
+      - 'buildScript/test/root_recovery_gate.sh'
+      - 'buildScript/test/root_recovery_gate.c'
+      - 'buildScript/test/root_sysctl_wal.sh'
+      - 'buildScript/test/root_sysctl_wal.c'
+      - 'buildScript/test/tether_crash_recovery.sh'
+      - 'buildScript/test/boot_tether_parser.sh'
+      - 'app/src/main/assets/root/boot-tether-monitor.sh'
+      - 'app/src/main/assets/root/tether-crash-recovery.sh'
+      - 'app/src/main/assets/root/tether-crash-watchdog.sh'
+      - 'app/src/main/res/xml/global_preferences.xml'
+      - 'buildScript/lib/core/**'
+      - 'libcore/**'
+      - 'buildScript/init/**'
+      - 'buildScript/test/nf-core-api-contract.sh'
+      - 'buildScript/test/nf_dns_client_contract_test.go'
+      - 'buildScript/test/nf_dns_fakeip_contract_test.go'
+      - 'buildScript/test/nf_dns_hijack_contract_test.go'
+      - 'buildScript/test/nf_route_selector_contract_test.go'
+      - 'buildScript/test/nf_route_logical_contract_test.go'
+      - 'buildScript/test/nf_proxy_options_contract_test.go'
+      - 'buildScript/test/NfCoreApiContract.java'
+      - 'buildScript/test/verify_nf_build_inputs.sh'
+      - 'buildScript/test/verify_nf_payload.py'
+      - '.github/workflows/preview.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/native-build.yml'
+      - '.github/workflows/native-naive-check.yml'
+      - '.github/workflows/nf-core-migration.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source-contract:
+    name: Pinned December core and embedded module graph
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - name: Fetch immutable NF-Core and libneko
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Synchronize embedded module graph
+        run: bash libcore/sync_gomod.sh
+      - name: Syntax check build entry points
+        run: |
+          bash -n buildScript/lib/core/build_root_core.sh
+          bash -n buildScript/lib/core/build_asteriskd.sh
+          bash -n buildScript/lib/core/build_root_helpers.sh
+          bash -n libcore/build.sh
+          bash -n buildScript/test/nf-core-api-contract.sh
+      - name: Verify package validation regressions
+        run: |
+          bash -n buildScript/test/verify_nf_build_inputs.sh
+          python3 buildScript/test/verify_nf_payload.py --self-test
+      - name: Verify native Service Control handoff decisions (host harness)
+        run: bash buildScript/test/root_service_handoff.sh
+      - name: Verify selector DNS invalidation ordering
+        run: go test -race -count=1 -v libcore/selector_dns.go libcore/selector_dns_test.go
+      - name: Verify native recovery admission and mocked tether cleanup
+        run: |
+          bash buildScript/test/root_sysctl_wal.sh
+          # The production ROOT identity guard must be able to stat PID 1's namespace.
+          # Only the isolated recovery harness needs elevated privileges.
+          sudo bash buildScript/test/root_recovery_gate.sh
+          sh -n app/src/main/assets/root/tether-crash-watchdog.sh
+          sh buildScript/test/tether_crash_recovery.sh
+          sh buildScript/test/boot_tether_parser.sh
+  api-contract:
+    name: Pinned core host API and behavior contract
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Fetch reviewed core snapshot
+        env:
+          NF_HOST_REGRESSION: '1'
+        run: bash buildScript/lib/core/get_source.sh
+      - name: Verify ROOT and VPN host API behavior
+        run: bash buildScript/test/nf-core-api-contract.sh --host-only
+  settings:
+    name: Bundled core source policy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify stored profile schema against pre-migration baseline
+        run: |
+          set -euo pipefail
+          # Keep the Room schema guard. Source changes are covered by current
+          # JVM/Go regressions; intentional schema migrations need a reviewed baseline update.
+          python3 buildScript/test/verify_room_schema_baseline.py
+      - name: Check removal of runtime core replacement
+        run: |
+          set -euo pipefail
+          if git grep -nE 'rootCore(Update|Import|Rollback|Bundled)|RootCore\.(install|downloadAndInstall|fetchLatest|rollback|useBundled|activeLabel|installedLabels|Channel)' -- app/src/main/java app/src/main/res/xml app/src/test; then
+            echo 'Unexpected legacy replacement reference'
+            exit 1
+          fi
+          grep -F 'fun resolve(): Active? = bundled.takeIf' app/src/main/java/com/niefigger/hub/bg/root/RootCore.kt
+          # Boot executable admission now lives in the extracted read-only queries.
+          grep -F 'document.get("coreExecutablePath")?.asString != stagedCore' app/src/main/java/com/niefigger/hub/bg/root/RootBootSessionQueries.kt
+          grep -F 'fun bootSession(profileId: Long): BootSession? = readRootBootSession(profileId, OWNER, ::control)' app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
+  root-dns-cache:
+    name: ROOT DNS cache preflight (POSIX and Android-style mksh)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install mksh
+        run: sudo apt-get update && sudo apt-get install -y mksh
+      - name: Verify cache permissions, isolation, and cleanup
+        run: |
+          sudo env TEST_SHELL=sh sh buildScript/test/root_dns_cache_prepare.sh
+          sudo env TEST_SHELL=mksh sh buildScript/test/root_dns_cache_prepare.sh

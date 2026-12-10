@@ -1,0 +1,27 @@
+name: Legacy cleanup baseline
+# Branch-scoped APK regression for dependency/shrinker and reviewed hybrid UI changes.
+on:
+  push:
+    branches:
+      - audit/legacy-cleanup
+    paths:
+      - .github/workflows/legacy-cleanup-baseline.yml
+      - app/build.gradle.kts
+      - app/proguard-rules.pro
+      - buildScript/test/legacy_r8_audit.py
+      - app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/BackupFragment.kt
+      - app/src/main/res/layout/layout_logcat.xml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-baseline:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: false
+      r8_audit: true
+    secrets: inherit

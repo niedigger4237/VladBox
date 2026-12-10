@@ -1,0 +1,56 @@
+name: ROOT persistent DNS regression
+on:
+  push:
+    branches: [experiment/nf-core-persistent-dns, experiment/nf-core, material-interface]
+    paths:
+      - 'app/src/main/java/**'
+      - 'app/src/test/java/**'
+      - 'app/src/main/assets/root/**'
+      - 'app/src/main/res/**'
+      - 'libcore/**'
+      - 'buildScript/test/**'
+      - 'buildScript/lib/core/**'
+      - '.github/workflows/nf-persistent-dns-app.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  policy:
+    if: github.ref == 'refs/heads/experiment/nf-core-persistent-dns' || github.ref == 'refs/heads/experiment/nf-core' || github.ref == 'refs/heads/material-interface'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - name: Verify retired core patch queues remain absent
+        run: |
+          test ! -e buildScript/lib/core/patches
+          test ! -e buildScript/lib/core/wireguard-patches
+          test ! -e buildScript/lib/core/sing-tun-patches
+          test -s buildScript/lib/core/hev-patches/0001-flow-metadata.patch
+      - name: Verify immutable native ROOT DNS core source
+        env:
+          NF_HOST_REGRESSION: '1'
+          GOTOOLCHAIN: local
+          GOWORK: 'off'
+        run: |
+          bash buildScript/lib/core/get_source.sh
+          source buildScript/lib/core/get_source_env.sh
+          grep -F 'nf_root_persistent_dns' "$NF_CORE_SOURCE/sing-box/option/dns.go"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: ROOT and DNS JVM regressions
+        run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
+      - name: Install mksh
+        run: sudo apt-get update && sudo apt-get install -y mksh
+      - name: ROOT cache preparation regression
+        run: |
+          sudo env TEST_SHELL=sh sh buildScript/test/root_dns_cache_prepare.sh
+          sudo env TEST_SHELL=mksh sh buildScript/test/root_dns_cache_prepare.sh

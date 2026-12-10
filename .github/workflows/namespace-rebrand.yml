@@ -1,0 +1,73 @@
+name: Namespace rebrand static audit
+on:
+  push:
+    branches: [refactor/namespace-rebrand]
+    paths:
+      - '.github/workflows/namespace-rebrand.yml'
+      - 'buildScript/test/verify_namespace_contract.py'
+      - 'buildScript/test/audit_package_structure.py'
+      - 'buildScript/test/verify_legacy_identifiers.py'
+      - 'buildScript/test/protocol_layout_rebrand.py'
+      - 'buildScript/test/rename_application.py'
+      - 'buildScript/test/verify_room_schema_baseline.py'
+      - 'app/src/**'
+      - 'libcore/**'
+      - 'buildScript/test/NfCoreApiContract.java'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
+      - 'buildScript/lib/**'
+      - 'buildScript/init/**'
+      - 'buildSrc/**'
+      - 'hub.properties'
+      - 'settings.gradle.kts'
+      - 'README.md'
+      - '.github/workflows/preview.yml'
+      - '.github/workflows/release.yml'
+      - '.github/workflows/native-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/refactor/namespace-rebrand'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify namespace and native declarations
+        run: |
+          set -euo pipefail
+          python3 buildScript/test/verify_namespace_contract.py | tee "$RUNNER_TEMP/namespace-contract.txt"
+      - name: Audit source package structure and import graph
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B buildScript/test/audit_package_structure.py | tee "$RUNNER_TEMP/namespace-package-graph.txt"
+      - name: Verify historical runtime identifiers
+        if: always()
+        run: |
+          set -euo pipefail
+          python3 -B buildScript/test/verify_legacy_identifiers.py | tee "$RUNNER_TEMP/namespace-legacy-classified.txt"
+      - name: Inventory legacy references and runtime class lookups
+        if: always()
+        run: |
+          set -euo pipefail
+          report() {
+            local out="$1" pattern="$2"
+            shift 2
+            git grep -nI -E "$pattern" -- "$@" > "$RUNNER_TEMP/$out" || test "$?" = 1
+            wc -l "$RUNNER_TEMP/$out"
+          }
+          report namespace-legacy.txt 'io[./_]nekohasekai[./_]sagernet|moe[./_]matsuri[./_]nb4a' app/src app/proguard-rules.pro app/build.gradle.kts buildSrc libcore buildScript/test/transport-jvm .github/workflows
+          report namespace-reflection.txt 'Class[.]forName|loadClass\(|classLoader|ClassLoader|qualifiedName|canonicalName|[.]java[.]name|javaClass[.]name|FindClass|RegisterNatives|Get(Static)?MethodID|Get(Static)?FieldID|readClassAndObject|writeClassAndObject|readParcelable|writeParcelable|ObjectInputStream|ObjectOutputStream' app/src libcore
+          report namespace-branding.txt 'VladBox|vladbox|NB4A|nb4a|SagerNet|sagernet|NekoBox|nekobox|Matsuri|matsuri|libneko|nekoLog|NekoLog' .github/workflows buildScript buildSrc libcore README.md hub.properties settings.gradle.kts
+          report namespace-workers.txt 'CoroutineWorker|ListenableWorker|WorkerParameters|WorkerFactory|WorkManager|PeriodicWorkRequest|OneTimeWorkRequest|RemoteWork' app/src/main
+          report namespace-components.txt 'android:(name|targetActivity|targetClass|targetPackage|authorities)|ComponentName\(|setClassName\(|ShortcutInfo|TileService|MY_PACKAGE_REPLACED' app/src/main/AndroidManifest.xml app/src/main/res/xml app/src/main/java
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: namespace-static-audit
+          path: ${{ runner.temp }}/namespace-*.txt
+          if-no-files-found: error

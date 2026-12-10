@@ -1,0 +1,209 @@
+name: Shared Native Build
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      fast:
+        type: boolean
+        default: false
+      force_core_rebuild:
+        type: boolean
+        default: false
+      native_naive:
+        type: boolean
+        default: false
+env:
+  GO_VERSION: "1.26.4"
+jobs:
+  libcore:
+    name: Go Compile Check (LibCore / sing-box)
+    runs-on: ubuntu-latest
+    env:
+      NATIVE_NAIVE: ${{ inputs.native_naive && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Fix permissions
+        run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Bootstrap Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned NF-Core Android toolchain
+        run: |
+          set -euo pipefail
+          sdkmanager 'ndk;28.0.13004108' 'platforms;android-36' 'build-tools;36.0.0'
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -f "$SDK/ndk/28.0.13004108/source.properties"
+          test -f "$SDK/platforms/android-36/android.jar"
+          test -x "$SDK/build-tools/36.0.0/d8"
+          echo "NF_CORE_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "NATIVE_NAIVE_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+          echo "NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+      - name: Resolve NF-Core source identity
+        id: nf-core
+        run: |
+          source buildScript/lib/core/get_source_env.sh
+          echo "revision=$NF_CORE_COMMIT" >> "$GITHUB_OUTPUT"
+      - name: Resolve native toolchain fingerprint
+        id: toolchain
+        shell: bash
+        run: |
+          set -e
+          source buildScript/init/env_ndk.sh
+          fingerprint=$(sha256sum "$ANDROID_NDK_HOME/source.properties" | cut -d' ' -f1)
+          echo "ndk=$fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Resolve gomobile source revision
+        id: gomobile
+        run: |
+          set -e
+          revision=$(git ls-remote https://github.com/MatsuriDayo/gomobile.git refs/heads/master2 | cut -f1)
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - name: Go core cache
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            app/libs/libcore.aar
+            app/libs/nf-root-build-info.txt
+            app/libs/nf-embedded-build-info.txt
+            app/src/main/jniLibs/*/libsingbox.so
+          key: nf-december-core-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core.sh', 'buildScript/lib/core/init.sh', 'buildScript/lib/core/build.sh', 'buildScript/lib/core/build_root_core.sh', 'buildScript/lib/core/get_source*.sh', 'run') }}-${{ inputs.fast }}-${{ inputs.native_naive }}
+      - name: Install Golang
+        if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Go compiler cache
+        if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: nf-december-build-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/build*.sh') }}-${{ inputs.fast }}-${{ inputs.native_naive }}
+          restore-keys: |
+            nf-december-build-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
+      - name: Compile Go libraries
+        if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
+        env:
+          GOMOBILE_REVISION: ${{ steps.gomobile.outputs.revision }}
+          LIBCORE_TARGETS: ${{ inputs.fast && 'android/arm64' || (inputs.native_naive && 'android/arm64,android/arm,android/amd64' || '') }}
+          ROOTCORE_ABIS: ${{ inputs.fast && 'arm64-v8a' || '' }}
+        run: |
+          set -e
+          ./run lib core
+          bash buildScript/lib/core/build_root_core.sh
+      - name: Validate Go outputs
+        run: |
+          set -e
+          source buildScript/lib/core/get_source_env.sh
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
+          grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
+          test -s app/libs/libcore.aar
+          unzip -tq app/libs/libcore.aar
+          abis="arm64-v8a"
+          if [ "${{ inputs.fast }}" != "true" ]; then abis="arm64-v8a armeabi-v7a x86_64"; fi
+          for abi in $abis; do
+            test -s "app/src/main/jniLibs/$abi/libsingbox.so"
+            unzip -Z1 app/libs/libcore.aar | grep -F "jni/$abi/" >/dev/null
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: go-core
+          path: |
+            app/libs/libcore.aar
+            app/libs/nf-root-build-info.txt
+            app/libs/nf-embedded-build-info.txt
+            app/src/main/jniLibs/*/libsingbox.so
+          if-no-files-found: error
+  native:
+    name: Native Compile Check (ROOT helpers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Fix permissions
+        run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Bootstrap Android SDK command-line tools
+        uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned ROOT helper NDKs
+        run: |
+          set -euo pipefail
+          sdkmanager 'ndk;25.0.8775105' 'ndk;28.0.13004108'
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -f "$SDK/ndk/25.0.8775105/source.properties"
+          echo "ANDROID_NDK_HOME=$SDK/ndk/25.0.8775105" >> "$GITHUB_ENV"
+          test -f "$SDK/ndk/28.0.13004108/source.properties"
+          echo "NF_BPF_NDK=$SDK/ndk/28.0.13004108" >> "$GITHUB_ENV"
+      - name: Resolve native toolchain fingerprint
+        id: toolchain
+        shell: bash
+        run: |
+          set -e
+          source buildScript/init/env_ndk.sh
+          fingerprint=$(sha256sum "$ANDROID_NDK_HOME/source.properties" | cut -d' ' -f1)
+          echo "ndk=$fingerprint" >> "$GITHUB_OUTPUT"
+          bpf_fingerprint=$(sha256sum "$NF_BPF_NDK/source.properties" | cut -d' ' -f1)
+          echo "bpf_ndk=$bpf_fingerprint" >> "$GITHUB_OUTPUT"
+      - name: Native helpers cache
+        id: cache
+        uses: actions/cache@v5
+        with:
+          path: |
+            app/src/main/jniLibs/*/libasteriskd.so
+            app/src/main/jniLibs/*/libhevtun.so
+            app/src/main/jniLibs/*/libbpf2socks.so
+            app/src/main/jniLibs/*/libbpf-matcher.so
+          key: native-helpers-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.toolchain.outputs.bpf_ndk }}-${{ hashFiles('buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
+      - name: ROOT helper shell syntax preflight
+        run: |
+          bash -n buildScript/lib/core/build_asteriskd.sh
+          bash -n buildScript/lib/core/build_root_helpers.sh
+      - name: ROOT handoff host regression
+        run: bash buildScript/test/root_service_handoff.sh
+      - name: Compile ROOT helpers
+        if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
+        env:
+          ROOTCORE_ABIS: ${{ inputs.fast && 'arm64-v8a' || '' }}
+        run: |
+          set -e
+          bash buildScript/lib/core/build_asteriskd.sh
+          bash buildScript/lib/core/build_root_helpers.sh
+      - name: Validate native outputs
+        run: |
+          set -e
+          abis="arm64-v8a"
+          if [ "${{ inputs.fast }}" != "true" ]; then abis="arm64-v8a armeabi-v7a x86_64"; fi
+          for abi in $abis; do
+            for lib in libasteriskd.so libhevtun.so libbpf2socks.so libbpf-matcher.so; do
+              test -s "app/src/main/jniLibs/$abi/$lib"
+            done
+          done
+      - uses: actions/upload-artifact@v6
+        with:
+          name: native-helpers
+          path: app/src/main/jniLibs/
+          if-no-files-found: error

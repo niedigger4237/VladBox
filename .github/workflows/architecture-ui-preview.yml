@@ -1,0 +1,21 @@
+name: Architecture UI checkpoint Preview
+# Explicit checkpoint only: ordinary source commits do not trigger APK builds.
+# Checkpoint 14.30: validate service diagnostic branding and compatibility inventory (81054b9).
+on:
+  push:
+    branches: [refactor/architecture]
+    paths:
+      - '.github/workflows/architecture-ui-preview.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/refactor/architecture'
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit

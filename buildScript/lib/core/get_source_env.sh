@@ -1,6 +1,12 @@
-# sing-box core: shtorm-7/sing-box-extended (AmneziaWG, XHTTP, ...)
-export SING_BOX_REPO="https://github.com/shtorm-7/sing-box-extended.git"
-export SING_BOX_TAG="v1.14.3-extended-2.7.3"
-export SING_BOX_COMMIT="d9442d14b19ddd02605bf3ee893a171947038e19"
-export COMMIT_LIBNEKO="1c47a3af71990a7b2192e03292b4d246c308ef0b"
+# Both ROOT and embedded VPN consume this exact reviewed NF-Core commit.
+export NF_CORE_REPO="https://github.com/niedigger4237/NieFigger-Core.git"
+export NF_CORE_COMMIT="087241f050cb23c58e23fe7b8ea6c58b3dec33a6"
+export SING_BOX_TAG="v1.14.6-extended-2.7.4"
+export SING_BOX_COMMIT="ec8956ae07d2c0103b19d56b02f0c798e802a68b"
 export GO_MIN_VERSION="1.26.4"
+export UTLS_COMMIT="89a07ad380e263f7c3b406a3f7beb2a70dea263c"
+export COMMIT_LIBNEKO="1c47a3af71990a7b2192e03292b4d246c308ef0b"
+NF_APP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd -P)"
+export NF_CORE_CHECKOUT="$NF_APP_ROOT/../nf-core-december-$NF_CORE_COMMIT"
+export NF_CORE_SOURCE="$NF_CORE_CHECKOUT/source"
+export NF_LIBNEKO_CHECKOUT="$NF_APP_ROOT/../nf-libneko-$COMMIT_LIBNEKO"

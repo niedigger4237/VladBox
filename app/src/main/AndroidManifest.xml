@@ -14,6 +14,7 @@
     <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
@@ -48,7 +49,7 @@
     </queries>
 
     <application
-        android:name="io.nekohasekai.sagernet.SagerNet"
+        android:name="com.niefigger.hub.NieFiggerHub"
         android:allowBackup="true"
         android:autoRevokePermissions="allowed"
         android:banner="@mipmap/ic_launcher"
@@ -69,14 +70,19 @@
             android:resource="@xml/shortcuts" />
 
         <activity
-            android:name="io.nekohasekai.sagernet.ui.BlankActivity"
+            android:name="com.niefigger.hub.ui.BlankActivity"
             android:configChanges="uiMode" />
 
         <activity
-            android:name="io.nekohasekai.sagernet.ui.MainActivity"
+            android:name="com.niefigger.hub.ui.MainActivity"
             android:configChanges="uiMode"
+            android:exported="false"
+            android:launchMode="singleTask" />
+        <!-- Preserve the launcher/deep-link component and its shortcut publisher. -->
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.MainActivity"
             android:exported="true"
-            android:launchMode="singleTask">
+            android:targetActivity="com.niefigger.hub.ui.MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 
@@ -140,92 +146,101 @@
             <meta-data
                 android:name="android.app.shortcuts"
                 android:resource="@xml/shortcuts" />
-        </activity>
+        </activity-alias>
         <activity
-            android:name="io.nekohasekai.sagernet.ui.VpnRequestActivity"
+            android:name="com.niefigger.hub.ui.VpnRequestActivity"
             android:excludeFromRecents="true"
             android:taskAffinity="" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ConfigEditActivity"
+            android:name="com.niefigger.hub.ui.profile.ConfigEditActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.SocksSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.SocksSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.HttpSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.HttpSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ShadowsocksSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.ShadowsocksSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.VMessSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.VMessSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TrojanSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.TrojanSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TrojanGoSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.TrojanGoSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.MieruSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.MieruSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.NaiveSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.NaiveSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.HysteriaSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.HysteriaSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.SSHSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.SSHSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.WireGuardSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.WireGuardSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.TuicSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.TuicSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.profile.ChainSettingsActivity"
+            android:name="com.niefigger.hub.ui.profile.ChainSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.shadowtls.ShadowTLSSettingsActivity"
+            android:name="com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.anytls.AnyTLSSettingsActivity"
+            android:name="com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="moe.matsuri.nb4a.proxy.config.ConfigSettingActivity"
+            android:name="com.niefigger.hub.proxy.config.ConfigSettingActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.GroupSettingsActivity"
+            android:name="com.niefigger.hub.ui.GroupSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.RouteSettingsActivity"
+            android:name="com.niefigger.hub.ui.DnsRulesActivity"
+            android:exported="false"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.RouteProfilesActivity"
+            android:name="com.niefigger.hub.ui.RouteSettingsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.AssetsActivity"
+            android:name="com.niefigger.hub.ui.RouteProfilesActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.AppListActivity"
+            android:name="com.niefigger.hub.ui.AssetsActivity"
             android:configChanges="uiMode" />
         <activity
-            android:name=".QuickToggleShortcut"
+            android:name="com.niefigger.hub.ui.AppListActivity"
+            android:configChanges="uiMode" />
+        <activity
+            android:name="com.niefigger.hub.QuickToggleShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_toggle"
             android:launchMode="singleTask"
             android:process=":bg"
             android:taskAffinity=""
-            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.QuickToggleShortcut"
+            android:exported="true"
+            android:label="@string/quick_toggle"
+            android:targetActivity="com.niefigger.hub.QuickToggleShortcut">
             <intent-filter>
                 <action android:name="android.intent.action.CREATE_SHORTCUT" />
             </intent-filter>
-        </activity>
+        </activity-alias>
         <activity
-            android:name="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
+            android:name="com.niefigger.hub.ui.QuickEnableShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_enable"
@@ -233,8 +248,13 @@
             android:process=":bg"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.QuickEnableShortcut"
+            android:exported="true"
+            android:label="@string/quick_enable"
+            android:targetActivity="com.niefigger.hub.ui.QuickEnableShortcut" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
+            android:name="com.niefigger.hub.ui.QuickDisableShortcut"
             android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/quick_disable"
@@ -242,57 +262,73 @@
             android:process=":bg"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.QuickDisableShortcut"
+            android:exported="true"
+            android:label="@string/quick_disable"
+            android:targetActivity="com.niefigger.hub.ui.QuickDisableShortcut" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.ServiceControlActivity"
+            android:name="com.niefigger.hub.ui.ServiceControlActivity"
             android:exported="false"
             android:label="@string/service_control" />
 
         <activity
-            android:name="io.nekohasekai.sagernet.ui.AppManagerActivity"
+            android:name="com.niefigger.hub.ui.AppManagerActivity"
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:label="@string/proxied_apps"
             android:launchMode="singleTask"
             android:parentActivityName=".ui.MainActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
+            android:name="com.niefigger.hub.ui.ScannerActivity"
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:label="@string/add_profile_methods_scan_qr_code"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="com.niefigger.hub.ui.MainActivity" />
+        <activity-alias
+            android:name="io.nekohasekai.sagernet.ui.ScannerActivity"
+            android:exported="false"
+            android:label="@string/add_profile_methods_scan_qr_code"
+            android:targetActivity="com.niefigger.hub.ui.ScannerActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.ProfileSelectActivity"
+            android:name="com.niefigger.hub.ui.ProfileSelectActivity"
             android:configChanges="uiMode"
             android:label="@string/select_profile"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="com.niefigger.hub.ui.MainActivity" />
         <activity
-            android:name="io.nekohasekai.sagernet.ui.StunActivity"
+            android:name="com.niefigger.hub.ui.StunActivity"
             android:configChanges="uiMode"
             android:launchMode="singleTask"
-            android:parentActivityName="io.nekohasekai.sagernet.ui.MainActivity" />
+            android:parentActivityName="com.niefigger.hub.ui.MainActivity" />
 
         <activity
-            android:name="io.nekohasekai.sagernet.ui.SwitchActivity"
+            android:name="com.niefigger.hub.ui.SwitchActivity"
             android:configChanges="uiMode"
             android:excludeFromRecents="true"
             android:launchMode="singleInstance"
-            android:theme="@style/Theme.SagerNet.Dialog" />
+            android:theme="@style/Theme.NieFiggerHub.Dialog" />
 
         <service
             android:name="io.nekohasekai.sagernet.bg.ProxyService"
             android:exported="false"
-            android:foregroundServiceType="systemExempted"
-            android:process=":bg"
-            tools:ignore="ForegroundServicePermission" />
+            android:foregroundServiceType="specialUse"
+            android:process=":bg">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-controlled local network proxy with ongoing connection notification" />
+        </service>
 
         <service
             android:name="io.nekohasekai.sagernet.bg.RootService"
             android:exported="false"
-            android:foregroundServiceType="systemExempted"
-            android:process=":bg"
-            tools:ignore="ForegroundServicePermission" />
+            android:foregroundServiceType="specialUse"
+            android:process=":bg">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-controlled root network tunnel and proxy supervisor with ongoing connection notification" />
+        </service>
 
         <service
             android:name="io.nekohasekai.sagernet.bg.VpnService"

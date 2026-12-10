@@ -1,0 +1,21 @@
+name: Import and Export audit regression
+on:
+  push:
+    branches:
+      - audit/import-export
+    paths:
+      - .github/workflows/import-export-audit-regression.yml
+      - app/src/main/**
+      - app/src/test/**
+      - app/build.gradle.kts
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-test:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: true
+      run_unit_tests: true
+      force_core_rebuild: false

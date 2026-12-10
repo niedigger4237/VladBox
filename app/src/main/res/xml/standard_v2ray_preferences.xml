@@ -46,21 +46,21 @@
             app:icon="@drawable/ic_baseline_security_24"
             app:key="authenticatedLength"
             app:title="@string/authenticated_length" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/vmess_encryption_value"
             app:entryValues="@array/vmess_encryption_value"
             app:icon="@drawable/ic_notification_enhanced_encryption"
             app:key="encryption"
             app:title="@string/encryption"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/packet_encoding_entry"
             app:entryValues="@array/int_array_3"
             app:icon="@drawable/baseline_widgets_24"
             app:key="packetEncoding"
             app:title="@string/packet_encoding"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/networks_value"
             app:entryValues="@array/networks_value"
             app:icon="@drawable/ic_baseline_compare_arrows_24"
@@ -99,7 +99,7 @@
             app:key="grpcPingTimeout"
             app:title="@string/grpc_ping_timeout"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/xhttp_mode_value"
             app:entryValues="@array/xhttp_mode_value"
             app:icon="@drawable/ic_baseline_compare_arrows_24"
@@ -111,7 +111,7 @@
             app:key="xhttpExtra"
             app:title="@string/xhttp_extra"
             app:useSimpleSummaryProvider="true" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/transport_layer_encryption_value"
             app:entryValues="@array/transport_layer_encryption_value"
             app:icon="@drawable/ic_baseline_layers_24"
@@ -192,7 +192,7 @@
     <PreferenceCategory
         app:key="serverTlsCamouflageCategory"
         app:title="@string/tls_camouflage_settings">
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:defaultValue=""
             app:entries="@array/utls_fingerprint_entry"
             app:entryValues="@array/utls_fingerprint_entry"
@@ -220,7 +220,7 @@
             app:key="enableMux"
             app:summary="@string/mux_sum"
             app:title="@string/enable_mux" />
-        <moe.matsuri.nb4a.ui.SimpleMenuPreference
+        <com.niefigger.hub.ui.SimpleMenuPreference
             app:defaultValue="0"
             app:entries="@array/mux_type"
             app:entryValues="@array/int_array_3"
@@ -281,4 +281,41 @@
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
+    <PreferenceCategory app:key="httpAdvanced" app:title="HTTP settings">
+        <EditTextPreference app:key="httpPath" app:title="HTTP path" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="httpHeaders" app:title="Custom headers (JSON)" />
+    </PreferenceCategory>
+    <PreferenceCategory app:title="Advanced TLS">
+        <EditTextPreference app:key="tlsMinVersion" app:title="Minimum TLS version" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsMaxVersion" app:title="Maximum TLS version" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsCurves" app:title="Curve preferences" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsHandshakeTimeout" app:title="Handshake timeout" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsClientCertificate" app:title="Client certificate (PEM)" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsClientKey" app:title="Client private key (PEM)" app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference app:key="echQueryName" app:title="ECH query server name" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="realityMldsa65Verify" app:title="ML-DSA-65 verification key" app:useSimpleSummaryProvider="true" />
+        <DropDownPreference app:key="realityHybridMode" app:title="Reality X25519MLKEM768" app:entries="@array/reality_hybrid_entries" app:entryValues="@array/reality_hybrid_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
+    </PreferenceCategory>
+    <EditTextPreference app:key="vlessEncryption" app:title="VLESS encryption" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="vlessNetwork" app:title="Network (tcp / udp)" app:useSimpleSummaryProvider="true" />
+    <PreferenceCategory app:title="mKCP">
+        <EditTextPreference app:key="kcpMtu" app:title="MTU" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpTti" app:title="TTI" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpUp" app:title="Uplink capacity" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpDown" app:title="Downlink capacity" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpRead" app:title="Read buffer size" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpWrite" app:title="Write buffer size" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpHeader" app:title="Header type" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpSeed" app:title="Seed" app:useSimpleSummaryProvider="true" />
+        <SwitchPreference app:key="kcpCongestion" app:title="Congestion control" />
+    </PreferenceCategory>
+    <EditTextPreference app:key="tlsEngine" app:title="TLS engine" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsCertificatePath" app:title="Certificate path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsClientCertificatePath" app:title="Client certificate path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsClientKeyPath" app:title="Client key path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="echConfigPath" app:title="ECH configuration path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsSpoof" app:title="TLS spoof server name" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsSpoofMethod" app:title="TLS spoof method" app:useSimpleSummaryProvider="true" />
+    <SwitchPreference app:key="tlsKernelTx" app:title="Kernel TLS TX (experimental)" app:defaultValue="false" />
+    <SwitchPreference app:key="tlsKernelRx" app:title="Kernel TLS RX (experimental)" app:defaultValue="false" />
 </PreferenceScreen>

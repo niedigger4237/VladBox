@@ -1,0 +1,68 @@
+// Read-only dependency graph inventory. Run with -I; never used by normal builds.
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+gradle.projectsEvaluated {
+    // Init scripts also run for buildSrc and included builds. Only register in the application build.
+    def app = gradle.rootProject.findProject(':app')
+    if (app == null) return
+    app.tasks.register('legacyDependencyAudit') {
+        group = 'verification'
+        description = 'Resolve and record Android compile/runtime dependency graphs without assembling.'
+        doLast {
+            def output = app.rootProject.file(app.providers.gradleProperty('legacyDependencyAuditDir').getOrElse('audit-output/dependencies'))
+            output.mkdirs()
+            def required = ['oss', 'fdroid', 'play', 'preview'].collectMany { flavor ->
+                ['Debug', 'Release'].collectMany { type ->
+                    ['CompileClasspath', 'RuntimeClasspath'].collect { suffix -> flavor + type + suffix }
+                }
+            } + ['previewReleaseUnitTestCompileClasspath', 'previewReleaseUnitTestRuntimeClasspath']
+            def processor = app.configurations.findAll {
+                it.canBeResolved && it.name.toLowerCase(java.util.Locale.ROOT).startsWith('ksp') &&
+                    it.name.toLowerCase(java.util.Locale.ROOT).contains('processorclasspath')
+            }.collect { it.name }.sort()
+            def errors = []
+            new File(output, 'configurations.txt').text = app.configurations.collect {
+                it.name + '\t' + it.canBeResolved
+            }.sort().join('\n') + '\n'
+            def summary = []
+            (required + processor).unique().each { name ->
+                def config = app.configurations.findByName(name)
+                if (config == null || !config.canBeResolved) {
+                    errors.add(name + ': missing or not resolvable')
+                    return
+                }
+                try {
+                    def graph = config.incoming.resolutionResult
+                    def root = graph.root.id
+                    def lines = []
+                    def directCount = 0
+                    def unresolvedCount = 0
+                    graph.allDependencies.each { edge ->
+                        def direct = edge.from.id == root
+                        if (direct) directCount++
+                        if (edge instanceof ResolvedDependencyResult) {
+                            lines.add([direct ? 'direct' : 'transitive', edge.from.id.displayName,
+                                edge.requested.displayName, edge.selected.id.displayName,
+                                edge.constraint ? 'constraint' : 'dependency'].join('\t'))
+                        } else if (edge instanceof UnresolvedDependencyResult) {
+                            unresolvedCount++
+                            lines.add([direct ? 'direct' : 'transitive', edge.from.id.displayName,
+                                edge.requested.displayName, 'UNRESOLVED', 'dependency'].join('\t'))
+                            errors.add(name + ': ' + edge.requested.displayName + ': ' + edge.failure.message)
+                        }
+                    }
+                    new File(output, name + '.tsv').text =
+                        'scope\tfrom\trequested\tselected\tkind\n' + lines.sort().join('\n') + '\n'
+                    summary.add(name + ': ' + graph.allComponents.size() + ' components, ' +
+                        directCount + ' direct edges, ' + unresolvedCount + ' unresolved')
+                } catch (Exception failure) {
+                    errors.add(name + ': ' + failure.toString())
+                }
+            }
+            new File(output, 'summary.txt').text = (summary + errors.collect { 'ERROR: ' + it }).join('\n') + '\n'
+            println(new File(output, 'summary.txt').text)
+            if (!errors.isEmpty()) throw new GradleException('Dependency inventory incomplete; inspect summary.txt')
+        }
+    }
+}

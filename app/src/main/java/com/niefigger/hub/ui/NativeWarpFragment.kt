@@ -1,0 +1,159 @@
+package com.niefigger.hub.ui
+
+import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
+import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
+import com.niefigger.hub.util.documents.writeGeneratedConfiguration
+import com.niefigger.hub.data.profile.importGeneratedWireGuard
+import android.os.Bundle
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Toast
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
+import androidx.core.view.GravityCompat
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.lifecycleScope
+import com.niefigger.hub.R
+import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.ui.generator.warp.AndroidWarpViewModel
+import com.niefigger.hub.ui.generator.warp.WarpDpiSettingsDialog
+import com.niefigger.hub.ui.generator.warp.WarpScreen
+import com.niefigger.hub.ui.generator.warp.WarpViewModel
+import com.niefigger.hub.ui.compose.HubTheme
+import com.niefigger.hub.ui.compose.HubTopAppBar
+import com.niefigger.hub.util.documents.CreateExportDocument
+import com.niefigger.hub.util.documents.ensureExportExtension
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+open class NativeWarpFragment : ToolbarFragment() {
+    private val model by lazy { ViewModelProvider(this)[AndroidWarpViewModel::class.java] }
+    private val save = registerForActivityResult(CreateExportDocument()) { uri ->
+        val output = model.pendingOutput
+        model.pendingOutput = null
+        if (uri != null && output != null) {
+            val context = requireContext().applicationContext
+            val resolver = context.contentResolver
+            model.saving = true
+            lifecycleScope.launch {
+                try {
+                    val ok = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val destination = resolver.ensureExportExtension(uri, output.fileName)
+                            resolver.writeGeneratedConfiguration(destination, output.text)
+                        }.isSuccess
+                    }
+                    Toast.makeText(context, if (ok) "Configuration saved" else "Unable to save configuration",
+                        Toast.LENGTH_SHORT).show()
+                } finally {
+                    model.saving = false
+                }
+            }
+        }
+    }
+
+    private fun saveOutput(output: WarpConfExporter.Output) {
+        if (model.saving || model.pendingOutput != null) return
+        model.pendingOutput = output
+        try {
+            save.launch(output.fileName)
+        } catch (_: Exception) {
+            model.pendingOutput = null
+            Toast.makeText(requireContext(), "Unable to open save dialog", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?): View =
+        ComposeView(requireContext()).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            setContent {
+                HubTheme {
+                    val warp = model.model
+                    val state by warp.state.collectAsState()
+                    Column(Modifier.fillMaxSize()) {
+                        HubTopAppBar(title = getString(R.string.menu_warp), onNavigation = {
+                            (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
+                        })
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            WarpScreen(warp, onCopy = { requireContext().copyGeneratedConfiguration(it) },
+                                onSave = ::saveOutput, onImport = ::importConfig,
+                                onShare = { requireContext().shareGeneratedConfiguration(it) },
+                                dpiSettings = { dismiss -> WarpDpiSettingsDialog(dismiss) },
+                                externalEditActions = true)
+                        }
+                        if (state.canShowEditActions) WarpEditActionBar(warp, state)
+                    }
+                }
+            }
+        }
+
+    private fun importConfig(text: String) {
+        val context = requireContext().applicationContext
+        val name = model.model.state.value.output?.fileName?.substringBeforeLast('.') ?: "WARP"
+        lifecycleScope.launch {
+            val count = importGeneratedWireGuard(name, text)
+            Toast.makeText(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
+                else "Unable to import configuration", Toast.LENGTH_LONG).show()
+        }
+    }
+}
+
+@Composable
+private fun WarpEditActionBar(model: WarpViewModel, state: WarpViewModel.State) {
+    val focusManager = LocalFocusManager.current
+    Surface(Modifier.fillMaxWidth(), tonalElevation = 3.dp) {
+        Column {
+            HorizontalDivider()
+            if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            state.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        .heightIn(max = 80.dp).verticalScroll(rememberScrollState()))
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                OutlinedIconButton(
+                    onClick = {
+                        focusManager.clearFocus()
+                        model.requestResetAccount()
+                    },
+                    enabled = !state.busy,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(Icons.Filled.Refresh, contentDescription = "Reset account",
+                        tint = if (state.busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                        else MaterialTheme.colorScheme.error)
+                }
+                if (state.busy) {
+                    OutlinedButton(onClick = model::cancel,
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("Cancel")
+                    }
+                } else {
+                    Button(onClick = {
+                        focusManager.clearFocus()
+                        model.generate()
+                    }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
+                        Text("Apply configuration")
+                    }
+                }
+            }
+        }
+    }
+}

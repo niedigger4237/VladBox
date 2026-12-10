@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dns_global_strategy">DNS Strategy</string>
+    <string name="dns_optimistic_cache">Optimistic DNS Cache</string>
+    <string name="dns_optimistic_0">Off</string>
+    <string name="dns_optimistic_1">30 seconds</string>
+    <string name="dns_optimistic_2">5 minutes</string>
+    <string name="dns_optimistic_3">1 hour</string>
+    <string name="dns_optimistic_4">24 hours</string>
+    <string name="dns_optimistic_5">3 days</string>
+    <string name="dns_optimistic_default">Default (3 days)</string>
+    <string-array name="dns_optimistic_names">
+        <item>@string/dns_optimistic_0</item>
+        <item>@string/dns_optimistic_default</item>
+        <item>@string/dns_optimistic_1</item>
+        <item>@string/dns_optimistic_2</item>
+        <item>@string/dns_optimistic_3</item>
+        <item>@string/dns_optimistic_4</item>
+        <item>@string/dns_optimistic_5</item>
+    </string-array>
+    <string-array name="dns_optimistic_values" translatable="false">
+        <item>off</item>
+        <item>default</item>
+        <item>30s</item>
+        <item>5m</item>
+        <item>1h</item>
+        <item>24h</item>
+        <item>72h</item>
+    </string-array>
+    <string name="dns_query_timeout">DNS Query Timeout</string>
+    <string name="dns_cache_capacity">DNS Cache Capacity</string>
+    <string name="dns_timeout_default">Default (10 seconds)</string>
+    <string name="dns_capacity_default">Default (1024 entries)</string>
+    <string-array name="dns_timeout_names">
+        <item>@string/dns_timeout_default</item>
+        <item>3s</item>
+        <item>5s</item>
+        <item>10s</item>
+        <item>15s</item>
+        <item>30s</item>
+    </string-array>
+    <string-array name="dns_timeout_values" translatable="false">
+        <item>default</item>
+        <item>3s</item>
+        <item>5s</item>
+        <item>10s</item>
+        <item>15s</item>
+        <item>30s</item>
+    </string-array>
+    <string-array name="dns_capacity_names">
+        <item>@string/dns_capacity_default</item>
+        <item>1024</item>
+        <item>2048</item>
+        <item>4096</item>
+        <item>8192</item>
+        <item>16384</item>
+    </string-array>
+    <string-array name="dns_capacity_values" translatable="false">
+        <item>default</item>
+        <item>1024</item>
+        <item>2048</item>
+        <item>4096</item>
+        <item>8192</item>
+        <item>16384</item>
+    </string-array>
+    <string name="dns_bootstrap">Bootstrap DNS</string>
+    <string name="dns_bootstrap_system">System DNS (Default)</string>
+    <string name="dns_bootstrap_custom">Custom DNS</string>
+    <string name="dns_bootstrap_address">Bootstrap address (IP only)</string>
+    <string name="dns_bootstrap_tls_name">Bootstrap TLS Server Name (optional)</string>
+    <string name="dns_bootstrap_invalid">Use a literal IPv4/IPv6 DNS address with optional udp://, tcp://, tls:// or https:// scheme and valid port.</string>
+    <string name="dns_bootstrap_invalid_tls">Enter a valid TLS hostname or leave empty for IP certificate verification.</string>
+    <string-array name="dns_bootstrap_names">
+        <item>@string/dns_bootstrap_system</item>
+        <item>Cloudflare — UDP (1.1.1.1)</item>
+        <item>Quad9 — UDP (9.9.9.9)</item>
+        <item>Google — UDP (8.8.8.8)</item>
+        <item>Cloudflare — DoH</item>
+        <item>Quad9 — DoH</item>
+        <item>Google — DoH</item>
+        <item>Cloudflare — DoT</item>
+        <item>Quad9 — DoT</item>
+        <item>Google — DoT</item>
+        <item>@string/dns_bootstrap_custom</item>
+    </string-array>
+    <string-array name="dns_bootstrap_values" translatable="false">
+        <item>system</item>
+        <item>cloudflare</item>
+        <item>quad9</item>
+        <item>google</item>
+        <item>cloudflare_doh</item>
+        <item>quad9_doh</item>
+        <item>google_doh</item>
+        <item>cloudflare_dot</item>
+        <item>quad9_dot</item>
+        <item>google_dot</item>
+        <item>custom</item>
+    </string-array>
+    <string name="dns_routing_mode">DNS Routing Mode</string>
+    <string name="dns_mode_split">Split DNS (follows default outbound)</string>
+    <string name="dns_mode_direct_only">Direct Only (no remote DNS)</string>
+    <string name="dns_mode_remote_preferred">Remote Preferred (proxy default)</string>
+    <string-array name="dns_routing_mode_names">
+        <item>@string/dns_mode_split</item>
+        <item>@string/dns_mode_direct_only</item>
+        <item>@string/dns_mode_remote_preferred</item>
+    </string-array>
+    <string-array name="dns_routing_mode_short_names" translatable="false">
+        <item>Split DNS</item>
+        <item>Direct Only</item>
+        <item>Remote Preferred</item>
+    </string-array>
+    <string-array name="dns_routing_mode_values" translatable="false">
+        <item>direct</item>
+        <item>direct_only</item>
+        <item>remote</item>
+    </string-array>
+    <string name="dns_cache_storage">DNS Cache Storage</string>
+    <string name="dns_cache_memory">Memory (Default)</string>
+    <string name="dns_cache_persistent">Persistent</string>
+    <string name="dns_cache_clear">Clear Saved DNS Cache</string>
+    <string name="dns_cache_clear_summary">Delete the managed disk cache when idle, or on the next managed VPN connection. Does not clear FakeIP or custom cache files.</string>
+    <string name="dns_cache_cleared">Saved DNS cache cleared</string>
+    <string name="dns_cache_clear_pending">Cache busy or unavailable. Reset requested for the next managed VPN connection.</string>
+    <string-array name="dns_cache_storage_names">
+        <item>@string/dns_cache_memory</item>
+        <item>@string/dns_cache_persistent</item>
+    </string-array>
+    <string-array name="dns_cache_storage_values" translatable="false">
+        <item>memory</item>
+        <item>persistent</item>
+    </string-array>
+    <string name="dns_root_cache_persistent">Persistent</string>
+    <string name="dns_root_cache_clear_summary">Reset the managed ROOT disk cache at the next verified interactive ROOT start. Boot and Service Control keep the last published configuration until then.</string>
+    <string name="dns_root_cache_clear_pending">ROOT cache reset requested for the next interactive ROOT connection.</string>
+    <string-array name="dns_root_cache_storage_names">
+        <item>@string/dns_cache_memory</item>
+        <item>@string/dns_root_cache_persistent</item>
+    </string-array>
+    <string name="tether_dns_hijack">Tethering DNS Hijacking (experimental)</string>
+    <string name="tether_dns_hijack_summary">Intercept TCP/UDP port 53 on selected tether interfaces before local bypass. Bundled ROOT TPROXY only, requires Port or Both, and Start on Boot off.</string>
+    <string name="tether_hev_dns_hijack_summary">Non-local IPv4 and, when enabled, IPv6 global/ULA DNS. Gateway and link-local DNS are unchanged. Bundled ROOT TUN2SOCKS, requires Port or Both, Start on Boot off, and kernel addrtype support.</string>
+    <string name="export_sing_box_clipboard">sing-box — Copy JSON</string>
+    <string name="export_sing_box_file">sing-box — Save configuration</string>
+    <string name="export_xray_clipboard">Xray (Modern) — Copy JSON</string>
+    <string name="export_xray_file">Xray (Modern) — Save JSON</string>
+    <string name="xray_modern_qr">Xray JSON (Modern)</string>
+    <string name="xray_legacy_qr">Xray JSON (Legacy)</string>
+    <string name="export_xray_legacy_clipboard">Xray (Legacy) — Copy JSON</string>
+    <string name="export_xray_legacy_file">Xray (Legacy) — Save JSON</string>
+</resources>

@@ -71,7 +71,11 @@ func (p *platformLocalDNSTransport) Exchange(ctx context.Context, message *mDNS.
 		if err != nil {
 			return nil, err
 		}
-		msg, err := rawQueryFunc(p.iif.NetworkHandle(), messageBytes)
+		handle := p.iif.NetworkHandle()
+		if handle == 0 {
+			return nil, syscall.ENETUNREACH
+		}
+		msg, err := rawQueryFunc(handle, messageBytes)
 		if err != nil {
 			return nil, err
 		}
@@ -154,6 +158,7 @@ func (c *ExchangeContext) Success(result string) {
 	}), func(it string) netip.Addr {
 		return M.ParseSocksaddrHostPort(it, 0).Unwrap().Addr
 	})
+	c.done()
 }
 
 func (c *ExchangeContext) RawSuccess(result []byte) {

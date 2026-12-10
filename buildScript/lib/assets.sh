@@ -57,6 +57,8 @@ clone_rule_sets() { # <repo> <prefix>
       return 1
     }
     install -m 0644 "$file" "$RULESET_DIR/$base"
+    printf '%s\n' "https://raw.githubusercontent.com/SagerNet/$repo/rule-set/$base" > "$RULESET_DIR/${base%.srs}.source-url.txt"
+    printf 'SagerNet @ %s\n' "$commit" > "$RULESET_DIR/${base%.srs}.version.txt"
   done
   printf '%s' "$commit"
 }
@@ -81,7 +83,11 @@ fetch_runetfreedom_ru_sets() {
     target="$RULESET_DIR/$name"
     echo "Fetching required RU Rule Set: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+      --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+      --max-redirs 5 --max-filesize 33554432 \
       "$base/rule-set-$kind/$name" -o "$target"
+    printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
+    printf 'RunetFreedom (release branch)\n' > "$RULESET_DIR/${name%.srs}.version.txt"
     [[ -s "$target" ]] || { echo "Empty RU Rule Set: $name" >&2; return 1; }
     [[ "$(head -c 3 "$target")" == "SRS" ]] || {
       echo "Invalid SRS header: $name" >&2
@@ -112,7 +118,11 @@ fetch_default_route_sets() {
     if [[ -s "$target" && "$(head -c 3 "$target")" == "SRS" ]]; then continue; fi
     echo "Fetching missing Default SRS: $name"
     curl --fail --location --silent --show-error --retry 3 --retry-delay 2 \
+      --proto '=https' --proto-redir '=https' --connect-timeout 10 --max-time 60 \
+      --max-redirs 5 --max-filesize 33554432 \
       "$base/rule-set-$kind/$name" -o "$target"
+    printf '%s\n' "$base/rule-set-$kind/$name" > "$RULESET_DIR/${name%.srs}.source-url.txt"
+    printf 'RunetFreedom (release branch)\n' > "$RULESET_DIR/${name%.srs}.version.txt"
     [[ -s "$target" && "$(head -c 3 "$target")" == "SRS" ]] || {
       echo "Required Default SRS missing or invalid: $name" >&2
       return 1
@@ -120,7 +130,7 @@ fetch_default_route_sets() {
   done
 }
 
-# Compile VladBox's mandatory Russian TLD rule set into a genuine sing-box SRS.
+# Compile NieFigger Hub's mandatory Russian TLD rule set into a genuine sing-box SRS.
 # The JSON source is kept in git; the binary is built for each APK.
 compile_ru_suffixes() {
   local source="$ROOT/buildScript/rules/geosite-ru-suffixes.json"
@@ -134,6 +144,7 @@ compile_ru_suffixes() {
     GOBIN="$TMP_DIR/bin" go install github.com/sagernet/sing-box/cmd/sing-box@v1.12.0
   )
   "$TMP_DIR/bin/sing-box" rule-set compile --output "$output" "$source"
+  printf 'Local build (RU suffixes)\n' > "$RULESET_DIR/geosite-ru-suffixes.version.txt"
   [[ -s "$output" && "$(head -c 3 "$output")" == "SRS" ]] || {
     echo "Failed to compile valid geosite-ru-suffixes.srs" >&2
     return 1
@@ -144,7 +155,7 @@ compile_ru_suffixes() {
 rm -f "$ASSET_DIR/geoip.db" "$ASSET_DIR/geosite.db" \
   "$ASSET_DIR/geoip.db.xz" "$ASSET_DIR/geosite.db.xz" \
   "$ASSET_DIR/geoip.version.txt" "$ASSET_DIR/geosite.version.txt"
-rm -f "$RULESET_DIR"/*.srs "$RULESET_DIR/manifest.txt" \
+rm -f "$RULESET_DIR"/*.srs "$RULESET_DIR"/*.source-url.txt "$RULESET_DIR"/*.version.txt "$RULESET_DIR/manifest.txt" \
   "$RULESET_DIR/checksums.txt" "$RULESET_DIR/version.txt"
 
 GEOIP_COMMIT="$(clone_rule_sets sing-geoip geoip)"
@@ -152,6 +163,7 @@ GEOSITE_COMMIT="$(clone_rule_sets sing-geosite geosite)"
 fetch_runetfreedom_ru_sets
 fetch_default_route_sets
 compile_ru_suffixes
+python3 "$ROOT/buildScript/test/check_srs_envelope.py" "$RULESET_DIR"/*.srs
 (
   cd "$RULESET_DIR"
   find . -maxdepth 1 -type f -name '*.srs' -printf '%f\n' | sort > manifest.txt

@@ -1,0 +1,740 @@
+package com.niefigger.hub.bg.root
+
+import android.os.SystemClock
+import com.google.gson.GsonBuilder
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.niefigger.hub.NieFiggerHub
+import com.niefigger.hub.database.DataStore
+import com.niefigger.hub.util.logging.Logs
+import com.niefigger.hub.bg.root.RootInterfacePolicy.exactInterface
+import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceItems
+import com.niefigger.hub.bg.root.RootInterfacePolicy.interfaceSelector
+import java.io.File
+
+/**
+ * Root supervisor: asteriskd (Asterisk4Magisk/asteriskd, GPL-3.0, built in CI as libasteriskd.so).
+ * It starts the sing-box core, owns every iptables / policy-routing / TUN side effect of the root modes,
+ * keeps them in sync with the network and removes them on stop or when the core dies.
+ * The app only writes its JSON config (schema 7) and calls `asteriskd start|status|shutdown`.
+ */
+object RootDaemon {
+
+    const val TUN_DEVICE = "asterisk0"
+    private const val OWNER = "asteriskbox"
+    private const val SCHEMA = 7
+
+    private val libDir get() = NieFiggerHub.application.applicationInfo.nativeLibraryDir
+    val binary: File get() = RootBoot.exec(File(libDir, "libasteriskd.so"))
+    val runDir get() = "${RootCore.BASE}/run"
+    val configPath get() = "$runDir/config.json"
+    val daemonConfigPath get() = "$runDir/asteriskd.json"
+    val statePath get() = "$runDir/asteriskd.state"
+    val logDir get() = RootRuntimeLayout.logs.absolutePath
+    val logPath get() = "$logDir/asteriskd.log"
+
+    enum class Mode(val wire: String) { TUN("tun"), TPROXY("tproxy"), TUN2SOCKS("tun2socks"), BPF2SOCKS("bpf2socks") }
+
+    /** the helpers are built next to asteriskd and packaged as native libraries */
+    val hevBinary: File get() = RootBoot.exec(File(libDir, "libhevtun.so"))
+    val bpfBinary: File get() = RootBoot.exec(File(libDir, "libbpf2socks.so"))
+    const val HEV_TUN_DEVICE = "hevtun0"
+    private val matcherBinary: File get() = RootBoot.exec(File(libDir, "libbpf-matcher.so"))
+    private const val FLOW_USERNAME = "__asterisk_flow_v1"
+
+    private fun matcherAvailable(mode: Mode, ipv6: Boolean): Boolean {
+        if (!DataStore.rootEbpfMatcher || mode !in listOf(Mode.TPROXY, Mode.TUN2SOCKS)) return false
+        if (!File(libDir, "libbpf-matcher.so").isFile) {
+            Logs.w("ROOT eBPF matcher: not packaged; using iptables")
+            return false
+        }
+        // Isolated probe directory; never remove a supervisor-owned BPF object.
+        val result = RootShell.run(
+            "d=$(mktemp -d /sys/fs/bpf/niefigger_probe_XXXXXX) || exit 1; " +
+                "trap 'rmdir \$d 2>/dev/null' EXIT; " +
+                "${RootShell.q(matcherBinary)} --probe --json --bpf-dir \"\$d\" --ipv6 ${if (ipv6) 1 else 0}",
+            timeoutMs = 8_000
+        )
+        Logs.i(if (result.ok) "ROOT eBPF matcher: enabled" else "ROOT eBPF matcher: unavailable; using iptables")
+        return result.ok
+    }
+
+    // Only managed, bundled helper sessions opt in. Raw/external cores retain normal SOCKS5.
+    private fun withFlowMetadata(json: String, token: String): String =
+        withRootFlowMetadata(json, token, gson, FLOW_USERNAME) { DataStore.socksPort }
+
+    private fun newFlowToken(): String = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+        .joinToString("") { "%02x".format(it.toInt() and 255) }
+
+    private val PHASE = Regex("\"phase\"\\s*:\\s*\"([a-z-]+)\"")
+    private val gson = GsonBuilder().serializeNulls().setPrettyPrinting().create()
+
+    private fun strings(list: List<String>) = JsonArray().also { a -> list.forEach { a.add(it) } }
+
+    /** uids of the apps selected in "per-app proxy" (empty = no restriction) */
+    fun appUids(): List<Int> = resolveRootAppUids()
+
+    /** Interface selectors per tethering type, the same groups as Asterisk uses. */
+    fun tetherSelectors(): List<String> = rootTetherSelectors(
+        DataStore.tetherWifi, DataStore.tetherUsb, DataStore.tetherBluetooth,
+        DataStore.tetherEthernet, DataStore.tetherCustom,
+    )
+
+    private val internalInterfaces = setOf("lo", TUN_DEVICE, HEV_TUN_DEVICE)
+
+    fun validTunInterfaces(value: String): Boolean = RootInterfacePolicy.validTunInterfaces(value, internalInterfaces)
+
+    fun validIgnoredInterfaces(value: String): Boolean = RootInterfacePolicy.validIgnoredInterfaces(value, internalInterfaces)
+
+    fun configuredTunInterfaces(): List<String> {
+        val value = DataStore.rootTunInterfaces
+        require(validTunInterfaces(value)) { "Invalid ROOT TUN downstream interface name" }
+        return interfaceItems(value)
+    }
+
+    internal data class DownstreamSnapshot(
+        val names: List<String>,
+        val identity: List<String>,
+        val ipv6Enabled: Boolean = false,
+        val ipv6Prefixes: List<TetherIpv6.Down> = emptyList(),
+        val blockIpv6: Boolean = false,
+        val serviceIpv6: Boolean = ipv6Enabled,
+    ) {
+        /**
+         * asteriskd re-applies local addresses and interface-indexed TC/BPF
+         * state on netlink events. Only changes to its published config need
+         * a service restart. Managed TUN also has core-owned route exclusions;
+         * retain its interface identity (ifindex) and canonical IPv4 subnets.
+         */
+        fun canRefreshNames(mode: Mode, observed: DownstreamSnapshot): Boolean =
+            mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) && !blockIpv6 &&
+                names != observed.names &&
+                copy(names = emptyList(), identity = emptyList()) ==
+                    observed.copy(names = emptyList(), identity = emptyList())
+
+        fun requiresRestart(mode: Mode, observed: DownstreamSnapshot): Boolean {
+            if (copy(identity = emptyList()) != observed.copy(identity = emptyList())) return true
+            return mode == Mode.TUN &&
+                RootTetherIdentity.routingIdentity(identity) != RootTetherIdentity.routingIdentity(observed.identity)
+        }
+    }
+
+    // Android reports active downstreams explicitly; never guess from all wlan* devices.
+    internal fun resolveDownstreams(
+        mode: Mode, requireReliable: Boolean = false, ipv6: Boolean = false,
+        allowIdleFastPath: Boolean = false,
+        allowStartupEmptyFastPath: Boolean = false,
+    ): DownstreamSnapshot? =
+        discoverRootDownstreams(mode, requireReliable, ipv6, allowIdleFastPath, allowStartupEmptyFastPath,
+            internalInterfaces, ::ignoredInterfaces)
+
+    // The native mailbox is scoped to the live, root-owned runtime directory.
+    // Service Control requests additionally bind to the observed core and rule generation.
+    private var hotTetherEnabled = false
+    private var hotTetherServiceControl = false
+
+    internal enum class TetherRefreshResult { APPLIED, FALLBACK, DEFERRED }
+
+    @Synchronized
+    internal fun tryRefreshTether(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot): TetherRefreshResult {
+        if (!hotTetherEnabled || appliedDownstreams !== applied || !applied.canRefreshNames(mode, observed))
+            return TetherRefreshResult.FALLBACK
+        // A failed/ambiguous transaction must not override an automatic pause.
+        val failure = if (hotTetherServiceControl) TetherRefreshResult.DEFERRED else TetherRefreshResult.FALLBACK
+        val entries = observed.names.map { name ->
+            val index = observed.identity.mapNotNull { item ->
+                val fields = item.split(':', limit = 3)
+                if (fields.size == 3 && fields[1] == name) fields[0].toLongOrNull() else null
+            }.distinct().singleOrNull()?.takeIf { it in 1..4294967295L } ?: return failure
+            if (!exactInterface.matches(name) || name in internalInterfaces) return failure
+            "$name:$index"
+        }
+        val before = control("status", 5000, telemetry = true) ?: return failure
+        if (RootHealth.parse(before, OWNER, startedSupervisorPid.takeIf { it > 0 }, mode.wire) != RootHealth.RUNNING) return failure
+        val snapshot = RootHealth.snapshot(before) ?: return failure
+        val pid = snapshot.get("supervisorPid")?.asInt?.takeIf { it > 0 } ?: return failure
+        val cycle = if (hotTetherServiceControl) {
+            val core = snapshot.get("corePid")?.takeUnless { it.isJsonNull }?.asInt?.takeIf { it > 0 } ?: return failure
+            val rules = snapshot.get("rules")?.takeIf { it.isJsonObject }?.asJsonObject ?: return failure
+            val generation = rules.get("generation")?.asString?.takeIf { it.matches(Regex("[1-9][0-9]{0,19}")) } ?: return failure
+            if (rules.get("active")?.asBoolean != true) return failure
+            listOf(core.toString(), generation)
+        } else emptyList()
+        return executeRootTetherMailbox(mode, pid, cycle, entries, failure, OWNER, newFlowToken(),
+            ::control, { hotTetherServiceControl }) {
+            appliedDownstreams = observed
+            Logs.i("ROOT ${mode.wire}: downstream rules refreshed without restarting core")
+        }
+    }
+
+    @Volatile internal var appliedDownstreams: DownstreamSnapshot? = null
+        private set
+    @Volatile internal var startedWaiting = false
+        private set
+    @Volatile internal var startedSupervisorPid = 0
+        private set
+
+    internal fun isRunning(): Boolean = health() == RootHealth.RUNNING
+
+    // Never treat an inaccessible control socket, su timeout, or malformed
+    // response as a confirmed crash. Paused service-control sessions are not failures.
+    internal fun health(): RootHealth = readRootHealth(OWNER, ::control)
+
+    /** A power hint may target only the currently running owned native cycle. */
+    internal fun recoveryCorePid(pid: Int, mode: String): Int? = readRootRecoveryCorePid(pid, mode, OWNER, ::control)
+
+    internal fun sessionHealth(pid: Int, mode: String): RootHealth = readRootSessionHealth(pid, mode, OWNER, ::control)
+
+    internal data class BootSession(
+        val pid: Int, val mode: Mode, val waiting: Boolean,
+        val serviceControl: Boolean, val configPath: String, val revision: String,
+        val generalUnderlayEligible: Boolean = false,
+    )
+
+    internal fun bootSnapshotRevision(profileId: Long): String? = readRootBootSnapshotRevision(profileId)
+
+    /** An autonomous session must be ours by owner AND process command line.
+     * Never infer a session from a stored preference or a stale state file. */
+    internal fun bootSession(profileId: Long): BootSession? = readRootBootSession(profileId, OWNER, ::control)
+
+    /** Optional, read-only proof for expanding observation after boot adoption.
+     * A staged executable can differ from the installed APK after an update.
+     * Compare the running image, not a saved core selection or path alone. */
+    private fun adoptedGeneralUnderlay(live: BootSession, daemon: com.google.gson.JsonObject): Boolean = readAdoptedGeneralUnderlay(live, daemon)
+
+    /** Transfer autonomous downstream ownership only after a verified discovery.
+     * No start, shutdown, publication, or log truncation is performed here. */
+    @Synchronized
+    internal fun adoptBoot(profileId: Long, managed: Boolean): BootSession? {
+        val candidate = bootSession(profileId) ?: return null
+        if (!RootBoot.quiesceMonitor()) return null
+        // The monitor may have completed a replacement before releasing its lock.
+        val live = bootSession(profileId) ?: return null
+        if (candidate.revision != live.revision || candidate.mode != live.mode) return null
+        val prepared = prepareRootBootAdoption(live, managed, ::adoptedGeneralUnderlay) ?: return null
+        val adopted = prepared.session
+        val initial = prepared.downstreams
+        hotTetherEnabled = false
+        hotTetherServiceControl = adopted.serviceControl
+        appliedDownstreams = initial
+        startedWaiting = adopted.waiting
+        startedSupervisorPid = adopted.pid
+        startLogForward(adopted.mode)
+        Logs.i("ROOT boot adoption: supervisor pid=${adopted.pid} mode=${adopted.mode.wire} waiting=${adopted.waiting}")
+        return adopted
+    }
+
+    // Read-only PID hint from the pinned asteriskd control snapshot.
+    internal fun memoryCoreProcess(): RootMemoryPolicy.Process? = readRootMemoryCoreProcess(OWNER, ::control)
+
+    // Use the same lock as shutdown so a late watchdog cannot reinstall rules
+    // after the session has been invalidated. Identity distinguishes restarts
+    // whose downstream names and addresses happen to be unchanged.
+    @Synchronized
+    internal fun reconcileTetherRules(mode: Mode, applied: DownstreamSnapshot, observed: DownstreamSnapshot?,
+                                      expectedPid: Int = startedSupervisorPid) {
+        val repairForward = mode == Mode.TUN && observed != null &&
+            !applied.requiresRestart(mode, observed) && applied.names.isNotEmpty()
+        if (!applied.blockIpv6 && !repairForward) return
+        // One fresh health check under the shutdown lock, not a cached result.
+        if (expectedPid <= 0 || startedSupervisorPid != expectedPid || appliedDownstreams !== applied ||
+            sessionHealth(expectedPid, mode.wire) != RootHealth.RUNNING) return
+        reconcileRootTetherRules(applied, observed, repairForward)
+    }
+
+    private fun managedTunInbound(root: JsonObject): JsonObject? = findManagedRootTunInbound(root, TUN_DEVICE)
+
+    private fun withTunDownstreams(json: String, snapshot: DownstreamSnapshot?): String =
+        withRootTunDownstreams(json, TUN_DEVICE, snapshot?.names.orEmpty(), snapshot?.identity.orEmpty(),
+            snapshot?.ipv6Prefixes.orEmpty().map { it.subnet }, gson) { added ->
+            Logs.i("ROOT TUN: local tether route exclusions=$added")
+        }
+
+    private fun ignoredInterfaces(): List<String> {
+        val value = DataStore.rootIgnoredInterfaces
+        require(validIgnoredInterfaces(value)) { "Invalid ROOT ignored interface selector" }
+        return interfaceItems(value)
+    }
+
+    // The effective config (including raw/custom profiles) is the single source of truth
+    // for offload preparation. Do not re-scan network addresses at startup.
+    private fun tunInterfacesFromConfig(json: String): List<String> = readRootTunInterfaces(json, TUN_DEVICE, internalInterfaces)
+
+    fun buildConfig(mode: Mode, corePath: String, tproxyPort: Int, ipv6: Boolean, singBoxConfig: String, flowToken: String? = null, matcher: Boolean = false, downstreams: List<String>? = null, downstreamIpv6: List<String> = emptyList(), serviceControl: JsonObject = ServiceControl.toJson(), tetherDnsHijack: Boolean = false, gatewayDnsPort: Int? = null): String =
+        buildSupervisorConfig(mode, corePath, tproxyPort, ipv6, singBoxConfig, flowToken, matcher,
+            downstreams, downstreamIpv6, serviceControl, tetherDnsHijack, gatewayDnsPort, SCHEMA, OWNER, gson,
+            { matcherBinary.absolutePath }, ::ignoredInterfaces, ::tunInterfacesFromConfig)
+
+    val coreLogPath get() = "$logDir/sing-box.log"
+
+    /** makes the root core write its log to a file the app can forward into its log screen */
+    private fun withLogFile(json: String): String = withRootLogFile(json, gson) { coreLogPath }
+
+    @Volatile private var tailer: Thread? = null
+    private var logWakeup: RootLogWakeup? = null
+    @Volatile private var tunDiagnostics: Thread? = null
+
+    // Read-only, bounded snapshots; no probes are transmitted and no firewall is modified.
+    // Never log the full core config: it contains credentials.
+    private fun startTunDiagnostics(snapshot: DownstreamSnapshot, ipv6: Boolean) {
+        stopTunDiagnostics()
+        if (tunDiagnostics?.isAlive == true) return
+        val names = snapshot.names.filter { exactInterface.matches(it) && it !in internalInterfaces }
+        tunDiagnostics = createRootTunDiagnostics(names, ipv6) { tunDiagnostics === it }
+        try {
+            tunDiagnostics?.start()
+        } catch (_: OutOfMemoryError) {
+            tunDiagnostics = null
+            android.util.Log.w("RootDaemon", "ROOT TUN diagnostics disabled: thread resources exhausted")
+        }
+    }
+
+    private fun stopTunDiagnostics() {
+        val old = tunDiagnostics ?: return
+        old.interrupt()
+        // Retain a still-live reference: never spawn a second diagnostic thread.
+        if (old !== Thread.currentThread()) {
+            try { old.join(750L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        if (!old.isAlive) tunDiagnostics = null
+    }
+
+    /** forwards core/daemon log lines into the in-app log (Logs -> niefigger.log) while the service runs */
+    @Synchronized
+    fun startLogForward(mode: Mode? = null) {
+        stopLogForward()
+        if (tailer?.isAlive == true) {
+            android.util.Log.w("RootDaemon", "ROOT log forwarding deferred: previous reader still closing")
+            return
+        }
+        val files = listOf(coreLogPath, logPath, "$logDir/error.log") +
+            if (mode == Mode.TUN2SOCKS) listOf("$logDir/tun2socks.log") else emptyList()
+        val wakeup = RootLogWakeup(logDir, files.map { File(it).name }.toSet())
+        logWakeup = wakeup
+        tailer = createRootLogForwarder(files, wakeup) { tailer === it }
+        try {
+            tailer?.start()
+        } catch (_: OutOfMemoryError) {
+            tailer = null
+            logWakeup = null
+            wakeup.close()
+            android.util.Log.w("RootDaemon", "ROOT log forwarding disabled: thread resources exhausted")
+        }
+    }
+
+    @Synchronized
+    fun stopLogForward() {
+        val old = tailer
+        val observer = logWakeup
+        logWakeup = null
+        old?.interrupt()
+        observer?.close()
+        // A cancelled reader may still be returning from root I/O.
+        // Keep the handle until it exits so quick profile switches cannot
+        // accumulate root-log-forward threads.
+        if (old != null && old !== Thread.currentThread()) {
+            try { old.join(750L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        }
+        if (old?.isAlive != true) tailer = null
+    }
+
+    /**
+     * Writes the configs, starts asteriskd and waits until the core is up.
+     * @return null on success, otherwise a readable error
+     */
+    fun start(mode: Mode, core: RootCore.Active, singBoxConfig: String, tproxyPort: Int, ipv6: Boolean, managed: Boolean = false,
+              serviceControl: JsonObject = ServiceControl.toJson(), monitorOnly: Boolean = false,
+              manageDnsCache: Boolean = false, dnsCacheScope: String? = null,
+              allowAutonomousBoot: Boolean = true, bootInputRevision: String? = null,
+              serviceHandoff: String? = null, dnsCacheStorageScope: String? = null): String? {
+        if (monitorOnly && !ServiceControl.hasStartRule(serviceControl))
+            return "Service Control requires at least one valid start condition"
+        if (serviceHandoff != null && !RootShutdownHandoff.validToken(serviceHandoff))
+            return "Invalid Service Control handoff"
+        startedWaiting = false
+        startedSupervisorPid = 0
+        hotTetherEnabled = false
+        hotTetherServiceControl = false
+        val startedAt = SystemClock.elapsedRealtime()
+        var lastMark = startedAt
+        fun mark(stage: String) {
+            val now = SystemClock.elapsedRealtime()
+            Logs.i("ROOT daemon startup: $stage ${now - lastMark} ms (total ${now - startedAt} ms)")
+            lastMark = now
+        }
+        validateRootApkLibraries(mode) { libDir }?.let { return it }
+
+        preparePrivateRuntime()?.let { return it }
+        if (!RootBoot.quiesceMonitor()) return "Autonomous ROOT monitor did not release ownership"
+        mark("boot monitor handoff")
+        if (!TetherVpn.prepareForRoot()) return "Previous VPN tether recovery is not confirmed"
+        mark("VPN tether recovery")
+        RootBoot.stage()?.let { return it }
+        mark("boot staging")
+        // Never replace a live supervisor's configuration or truncate its logs.
+        // The successful handoff above wrote this boot's manual-owner marker
+        // and drained the monitor lock. Staging does not remove that marker.
+        // Do not repeat the same root transaction within this startup.
+        if (!shutdownVerified(forStartup = true, monitorAlreadyQuiesced = true)) return "Previous ROOT supervisor did not shut down cleanly"
+        mark("cleanup previous daemon")
+        // A missing supervisor socket can still require native reconciliation.
+        // Never change a cache file on that weaker evidence.
+        val systemDnsConfig = RootSystemDnsPolicy.apply(singBoxConfig, managed, core.bundled, android.os.Build.VERSION.SDK_INT)
+        if (systemDnsConfig != singBoxConfig)
+            Logs.i("ROOT System DNS: managed Android network DNS enabled")
+        val cacheConfig = if (managed && manageDnsCache &&
+            cleanupEvidence() in listOf(RootCleanupEvidence.STOPPED, RootCleanupEvidence.NO_STATE)) {
+            RootPersistentDnsCache.prepare(systemDnsConfig, if (core.bundled) dnsCacheScope else null, dnsCacheStorageScope)
+        } else systemDnsConfig
+        val useFlow = managed && core.patched && DataStore.rootFlowMetadata &&
+            mode in listOf(Mode.TUN2SOCKS, Mode.BPF2SOCKS)
+        val flowToken = if (useFlow) newFlowToken() else null
+        val bootRequested = DataStore.configurationStore.getBoolean("startOnBoot", false)
+        val bootEnabled = bootRequested && allowAutonomousBoot
+        if (bootRequested && !allowAutonomousBoot)
+            Logs.w("ROOT boot: external plugin profiles require the Android app; autonomous startup is not armed")
+        // Preview trial: ordinary managed IPv4 HEV sessions only.
+        // Boot, Service Control and dual-stack remain on the previous path.
+        val gatewayEligible = false // Experimental tether DNS interception is suspended.
+        // An explicit root-owned reservation is required for the marked test.
+        // Native admission validates permissions, identity, contents and conflicts again.
+        val leasePath = RootShell.q("$runDir/nf-hev-ctmark-lease")
+        val gatewayTrial = gatewayEligible && RootShell.run(
+            "test ! -L $leasePath && test -f $leasePath && test \"$(stat -c %u:%a $leasePath)\" = 0:600 && grep -Fxq 'NF_HEV_CTMARK_V1 0x00800000' $leasePath",
+            timeoutMs = 3000
+        ).ok
+        if (gatewayEligible && !gatewayTrial)
+            Logs.i("ROOT HEV gateway DNS trial: no explicit connmark reservation; using non-local DNS path")
+        val verifiedGatewayDownstreams = if (gatewayTrial)
+            resolveDownstreams(mode, requireReliable = true, ipv6 = ipv6) else null
+        val dynamicDownstreams = verifiedGatewayDownstreams ?: if (managed && (mode != Mode.TUN ||
+            managedTunInbound(com.google.gson.JsonParser.parseString(singBoxConfig).asJsonObject) != null))
+            resolveDownstreams(mode, ipv6 = ipv6, allowStartupEmptyFastPath = true) else null
+        val baseConfig = when {
+            managed && mode == Mode.TUN -> withTunDownstreams(cacheConfig, dynamicDownstreams)
+            flowToken != null -> withFlowMetadata(cacheConfig, flowToken)
+            else -> cacheConfig
+        }
+        // Avoid opening the listener in an idle or uncertain initial session.
+        val gatewayConfig = if (gatewayTrial && verifiedGatewayDownstreams != null &&
+            verifiedGatewayDownstreams.names.isNotEmpty() &&
+            RootTetherDnsPolicy.enabled(true, true, true, true, false, baseConfig)) {
+            runCatching {
+                HevGatewayDnsConfig.prepare(
+                    com.google.gson.JsonParser.parseString(baseConfig).asJsonObject,
+                    HevGatewayDnsConfig.PORT, ipv6,
+                    setOf(DataStore.mixedPort, DataStore.socksPort, DataStore.rootTproxyPort, DataStore.bpfBridgePort),
+                    eligible = true
+                )
+            }.getOrNull()
+        } else null
+        val gatewayDnsPort = gatewayConfig?.let { HevGatewayDnsConfig.PORT }
+        if (gatewayTrial) {
+            if (gatewayDnsPort != null)
+                Logs.i("ROOT HEV gateway DNS trial: port=$gatewayDnsPort downstreams=${verifiedGatewayDownstreams!!.names}")
+            else Logs.w("ROOT HEV gateway DNS trial: no reliable active downstream or incompatible core config; using non-local DNS path")
+        }
+        val effectiveConfig = gatewayConfig?.let { gson.toJson(it) } ?: baseConfig
+        val fullServiceCycle = RootServiceControlCyclePolicy.requiresFullCycle(
+            mode != Mode.TUN, serviceControl.get("enabled")?.asBoolean == true, effectiveConfig)
+        if (fullServiceCycle)
+            Logs.i("ROOT Service Control: full native cycle for WireGuard/AWG; no retained core during Waiting")
+        if (useFlow) Logs.i("ROOT flow metadata: enabled")
+        val useMatcher = matcherAvailable(mode, ipv6)
+        if (managed && mode == Mode.TUN) {
+            val tun = managedTunInbound(com.google.gson.JsonParser.parseString(effectiveConfig).asJsonObject)
+            if (tun != null) Logs.i("ROOT TUN effective config: include_interface=${tun.get("include_interface")} stack=${tun.get("stack")} mtu=${tun.get("mtu")} auto_route=${tun.get("auto_route")} auto_redirect=${tun.get("auto_redirect")}")
+        }
+        // A boot-started native daemon has no Android app monitor. Keep its native prefix
+        // selectors for daemon-managed modes when start-on-boot is enabled.
+        val daemonDownstreams = if (gatewayDnsPort != null) verifiedGatewayDownstreams!!.names
+            else if (mode != Mode.TUN && bootEnabled) null else dynamicDownstreams?.names
+        portConflict(mode)?.let { return it }
+        // Use the same resolved executable for the installed config and its check.
+        val stagedCorePath = RootBoot.exec(File(core.path)).absolutePath
+        if (!RootRuntimeLayout.resetLogs()) return "Cannot prepare app-private ROOT logs"
+        stageRootConfiguration(mode, core, managed, ipv6, stagedCorePath, tproxyPort,
+            effectiveConfig, baseConfig, flowToken, useMatcher, daemonDownstreams,
+            dynamicDownstreams, serviceControl, gatewayDnsPort, ::withLogFile, ::mark)?.let { return it }
+
+        mark("install and validate configs")
+
+        // Protect selected downstreams before the daemon starts. This filter is
+        // independent of its routing and does not change Android IPv6 sysctls.
+        if (dynamicDownstreams?.blockIpv6 == true && !RootTetherIpv6Guard.ensure(dynamicDownstreams.names)) {
+            RootTetherIpv6Guard.clear()
+            return "ROOT tether: cannot install IPv6 forwarding guard"
+        }
+        // Publication happened only after the previous control socket disappeared.
+        val r = launchRootSupervisor(monitorOnly, serviceHandoff)
+        if (!r.ok) {
+            shutdown()
+            return r.err.ifBlank { "failed to launch asteriskd" }
+        }
+
+        mark("spawn daemon")
+        when (val readiness = awaitRootSupervisorReadiness(mode, monitorOnly, serviceHandoff,
+            serviceControl, fullServiceCycle, OWNER, PHASE, ::parseControlResult, ::alive)) {
+            is RootSupervisorReadiness.Ready -> {
+                val waiting = readiness.waiting
+                val statusResult = readiness.statusResult
+                mark("wait for readiness")
+                if (!waiting && mode == Mode.TUN && managed && dynamicDownstreams != null &&
+                    !RootTunForwarding.ensure(dynamicDownstreams.names, dynamicDownstreams.ipv6Enabled)) {
+                    shutdown()
+                    return "ROOT TUN: cannot install Android hotspot forwarding exceptions"
+                }
+                if (dynamicDownstreams?.blockIpv6 == true && !RootTetherIpv6Guard.ensure(dynamicDownstreams.names)) {
+                    shutdown()
+                    return "ROOT tether: cannot verify IPv6 forwarding guard"
+                }
+                if (bootEnabled) {
+                    // Keep boot files independent of the live JSON. A managed ROOT TUN
+                    // boots with lo only until native downstream reconciliation is available.
+                    val bootCore = if (managed && mode == Mode.TUN)
+                        withTunDownstreams(cacheConfig, null) else effectiveConfig
+                    val bootDaemon = com.google.gson.JsonParser.parseString(
+                        buildConfig(mode, RootBoot.exec(File(core.path)).absolutePath, tproxyPort,
+                            ipv6, bootCore, flowToken, useMatcher,
+                            downstreams = if (gatewayDnsPort != null) emptyList() else null,
+                            serviceControl = serviceControl, tetherDnsHijack = gatewayDnsPort != null,
+                            gatewayDnsPort = gatewayDnsPort)
+                    ).asJsonObject.apply {
+                        addProperty("coreConfigPath", RootBoot.bootCoreConfigPath)
+                    }
+                    val bootPolicy = prepareRootBootPolicy(managed, mode, ipv6, internalInterfaces, ::ignoredInterfaces)
+                    val templates = prepareRootBootTemplates(managed, mode, core.bundled, bootCore,
+                        bootDaemon, gatewayDnsPort, gson, ::withLogFile, ::managedTunInbound)
+                    val templateCore = templates.core
+                    val templateDaemon = templates.daemon
+                    val bootError = runCatching {
+                        if (managed) {
+                            com.niefigger.hub.fmt.ManagedInboundPolicy.validateRootDelivery(
+                                com.google.gson.JsonParser.parseString(bootCore).asJsonObject,
+                                bootDaemon, mode.wire)
+                        }
+                        RootBoot.publish(withLogFile(bootCore), gson.toJson(bootDaemon), bootPolicy,
+                            templateCore, templateDaemon?.let { gson.toJson(it) }, bootInputRevision)
+                    }
+                        .getOrElse { it.message ?: "boot snapshot write failed" }
+                    bootError?.let { Logs.w("ROOT boot: snapshot not published: $it") }
+                    if (managed && mode == Mode.TUN)
+                        Logs.i("ROOT boot: managed TUN starts phone-only; autonomous templates=${templateCore != null}")
+                }
+                publishStartedSession(mode, managed, ipv6, daemonDownstreams, dynamicDownstreams,
+                    serviceControl, bootEnabled, gatewayDnsPort, waiting, statusResult)
+                return null
+            }
+            is RootSupervisorReadiness.Failed -> {
+                val last = readiness.last
+                mark("readiness failed")
+                val out = RootShell.run("tail -n 15 ${RootShell.q("$logDir/asteriskd.out")}; echo ---; tail -n 25 ${RootShell.q(logPath)}; echo ---; tail -n 15 ${RootShell.q("$logDir/error.log")}").out
+                val safe = com.niefigger.hub.util.logging.LogRedactor.text(
+                    "asteriskd: ${last.ifBlank { "did not become ready" }}\n$out"
+                )
+                Logs.w(safe)
+                shutdown()
+                return safe
+            }
+        }
+    }
+
+    /** Publish only after readiness, forwarding verification and optional boot snapshot. */
+    private fun publishStartedSession(
+        mode: Mode, managed: Boolean, ipv6: Boolean, daemonDownstreams: List<String>?,
+        dynamicDownstreams: DownstreamSnapshot?, serviceControl: JsonObject,
+        bootEnabled: Boolean, gatewayDnsPort: Int?, waiting: Boolean, statusResult: JsonObject?,
+    ) {
+        hotTetherServiceControl = serviceControl.get("enabled")?.asBoolean == true
+        hotTetherEnabled = managed && daemonDownstreams != null &&
+            mode in listOf(Mode.TPROXY, Mode.TUN2SOCKS, Mode.BPF2SOCKS) &&
+            (!hotTetherServiceControl || (!bootEnabled && gatewayDnsPort == null))
+        appliedDownstreams = dynamicDownstreams
+        startedWaiting = waiting
+        startedSupervisorPid = RootHealth.snapshot(statusResult)?.get("supervisorPid")?.asInt ?: 0
+        startLogForward(mode)
+        if (!waiting && mode == Mode.TUN && managed) startTunDiagnostics(dynamicDownstreams ?: DownstreamSnapshot(emptyList(), emptyList()), ipv6)
+    }
+
+    /** the daemon, the core and the helpers must not fight over a port */
+    private fun portConflict(mode: Mode): String? = rootPortConflict(mode)
+
+    private val controlBinary get() = File(libDir, "libasteriskd.so")
+    fun status(): String = rootNativeStatus(controlBinary)
+
+    fun phase(): String? = readRootPhase(OWNER, ::control)
+
+    private fun alive(): Boolean =
+        RootShell.run("pgrep -x libasteriskd.so >/dev/null", timeoutMs = 3_000).ok
+
+    private fun control(command: String, timeout: Long, telemetry: Boolean = false): JsonObject? =
+        rootNativeControl(controlBinary, command, timeout, telemetry)
+
+    private fun parseControlResult(raw: String, command: String): JsonObject? = parseRootControlResult(raw, command)
+
+    /**
+     * Wait for the native cleanup acknowledgement and disappearance of the control socket.
+     * Do not kill an arbitrary asteriskd by process name: that skips cleanup and can strand
+     * TC/BPF hooks or Android offload settings.
+     */
+    // State is telemetry, not an ownership token. Never use its child PIDs
+    // to kill processes or infer that an arbitrary kernel object is ours.
+    internal fun cleanupEvidence(file: String = statePath): RootCleanupEvidence = readRootCleanupEvidence(file, OWNER)
+
+    private fun clearAppTetherRules(): Boolean = clearRootTetherRules()
+
+    /** Prepare private directories without reading or importing legacy files. */
+    internal fun preparePrivateRuntime(): String? =
+        if (RootRuntimeLayout.ensure()) null else "Cannot create private ROOT directory"
+
+    @Synchronized
+    private fun shutdownVerified(forStartup: Boolean = false, monitorAlreadyQuiesced: Boolean = false,
+                                 bootOnly: Boolean = false, expectedSupervisorPid: Int? = null,
+                                 expectedMode: String? = null,
+                                 handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
+        hotTetherEnabled = false
+        hotTetherServiceControl = false
+        appliedDownstreams = null
+        stopTunDiagnostics()
+        stopLogForward()
+        return verifyRootSupervisorShutdown(forStartup, bootOnly, expectedSupervisorPid,
+            expectedMode, handoff, OWNER, { command, timeout -> control(command, timeout) }, ::clearAppTetherRules)
+    }
+
+    /** Read-only discovery of a live process independent of profile/snapshot freshness.
+     * A recovery Stop still verifies the identity again in the service process. */
+    internal fun ownedSupervisorPid(bootOnly: Boolean = false): Int? = readOwnedSupervisorPid(bootOnly, OWNER, ::control)
+
+    /** A single bounded retry; never act on a replacement supervisor. */
+    @Synchronized
+    private fun shutdownWithRetry(bootOnly: Boolean = false,
+                                  expectedPid: Int? = null,
+                                  monitorAlreadyQuiesced: Boolean = false,
+                                  expectedMode: String? = null,
+                                  handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        if (!monitorAlreadyQuiesced && !RootBoot.quiesceMonitor()) return false
+        return retryRootSupervisorShutdown(bootOnly, expectedPid, { command, timeout -> control(command, timeout) }) { pid ->
+            shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = bootOnly,
+                expectedSupervisorPid = pid, expectedMode = expectedMode, handoff = handoff)
+        }
+    }
+
+    /** User-confirmed recovery, with no dependency on selected profile or boot revision. */
+    @Synchronized
+    internal fun recoverStop(expectedPid: Int): Boolean {
+        if (expectedPid <= 0 || !RootBoot.quiesceMonitor()) return false
+        val status = control("status", 5000) ?: return false
+        if (status.get("code")?.asString != "not_running" &&
+            ownedSupervisorPid() != expectedPid) return false
+        val cleaned = shutdownWithRetry(expectedPid = expectedPid, monitorAlreadyQuiesced = true)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
+        return cleaned
+    }
+
+    internal data class PendingBootStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
+
+    /**
+     * An explicit Stop or Reload may arrive before RootProxyInstance has
+     * adopted the autonomous supervisor. Fence service.d first. Unlike
+     * adoption, cancellation must not depend on the selected profile or the
+     * latest input revision: a legitimate edit may have invalidated both.
+     * Never stop an interactive or foreign supervisor through this path.
+     */
+    @Synchronized
+    internal fun stopPendingBoot(): PendingBootStop = runCatching {
+        val failed = PendingBootStop(false, null)
+        if (!RootBoot.quiesceMonitor()) return failed
+        val before = control("status", 5000) ?: return failed
+        if (before.get("code")?.asString == "not_running") {
+            // No live policy to inherit. A queued Reload cannot turn absence
+            // into authorization for an ordinary start.
+            return PendingBootStop(shutdownVerified(monitorAlreadyQuiesced = true, bootOnly = true), null)
+        }
+        val pending = readPendingRootBootOwner(before, OWNER) ?: return failed
+        val pid = pending.pid
+        val mode = pending.mode
+        val policy = pending.policy
+        var waiting: Boolean? = null
+        var token: String? = null
+        // Unarmed boot sessions cannot race an automatic Service Control stop.
+        if (policy == false)
+            waiting = RootBootAdoptionPolicy.waiting(sessionHealth(pid, mode), false)
+        val handoff: ((JsonObject) -> Unit)? = if (policy == true) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
+        } else null
+        val cleaned = shutdownWithRetry(bootOnly = true, expectedPid = pid,
+            monitorAlreadyQuiesced = true, expectedMode = mode, handoff = handoff)
+        if (cleaned) RootBoot.purgeDisabledSnapshot()
+        Logs.i("ROOT pending boot stop: cleaned=$cleaned waiting=$waiting")
+        PendingBootStop(cleaned, if (cleaned) waiting else null, if (cleaned) token else null)
+    }.getOrElse {
+        Logs.w(it)
+        PendingBootStop(false, null)
+    }
+
+    /** Restore does not take ownership of a detached or unknown supervisor.
+     * Quiesce autonomous starts, then require both native absence and cleanup
+     * evidence. A vanished socket or a failed su command is not proof. */
+    @Synchronized
+    internal fun confirmStoppedForRestore(): Boolean {
+        if (!RootBoot.quiesceMonitor()) return false
+        if (control("status", 5000)?.get("code")?.asString != "not_running") return false
+        val noLauncher = RootShell.run(
+            "command -v pgrep >/dev/null 2>&1 || exit 1",
+            "if pgrep -x libasteriskd.so >/dev/null; then exit 1; else test \"\$?\" = 1; fi",
+            timeoutMs = 5000
+        ).ok
+        return noLauncher && cleanupEvidence() in
+            listOf(RootCleanupEvidence.NO_STATE, RootCleanupEvidence.STOPPED)
+    }
+
+    /** Ends the cycle and the supervisor; it removes its own rules/routes/devices first. */
+    fun shutdown(): Boolean = finishShutdown()
+
+    /** A session that already verified its native identity must never stop
+     * a replacement supervisor, even when the observer has been cancelled. */
+    internal fun shutdownOwned(pid: Int, mode: String): Boolean =
+        pid > 0 && Mode.values().any { it.wire == mode } && finishShutdown(pid, mode)
+
+    internal data class ReloadStop(val cleaned: Boolean, val waiting: Boolean?, val token: String? = null)
+
+    internal fun shutdownForReload(pid: Int, mode: String): ReloadStop {
+        if (pid <= 0 || Mode.values().none { it.wire == mode }) return ReloadStop(false, null)
+        var waiting: Boolean? = null
+        var token: String? = null
+        val clean = finishShutdown(pid, mode) { result ->
+            RootShutdownHandoff.waiting(result, pid, mode)?.let {
+                waiting = it
+                token = RootShutdownHandoff.token(result, pid, mode)
+            }
+        }
+        return ReloadStop(clean, if (clean) waiting else null, if (clean) token else null)
+    }
+
+    private fun finishShutdown(expectedPid: Int? = null, expectedMode: String? = null,
+                               handoff: ((JsonObject) -> Unit)? = null): Boolean {
+        val clean = runCatching {
+            shutdownWithRetry(expectedPid = expectedPid, expectedMode = expectedMode, handoff = handoff)
+        }.getOrElse {
+            Logs.w(it)
+            false
+        }
+        if (!clean) {
+            Logs.w("ROOT supervisor: cleanup not confirmed; no forced kill")
+            // Log forwarding has already stopped. Preserve the native shutdown
+            // diagnostics now, before a later start rotates/truncates logPath.
+            val tail = RootShell.run(
+                "tail -n 30 ${RootShell.q(logPath)}",
+                timeoutMs = 3000
+            )
+            if (tail.ok && tail.out.isNotBlank())
+                Logs.w("ROOT native shutdown diagnostics:\n${tail.out}")
+        }
+        if (clean) RootBoot.purgeDisabledSnapshot()
+        return clean
+    }
+}

@@ -1,0 +1,19 @@
+name: ROOT audit regression
+# One-time branch-scoped launch; ordinary pushes do not start another build.
+on:
+  push:
+    branches:
+      - audit/boot-snapshot-freshness
+    paths:
+      - .github/workflows/root-audit-regression.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-test:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: true
+      run_unit_tests: true
+      force_core_rebuild: false

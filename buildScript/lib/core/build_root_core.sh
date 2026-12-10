@@ -1,30 +1,24 @@
 #!/bin/bash
-# Builds the external sing-box (sing-box-extended + NekoBox patches) used by the
-# root modes and drops it into jniLibs as libsingbox.so (extracted on install, see
-# useLegacyPackaging). Needs ANDROID_NDK_HOME and the sources from get_source.sh.
-set -e
-source "buildScript/init/env.sh"
-source "buildScript/lib/core/get_source_env.sh"
-
-ROOT="$(pwd)"
-SB="$ROOT/../sing-box"
-TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
-API=24
-TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
-
-# ROOTCORE_ABIS="arm64-v8a" builds a single ABI (fast CI); empty = all
-build() { # abi goarch cc-prefix [GOARM]
-  local abi=$1 goarch=$2 cc=$3 goarm=$4
-  if [ -n "$ROOTCORE_ABIS" ] && [[ " $ROOTCORE_ABIS " != *" $abi "* ]]; then return; fi
-  mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
-  ( cd "$SB" && \
-    CGO_ENABLED=1 GOOS=android GOARCH=$goarch GOARM=$goarm \
-    CC="$TOOLCHAIN/${cc}${API}-clang" \
-    go build -trimpath -buildvcs=false -tags "$TAGS" \
-      -ldflags "-s -w -buildid= -X github.com/sagernet/sing-box/constant.Version=${SING_BOX_TAG#v}" \
-      -o "$ROOT/app/src/main/jniLibs/$abi/libsingbox.so" ./cmd/sing-box )
-}
-
-build arm64-v8a  arm64 aarch64-linux-android
-build armeabi-v7a arm  armv7a-linux-androideabi 7
-build x86_64     amd64 x86_64-linux-android
+# Reuse the proven NF-Core standalone builder, not the legacy patch pipeline.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../../.." && pwd -P)"
+source "$ROOT/buildScript/lib/core/get_source_env.sh"
+bash "$ROOT/buildScript/lib/core/get_source.sh"
+SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+test -n "$SDK"
+export ANDROID_NDK_HOME="$SDK/ndk/28.0.13004108"
+export ANDROID_NDK_ROOT="$ANDROID_NDK_HOME" NDK="$ANDROID_NDK_HOME"
+export ROOTCORE_ABIS="${ROOTCORE_ABIS:-arm64-v8a armeabi-v7a x86_64}"
+OUT="$NF_CORE_CHECKOUT/dist/nf-core-december"
+test ! -e "$OUT" || { echo "Unexpected existing build output: $OUT" >&2; exit 1; }
+bash "$NF_CORE_CHECKOUT/buildScript/december/build-root.sh"
+(cd "$OUT" && sha256sum -c SHA256SUMS)
+grep -Fx "source=$NF_CORE_COMMIT" "$OUT/build-info.txt"
+for abi in $ROOTCORE_ABIS; do
+  dest="$ROOT/app/src/main/jniLibs/$abi"
+  mkdir -p "$dest"
+  install -m 755 "$OUT/niefigger-sing-box-android-$abi" "$dest/libsingbox.so"
+done
+mkdir -p "$ROOT/app/libs"
+cp "$OUT/build-info.txt" "$ROOT/app/libs/nf-root-build-info.txt"
+rm -rf "$OUT"

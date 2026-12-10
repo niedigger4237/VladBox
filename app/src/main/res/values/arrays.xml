@@ -284,6 +284,7 @@
         <item>grpc</item>
         <item>httpupgrade</item>
         <item>xhttp</item>
+        <item>kcp</item>
     </string-array>
 
     <string-array name="xhttp_mode_value">
@@ -486,6 +487,7 @@
         <item>h2mux</item>
         <item>smux</item>
         <item>yamux</item>
+        <item>rmux</item>
     </string-array>
 
     <string-array name="dns_network_select">
@@ -577,6 +579,20 @@
         <item>adguard</item>
         <item>custom</item>
     </string-array>
+    <string-array name="remote_dns_preset_names">
+        <item>@string/dns_preset_cloudflare</item>
+        <item>@string/dns_preset_quad9</item>
+        <item>@string/dns_preset_google</item>
+        <item>@string/dns_preset_adguard</item>
+        <item>@string/dns_preset_custom</item>
+    </string-array>
+    <string-array name="remote_dns_preset_values">
+        <item>cloudflare</item>
+        <item>quad9</item>
+        <item>google</item>
+        <item>adguard</item>
+        <item>custom</item>
+    </string-array>
     <string-array name="hijack_dns_names">
         <item>@string/hijack_both</item>
         <item>@string/hijack_protocol</item>
@@ -588,5 +604,11 @@
         <item>protocol</item>
         <item>port</item>
         <item>off</item>
+    </string-array>
+    <string-array name="reality_hybrid_entries">
+        <item>Automatic</item><item>Enabled</item><item>Disabled</item>
+    </string-array>
+    <string-array name="reality_hybrid_values" translatable="false">
+        <item>auto</item><item>enabled</item><item>disabled</item>
     </string-array>
 </resources>

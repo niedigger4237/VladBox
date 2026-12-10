@@ -1,0 +1,172 @@
+package com.niefigger.hub
+
+import com.niefigger.hub.database.DataStore
+import com.niefigger.hub.SingBoxOptions.RuleSet
+
+object SingBoxOptionsUtil {
+
+    fun domainStrategy(tag: String): String {
+        fun auto2(key: String, newS: String): String {
+            return (DataStore.configurationStore.getString(key) ?: "").replace("auto", newS)
+        }
+        return when (tag) {
+            "dns-remote" -> {
+                auto2("domain_strategy_for_remote", "")
+            }
+
+            "dns-direct" -> {
+                auto2("domain_strategy_for_direct", "")
+            }
+
+            // server
+            else -> {
+                auto2("domain_strategy_for_server", "prefer_ipv4")
+            }
+        }
+    }
+
+}
+
+fun SingBoxOptions.DNSRule_DefaultOptions.makeSingBoxRule(list: List<String>) {
+    rule_set = mutableListOf<String>()
+    domain = mutableListOf<String>()
+    domain_suffix = mutableListOf<String>()
+    domain_regex = mutableListOf<String>()
+    domain_keyword = mutableListOf<String>()
+    list.forEach {
+        if (it.startsWith("geosite:")) {
+            rule_set.plusAssign(it)
+        } else if (it.startsWith("full:")) {
+            domain.plusAssign(it.removePrefix("full:").lowercase())
+        } else if (it.startsWith("domain:")) {
+            domain_suffix.plusAssign(it.removePrefix("domain:").lowercase())
+        } else if (it.startsWith("regexp:")) {
+            domain_regex.plusAssign(it.removePrefix("regexp:"))
+        } else if (it.startsWith("keyword:")) {
+            domain_keyword.plusAssign(it.removePrefix("keyword:").lowercase())
+        } else {
+            domain_suffix.plusAssign(it.lowercase())
+        }
+    }
+    rule_set?.removeIf { it.isNullOrBlank() }
+    domain?.removeIf { it.isNullOrBlank() }
+    domain_suffix?.removeIf { it.isNullOrBlank() }
+    domain_regex?.removeIf { it.isNullOrBlank() }
+    domain_keyword?.removeIf { it.isNullOrBlank() }
+    if (rule_set?.isEmpty() == true) rule_set = null
+    if (domain?.isEmpty() == true) domain = null
+    if (domain_suffix?.isEmpty() == true) domain_suffix = null
+    if (domain_regex?.isEmpty() == true) domain_regex = null
+    if (domain_keyword?.isEmpty() == true) domain_keyword = null
+}
+
+fun SingBoxOptions.DNSRule_DefaultOptions.checkEmpty(): Boolean {
+    if (rule_set?.isNotEmpty() == true) return false
+    if (domain?.isNotEmpty() == true) return false
+    if (domain_suffix?.isNotEmpty() == true) return false
+    if (domain_regex?.isNotEmpty() == true) return false
+    if (domain_keyword?.isNotEmpty() == true) return false
+    if (user_id?.isNotEmpty() == true) return false
+    return true
+}
+
+/** Resolve geoip:/geosite: selectors exclusively to local binary SRS Rule Sets. */
+fun generateRuleSet(ruleSetString: List<String>, ruleSet: MutableList<RuleSet>) {
+    ruleSetString.forEach { selector ->
+        val source = when {
+            selector.startsWith("geoip:") -> "geoip"
+            selector.startsWith("geosite:") -> "geosite"
+            else -> error("Unsupported SRS selector: $selector")
+        }
+        val code = selector.substringAfter(':').trim()
+        require(code.isNotEmpty() && code.matches(Regex("[A-Za-z0-9._!-]+"))) {
+            "Invalid SRS selector: $selector"
+        }
+
+        val fileName = "$source-$code.srs"
+        val localFile = com.niefigger.hub.NieFiggerHub.application.externalAssets.resolve(fileName)
+        if (!localFile.isFile || localFile.length() == 0L) libcore.Libcore.ensureRuleSets()
+        check(localFile.isFile && localFile.length() > 0L) {
+            "Required SRS Rule Set is missing or empty: $fileName"
+        }
+        ruleSet.add(RuleSet().apply {
+            tag = selector
+            type = "local"
+            format = "binary"
+            path = localFile.absolutePath
+        })
+    }
+}
+
+fun SingBoxOptions.Rule_DefaultOptions.makeSingBoxRule(list: List<String>, isIP: Boolean) {
+    if (isIP) {
+        ip_cidr = mutableListOf<String>()
+        if (rule_set == null) rule_set = mutableListOf<String>()
+    } else {
+        rule_set = mutableListOf<String>()
+        domain = mutableListOf<String>()
+        domain_suffix = mutableListOf<String>()
+        domain_regex = mutableListOf<String>()
+        domain_keyword = mutableListOf<String>()
+    }
+    list.forEach {
+        if (isIP) {
+            if (it.startsWith("geoip:")) {
+                if (it == "geoip:private") {
+                    ip_is_private = true
+                } else {
+                    rule_set.plusAssign(it)
+                }
+            } else {
+                ip_cidr.plusAssign(it)
+            }
+            return@forEach
+        }
+        if (it.startsWith("geosite:")) {
+            rule_set.plusAssign(it)
+        } else if (it.startsWith("full:")) {
+            domain.plusAssign(it.removePrefix("full:").lowercase())
+        } else if (it.startsWith("domain:")) {
+            domain_suffix.plusAssign(it.removePrefix("domain:").lowercase())
+        } else if (it.startsWith("regexp:")) {
+            domain_regex.plusAssign(it.removePrefix("regexp:"))
+        } else if (it.startsWith("keyword:")) {
+            domain_keyword.plusAssign(it.removePrefix("keyword:").lowercase())
+        } else {
+            domain_suffix.plusAssign(it.lowercase())
+        }
+    }
+    ip_cidr?.removeIf { it.isNullOrBlank() }
+    rule_set?.removeIf { it.isNullOrBlank() }
+    domain?.removeIf { it.isNullOrBlank() }
+    domain_suffix?.removeIf { it.isNullOrBlank() }
+    domain_regex?.removeIf { it.isNullOrBlank() }
+    domain_keyword?.removeIf { it.isNullOrBlank() }
+    if (ip_cidr?.isEmpty() == true) ip_cidr = null
+    if (domain?.isEmpty() == true) domain = null
+    if (domain_suffix?.isEmpty() == true) domain_suffix = null
+    if (domain_regex?.isEmpty() == true) domain_regex = null
+    if (domain_keyword?.isEmpty() == true) domain_keyword = null
+}
+
+fun SingBoxOptions.Rule_DefaultOptions.checkEmpty(): Boolean {
+    if (ip_cidr?.isNotEmpty() == true) return false
+    if (domain?.isNotEmpty() == true) return false
+    if (rule_set?.isNotEmpty() == true) return false
+    if (domain_suffix?.isNotEmpty() == true) return false
+    if (domain_regex?.isNotEmpty() == true) return false
+    if (domain_keyword?.isNotEmpty() == true) return false
+    if (user_id?.isNotEmpty() == true) return false
+    //
+    if (port?.isNotEmpty() == true) return false
+    if (port_range?.isNotEmpty() == true) return false
+    if (source_ip_cidr?.isNotEmpty() == true) return false
+    if (source_port?.isNotEmpty() == true) return false
+    if (source_port_range?.isNotEmpty() == true) return false
+    if (network?.isNotEmpty() == true) return false
+    if (protocol?.isNotEmpty() == true) return false
+    if (ip_is_private == true) return false
+    //
+    if (!_hack_custom_config.isNullOrBlank()) return false
+    return true
+}

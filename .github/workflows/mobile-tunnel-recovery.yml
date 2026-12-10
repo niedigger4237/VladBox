@@ -1,0 +1,41 @@
+name: Mobile tunnel recovery diagnostic
+on:
+  push:
+    branches:
+      - audit/mobile-tunnel-recovery
+    paths:
+      - buildScript/lib/core/get_source*.sh
+      - buildScript/lib/core/build_root_core.sh
+      - .github/workflows/native-build.yml
+      - libcore/**
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt
+      - app/src/main/java/com/niefigger/hub/bg/proto/RootRecoveryPower.kt
+      - app/src/main/java/com/niefigger/hub/bg/root/RootPersistentDnsCache.kt
+      - app/src/main/assets/root/dns-cache-prepare.sh
+      - buildScript/test/root_dns_cache_prepare.sh
+      - app/src/main/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
+      - app/src/test/java/com/niefigger/hub/bg/root/RootUnderlay*.kt
+      - .github/workflows/mobile-tunnel-recovery.yml
+  workflow_dispatch:
+    inputs:
+      full_apk:
+        description: "Build signed ARM64 APK at a verification checkpoint"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  dns-cache-preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ROOT DNS cache shell regression
+        run: sudo sh buildScript/test/root_dns_cache_prepare.sh
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: ${{ github.event_name != 'workflow_dispatch' || !inputs.full_apk }}
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit

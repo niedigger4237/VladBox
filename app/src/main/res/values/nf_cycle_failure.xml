@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nf_sc_cycle_failed">Service cycle failed; waiting for next start condition</string>
+</resources>

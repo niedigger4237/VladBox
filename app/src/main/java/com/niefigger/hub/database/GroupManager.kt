@@ -1,0 +1,121 @@
+package com.niefigger.hub.database
+
+import com.niefigger.hub.data.group.GroupPersistence
+import com.niefigger.hub.GroupType
+import com.niefigger.hub.NieFiggerHub
+import com.niefigger.hub.bg.SubscriptionUpdater
+
+object GroupManager {
+
+    interface Listener {
+        suspend fun groupAdd(group: ProxyGroup)
+        suspend fun groupUpdated(group: ProxyGroup)
+
+        suspend fun groupRemoved(groupId: Long)
+        suspend fun groupUpdated(groupId: Long)
+    }
+
+    interface Interface {
+        suspend fun confirm(message: String): Boolean
+        suspend fun alert(message: String)
+        suspend fun onUpdateSuccess(
+            group: ProxyGroup,
+            changed: Int,
+            added: List<String>,
+            updated: Map<String, String>,
+            deleted: List<String>,
+            duplicate: List<String>,
+            byUser: Boolean
+        )
+
+        suspend fun onUpdateFailure(group: ProxyGroup, message: String)
+    }
+
+    private val listeners = ArrayList<Listener>()
+    var userInterface: Interface? = null
+
+    suspend fun iterator(what: suspend Listener.() -> Unit) {
+        synchronized(listeners) {
+            listeners.toList()
+        }.forEach { listener ->
+            what(listener)
+        }
+    }
+
+    fun addListener(listener: Listener) {
+        synchronized(listeners) {
+            listeners.add(listener)
+        }
+    }
+
+    fun removeListener(listener: Listener) {
+        synchronized(listeners) {
+            listeners.remove(listener)
+        }
+    }
+
+    suspend fun clearGroup(groupId: Long) {
+        val removed = GroupRemoval.clear(groupId)
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
+        iterator { groupUpdated(groupId) }
+    }
+
+    fun rearrange(groupId: Long) {
+        GroupPersistence.rearrange(groupId,
+            read = { HubDatabase.proxyDao.getByGroup(it) },
+            write = { HubDatabase.proxyDao.updateProxy(it) },
+        )
+    }
+
+    suspend fun postUpdate(group: ProxyGroup) {
+        iterator { groupUpdated(group) }
+    }
+
+    suspend fun postUpdate(groupId: Long) {
+        postUpdate(HubDatabase.groupDao.getById(groupId) ?: return)
+    }
+
+    suspend fun postReload(groupId: Long) {
+        iterator { groupUpdated(groupId) }
+    }
+
+    suspend fun createGroup(group: ProxyGroup): ProxyGroup {
+        GroupPersistence.create(group,
+            nextOrder = { HubDatabase.groupDao.nextOrder() },
+            insert = { HubDatabase.groupDao.createGroup(it) },
+        )
+        iterator { groupAdd(group) }
+        if (group.type == GroupType.SUBSCRIPTION) {
+            SubscriptionUpdater.reconfigureUpdater()
+        }
+        return group
+    }
+
+    suspend fun updateGroup(group: ProxyGroup) {
+        if (GroupPersistence.update(group,
+                read = { HubDatabase.groupDao.getById(it) },
+                write = { HubDatabase.groupDao.updateGroup(it) },
+            ))
+            NieFiggerHub.notifySelectorChanged(listOf(group.id))
+        iterator { groupUpdated(group) }
+        if (group.type == GroupType.SUBSCRIPTION) {
+            SubscriptionUpdater.reconfigureUpdater()
+        }
+    }
+
+    suspend fun deleteGroup(groupId: Long) {
+        val removed = GroupRemoval.delete(groupId)
+        NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
+        iterator { groupRemoved(groupId) }
+        SubscriptionUpdater.reconfigureUpdater()
+    }
+
+    suspend fun deleteGroup(group: List<ProxyGroup>) {
+        val groupIds = group.map { it.id }
+        val removed = GroupRemoval.delete(group, groupIds)
+        NieFiggerHub.notifySelectorChanged(groupIds, removed)
+        for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
+        SubscriptionUpdater.reconfigureUpdater()
+    }
+
+}
