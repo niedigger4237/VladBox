@@ -1,5 +1,9 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.route
 
+import com.niefigger.hub.database.HubDatabase
+import com.niefigger.hub.database.RouteProfiles
+import com.niefigger.hub.database.RuleEntity
+import com.niefigger.hub.database.RuleOrderPolicy
 /** Protected rule mutations; ProfileManager retains public API and event delivery. */
 internal object RoutingRulePersistence {
     fun create(rule: RuleEntity, expectedProfile: String?) {

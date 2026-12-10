@@ -1,5 +1,7 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.group
 
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.util.serialization.applyDefaultValues
 
 /** Group persistence operations without selector, UI or scheduling side effects. */

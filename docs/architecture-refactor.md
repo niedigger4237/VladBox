@@ -1552,3 +1552,7 @@ Architecture 48489339545, Transport 48489339512 and NF-Core 48489339577 passed a
 ### 14.12 DNS policy ownership
 
 Architecture 48489749953, Transport 48489749956 and NF-Core 48489749896 passed at 9b11f466. Relocate bootstrap, routing, strategy, resolver, client tuning and optimistic-cache policies with their six fixtures to config/dns. The DNS server parser and public builder facade remain at their current entry points. Domain collection, literal-address validation, TLS options, managed routing, FakeIP and DNS cache tuning all use the same code. The exact config assembly checks and host/Android fixture registrations follow the new paths.
+
+### 14.13 Group and routing data ownership
+
+Architecture 48490130004, Transport 48490129926 and NF-Core 48490129823 passed at c0d1e134. Move group selection and persistence policies with their tests to data/group. Move the internal routing rule persistence policy and its fixture to data/route. Retain the existing DataStore, GroupManager, ProfileManager and RouteProfiles APIs. DAO calls, ordering, dependency fences, boot lease and transaction counts are verified against the historical snapshots after applying the exact import and path changes. Room entities, stored keys and schemas stay under their established identities.

@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.data.route.RoutingRulePersistence
 import org.junit.Assert.*
 import org.junit.Test
 

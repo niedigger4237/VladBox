@@ -32,7 +32,7 @@ import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.RouteRuleReset
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.database.RuleOrderPolicy
-import com.niefigger.hub.database.RoutingRulePersistence
+import com.niefigger.hub.data.route.RoutingRulePersistence
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding
 import com.niefigger.hub.util.coroutines.onMainDispatcher

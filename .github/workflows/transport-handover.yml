@@ -244,8 +244,6 @@ on:
       - app/src/test/java/com/niefigger/hub/ui/backup/BackupExportStateTest.kt
       - app/src/main/java/com/niefigger/hub/ui/backup/BackupImportState.kt
       - app/src/test/java/com/niefigger/hub/ui/backup/BackupImportStateTest.kt
-      - app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt
-      - app/src/test/java/com/niefigger/hub/database/GroupSelectionPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/bg/HubConnection.kt
       - app/src/main/java/com/niefigger/hub/bg/VpnService.kt
       - app/src/main/java/com/niefigger/hub/bg/RootService.kt
@@ -396,11 +394,7 @@ on:
       - app/src/main/java/com/niefigger/hub/database/GroupManager.kt
       - app/src/main/java/com/niefigger/hub/database/GroupRemoval.kt
       - app/src/test/java/com/niefigger/hub/database/GroupRemovalTest.kt
-      - app/src/main/java/com/niefigger/hub/database/GroupPersistence.kt
-      - app/src/test/java/com/niefigger/hub/database/GroupPersistenceTest.kt
-      - app/src/main/java/com/niefigger/hub/database/RoutingRulePersistence.kt
       - app/src/test/java/com/niefigger/hub/database/RouteBoundRuleMutationTest.kt
-      - app/src/test/java/com/niefigger/hub/database/RoutingRulePersistenceTest.kt
       - app/src/main/java/com/niefigger/hub/database/DefaultRouteTemplate.kt
       - app/src/test/java/com/niefigger/hub/database/DefaultRouteTemplateTest.kt
       - app/src/main/java/com/niefigger/hub/database/BackupRestore.kt
@@ -560,6 +554,12 @@ on:
       - app/src/test/java/com/niefigger/hub/fmt/ManagedInboundPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/fmt/RouteOutboundPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/config/dns/ServerResolverPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/data/group/GroupPersistence.kt
+      - app/src/main/java/com/niefigger/hub/data/group/GroupSelectionPolicy.kt
+      - app/src/main/java/com/niefigger/hub/data/route/RoutingRulePersistence.kt
+      - app/src/test/java/com/niefigger/hub/data/group/GroupPersistenceTest.kt
+      - app/src/test/java/com/niefigger/hub/data/group/GroupSelectionPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/data/route/RoutingRulePersistenceTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

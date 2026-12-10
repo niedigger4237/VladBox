@@ -264,7 +264,8 @@ def reconstruct_group_selection(expected, sources):
             raise SystemExit("Missing historical group selection anchor: " + old)
         moved = moved.replace(old, new)
     helper = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.GroupType\n\n/** Group selection and fallback policy; DAO and preference ownership stays with DataStore. */\ninternal object GroupSelectionPolicy {\n" + moved + "\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/database/GroupSelectionPolicy.kt") != helper:
+    path = SOURCE + "database/GroupSelectionPolicy.kt"
+    if sources.get(layout_path(path)) != apply_parent_moves(helper, path):
         raise SystemExit("Group selection policy differs from exact reviewed extraction")
     expected = expected[:begin] + "    fun currentGroupId(): Long = GroupSelectionPolicy.currentGroupId(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun currentGroup(): ProxyGroup = GroupSelectionPolicy.currentGroup(\n        readSelected = { configurationStore.getLong(Key.PROFILE_GROUP, -1) },\n        getById = { HubDatabase.groupDao.getById(it) },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n        createGroup = { HubDatabase.groupDao.createGroup(it) },\n        selectGroup = { selectedGroup = it },\n    )\n\n    fun selectedGroupForImport(): Long = GroupSelectionPolicy.selectedGroupForImport(\n        currentGroup = { currentGroup() },\n        allGroups = { HubDatabase.groupDao.allGroups() },\n    )\n\n" + expected[end:]
     expected = expected.replace("import com.niefigger.hub.GroupType\n", "", 1)
@@ -2197,7 +2198,8 @@ def verify_subscription_storage_entry(sources):
             if rule_persistence.count(anchor) != 1:
                 raise SystemExit("Missing historical routing persistence insertion anchor")
             rule_persistence = rule_persistence.replace(anchor, "    /** Keep the active profile ID and its rows under the same dependency fence. */\n    fun loadActiveRules(): Pair<String, List<RuleEntity>> = RouteProfiles.withDependencyFence {\n        RouteProfiles.selectedId() to HubDatabase.rulesDao.allRules()\n    }\n\n    fun deleteBound(profile: String, rule: RuleEntity): Int = RouteProfiles.editActive(profile) {\n        deleteBoundRow(rule,\n            read = { HubDatabase.rulesDao.getById(it) },\n            delete = { HubDatabase.rulesDao.deleteById(it) })\n    }\n\n    /** The caller of these two operations already holds editActive's fence. */\n    fun setEnabledWithinFence(rule: RuleEntity, enabled: Boolean) {\n        setEnabledRow(rule, enabled,\n            read = { HubDatabase.rulesDao.getById(it) },\n            update = { id, checked -> HubDatabase.rulesDao.updateEnabled(id, checked) })\n    }\n\n    fun restoreDeletedWithinFence(actions: List<Pair<Int, RuleEntity>>) {\n        com.niefigger.hub.bg.root.RootBootInputs.change {\n            HubDatabase.instance.runInTransaction {\n                restoreDeletedRows(actions,\n                    validate = { item ->\n                        com.niefigger.hub.fmt.RouteOutboundPolicy.validateId(item.outbound) {\n                            HubDatabase.proxyDao.getById(it) != null\n                        }\n                    },\n                    insert = { HubDatabase.rulesDao.createRule(it) })\n            }\n        }\n    }\n\n    internal fun deleteBoundRow(rule: RuleEntity, read: (Long) -> RuleEntity?, delete: (Long) -> Int): Int {\n        check(read(rule.id) == rule) { \"Routing rule changed. Reopen rules.\" }\n        return delete(rule.id)\n    }\n\n    internal fun setEnabledRow(\n        rule: RuleEntity, enabled: Boolean,\n        read: (Long) -> RuleEntity?, update: (Long, Boolean) -> Int,\n    ) {\n        check(read(rule.id) == rule) { \"Routing rule changed. Reopen rules.\" }\n        check(update(rule.id, enabled) == 1) { \"Routing rule no longer exists\" }\n    }\n\n    internal fun restoreDeletedRows(\n        actions: List<Pair<Int, RuleEntity>>,\n        validate: (RuleEntity) -> Unit, insert: (RuleEntity) -> Unit,\n    ) {\n        for ((_, item) in actions) {\n            validate(item)\n            insert(item)\n        }\n    }\n\n" + anchor, 1)
-            if sources.get(SOURCE + "database/RoutingRulePersistence.kt") != rule_persistence:
+            policy_path = SOURCE + "database/RoutingRulePersistence.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(rule_persistence, policy_path):
                 raise SystemExit("Routing rule persistence differs from reviewed extraction")
             # 12.8e6b: keep the template marker, transaction and exact migration admission.
             begin = expected.index("    /** One-time replacement requested for the Default routing template. */")
@@ -2265,7 +2267,8 @@ def verify_subscription_storage_entry(sources):
                 expected = expected[:begin] + call + expected[end:]
             persistence = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.ktx.applyDefaultValues\n\n/** Group persistence operations without selector, UI or scheduling side effects. */\ninternal object GroupPersistence {\n" + "\n\n".join(parts) + "\n}\n"
             persistence = apply_format_defaults_caller(persistence, "database/GroupPersistence.kt")
-            if sources.get(SOURCE + "database/GroupPersistence.kt") != persistence:
+            policy_path = SOURCE + "database/GroupPersistence.kt"
+            if sources.get(layout_path(policy_path)) != apply_parent_moves(persistence, policy_path):
                 raise SystemExit("Group persistence differs from reviewed extraction")
             expected = expected.replace("import com.niefigger.hub.ktx.applyDefaultValues\n", "", 1)
         elif relative == "database/BackupRestore.kt":
@@ -2574,11 +2577,11 @@ def verify_dao_ownership(sources):
         if methods or transactions:
             print("DAO_OWNER", path.removeprefix(SOURCE), dict(sorted(methods.items())), "transactions", transactions)
     # A change in explicit transaction ownership needs review, not a generic repository shim.
-    expected_transactions = inventory(historical, tx)
+    expected_transactions = inventory({layout_path(path): value for path, value in historical.items()}, tx)
     # 12.10d2: one undo transaction moved from UI into RoutingRulePersistence;
     # the exact bodies/fences are verified by the storage and UI reconstruction checks.
     old_owner = (SOURCE + "ui/RouteFragment.kt", "runInTransaction {")
-    new_owner = (SOURCE + "database/RoutingRulePersistence.kt", "runInTransaction {")
+    new_owner = (layout_path(SOURCE + "database/RoutingRulePersistence.kt"), "runInTransaction {")
     if expected_transactions[old_owner] < 1:
         raise SystemExit("Missing historical route undo transaction")
     expected_transactions[old_owner] -= 1
@@ -2731,7 +2734,8 @@ def reconstruct_route_reset(expected, sources):
             raise SystemExit("Missing historical route reset anchor: " + old)
         expected = expected.replace(old, new, 1)
     helper = "package com.niefigger.hub.database\n\n/** Reset only the routing profile for which the user confirmed the operation. */\ninternal object RouteRuleReset {\n    fun reset(expectedProfile: String) = RouteProfiles.withDependencyFence {\n        resetWithinFence(\n            expectedProfile,\n            selectedId = { RouteProfiles.selectedId() },\n            resetRules = { HubDatabase.rulesDao.reset() },\n            markRulesNotCreated = { DataStore.rulesFirstCreate = false },\n        )\n    }\n\n    /** The caller holds the dependency fence through both writes. */\n    internal fun resetWithinFence(\n        expectedProfile: String,\n        selectedId: () -> String,\n        resetRules: () -> Unit,\n        markRulesNotCreated: () -> Unit,\n    ) {\n        RoutingRulePersistence.requireProfile(expectedProfile, selectedId)\n        resetRules()\n        markRulesNotCreated()\n    }\n}\n"
-    if sources.get("app/src/main/java/com/niefigger/hub/database/RouteRuleReset.kt") != helper:
+    path = SOURCE + "database/RouteRuleReset.kt"
+    if sources.get(path) != apply_parent_moves(helper, path):
         raise SystemExit("Route reset protection differs from reviewed implementation")
     return expected
 
@@ -5574,7 +5578,7 @@ def verify_dialog_extension_layout(sources):
     # These are subscription interface members, not the Android extensions.
     unrelated_alert_members = {SOURCE + "database/GroupManager.kt", SOURCE + "ui/subscription/GroupInterfaceAdapter.kt"}
     for path in unrelated_alert_members:
-        if sources.get(path) != git("show", checkpoint + ":" + path):
+        if sources.get(path) != apply_parent_moves(git("show", checkpoint + ":" + path), path):
             raise SystemExit("Unrelated subscription alert contract changed: " + path)
     unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():

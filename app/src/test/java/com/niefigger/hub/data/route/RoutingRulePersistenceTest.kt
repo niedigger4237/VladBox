@@ -1,5 +1,6 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.route
 
+import com.niefigger.hub.database.RuleEntity
 import org.junit.Assert.*
 import org.junit.Test
 

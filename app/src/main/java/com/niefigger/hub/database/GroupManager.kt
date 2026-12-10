@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.data.group.GroupPersistence
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.SubscriptionUpdater

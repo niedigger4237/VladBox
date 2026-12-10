@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.data.route.RoutingRulePersistence
 import android.database.sqlite.SQLiteCantOpenDatabaseException
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.R

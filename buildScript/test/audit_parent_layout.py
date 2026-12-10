@@ -140,6 +140,12 @@ MOVES = {
     TEST + "fmt/DnsRuleStrategyTest.kt": (TEST + "config/dns/DnsRuleStrategyTest.kt", ("DnsRuleStrategyTest",)),
     MAIN + "fmt/ServerResolverPolicy.kt": (MAIN + "config/dns/ServerResolverPolicy.kt", ("ServerResolverPolicy",)),
     TEST + "fmt/ServerResolverPolicyTest.kt": (TEST + "config/dns/ServerResolverPolicyTest.kt", ("ServerResolverPolicyTest",)),
+    MAIN + "database/GroupSelectionPolicy.kt": (MAIN + "data/group/GroupSelectionPolicy.kt", ("GroupSelectionPolicy",)),
+    TEST + "database/GroupSelectionPolicyTest.kt": (TEST + "data/group/GroupSelectionPolicyTest.kt", ("GroupSelectionPolicyTest",)),
+    MAIN + "database/GroupPersistence.kt": (MAIN + "data/group/GroupPersistence.kt", ("GroupPersistence",)),
+    TEST + "database/GroupPersistenceTest.kt": (TEST + "data/group/GroupPersistenceTest.kt", ("GroupPersistenceTest",)),
+    MAIN + "database/RoutingRulePersistence.kt": (MAIN + "data/route/RoutingRulePersistence.kt", ("RoutingRulePersistence",)),
+    TEST + "database/RoutingRulePersistenceTest.kt": (TEST + "data/route/RoutingRulePersistenceTest.kt", ("RoutingRulePersistenceTest",)),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
@@ -159,7 +165,10 @@ IMPLICIT_CALLERS = {
         "com.niefigger.hub.subscription.http.SubscriptionResponseMetadata",
         "com.niefigger.hub.subscription.parse.SubscriptionFormatParser",
     ),
-    MAIN + "database/DataStore.kt": ("com.niefigger.hub.data.preferences.GlobalSettingsPolicy",),
+    MAIN + "database/DataStore.kt": (
+        "com.niefigger.hub.data.preferences.GlobalSettingsPolicy",
+        "com.niefigger.hub.data.group.GroupSelectionPolicy",
+    ),
     MAIN + "group/RawUpdater.kt": (
         "com.niefigger.hub.subscription.http.SubscriptionAcquisition",
         "com.niefigger.hub.subscription.parse.SubscriptionClashParser",
@@ -218,6 +227,42 @@ IMPLICIT_CALLERS = {
     ),
     TEST + "fmt/RouteOutboundPolicyTest.kt": (
         "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+    ),
+    MAIN + "database/GroupManager.kt": (
+        "com.niefigger.hub.data.group.GroupPersistence",
+    ),
+    MAIN + "database/GroupPersistence.kt": (
+        "com.niefigger.hub.database.ProxyEntity",
+        "com.niefigger.hub.database.ProxyGroup",
+    ),
+    MAIN + "database/GroupSelectionPolicy.kt": (
+        "com.niefigger.hub.database.ProxyGroup",
+    ),
+    TEST + "database/GroupPersistenceTest.kt": (
+        "com.niefigger.hub.database.ProxyEntity",
+        "com.niefigger.hub.database.ProxyGroup",
+        "com.niefigger.hub.database.SubscriptionBean",
+    ),
+    TEST + "database/GroupSelectionPolicyTest.kt": (
+        "com.niefigger.hub.database.ProxyGroup",
+    ),
+    MAIN + "database/ProfileManager.kt": (
+        "com.niefigger.hub.data.route.RoutingRulePersistence",
+    ),
+    MAIN + "database/RouteRuleReset.kt": (
+        "com.niefigger.hub.data.route.RoutingRulePersistence",
+    ),
+    MAIN + "database/RoutingRulePersistence.kt": (
+        "com.niefigger.hub.database.HubDatabase",
+        "com.niefigger.hub.database.RouteProfiles",
+        "com.niefigger.hub.database.RuleEntity",
+        "com.niefigger.hub.database.RuleOrderPolicy",
+    ),
+    TEST + "database/RoutingRulePersistenceTest.kt": (
+        "com.niefigger.hub.database.RuleEntity",
+    ),
+    TEST + "database/RouteBoundRuleMutationTest.kt": (
+        "com.niefigger.hub.data.route.RoutingRulePersistence",
     ),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")

@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.data.route.RoutingRulePersistence
 /** Reset only the routing profile for which the user confirmed the operation. */
 internal object RouteRuleReset {
     fun reset(expectedProfile: String) = RouteProfiles.withDependencyFence {

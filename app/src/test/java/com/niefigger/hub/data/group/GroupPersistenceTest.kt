@@ -1,5 +1,8 @@
-package com.niefigger.hub.database
+package com.niefigger.hub.data.group
 
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.database.ProxyGroup
+import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.GroupType
 import org.junit.Assert.*
 import org.junit.Test
