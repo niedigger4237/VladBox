@@ -1560,3 +1560,22 @@ Architecture 48490130004, Transport 48490129926 and NF-Core 48490129823 passed a
 ### 14.14 Verify the relocated parser fixtures' public entry point
 
 Architecture 48490464804, Transport 48490464966 and NF-Core 48490464814 passed at 937597b0. The relocated Clash, JSON and format-dispatch fixtures still call the original public RawUpdater facade. Make their formerly implicit same-package imports explicit before the Android Preview. Exact fixture body checks and the host-suite filters remain active. The source review found no further unresolved former same-package references in the moved classes and fixtures.
+
+### 14.15 Signed compatibility checkpoint
+
+The Architecture [48490897456](https://github.com/niedigger4237/VladBox/actions/runs/48490897456), Transport [48490897470](https://github.com/niedigger4237/VladBox/actions/runs/48490897470) and NF-Core [48490897442](https://github.com/niedigger4237/VladBox/actions/runs/48490897442) regressions passed at `2febf30b705bf572183f2afec63553e8fd9f97f2`. Manual [Preview 48491292258](https://github.com/niedigger4237/VladBox/actions/runs/48491292258) built the same SHA with Android JVM tests and signed APK assembly enabled. Both native jobs, Android JVM tests, release assembly, NF-Core payload verification and apksigner verification passed. The run uploaded the signed [NieFigger-Hub-Preview-Build-arm64-v8a.apk](https://github.com/niedigger4237/VladBox/actions/runs/48491292258/artifacts/16375860270) and [JVM reports](https://github.com/niedigger4237/VladBox/actions/runs/48491292258/artifacts/16374438489). The APK signing certificate SHA-256 matched the signed 14.7 Preview.
+
+Since the previous signed checkpoint, 47 Kotlin implementation and fixture files moved to subscription, traffic, DNS and data owners. A separate comparison checked those files and 26 callers against `a8fde1cb`, accounting for the reviewed imports and qualified names. The cumulative layout audit covers 75 moved files and 63 caller files since `8e11498e`. The checks verified the app ID, Android component and widget identities, queued WorkManager mapping and unique work name, all eight Room schema blobs, four AIDL files, parcel layouts, five JNI declarations, R8 rules and the historical serialization and backup comparisons. The production and build inventories contain zero retired `ktx` references.
+
+| Measure | Phase 12.1 baseline | Signed 14.7 | Signed 14.15 |
+| --- | ---: | ---: | ---: |
+| Source files | 394 | 532 | 532 |
+| Source lines | 59,419 | 63,269 | 63,307 |
+| Packages | 44 | 81 | 85 |
+| Distinct explicit package import edges | 297 | 423 | 461 |
+| Packages in the largest strongly connected component | 41 | 61 | 65 |
+| Explicit implementation-to-UI import sites | 6 | 2 | 2 |
+
+The new ownership boundaries expose more explicit imports and expand the largest cycle in the measured graph. The graph omits implicit same-package references and runtime dependencies.
+
+The user's successful in-place upgrade and backup restoration covered Preview `a8fde1cb`, with settings and profiles retained. The compatibility checkpoint for `2febf30b` has automated coverage. The next device gate covers in-place upgrade and restore on this APK, XML widget inflation and dialog restoration after process death, Start on Boot, VPN and all four ROOT modes. Complete that coverage before changing component or persisted class identities, service lifecycle ownership, or the Room, JNI, AIDL and serialized-format boundaries. Changes to the app ID, registered component names, Room schemas, JNI or AIDL contracts, or serialized formats require separate approval. The next review should use the recorded dependency map for the remaining `bg`, `database`, `fmt`, `generator`, `utils` and `widget` classes.
