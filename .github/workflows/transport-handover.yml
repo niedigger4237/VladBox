@@ -119,6 +119,7 @@ on:
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
       - app/src/test/java/com/niefigger/hub/data/route/RuleOrderPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/config/routing/RouteConditionValidationTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/RouteCustomPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/RouteCustomPolicy.kt
       - app/src/main/java/com/niefigger/hub/data/route/RuleOrderPolicy.kt
       - app/src/main/java/com/niefigger/hub/config/routing/RouteConditionValidation.kt

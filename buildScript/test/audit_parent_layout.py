@@ -179,6 +179,7 @@ IMPLICIT_CALLERS = {
     MAIN + "fmt/ManagedRouteConditions.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
     MAIN + "fmt/RouteCustomPolicy.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
     TEST + "fmt/ManagedRouteConditionsTest.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
+    TEST + "fmt/RouteCustomPolicyTest.kt": ("com.niefigger.hub.config.routing.RouteConditionValidation",),
     MAIN + "generator/proton/ProtonConfExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
     MAIN + "generator/proton/ProtonStructuredExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
     MAIN + "generator/warp/WarpConfExporter.kt": ("com.niefigger.hub.generator.warp.WarpRegistration",),

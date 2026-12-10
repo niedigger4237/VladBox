@@ -1629,3 +1629,7 @@ Architecture 48528253925, Transport 48528254005 and NF-Core 48528254057 passed a
 ### 14.25 Separate routing validation and persistence policy ownership
 
 Architecture 48528722847, Transport 48528722901 and NF-Core 48528722734 passed at `f1922c91`. Move RuleOrderPolicy to `data/route` and RouteConditionValidation to `config/routing` with their existing fixtures. Keep the same host suite selections and Android test targets. The comparator, condition parser and validation order remain exact. The Room schemas and models, route transaction boundaries and persisted keys retain their checkpoint identities.
+
+### 14.26 Verify the Android-only routing fixture
+
+Architecture 48529253094, Transport 48529253111 and NF-Core 48529253139 passed at `a5d65605`. Manual [Preview 48529661854](https://github.com/niedigger4237/VladBox/actions/runs/48529661854) exposed a formerly implicit RouteConditionValidation reference in RouteCustomPolicyTest during Android JVM test compilation. Use an explicit import and keep its test body and historical comparisons exact. Both native checks passed in that run. The signed assembly step was skipped after the test compilation failure.
