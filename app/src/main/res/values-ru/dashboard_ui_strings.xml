@@ -13,8 +13,8 @@
     <string name="ui_service_active">Сервис активен</string>
     <string name="ui_service_inactive">Сервис не активен</string>
     <string name="ui_traffic_last_60_s">Трафик за последние 60 с</string>
-    <string name="ui_download_label">● Загрузка</string>
-    <string name="ui_upload_label">● Отдача</string>
+    <string name="ui_download_legend">● Загрузка</string>
+    <string name="ui_upload_legend">● Отдача</string>
     <string name="ui_memory_usage">Использование памяти</string>
     <string name="ui_less">Свернуть</string>
     <string name="ui_details">Подробнее</string>
@@ -35,8 +35,8 @@
     <string name="ui_source">Источник:\u0020</string>
     <string name="ui_network">Сеть:\u0020</string>
     <string name="ui_process">Процесс:\u0020</string>
-    <string name="ui_download_label">Загрузка:\u0020</string>
-    <string name="ui_upload_label">Отдача:\u0020</string>
+    <string name="ui_download_detail">Загрузка:\u0020</string>
+    <string name="ui_upload_detail">Отдача:\u0020</string>
     <string name="ui_route">Маршрут:\u0020</string>
     <string name="ui_rule">Правило:\u0020</string>
     <string name="ui_start">Начало:\u0020</string>
@@ -86,8 +86,8 @@
     <string name="ui_device_ingress_exit_destination">Устройство → входной узел → выходной узел → назначение</string>
     <string name="ui_counters_measure_different_boundaries_do_not_add_them_together">Счётчики измеряют трафик на разных участках. Не складывайте их значения.</string>
     <string name="ui_n_a_counter_not_supported">Н/Д — счётчик не поддерживается</string>
-    <string name="ui_download_label">↓ Загрузка</string>
-    <string name="ui_upload_label">↑ Отдача</string>
+    <string name="ui_download_chain">↓ Загрузка</string>
+    <string name="ui_upload_chain">↑ Отдача</string>
     <string name="ui_total">Всего:\u0020</string>
     <string name="ui_routed_payload">Маршрутизируемые данные</string>
     <string name="ui_external_forwarding">Внешнее перенаправление</string>

@@ -279,9 +279,9 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                            Text(stringResource(R.string.ui_download_label), color = green)
+                                            Text(stringResource(R.string.ui_download_legend), color = green)
                                             Spacer(Modifier.width(20.dp))
-                                            Text(stringResource(R.string.ui_upload_label), color = primary)
+                                            Text(stringResource(R.string.ui_upload_legend), color = primary)
                                         }
                                     }
                                 }

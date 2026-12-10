@@ -170,12 +170,12 @@ private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLab
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ui_download_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.ui_download_chain), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         Text(rxSpeed, style = MaterialTheme.typography.titleSmall, color = colors.primary)
                         Text(stringResource(R.string.ui_total) + rxTotal, style = MaterialTheme.typography.bodySmall)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.ui_upload_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.ui_upload_chain), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         Text(txSpeed, style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
                         Text(stringResource(R.string.ui_total) + txTotal, style = MaterialTheme.typography.bodySmall)
                     }

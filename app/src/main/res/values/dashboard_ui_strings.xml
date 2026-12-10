@@ -13,8 +13,8 @@
     <string name="ui_service_active">Service active</string>
     <string name="ui_service_inactive">Service inactive</string>
     <string name="ui_traffic_last_60_s">Traffic (last 60 s)</string>
-    <string name="ui_download_label">● Download</string>
-    <string name="ui_upload_label">● Upload</string>
+    <string name="ui_download_legend">● Download</string>
+    <string name="ui_upload_legend">● Upload</string>
     <string name="ui_memory_usage">Memory usage</string>
     <string name="ui_less">Less</string>
     <string name="ui_details">Details</string>
@@ -35,8 +35,8 @@
     <string name="ui_source">Source:\u0020</string>
     <string name="ui_network">Network:\u0020</string>
     <string name="ui_process">Process:\u0020</string>
-    <string name="ui_download_label">Download:\u0020</string>
-    <string name="ui_upload_label">Upload:\u0020</string>
+    <string name="ui_download_detail">Download:\u0020</string>
+    <string name="ui_upload_detail">Upload:\u0020</string>
     <string name="ui_route">Route:\u0020</string>
     <string name="ui_rule">Rule:\u0020</string>
     <string name="ui_start">Start:\u0020</string>
@@ -86,8 +86,8 @@
     <string name="ui_device_ingress_exit_destination">Device → ingress → exit → destination</string>
     <string name="ui_counters_measure_different_boundaries_do_not_add_them_together">Counters measure different boundaries. Do not add them together.</string>
     <string name="ui_n_a_counter_not_supported">N/A — counter not supported</string>
-    <string name="ui_download_label">↓ Download</string>
-    <string name="ui_upload_label">↑ Upload</string>
+    <string name="ui_download_chain">↓ Download</string>
+    <string name="ui_upload_chain">↑ Upload</string>
     <string name="ui_total">Total:\u0020</string>
     <string name="ui_routed_payload">Routed payload</string>
     <string name="ui_external_forwarding">External forwarding</string>

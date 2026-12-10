@@ -19,7 +19,7 @@ internal object AppLanguagePreference {
         preference.entryValues = arrayOf("", "ru", "en")
         preference.summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
         val locales = AppCompatDelegate.getApplicationLocales()
-        preference.value = locales[0]?.language?.takeIf { it == "ru" || it == "en" } ?: ""
+        preference.value = if (locales.isEmpty) "" else locales[0]?.language?.takeIf { it == "ru" || it == "en" } ?: ""
         preference.setOnPreferenceChangeListener { _, value ->
             val tag = value as? String
             if (tag != null && tag in setOf("", "ru", "en")) {
