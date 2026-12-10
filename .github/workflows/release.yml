@@ -225,7 +225,7 @@ jobs:
           git tag "$TAG" "$GITHUB_SHA"
           git push origin "refs/tags/$TAG"
           notes=(--generate-notes)
-          if [ "${TAG#v}" = 1.0 ]; then notes=(--notes-file docs/release-1.0.md); fi
+          if [ -f "docs/release-${TAG#v}.md" ]; then notes=(--notes-file "docs/release-${TAG#v}.md"); fi
           gh release create "$TAG" "${apks[@]}" "${sums[0]}" --title "NieFigger Hub v${TAG#v}" "${notes[@]}" --verify-tag --latest
 
   play:
