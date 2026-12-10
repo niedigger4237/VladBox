@@ -12,6 +12,7 @@ from verify_namespace_contract import (
     require,
     verify_jni,
     verify_launcher_and_service_routes,
+    verify_persistent_database_builders,
     verify_sources,
     verify_upgrade_bridges,
 )
@@ -74,6 +75,7 @@ def main():
     verify_jni()
     verify_upgrade_bridges()
     verify_launcher_and_service_routes()
+    verify_persistent_database_builders()
     verify_widget_identities()
     print("Signed layout checkpoint verified: Manifest, four AIDL files, JNI bridge and R8 rules")
 

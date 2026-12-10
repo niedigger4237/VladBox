@@ -1603,3 +1603,9 @@ The wave moved three utility sources and updated eight consumers. Compared with 
 The standalone namespace-rebrand audit still sees the historical `processCoroutineScope` import from the retired `ktx` package in its `PublicDatabase.kt` snapshot. The current file matches that snapshot after the reviewed import transfer to `util/coroutines`.
 
 The last confirmed in-place update and backup restore on a phone used `a8fde1cb`. The signed utility checkpoint has automated coverage. The outstanding device coverage includes cold start and theme changes, log export and the WebView panel, in-place upgrade and restore, Start on Boot, restoration after process death, VPN and all four ROOT modes. Remaining `utils` files cross startup and crash recovery, Android network state, per-app routing and format compatibility. Preserve these boundaries for the next device-backed round and retain the separate approval requirement for protected contracts.
+
+### 14.20 Device checkpoint and persistent database audit
+
+The user tested the signed 14.19 Preview at `40e87b1c` on a physical device and reported normal operation for the functions exercised. The report did not enumerate scenarios. The last explicit successful in-place upgrade and backup-restore result remains the one recorded for `a8fde1cb`.
+
+The original PublicDatabase builder comparison differs from the current source by the historical import of `processCoroutineScope`. The namespace audit now applies that exact change to its expected source for PublicDatabase. Both persistent builders still require full-text equality after the documented transformations and reject destructive fallback; the active architecture workflow now runs this check as well. The independent schema audit continues to verify all eight Room schema blobs. The standalone, branch-specific namespace audit advances to its historical TempDatabase comparison, which retains its original check.

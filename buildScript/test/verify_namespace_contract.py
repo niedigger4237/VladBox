@@ -283,27 +283,41 @@ def verify_private_binder_contract():
 
 
 
-def verify_persistent_storage_contract():
+def normalize_persistent_storage_source(content):
+    for namespace in OLD:
+        content = content.replace(namespace, PREFIX)
+    return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))))
+
+
+def verify_persistent_database_builders():
     source = "app/src/main/java/"
     old = source + OLD[0].replace(".", "/") + "/"
     new = source + PREFIX.replace(".", "/") + "/"
 
-    def normalize(content):
-        for namespace in OLD:
-            content = content.replace(namespace, PREFIX)
-        return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))))
-
     # Version, entities, converters and supported auto-migrations must not
-    # change during a package move. The only intentional builder change is
-    # removing destructive fallback on the two persistent databases.
+    # change during a package move.
     for name in ("database/SagerDatabase.kt", "database/preference/PublicDatabase.kt"):
-        baseline = normalize(git("show", BASELINE + ":" + old + name))
+        baseline = normalize_persistent_storage_source(git("show", BASELINE + ":" + old + name))
         expected = baseline.replace("                .fallbackToDestructiveMigration()\n",
             "                // Never erase persisted user data when a migration path is unavailable.\n")
+        if name == "database/preference/PublicDatabase.kt":
+            legacy_import = "import " + PREFIX + ".ktx.processCoroutineScope\n"
+            require(expected.count(legacy_import) == 1, "Missing historical PublicDatabase coroutine import")
+            expected = expected.replace(legacy_import, "import " + PREFIX + ".util.coroutines.processCoroutineScope\n", 1)
         actual = read(new + rename_database(name))
         require(actual == expected, "Persistent database builder contract changed: " + name)
         require(not re.search(r"\.fallbackToDestructiveMigration\w*\s*\(", actual),
                 "Destructive migration enabled: " + name)
+    print("Persistent Room database builders verified against the historical sources")
+
+
+def verify_persistent_storage_contract():
+    source = "app/src/main/java/"
+    old = source + OLD[0].replace(".", "/") + "/"
+    new = source + PREFIX.replace(".", "/") + "/"
+    normalize = normalize_persistent_storage_source
+
+    verify_persistent_database_builders()
 
     # Temporary profile editor storage is in-memory only.
     temporary = "TempDatabase.kt"
