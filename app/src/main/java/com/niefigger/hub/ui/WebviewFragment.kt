@@ -13,7 +13,7 @@ import com.niefigger.hub.BuildConfig
 import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.databinding.LayoutWebviewBinding
-import com.niefigger.hub.utils.WebViewUtil
+import com.niefigger.hub.util.android.WebViewUtil
 
 // Fragment必须有一个无参public的构造函数，否则在数据恢复的时候，会报crash
 

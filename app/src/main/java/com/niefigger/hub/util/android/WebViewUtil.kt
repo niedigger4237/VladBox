@@ -1,4 +1,4 @@
-package com.niefigger.hub.utils
+package com.niefigger.hub.util.android
 
 import android.os.Build
 import android.webkit.WebResourceError

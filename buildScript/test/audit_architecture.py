@@ -4391,7 +4391,7 @@ def verify_logging_util_callers_c4(sources):
         path = SOURCE + relative
         expected = apply_logging_util_c4(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(layout_path(path)) != expected or "- " + layout_path(path) not in workflow:
             raise SystemExit("Utility c4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Utility logging callers c4 verified: five exact import-only changes")
 
