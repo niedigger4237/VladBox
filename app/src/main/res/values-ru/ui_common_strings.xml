@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_more_options">Дополнительные параметры</string>
+    <string name="ui_open_navigation_menu">Открыть меню навигации</string>
+    <string name="ui_reorder_profile">Изменить порядок профиля</string>
+    <string name="logs_saved">Логи сохранены</string>
+    <string name="logs_share">Поделиться логами</string>
+    <string name="logs_save_to_device">Сохранить на устройство</string>
+    <string name="logs_search">Поиск по логам</string>
+    <string name="logs_warnings_errors">Предупреждения и ошибки</string>
+    <string name="logs_empty">Логов нет</string>
+    <string name="preview_build_title">Предварительная сборка</string>
+    <string name="reset_upstream_done">Сброс upstream-соединений завершён</string>
+    <string name="backup_service_state_unknown">Не удалось проверить состояние VPN</string>
+</resources>

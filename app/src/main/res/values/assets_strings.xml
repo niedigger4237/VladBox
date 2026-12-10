@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="srs_search_online">Search online SRS</string>
+    <string name="srs_online_catalog">Online SRS repository</string>
+    <string name="srs_no_matches">No matching SRS</string>
+    <string name="srs_catalog_loading">Loading repository catalog…</string>
+    <string name="srs_catalog_failed">Catalog error: %1$s — tap to retry</string>
+    <string name="srs_installed_label">%1$s · Installed</string>
+    <string name="srs_detect_sources">Detect missing sources</string>
+    <string name="srs_assign_sources">Assign missing sources</string>
+    <string name="srs_delete_title">Delete SRS database?</string>
+    <string name="srs_delete_message">Delete %1$s? Rules referencing it may stop working.</string>
+    <string name="srs_deleted">SRS deleted. Reconnect an active VPN/ROOT session to apply changes.</string>
+    <string name="srs_busy_import">Another SRS operation is running. Try importing again.</string>
+    <string name="srs_imported">SRS import completed. Reconnect an active VPN/ROOT session if changed.</string>
+    <string name="srs_installed">Installed: %1$s</string>
+    <string name="srs_named_unchanged">SRS unchanged: %1$s</string>
+    <string name="srs_enter_url">Enter at least one GeoIP or GeoSite SRS URL first.</string>
+    <string name="srs_local_no_updates">Local — no updates</string>
+    <string name="srs_assign_named">Assign source: %1$s</string>
+    <string name="srs_custom_https">Custom HTTPS URL</string>
+    <string name="srs_save_source">Save update source?</string>
+    <string name="srs_source_confirm">%1$s\n\n%2$s\n\nThe installed SRS stays unchanged. Future updates use the selected source.</string>
+    <string name="srs_local_source_saved">Local source saved. Automatic updates disabled.</string>
+    <string name="srs_source_saved">Source saved. Use Update to download new contents.</string>
+    <string name="srs_no_candidates">No eligible SRS without a source</string>
+    <string name="srs_select_for_provider">Select SRS for %1$s</string>
+    <string name="srs_assign">Assign</string>
+    <string name="srs_assigned_result">Assigned: %1$d, failed: %2$d. Files unchanged; use Update All.</string>
+    <string name="srs_detect_sources_note">Download provider candidates for comparison. Only a unique matching SHA-256 assigns a source. Installed databases will not be replaced.</string>
+    <string name="srs_detect">Detect</string>
+    <string name="srs_detect_result">Matched: %1$d, unresolved: %2$d, failed: %3$d. Installed files unchanged.</string>
+    <string name="srs_update_all">Update all installed SRS</string>
+    <string name="srs_update_report">Updated: %1$d, unchanged: %2$d, skipped (unknown source): %3$d, failed: %4$d</string>
+    <string name="srs_update_summary">Updated: %1$d, unchanged: %2$d</string>
+    <string name="srs_reconnect_hint">Reconnect an active VPN/ROOT session to apply all SRS changes.</string>
+    <string name="srs_metadata_unavailable">SRS metadata unavailable</string>
+    <string name="srs_updated">SRS updated.</string>
+    <string name="srs_unchanged">SRS unchanged</string>
+    <string name="srs_custom_url">Custom URL</string>
+    <plurals name="srs_rule_sets_size">
+        <item quantity="one">%1$d rule set · %2$s</item>
+        <item quantity="other">%1$d rule sets · %2$s</item>
+    </plurals>
+</resources>

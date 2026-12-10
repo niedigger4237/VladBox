@@ -1,5 +1,8 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.ui.dns.logicalModeLabel
+import com.niefigger.hub.ui.dns.dnsTargetLabel
+import androidx.compose.ui.platform.LocalContext
 import android.content.Intent
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -63,7 +66,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
                                 val other = listOf(DataStore.routeDomain, DataStore.routePort, DataStore.routeSourcePort,
                                     DataStore.routeSource, DataStore.routeNetwork, DataStore.routeProtocol, DataStore.routePackages)
                                 if (ip.isBlank() || other.any { it.isNotBlank() } || DataStore.serverConfig.isNotBlank()) {
-                                    android.widget.Toast.makeText(activity, "Use a destination IP-only rule without custom conditions", android.widget.Toast.LENGTH_LONG).show()
+                                    android.widget.Toast.makeText(activity, R.string.routing_ip_only_required, android.widget.Toast.LENGTH_LONG).show()
                                 } else {
                                     activity.startActivity(Intent(activity, com.niefigger.hub.ui.DnsRulesActivity::class.java)
                                         .putExtra(com.niefigger.hub.ui.DnsRulesActivity.EXTRA_IP_RULE_NAME, DataStore.routeName)
@@ -111,7 +114,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
         } catch (e: Exception) {
             error = e.message ?: "Invalid custom configuration"
         }
-    }, modifier = Modifier.fillMaxWidth()) { Text(if (active) "Advanced conditions · configured" else "Advanced conditions") }
+    }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(if (active) R.string.routing_configured_conditions else R.string.editor_advanced_conditions)) }
     if (draft == null) error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     draft?.let { fields ->
         AlertDialog(onDismissRequest = { draft = null; error = null },
@@ -152,12 +155,13 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
 @Composable private fun LogicalMatchChoice(config: String, change: (String) -> Unit) {
     val policy = com.niefigger.hub.fmt.LogicalRulePolicy
     var error by remember { mutableStateOf<String?>(null) }
-    RouteChoice(stringResource(R.string.editor_match_logic), policy.labels.toTypedArray(), policy.modes.toTypedArray(), policy.mode(config)) {
+    val context = LocalContext.current
+    RouteChoice(stringResource(R.string.editor_match_logic), policy.modes.map(context::logicalModeLabel).toTypedArray(), policy.modes.toTypedArray(), policy.mode(config)) {
         try { change(policy.update(config, it)); error = null }
         catch (e: Exception) { error = e.message ?: "Invalid logical rule" }
     }
     if (policy.mode(config).isNotEmpty()) Text(
-        "Combine match categories. Values within a category are alternatives. NOT negates the AND group. Define DNS policy separately.",
+        stringResource(R.string.routing_match_logic_note),
         style = MaterialTheme.typography.bodySmall)
     error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 }
@@ -165,7 +169,8 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
 @Composable private fun RouteDnsTargetChoice(config: String, change: (String) -> Unit) {
     val policy = com.niefigger.hub.fmt.RouteDnsChoice
     var error by remember { mutableStateOf<String?>(null) }
-    RouteChoice(stringResource(R.string.editor_dns_target), policy.choices.map { it.second }.toTypedArray(),
+    val context = LocalContext.current
+    RouteChoice(stringResource(R.string.editor_dns_target), policy.choices.map { context.dnsTargetLabel(it.first) }.toTypedArray(),
         policy.choices.map { it.first }.toTypedArray(), policy.read(config)) {
         try { change(policy.update(config, it)); error = null }
         catch (e: Exception) { error = e.message ?: "Invalid DNS target" }
@@ -176,7 +181,7 @@ fun installRouteEditor(activity: RouteSettingsActivity, host: ComposeView) {
     if (target.isFailure) Text(stringResource(R.string.editor_invalid_dns_target_select_a_supported_target_or_automatic), color = MaterialTheme.colorScheme.error)
     val selected = target.getOrNull().orEmpty()
     if (selected == "dns-remote" && DataStore.dnsMain == "direct_only")
-        Text("${policy.pauseMessage(com.niefigger.hub.fmt.RouteDnsChoice.Pause.REMOTE_DISABLED)}; this override is paused. Later DNS rules or the default resolver apply.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(stringResource(R.string.routing_dns_remote_paused), color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (selected.isNotEmpty() && DataStore.routePackages.isNotBlank() &&
         DataStore.serviceMode != com.niefigger.hub.Key.MODE_VPN)
         Text(stringResource(R.string.editor_application_scoped_dns_targets_are_paused_outside_ordinary_vpn_mode), color = MaterialTheme.colorScheme.onSurfaceVariant)

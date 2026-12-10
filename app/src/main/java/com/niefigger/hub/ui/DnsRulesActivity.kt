@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.dns.logicalModeLabel
+import com.niefigger.hub.ui.dns.dnsTargetLabel
+import androidx.compose.ui.res.stringResource
+import com.niefigger.hub.R
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.*
@@ -101,14 +105,14 @@ class DnsRulesActivity : ThemedActivity() {
                         bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources
                         profileName = name; remote = useRemote
                         installedGeoIp = geoIp
-                        if (bootstrap.isFailure) error = "Invalid Bootstrap DNS settings. Check DNS Settings."
+                        if (bootstrap.isFailure) error = getString(R.string.dns_rules_bootstrap_invalid)
                         if (intent.hasExtra(EXTRA_IP_RULE_VALUES)) {
-                            if (intent.getStringExtra(EXTRA_IP_PROFILE) != id) error = "Routing profile changed. Reopen the IP rule."
+                            if (intent.getStringExtra(EXTRA_IP_PROFILE) != id) error = getString(R.string.dns_routing_profile_changed)
                         }
                     }
                 }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { if (!isFinishing && !isDestroyed) error = e.message ?: "Cannot load DNS rules" }
+            catch (e: Exception) { if (!isFinishing && !isDestroyed) error = e.message ?: getString(R.string.dns_rules_load_error) }
         }
         fun save(next: List<Rule>) {
             if (isFinishing || isDestroyed) return
@@ -126,7 +130,7 @@ class DnsRulesActivity : ThemedActivity() {
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
-                    if (!isFinishing && !isDestroyed) error = e.message ?: "Unable to save DNS rules"
+                    if (!isFinishing && !isDestroyed) error = e.message ?: getString(R.string.dns_rules_save_error)
                 }
                 finally { editorState.finish(request) }
             }
@@ -147,34 +151,34 @@ class DnsRulesActivity : ThemedActivity() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { finish() }, enabled = !busy) { Text("Back") }
+                    TextButton(onClick = { finish() }, enabled = !busy) { Text(stringResource(R.string.sc_ui_back)) }
                     Column(Modifier.weight(1f)) {
-                        Text("DNS Rules", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.editor_dns_rules), style = MaterialTheme.typography.titleLarge)
                         Text(profileName, style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     item {
-                        Text("Required server bootstrap rules run first, then DNS Rules in list order, then route-derived DNS targets and FakeDNS fallback. Evaluate continues; matching final actions stop processing.", style = MaterialTheme.typography.bodyMedium)
-                        if (!remote) Text("Remote DNS rules are paused in Direct Only mode.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(R.string.dns_rules_processing_order), style = MaterialTheme.typography.bodyMedium)
+                        if (!remote) Text(stringResource(R.string.dns_rules_remote_paused), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (error != null) Text(error.orEmpty(), color = MaterialTheme.colorScheme.error)
                         if (!ready && error == null) CircularProgressIndicator()
                         Button(onClick = { session.openRule(baseline, Rule()) }, enabled = ready && !busy && rules.size < 256,
-                            modifier = Modifier.fillMaxWidth()) { Text("+ Add DNS rule") }
+                            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dns_rule_add)) }
                         OutlinedButton(onClick = { copyPicker = true }, enabled = ready && !busy && rules.size < 256 && routingSources.isNotEmpty(),
-                            modifier = Modifier.fillMaxWidth()) { Text("Copy domains from Routing Rule") }
+                            modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.dns_rule_copy_from_routing)) }
                         if (ipContext) {
                             Card(Modifier.fillMaxWidth()) {
                                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text("DNS by destination IP", style = MaterialTheme.typography.titleMedium)
+                                    Text(stringResource(R.string.editor_dns_by_destination_ip), style = MaterialTheme.typography.titleMedium)
                                     Text(ipName, style = MaterialTheme.typography.bodyMedium)
                                     Text(ipInput, style = MaterialTheme.typography.bodySmall, maxLines = 5)
                                     val pair = ipLookup?.getOrNull()
                                     Text(when {
                                         ipLookup?.isFailure == true -> ipLookup.exceptionOrNull()?.message.orEmpty()
-                                        pair != null -> "A DNS template already exists for this rule."
-                                        ipContextValid -> "No template created. DNS rules are optional; IP routing still works without them."
-                                        else -> "IP response matching requires the original routing profile."
+                                        pair != null -> stringResource(R.string.dns_ip_template_exists)
+                                        ipContextValid -> stringResource(R.string.dns_ip_template_empty)
+                                        else -> stringResource(R.string.dns_ip_template_other_profile)
                                     }, style = MaterialTheme.typography.bodySmall)
                                     Button(onClick = {
                                         if (baseline != null && editorState.loaded === baseline && !editorState.busy) {
@@ -186,12 +190,12 @@ class DnsRulesActivity : ThemedActivity() {
                                         enabled = ipContextValid && !busy && ipLookup?.isSuccess == true &&
                                             (pair != null || rules.size <= 254),
                                         modifier = Modifier.fillMaxWidth()) {
-                                        Text(if (pair != null) "Edit template" else "Create template")
+                                        Text(if (pair != null) stringResource(R.string.dns_ip_template_edit) else stringResource(R.string.dns_ip_template_create))
                                     }
                                 }
                             }
                         }
-                        if (ready && rules.isEmpty()) Text("No explicit rules. Automatic DNS routing is unchanged.")
+                        if (ready && rules.isEmpty()) Text(stringResource(R.string.dns_rules_empty))
                     }
                     itemsIndexed(rules, key = { _, rule -> rule.id }) { index, rule ->
                         Card(Modifier.fillMaxWidth()) {
@@ -202,29 +206,33 @@ class DnsRulesActivity : ThemedActivity() {
                                         val sets = ManagedDnsRules.ruleSets(rule)
                                         val geoIp = ManagedDnsRules.responseRuleSets(rule)
                                         if (geoIp.isNotEmpty()) {
-                                            Text("Response GeoIP: ${geoIp.joinToString()}", style = MaterialTheme.typography.bodySmall, maxLines = 3)
-                                            if (geoIp.any { it !in installedGeoIp }) Text("Missing GeoIP SRS", color = MaterialTheme.colorScheme.error)
+                                            Text(stringResource(R.string.dns_rule_geoip_list, geoIp.joinToString()), style = MaterialTheme.typography.bodySmall, maxLines = 3)
+                                            if (geoIp.any { it !in installedGeoIp }) Text(stringResource(R.string.dns_rule_geoip_missing), color = MaterialTheme.colorScheme.error)
                                         }
                                         if (rule.domains.isNotBlank()) Text(rule.domains, style = MaterialTheme.typography.bodySmall, maxLines = 3)
                                         if (sets.isNotEmpty()) {
-                                            Text("Geosite SRS: ${sets.size}", style = MaterialTheme.typography.bodySmall)
-                                            if (sets.any { it !in installedSrs }) Text("Missing SRS assets", color = MaterialTheme.colorScheme.error)
+                                            Text(stringResource(R.string.dns_rule_geosite_count, sets.size), style = MaterialTheme.typography.bodySmall)
+                                            if (sets.any { it !in installedSrs }) Text(stringResource(R.string.dns_rule_srs_missing), color = MaterialTheme.colorScheme.error)
                                         }
-                                        if (rule.domains.isBlank() && sets.isEmpty()) Text("No domain restriction", style = MaterialTheme.typography.bodySmall)
+                                        if (rule.domains.isBlank() && sets.isEmpty()) Text(stringResource(R.string.dns_rule_no_domain_restriction), style = MaterialTheme.typography.bodySmall)
                                         val actionLabel = when (ManagedDnsRules.operation(rule)) {
-                                            "evaluate" -> "Evaluate · ${ManagedDnsRules.targetLabel(rule.target)}"
-                                            "respond" -> "Respond"
-                                            else -> ManagedDnsRules.targetLabel(rule.target)
+                                            "evaluate" -> stringResource(R.string.dns_rule_evaluate_with, dnsTargetLabel(rule.target))
+                                            "respond" -> stringResource(R.string.dns_rule_respond)
+                                            else -> dnsTargetLabel(rule.target)
                                         }
                                         Text(actionLabel + if (rule.queries.isBlank()) "" else " · " + rule.queries)
                                         rules.firstOrNull { it.id == ManagedDnsRules.responseId(rule) }?.let {
-                                            Text("Match response: ${it.name}", style = MaterialTheme.typography.bodySmall)
+                                            Text(stringResource(R.string.dns_rule_match_response_named, it.name), style = MaterialTheme.typography.bodySmall)
                                         }
-                                        ManagedDnsRules.tuningSummary(rule).takeIf { it.isNotEmpty() }?.let {
+                                        tuningSummary(rule).takeIf { it.isNotEmpty() }?.let {
                                             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
                                         plan.paused[rule.id]?.let {
-                                            Text("Paused: ${it.message}", color = MaterialTheme.colorScheme.error)
+                                            Text(stringResource(R.string.dns_rule_paused, stringResource(when (it) {
+                                                ManagedDnsRules.Pause.REMOTE_UNAVAILABLE -> R.string.dns_pause_remote
+                                                ManagedDnsRules.Pause.BOOTSTRAP_UNAVAILABLE -> R.string.dns_pause_bootstrap
+                                                ManagedDnsRules.Pause.EVALUATE_UNAVAILABLE -> R.string.dns_pause_evaluate
+                                            })), color = MaterialTheme.colorScheme.error)
                                         }
                                     }
                                     Switch(checked = rule.enabled, onCheckedChange = { enabled ->
@@ -238,8 +246,8 @@ class DnsRulesActivity : ThemedActivity() {
                                     TextButton(enabled = !busy && index < rules.lastIndex, onClick = {
                                         save(rules.toMutableList().apply { add(index + 1, removeAt(index)) })
                                     }) { Text("↓") }
-                                    TextButton(enabled = !busy, onClick = { session.openRule(baseline, rule) }) { Text("Edit") }
-                                    TextButton(enabled = !busy, onClick = { deleting = rule }) { Text("Delete") }
+                                    TextButton(enabled = !busy, onClick = { session.openRule(baseline, rule) }) { Text(stringResource(R.string.editor_edit)) }
+                                    TextButton(enabled = !busy, onClick = { deleting = rule }) { Text(stringResource(R.string.editor_delete)) }
                                 }
                             }
                         }
@@ -259,20 +267,20 @@ class DnsRulesActivity : ThemedActivity() {
             var wizardError by draft.error
             val available = ManagedDnsRules.targets.filter { (tag, _) ->
                 (tag != "dns-remote" || remote) && (tag != "dns-bootstrap" || bootstrapAvailable)
-            }
+            }.map { (tag, _) -> tag to dnsTargetLabel(tag) }
             fun choices(current: String, original: String?) = available + ManagedDnsRules.targets
                 .filter { (tag, _) -> tag == current && tag == original && available.none { it.first == tag } }
-                .map { (tag, label) -> tag to "$label (paused)" }
+                .map { (tag, _) -> tag to getString(R.string.dns_rule_label_paused, dnsTargetLabel(tag)) }
             AlertDialog(onDismissRequest = { if (!busy) ipWizard = null },
-                title = { Text("DNS by destination IP") },
+                title = { Text(stringResource(R.string.editor_dns_by_destination_ip)) },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(name, style = MaterialTheme.typography.titleMedium)
                         Text(input, style = MaterialTheme.typography.bodySmall)
-                        Choice("Evaluate DNS", initialTarget, choices(initialTarget, existing?.first()?.target).filter { it.first != "block" }) { initialTarget = it }
-                        Choice("DNS on IP match", matchedTarget, choices(matchedTarget, existing?.last()?.target)) { matchedTarget = it }
-                        Text(if (existing != null) "Updates the existing DNS rules in place. Their order, IDs and other settings are preserved."
-                            else "Creates two independent DNS rules for A/AAAA queries, after existing explicit DNS rules. On mismatch, normal DNS processing continues. Matching queries may require a second lookup. The traffic rule is unchanged; edits to it are not synced.")
+                        Choice(stringResource(R.string.dns_ip_evaluate_with), initialTarget, choices(initialTarget, existing?.first()?.target).filter { it.first != "block" }) { initialTarget = it }
+                        Choice(stringResource(R.string.dns_ip_match_with), matchedTarget, choices(matchedTarget, existing?.last()?.target)) { matchedTarget = it }
+                        Text(if (existing != null) stringResource(R.string.dns_ip_template_update_note)
+                            else stringResource(R.string.dns_ip_template_create_note))
                         (lookup.exceptionOrNull()?.message ?: wizardError ?: error)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     }
                 },
@@ -282,29 +290,29 @@ class DnsRulesActivity : ThemedActivity() {
                         val next = ManagedDnsRules.saveDestinationIp(rules, name, input, initialTarget, matchedTarget)
                         val pair = requireNotNull(ManagedDnsRules.existingDestinationIpPair(next, name, input))
                         val missing = pair.flatMap { ManagedDnsRules.responseRuleSets(it) }.filterNot { it in installedGeoIp }
-                        require(missing.isEmpty()) { "Install missing GeoIP SRS in Assets: ${missing.joinToString()}" }
+                        require(missing.isEmpty()) { getString(R.string.dns_geoip_install_missing, missing.joinToString()) }
                         wizardError = null
                         save(next)
-                    } catch (e: Exception) { wizardError = e.message ?: "Invalid IP rule" }
-                }) { Text(if (existing != null) "Save DNS rules" else "Create DNS rules") } },
-                dismissButton = { TextButton(enabled = !busy, onClick = { ipWizard = null }) { Text("Cancel") } })
+                    } catch (e: Exception) { wizardError = e.message ?: getString(R.string.dns_ip_rule_invalid) }
+                }) { Text(if (existing != null) stringResource(R.string.dns_ip_save_rules) else stringResource(R.string.dns_ip_create_rules)) } },
+                dismissButton = { TextButton(enabled = !busy, onClick = { ipWizard = null }) { Text(stringResource(R.string.editor_cancel)) } })
         }
         if (copyPicker) {
-            AlertDialog(onDismissRequest = { copyPicker = false }, title = { Text("Copy domain conditions") }, text = {
+            AlertDialog(onDismissRequest = { copyPicker = false }, title = { Text(stringResource(R.string.dns_copy_domain_conditions)) }, text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Copies domains and Geosite SRS only. IP, app, transport, logical mode and outbound are not copied. Review the new rule before saving.")
+                    Text(stringResource(R.string.dns_copy_domain_conditions_note))
                     LazyColumn(Modifier.heightIn(max = 320.dp)) {
                         itemsIndexed(routingSources) { _, (name, domains) ->
                             TextButton(onClick = {
                                 try {
                                     session.openRule(baseline, ManagedDnsRules.copyDomainConditions(name, domains))
                                     copyPicker = false; error = null
-                                } catch (e: Exception) { error = e.message ?: "Cannot copy domains"; copyPicker = false }
+                                } catch (e: Exception) { error = e.message ?: getString(R.string.dns_copy_domains_error); copyPicker = false }
                             }, modifier = Modifier.fillMaxWidth()) { Text(name) }
                         }
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { copyPicker = false }) { Text("Cancel") } })
+            }, confirmButton = { TextButton(onClick = { copyPicker = false }) { Text(stringResource(R.string.editor_cancel)) } })
         }
         editor?.let { draft ->
             val original = draft.rule
@@ -321,10 +329,10 @@ class DnsRulesActivity : ThemedActivity() {
         }
         deleting?.let { rule ->
             AlertDialog(onDismissRequest = { if (!busy) deleting = null },
-                title = { Text("Delete ${rule.name}?") },
-                text = { Text(error ?: "Rules that reference this Evaluate must be removed or changed first.") },
-                confirmButton = { TextButton(enabled = !busy, onClick = { save(rules.filter { it.id != rule.id }) }) { Text("Delete") } },
-                dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text("Cancel") } })
+                title = { Text(stringResource(R.string.routing_delete_named, rule.name)) },
+                text = { Text(error ?: stringResource(R.string.dns_delete_evaluate_note)) },
+                confirmButton = { TextButton(enabled = !busy, onClick = { save(rules.filter { it.id != rule.id }) }) { Text(stringResource(R.string.editor_delete)) } },
+                dismissButton = { TextButton(enabled = !busy, onClick = { deleting = null }) { Text(stringResource(R.string.editor_cancel)) } })
         }
     }
 
@@ -353,32 +361,32 @@ class DnsRulesActivity : ThemedActivity() {
         var advanced by draft.advanced
         val performsQuery = operation == "evaluate" || (operation == "route" && target != "block")
         var error by draft.error
-        AlertDialog(onDismissRequest = onDismiss, title = { Text("DNS Rule") }, text = {
+        AlertDialog(onDismissRequest = onDismiss, title = { Text(stringResource(R.string.dns_rule_label)) }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text("Rule name") }, singleLine = true)
-                OutlinedTextField(domains, { domains = it }, label = { Text("Domains") },
-                    supportingText = { Text("One per line or comma-separated. Prefixes: full:, domain:, regexp:, keyword:") })
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.editor_rule_name)) }, singleLine = true)
+                OutlinedTextField(domains, { domains = it }, label = { Text(stringResource(R.string.dns_rule_domains)) },
+                    supportingText = { Text(stringResource(R.string.dns_rule_domain_prefixes)) })
                 OutlinedButton(onClick = { srsPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text("Select Geosite SRS · ${selectedSrs.size}")
+                    Text(stringResource(R.string.dns_rule_select_geosite_count, selectedSrs.size))
                 }
                 if (selectedSrs.isNotEmpty()) Text(selectedSrs.sorted().joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                 val missing = selectedSrs.filterNot { it in installedSrs }
-                if (missing.isNotEmpty()) Text("Missing SRS: ${missing.joinToString()}. Install in Assets before use.", color = MaterialTheme.colorScheme.error)
-                Text("Domain match (unprefixed entries)")
+                if (missing.isNotEmpty()) Text(stringResource(R.string.dns_rule_missing_srs_install, missing.joinToString()), color = MaterialTheme.colorScheme.error)
+                Text(stringResource(R.string.dns_rule_domain_match))
                 Row {
-                    FilterChip(selected = match == "suffix", onClick = { match = "suffix" }, label = { Text("Suffix") })
+                    FilterChip(selected = match == "suffix", onClick = { match = "suffix" }, label = { Text(stringResource(R.string.dns_rule_suffix)) })
                     Spacer(Modifier.width(8.dp))
-                    FilterChip(selected = match == "exact", onClick = { match = "exact" }, label = { Text("Exact") })
+                    FilterChip(selected = match == "exact", onClick = { match = "exact" }, label = { Text(stringResource(R.string.dns_rule_exact)) })
                 }
-                OutlinedTextField(queries, { queries = it }, label = { Text("Query types (optional)") },
+                OutlinedTextField(queries, { queries = it }, label = { Text(stringResource(R.string.dns_rule_query_types)) },
                     supportingText = { Text("A, AAAA, HTTPS, TXT, MX…") })
                 if (responseFrom.isEmpty() && operation != "respond") {
                     val policy = com.niefigger.hub.fmt.LogicalRulePolicy
-                    Choice("Match logic", logicalMode, policy.modes.zip(policy.labels)) { logicalMode = it }
-                    if (logicalMode.isNotEmpty()) Text("Combine domains and query types. NOT negates the AND group.",
+                    Choice(stringResource(R.string.editor_match_logic), logicalMode, policy.modes.map { it to logicalModeLabel(it) }) { logicalMode = it }
+                    if (logicalMode.isNotEmpty()) Text(stringResource(R.string.dns_rule_match_logic_note),
                         style = MaterialTheme.typography.bodySmall)
                 }
-                Choice("Action", operation, listOf("route" to "Route / Block", "evaluate" to "Evaluate", "respond" to "Respond")) {
+                Choice(stringResource(R.string.dns_rule_action), operation, listOf("route" to stringResource(R.string.dns_rule_route_or_block), "evaluate" to stringResource(R.string.dns_rule_evaluate), "respond" to stringResource(R.string.dns_rule_respond))) {
                     operation = it
                     if (it == "respond") logicalMode = ""
                     if (it == "evaluate") {
@@ -388,68 +396,71 @@ class DnsRulesActivity : ThemedActivity() {
                 }
                 if (operation != "respond") {
                     val servers = ManagedDnsRules.targets.filter { operation == "route" || it.first != "block" }
-                        .map { if (it.first == "dns-bootstrap" && !bootstrapAvailable) it.first to "Bootstrap DNS (not configured)" else it }
-                    Choice("DNS target", target, servers) { target = it }
+                        .map { (tag, _) ->
+                            tag to if (tag == "dns-bootstrap" && !bootstrapAvailable)
+                                stringResource(R.string.dns_rule_bootstrap_unconfigured) else dnsTargetLabel(tag)
+                        }
+                    Choice(stringResource(R.string.editor_dns_target), target, servers) { target = it }
                     if (target == "dns-local") Text(
                         if (DataStore.serviceMode == com.niefigger.hub.Key.MODE_VPN)
-                            "Uses the Android system resolver; Private DNS or network settings may affect the upstream."
-                        else "Bundled ROOT on Android 10+ uses physical network DNS. Active or strict Android Private DNS pauses it; external cores may behave differently.",
+                            stringResource(R.string.dns_rule_system_vpn_note)
+                        else stringResource(R.string.dns_rule_system_root_note),
                         style = MaterialTheme.typography.bodySmall)
-                    if (target == "dns-bootstrap" && !bootstrapAvailable) Text("Paused until a separate Bootstrap DNS is configured.", style = MaterialTheme.typography.bodySmall)
+                    if (target == "dns-bootstrap" && !bootstrapAvailable) Text(stringResource(R.string.dns_rule_bootstrap_paused_note), style = MaterialTheme.typography.bodySmall)
                 }
-                if (operation == "evaluate") Text("Query the server and retain its response for later rules.")
+                if (operation == "evaluate") Text(stringResource(R.string.dns_rule_evaluate_note))
                 else {
-                    val refs = evaluations.map { it.id to (it.name + if (it.enabled) "" else " (disabled)") }
-                    Choice("Match response", responseFrom, listOf("" to "None") + refs) {
+                    val refs = evaluations.map { it.id to (if (it.enabled) it.name else stringResource(R.string.dns_label_disabled, it.name)) }
+                    Choice(stringResource(R.string.dns_rule_match_response), responseFrom, listOf("" to stringResource(R.string.ssh_auth_type_none)) + refs) {
                         responseFrom = it
                         if (it.isNotEmpty()) logicalMode = ""
                         if (it.isEmpty()) { responseCode = ""; responseIp = ""; responseCidrs = ""; responseSrs = emptySet() }
                     }
                     if (responseFrom.isNotEmpty()) {
-                        Choice("Response code", responseCode, listOf("" to "Any") + ManagedDnsRules.responseCodes.map { it to it }) { responseCode = it }
-                        Choice("Response IP", responseIp, listOf("" to "IP / CIDR / GeoIP filter", "any" to "Contains an IP", "private" to "Private IP")) {
+                        Choice(stringResource(R.string.dns_rule_response_code), responseCode, listOf("" to stringResource(R.string.editor_any)) + ManagedDnsRules.responseCodes.map { it to it }) { responseCode = it }
+                        Choice(stringResource(R.string.dns_rule_response_ip), responseIp, listOf("" to stringResource(R.string.dns_rule_ip_filter), "any" to stringResource(R.string.dns_rule_contains_ip), "private" to stringResource(R.string.dns_rule_private_ip))) {
                             responseIp = it
                             if (it.isNotEmpty()) { responseCidrs = ""; responseSrs = emptySet() }
                         }
-                        Text("For response IP filters, put domain and Geosite conditions in the preceding Evaluate rule.",
+                        Text(stringResource(R.string.dns_rule_response_ip_note),
                             style = MaterialTheme.typography.bodySmall)
                         if (responseIp.isEmpty()) {
                             OutlinedTextField(responseCidrs, { responseCidrs = it },
-                                label = { Text("Response IP / CIDR (optional)") },
-                                supportingText = { Text("IPv4 or IPv6, one per line or comma-separated") })
+                                label = { Text(stringResource(R.string.dns_rule_response_cidr)) },
+                                supportingText = { Text(stringResource(R.string.dns_rule_response_ip_hint)) })
                             OutlinedButton(onClick = { geoIpPicker = true }, modifier = Modifier.fillMaxWidth()) {
-                                Text("Select response GeoIP · ${responseSrs.size}")
+                                Text(stringResource(R.string.dns_rule_select_geoip_count, responseSrs.size))
                             }
                             if (responseSrs.isNotEmpty()) Text(responseSrs.sorted().joinToString("\n"), style = MaterialTheme.typography.bodySmall)
                             val missingGeoIp = responseSrs.filterNot { it in installedGeoIp }
-                            if (missingGeoIp.isNotEmpty()) Text("Missing GeoIP SRS: ${missingGeoIp.joinToString()}", color = MaterialTheme.colorScheme.error)
+                            if (missingGeoIp.isNotEmpty()) Text(stringResource(R.string.dns_rule_geoip_missing_list, missingGeoIp.joinToString()), color = MaterialTheme.colorScheme.error)
                         }
                     }
-                    if (operation == "respond") Text("Return the selected Evaluate response. No new DNS request.")
+                    if (operation == "respond") Text(stringResource(R.string.dns_rule_respond_note))
                 }
                 if (performsQuery) {
                     TextButton(onClick = { advanced = !advanced }) {
-                        Text(if (advanced) "Hide query options" else "Advanced query options")
+                        Text(if (advanced) stringResource(R.string.dns_rule_hide_options) else stringResource(R.string.dns_rule_advanced_options))
                     }
                     if (advanced) {
-                        Choice("Query timeout", queryTimeout, listOf("" to "Global default") +
-                            ManagedDnsRules.queryTimeouts.map { it to it }) { queryTimeout = it }
-                        OutlinedTextField(rewriteTtl, { rewriteTtl = it }, label = { Text("Rewrite TTL (seconds)") },
+                        Choice(stringResource(R.string.dns_rule_query_timeout), queryTimeout, listOf("" to stringResource(R.string.dns_rule_global_default)) +
+                            ManagedDnsRules.queryTimeouts.zip(resources.getStringArray(R.array.dns_timeout_names).drop(1))) { queryTimeout = it }
+                        OutlinedTextField(rewriteTtl, { rewriteTtl = it }, label = { Text(stringResource(R.string.dns_rule_rewrite_ttl)) },
                             singleLine = true, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
                                 keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
-                            supportingText = { Text("Empty: preserve server TTL. 0: advertise zero TTL.") })
-                        Choice("DNS cache", cacheMode, listOf("" to "Global default", "no_optimistic" to "Disable optimistic cache",
-                            "no_cache" to "Disable cache")) { cacheMode = it }
+                            supportingText = { Text(stringResource(R.string.dns_rule_ttl_hint)) })
+                        Choice(stringResource(R.string.dns_rule_cache), cacheMode, listOf("" to stringResource(R.string.dns_rule_global_default), "no_optimistic" to stringResource(R.string.dns_rule_disable_optimistic),
+                            "no_cache" to stringResource(R.string.dns_rule_disable_cache))) { cacheMode = it }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
-                                Text("Remove EDNS Client Subnet")
-                                Text("Suppress client subnet in outgoing DNS requests", style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.dns_rule_remove_ecs))
+                                Text(stringResource(R.string.dns_rule_remove_ecs_note), style = MaterialTheme.typography.bodySmall)
                             }
                             Switch(checked = removeClientSubnet, onCheckedChange = { removeClientSubnet = it })
                         }
                     }
                 } else if (operation == "respond") {
-                    Text("Query options belong to the referenced Evaluate rule.", style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.dns_rule_evaluate_options_note), style = MaterialTheme.typography.bodySmall)
                 }
                 (error ?: saveError)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
@@ -457,7 +468,7 @@ class DnsRulesActivity : ThemedActivity() {
             TextButton(enabled = !busy, onClick = {
                 try {
                     val ttl = if (performsQuery && rewriteTtl.isNotBlank()) {
-                        requireNotNull(rewriteTtl.trim().toLongOrNull()) { "TTL must be an integer" }
+                        requireNotNull(rewriteTtl.trim().toLongOrNull()) { getString(R.string.dns_ttl_not_integer) }
                     } else null
                     val updated = rule.copy(name = name.trim(), domains = domains, queries = queries, match = match, target = target,
                         operation = operation, responseFrom = responseFrom, responseCode = responseCode,
@@ -469,16 +480,16 @@ class DnsRulesActivity : ThemedActivity() {
                         srs = selectedSrs.sorted().takeIf { it.isNotEmpty() },
                         responseSrs = responseSrs.sorted().takeIf { responseFrom.isNotEmpty() && it.isNotEmpty() })
                     ManagedDnsRules.validate(updated); error = null; onSave(updated)
-                } catch (e: Exception) { error = e.message ?: "Invalid DNS rule" }
-            }) { Text("Save") }
-        }, dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Cancel") } })
+                } catch (e: Exception) { error = e.message ?: getString(R.string.dns_rule_invalid) }
+            }) { Text(stringResource(R.string.editor_save)) }
+        }, dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text(stringResource(R.string.editor_cancel)) } })
         if (srsPicker) {
             SrsPicker("Geosite SRS", installedSrs, selectedSrs, { srsPicker = false }) {
                 selectedSrs = it; srsPicker = false
             }
         }
         if (geoIpPicker) {
-            SrsPicker("Response GeoIP", installedGeoIp, responseSrs, { geoIpPicker = false }) {
+            SrsPicker(stringResource(R.string.dns_geoip_response), installedGeoIp, responseSrs, { geoIpPicker = false }) {
                 responseSrs = it; geoIpPicker = false
             }
         }
@@ -490,22 +501,39 @@ class DnsRulesActivity : ThemedActivity() {
         val entries = (installed + initial).distinct().sorted().filter { it.contains(search, ignoreCase = true) }
         AlertDialog(onDismissRequest = dismiss, title = { Text("$title · ${selected.size}") }, text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(search, { search = it }, singleLine = true, label = { Text("Search") })
-                if (entries.isEmpty()) Text("No matching installed sets. Install them in Assets.")
+                OutlinedTextField(search, { search = it }, singleLine = true, label = { Text(stringResource(R.string.ui_search)) })
+                if (entries.isEmpty()) Text(stringResource(R.string.dns_rule_sets_no_matches))
                 LazyColumn(Modifier.heightIn(max = 340.dp)) {
                     items(entries, key = { it }) { tag ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(checked = tag in selected, onCheckedChange = { checked ->
                                 selected = if (checked) selected + tag else selected - tag
                             })
-                            Text(tag + if (tag !in installed) " (missing)" else "")
+                            Text(if (tag in installed) tag else stringResource(R.string.dns_label_missing, tag))
                         }
                     }
                 }
             }
-        }, confirmButton = { TextButton(onClick = { apply(selected) }) { Text("Apply") } },
-            dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+        }, confirmButton = { TextButton(onClick = { apply(selected) }) { Text(stringResource(R.string.editor_apply)) } },
+            dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.editor_cancel)) } })
     }
+
+    private fun tuningSummary(rule: Rule): String = buildList {
+        if (ManagedDnsRules.performsQuery(rule)) {
+            val timeouts = ManagedDnsRules.queryTimeouts
+            val labels = resources.getStringArray(R.array.dns_timeout_names)
+            rule.queryTimeout?.let { timeout ->
+                val index = timeouts.indexOf(timeout)
+                if (index >= 0) add(getString(R.string.dns_rule_tuning_timeout, labels[index + 1]))
+            }
+            rule.rewriteTtl?.let { add(getString(R.string.dns_rule_tuning_ttl, it)) }
+            when (rule.cacheMode) {
+                "no_cache" -> add(getString(R.string.dns_rule_disable_cache))
+                "no_optimistic" -> add(getString(R.string.dns_rule_disable_optimistic))
+            }
+            if (rule.removeClientSubnet == true) add(getString(R.string.dns_rule_remove_ecs))
+        }
+    }.joinToString(" · ")
 
     @Composable private fun Choice(label: String, selected: String, options: List<Pair<String, String>>, change: (String) -> Unit) {
         var expanded by remember { mutableStateOf(false) }
@@ -513,7 +541,7 @@ class DnsRulesActivity : ThemedActivity() {
             Text(label, style = MaterialTheme.typography.labelMedium)
             Box {
                 OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
-                    Text(options.firstOrNull { it.first == selected }?.second ?: "Select")
+                    Text(options.firstOrNull { it.first == selected }?.second ?: stringResource(R.string.editor_select))
                 }
                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                     options.forEach { (value, title) ->

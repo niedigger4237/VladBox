@@ -80,7 +80,7 @@ internal fun BaseService.Data.dispatchServiceEvent(service: BaseService.Interfac
             resetCoreConnections()
             runOnMainDispatcher {
                 Util.collapseStatusBar(ctx)
-                Toast.makeText(ctx, "Reset upstream connections done", Toast.LENGTH_SHORT)
+                Toast.makeText(ctx, R.string.reset_upstream_done, Toast.LENGTH_SHORT)
                     .show()
             }
         }

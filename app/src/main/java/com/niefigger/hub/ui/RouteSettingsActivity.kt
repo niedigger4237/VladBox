@@ -189,12 +189,12 @@ class RouteSettingsActivity(
                 }
                 DataStore.dirty = true
                 refreshEditor()
-                Toast.makeText(this@RouteSettingsActivity, "Installed and selected: $selector", Toast.LENGTH_LONG).show()
+                Toast.makeText(this@RouteSettingsActivity, getString(R.string.srs_installed_selected, selector), Toast.LENGTH_LONG).show()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
                 if (!isFinishing && !isDestroyed) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setTitle("SRS download failed").setMessage(e.message ?: "Unknown error")
+                    .setTitle(getString(R.string.srs_download_failed)).setMessage(e.message ?: "Unknown error")
                     .setPositiveButton(android.R.string.ok, null).show()
             } finally {
                 onlineSrsInstalling = false
@@ -268,8 +268,8 @@ class RouteSettingsActivity(
                 ?.sortedBy { it.name }.orEmpty()
             if (files.isEmpty()) {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setTitle("No installed SRS files")
-                    .setMessage("Download rule sets from Route → Assets first.")
+                    .setTitle(getString(R.string.srs_installed_empty))
+                    .setMessage(getString(R.string.srs_install_first))
                     .setPositiveButton("Open Assets") { _, _ ->
                         startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))
                     }.setNeutralButton("Online") { _, _ -> showOnlineSrsPicker() }
@@ -291,7 +291,7 @@ class RouteSettingsActivity(
                     setPadding(pad, pad, pad, 0)
                 }
                 val search = EditText(this@RouteSettingsActivity).apply {
-                    hint = "Search SRS"
+                    hint = getString(R.string.editor_search_srs)
                     setSingleLine(true)
                 }
                 container.addView(search)
@@ -318,7 +318,7 @@ class RouteSettingsActivity(
                     override fun afterTextChanged(s: Editable?) {}
                 })
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setTitle("Installed SRS rule sets")
+                    .setTitle(getString(R.string.srs_installed_rule_sets))
                     .setView(container)
                     .setPositiveButton(android.R.string.ok) { _, _ ->
                         selectors.forEachIndexed { index, selector ->
@@ -504,7 +504,7 @@ class RouteSettingsActivity(
         if (DataStore.routeNetwork == "icmp" && outbound !in setOf(-1L, -2L)) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage("ICMP rules currently support only Bypass or Block. Choose one of these actions.")
+                    .setMessage(getString(R.string.routing_icmp_actions))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -515,7 +515,7 @@ class RouteSettingsActivity(
         if (targetValidation.isFailure) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage("Invalid routing DNS target")
+                    .setMessage(getString(R.string.routing_dns_target_invalid))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -529,7 +529,7 @@ class RouteSettingsActivity(
                     DataStore.routeNetwork, DataStore.routeSource, DataStore.routeProtocol))) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage("Choose Automatic DNS for traffic-only or custom conditions, or use a domain/application-only rule. Advanced DNS matching is available in DNS Rules.")
+                    .setMessage(getString(R.string.routing_dns_automatic_conditions))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -574,8 +574,8 @@ class RouteSettingsActivity(
             if (missing.isNotEmpty()) {
                 onMainDispatcher {
                     MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                        .setTitle("Missing SRS rule sets")
-                        .setMessage("These rule sets are not installed:\n\n" +
+                        .setTitle(getString(R.string.srs_missing_rule_sets))
+                        .setMessage(getString(R.string.srs_missing_not_installed) + "\n\n" +
                             missing.joinToString("\n") +
                             "\n\nInstall them in Assets or save the rule anyway.")
                         .setPositiveButton("Open Assets") { _, _ ->

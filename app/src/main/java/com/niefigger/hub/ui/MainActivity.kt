@@ -171,7 +171,7 @@ class MainActivity : ThemedActivity(),
 
         if (isPreview) {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Preview Build")
+                .setTitle(getString(R.string.preview_build_title))
                 .setMessage(R.string.preview_version_hint)
                 .setPositiveButton(android.R.string.ok, null)
                 .show()

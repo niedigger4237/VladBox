@@ -393,7 +393,7 @@ class BackupFragment : NamedFragment() {
                 val binder = (activity as? MainActivity)?.connection?.service
                 if (binder == null) {
                     importState.cancel(ticket)
-                    alert("Cannot verify VPN service state").tryToShow()
+                    alert(getString(R.string.backup_service_state_unknown)).tryToShow()
                     return@setPositiveButton
                 }
                 val selectedProfiles = import.backupConfigurations.isVisible && import.backupConfigurations.isChecked

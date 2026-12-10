@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_more_options">More options</string>
+    <string name="ui_open_navigation_menu">Open navigation menu</string>
+    <string name="ui_reorder_profile">Reorder profile</string>
+    <string name="logs_saved">Logs saved</string>
+    <string name="logs_share">Share logs</string>
+    <string name="logs_save_to_device">Save to device</string>
+    <string name="logs_search">Search logs</string>
+    <string name="logs_warnings_errors">Warnings &amp; errors</string>
+    <string name="logs_empty">No logs</string>
+    <string name="preview_build_title">Preview Build</string>
+    <string name="reset_upstream_done">Reset upstream connections done</string>
+    <string name="backup_service_state_unknown">Cannot verify VPN service state</string>
+</resources>

@@ -76,7 +76,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.menu_route)
-        toolbar.subtitle = "Default"
+        toolbar.subtitle = getString(R.string.routing_logic_default)
         toolbar.inflateMenu(R.menu.add_route_menu)
         toolbar.setOnMenuItemClickListener(this)
         syncComposeBar()
@@ -207,7 +207,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
 
     private fun profileNameDialog(id: String? = null, duplicate: Boolean = false) {
         val input = EditText(requireContext()).apply {
-            hint = "Profile name"
+            hint = getString(R.string.route_profile_name)
             setSingleLine()
             val original = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()
             setText(if (duplicate) "$original copy" else original)
@@ -230,7 +230,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
         showingRules = false
         routeBackCallback.isEnabled = false
         toolbar.subtitle = null
-        toolbar.title = "Routing profiles"
+        toolbar.title = getString(R.string.routing_profiles_title)
         syncComposeBar()
         ruleListView.visibility = View.GONE
         (profileHome.parent as View).visibility = View.VISIBLE
@@ -255,8 +255,8 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             delete = { id ->
                 val profile = RouteProfiles.all().firstOrNull { it.id == id }
                 if (profile != null) MaterialAlertDialogBuilder(requireContext())
-                    .setTitle("Delete ${profile.name}?")
-                    .setMessage("This routing profile and its rules will be deleted.")
+                    .setTitle(getString(R.string.routing_delete_named, profile.name))
+                    .setMessage(getString(R.string.routing_delete_profile_message))
                     .setPositiveButton(android.R.string.ok) { _, _ ->
                         profileAction { RouteProfiles.delete(id) }
                     }.setNegativeButton(android.R.string.cancel, null).show()
@@ -288,7 +288,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 }
                 if (expectedProfile == null) {
                     MaterialAlertDialogBuilder(activity)
-                        .setMessage("Routing profile changed. Reopen rules.")
+                        .setMessage(getString(R.string.routing_profile_reopen_rules))
                         .setPositiveButton(android.R.string.ok, null).show()
                     return true
                 }
@@ -448,7 +448,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             val owners = actions.map { undoOwners.remove(it.second.id) }
             if (owners.any { it != owner }) {
                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                    .setMessage("Routing profile changed. Cannot undo deletion.")
+                    .setMessage(getString(R.string.routing_profile_cannot_undo))
                     .setPositiveButton(android.R.string.ok, null).show()
                 return
             }

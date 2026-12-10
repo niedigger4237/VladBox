@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.assets
 
+import com.niefigger.hub.R
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.View
@@ -89,12 +90,12 @@ internal object OnlineSrsPicker {
             adapter = ArrayAdapter(activity, android.R.layout.simple_spinner_dropdown_item, arrayOf("SagerNet", "RunetFreedom"))
             setSelection(if (DataStore.rulesProvider == 5) 1 else 0)
         }
-        val search = EditText(activity).apply { hint = "Search online SRS"; setSingleLine(true) }
+        val search = EditText(activity).apply { hint = activity.getString(R.string.srs_search_online); setSingleLine(true) }
         val list = ListView(activity)
         container.addView(provider)
         container.addView(search)
         container.addView(list, LinearLayout.LayoutParams(-1, (300 * activity.resources.displayMetrics.density).toInt()))
-        val dialog = MaterialAlertDialogBuilder(activity).setTitle("Online SRS repository")
+        val dialog = MaterialAlertDialogBuilder(activity).setTitle(activity.getString(R.string.srs_online_catalog))
             .setView(container).setNegativeButton(android.R.string.cancel, null).create()
         var catalog: List<Item>? = null
         var requestId = 0
@@ -110,9 +111,12 @@ internal object OnlineSrsPicker {
             if (loadedProvider != provider.selectedItemPosition) return
             val query = search.text.toString().trim()
             val visible = loaded.filter { it.name.contains(query, ignoreCase = true) }
-            if (visible.isEmpty()) { status("No matching SRS"); return }
+            if (visible.isEmpty()) { status(activity.getString(R.string.srs_no_matches)); return }
             list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1,
-                visible.map { it.name.removeSuffix(".srs") + if (it.name in installed) "  · Installed" else "" })
+                visible.map {
+                    val name = it.name.removeSuffix(".srs")
+                    if (it.name in installed) activity.getString(R.string.srs_installed_label, name) else name
+                })
             list.setOnItemClickListener { _, _, position, _ ->
                 if (loadedProvider != provider.selectedItemPosition) return@setOnItemClickListener
                 val item = visible.getOrNull(position) ?: return@setOnItemClickListener
@@ -128,7 +132,7 @@ internal object OnlineSrsPicker {
             request?.cancel()
             catalog = null
             loadedProvider = -1
-            status("Loading repository catalog…")
+            status(activity.getString(R.string.srs_catalog_loading))
             request = activity.lifecycleScope.launch {
                 try {
                     val loaded = runInterruptible(Dispatchers.IO) { onlineCatalog(selected) }
@@ -141,7 +145,7 @@ internal object OnlineSrsPicker {
                 } catch (e: Exception) {
                     if (id != requestId || !dialog.isShowing) return@launch
                     requestedProvider = -1
-                    status("Catalog error: ${e.message} — tap to retry")
+                    status(activity.getString(R.string.srs_catalog_failed, e.message ?: e.javaClass.simpleName))
                     list.setOnItemClickListener { _, _, _, _ -> load() }
                 }
             }

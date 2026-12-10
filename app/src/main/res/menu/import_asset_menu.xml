@@ -21,10 +21,10 @@
         app:showAsAction="never" />
     <item
         android:id="@+id/action_srs_detect_sources"
-        android:title="Detect missing sources"
+        android:title="@string/srs_detect_sources"
         app:showAsAction="never" />
     <item
         android:id="@+id/action_srs_assign_sources"
-        android:title="Assign missing sources"
+        android:title="@string/srs_assign_sources"
         app:showAsAction="never" />
 </menu>

@@ -65,7 +65,7 @@ class RouteProfilesActivity : ThemedActivity() {
 
     private fun nameDialog(profileId: String?, duplicate: Boolean = false) {
         val input = EditText(this).apply {
-            hint = "Profile name"
+            hint = getString(R.string.route_profile_name)
             setSingleLine(true)
             setPadding(32, 16, 32, 16)
             if (profileId != null) {
@@ -141,8 +141,8 @@ class RouteProfilesActivity : ThemedActivity() {
             if (profile.id != "default" && !active) {
                 action("Delete") {
                     MaterialAlertDialogBuilder(this)
-                        .setTitle("Delete ${profile.name}?")
-                        .setMessage("This routing profile and its rules will be deleted.")
+                        .setTitle(getString(R.string.routing_delete_named, profile.name))
+                        .setMessage(getString(R.string.routing_delete_profile_message))
                         .setPositiveButton(android.R.string.ok) { _, _ ->
                             perform { RouteProfiles.delete(profile.id) }
                         }

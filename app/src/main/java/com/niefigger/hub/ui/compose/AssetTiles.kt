@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.compose
 
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,7 +29,7 @@ fun installAssetsPanel(host: ComposeView, count: StateFlow<Int>, bytes: StateFlo
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(stringResource(R.string.editor_geodata_srs), style = MaterialTheme.typography.titleLarge)
-                        Text("$n rule sets · ${Formatter.formatFileSize(LocalContext.current, size)}")
+                        Text(pluralStringResource(R.plurals.srs_rule_sets_size, n, n, Formatter.formatFileSize(LocalContext.current, size)))
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = update, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.editor_update_all)) }
@@ -67,7 +68,7 @@ fun installAssetTile(host: ComposeView, name: String, version: String, size: Str
                         if (canUpdate) TextButton(onClick = update) { Text(stringResource(R.string.editor_update)) }
                         var expanded by remember(name) { mutableStateOf(false) }
                         Box {
-                            IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options") }
+                            IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), stringResource(R.string.ui_more_options)) }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.editor_assign_source)) }, onClick = { expanded = false; assignSource() })
                             }

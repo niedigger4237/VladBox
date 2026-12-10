@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="srs_search_online">Поиск SRS в онлайн-каталоге</string>
+    <string name="srs_online_catalog">Онлайн-каталог SRS</string>
+    <string name="srs_no_matches">Подходящие SRS не найдены</string>
+    <string name="srs_catalog_loading">Загрузка онлайн-каталога…</string>
+    <string name="srs_catalog_failed">Ошибка каталога: %1$s — нажмите, чтобы повторить</string>
+    <string name="srs_installed_label">%1$s · Установлено</string>
+    <string name="srs_detect_sources">Определить отсутствующие источники</string>
+    <string name="srs_assign_sources">Назначить отсутствующие источники</string>
+    <string name="srs_delete_title">Удалить набор правил SRS?</string>
+    <string name="srs_delete_message">Удалить «%1$s»? Правила, которые используют этот набор, могут перестать работать.</string>
+    <string name="srs_deleted">Набор SRS удалён. Переподключите активное соединение VPN/ROOT, чтобы применить изменения.</string>
+    <string name="srs_busy_import">Уже выполняется другая операция с SRS. Повторите импорт.</string>
+    <string name="srs_imported">Импорт SRS завершён. Если данные изменились, переподключите активное соединение VPN/ROOT.</string>
+    <string name="srs_installed">Установлено: %1$s</string>
+    <string name="srs_named_unchanged">Набор SRS без изменений: %1$s</string>
+    <string name="srs_enter_url">Сначала укажите хотя бы один URL для GeoIP или Geosite SRS.</string>
+    <string name="srs_local_no_updates">Локальный — без обновлений</string>
+    <string name="srs_assign_named">Назначить источник: %1$s</string>
+    <string name="srs_custom_https">Пользовательский URL HTTPS</string>
+    <string name="srs_save_source">Сохранить источник обновлений?</string>
+    <string name="srs_source_confirm">%1$s\n\n%2$s\n\nУстановленный набор SRS сохраняется. При следующем обновлении будет использован выбранный источник.</string>
+    <string name="srs_local_source_saved">Локальный источник сохранён. Автоматические обновления отключены.</string>
+    <string name="srs_source_saved">Источник сохранён. Нажмите «Обновить», чтобы загрузить новые данные.</string>
+    <string name="srs_no_candidates">Нет подходящих наборов SRS без источника</string>
+    <string name="srs_select_for_provider">Выберите наборы SRS для %1$s</string>
+    <string name="srs_assign">Назначить</string>
+    <string name="srs_assigned_result">Источники назначены: %1$d, ошибки: %2$d. Нажмите «Обновить все», чтобы загрузить файлы.</string>
+    <string name="srs_detect_sources_note">Загрузить файлы поставщиков для сравнения. Источник назначается только при единственном совпадении SHA-256. Установленные наборы сохраняются.</string>
+    <string name="srs_detect">Определить</string>
+    <string name="srs_detect_result">Совпадения: %1$d, источник не определён: %2$d, ошибки: %3$d. Установленные файлы сохранены.</string>
+    <string name="srs_update_all">Обновить все установленные наборы SRS</string>
+    <string name="srs_update_report">Обновлено: %1$d, без изменений: %2$d, пропущено (источник неизвестен): %3$d, ошибки: %4$d</string>
+    <string name="srs_update_summary">Обновлено: %1$d, без изменений: %2$d</string>
+    <string name="srs_reconnect_hint">Переподключите активное соединение VPN/ROOT, чтобы применить все изменения SRS.</string>
+    <string name="srs_metadata_unavailable">Сведения о наборе SRS недоступны</string>
+    <string name="srs_updated">Набор SRS обновлён.</string>
+    <string name="srs_unchanged">Набор SRS без изменений</string>
+    <string name="srs_custom_url">Пользовательский URL</string>
+    <plurals name="srs_rule_sets_size">
+        <item quantity="one">%1$d набор правил · %2$s</item>
+        <item quantity="few">%1$d набора правил · %2$s</item>
+        <item quantity="many">%1$d наборов правил · %2$s</item>
+        <item quantity="other">Наборов правил: %1$d · %2$s</item>
+    </plurals>
+</resources>

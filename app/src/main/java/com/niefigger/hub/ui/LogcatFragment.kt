@@ -53,7 +53,7 @@ class LogcatFragment : ToolbarFragment() {
                             output.use { stream -> file.inputStream().use { it.copyTo(stream) } }
                         } finally { file.delete() }
                     }
-                    if (isAdded) snackbar("Logs saved").show()
+                    if (isAdded) snackbar(getString(R.string.logs_saved)).show()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     if (isAdded) snackbar(e.readableMessage).show()
@@ -107,8 +107,8 @@ class LogcatFragment : ToolbarFragment() {
                                     Icon(painterResource(R.drawable.baseline_send_24), "Export logs")
                                 }
                                 DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {
-                                    DropdownMenuItem(text = { Text("Share logs") }, onClick = { exportMenu = false; shareLogs() })
-                                    DropdownMenuItem(text = { Text("Save to device") }, onClick = {
+                                    DropdownMenuItem(text = { Text(getString(R.string.logs_share)) }, onClick = { exportMenu = false; shareLogs() })
+                                    DropdownMenuItem(text = { Text(getString(R.string.logs_save_to_device)) }, onClick = {
                                         exportMenu = false
                                         saveLog.launch("niefigger_hub_${java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())}.log")
                                     })
@@ -116,17 +116,17 @@ class LogcatFragment : ToolbarFragment() {
                             }
                             IconButton(onClick = { confirmClear = true }, enabled = !busy.value) { Icon(painterResource(R.drawable.baseline_delete_sweep_24), getString(R.string.clear_logcat)) }
                         })
-                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text("Search logs") }, singleLine = true,
+                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(getString(R.string.logs_search)) }, singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text("All") })
-                        FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text("Warnings & errors") })
+                        FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text(getString(R.string.ui_all)) })
+                        FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text(getString(R.string.logs_warnings_errors)) })
                     }
                     if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Surface(Modifier.weight(1f).fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large, color = colors.surfaceVariant.copy(alpha = .35f)) {
                         SelectionContainer {
                             Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(12.dp)) {
-                                if (annotated.isEmpty()) Text("No logs", color = colors.onSurfaceVariant)
+                                if (annotated.isEmpty()) Text(getString(R.string.logs_empty), color = colors.onSurfaceVariant)
                                 else Text(annotated, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)
                             }
                         }

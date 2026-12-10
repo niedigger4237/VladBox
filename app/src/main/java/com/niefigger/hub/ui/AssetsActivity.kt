@@ -104,16 +104,16 @@ class AssetsActivity : ThemedActivity() {
                             var expanded by remember { mutableStateOf(false) }
                             Box {
                                 IconButton(onClick = { expanded = true }) {
-                                    Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options")
+                                    Icon(painterResource(R.drawable.ic_baseline_more_vert_24), getString(R.string.ui_more_options))
                                 }
                                 DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                     DropdownMenuItem(text = { Text(getString(R.string.srs_default_provider)) },
                                         onClick = { expanded = false; showProvider() })
                                     DropdownMenuItem(text = { Text(getString(R.string.srs_install_runet_pack)) },
                                         onClick = { expanded = false; installMissingRunetSets() })
-                                    DropdownMenuItem(text = { Text("Detect missing sources") },
+                                    DropdownMenuItem(text = { Text(getString(R.string.srs_detect_sources)) },
                                         onClick = { expanded = false; detectSources() })
-                                    DropdownMenuItem(text = { Text("Assign missing sources") },
+                                    DropdownMenuItem(text = { Text(getString(R.string.srs_assign_sources)) },
                                         onClick = { expanded = false; chooseBulkSource() })
                                     DropdownMenuItem(text = { Text(getString(R.string.route_rules_custom)) },
                                         onClick = { expanded = false; editSources() })
@@ -171,8 +171,8 @@ class AssetsActivity : ThemedActivity() {
             }
             if (isFinishing || isDestroyed || operations.busy) return@launch
             MaterialAlertDialogBuilder(this@AssetsActivity)
-                .setTitle("Delete SRS database?")
-                .setMessage("Delete ${file.name}? Rules referencing it may stop working.")
+                .setTitle(getString(R.string.srs_delete_title))
+                .setMessage(getString(R.string.srs_delete_message, file.name))
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     runSourceOperation {
                         val operation = currentCoroutineContext()
@@ -181,7 +181,7 @@ class AssetsActivity : ThemedActivity() {
                             BackupAssets.requireCurrent(admission.ticket)
                             BackupAssets.delete(file.name)
                         }
-                        "SRS deleted. Reconnect an active VPN/ROOT session to apply changes."
+                        getString(R.string.srs_deleted)
                     }
                 }
                 .setNegativeButton(android.R.string.cancel, null)
@@ -200,7 +200,7 @@ class AssetsActivity : ThemedActivity() {
     private val importFile = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
             if (operations.busy || isFinishing || isDestroyed) {
-                if (!isFinishing && !isDestroyed) snackbar("Another SRS operation is running. Try importing again.").show()
+                if (!isFinishing && !isDestroyed) snackbar(getString(R.string.srs_busy_import)).show()
                 return@registerForActivityResult
             }
             val name = contentResolver.query(uri, null, null, null, null)?.use { cursor ->
@@ -231,7 +231,7 @@ class AssetsActivity : ThemedActivity() {
                         BackupAssets.install(temp, target.name, null, "Custom", admission.ticket)
                     }
                 } finally { temp.delete() }
-                "SRS import completed. Reconnect an active VPN/ROOT session if changed."
+                getString(R.string.srs_imported)
             }
         }
     }
@@ -305,8 +305,8 @@ class AssetsActivity : ThemedActivity() {
                 OnlineSrsPicker.show(this@AssetsActivity, installed) { item ->
                     runSourceOperation {
                         val changed = SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)
-                        if (changed) "Installed: ${item.name}" + reconnectHint(1)
-                        else "SRS unchanged: ${item.name}"
+                        if (changed) getString(R.string.srs_installed, item.name) + reconnectHint(1)
+                        else getString(R.string.srs_named_unchanged, item.name)
                     }
                 }
             } catch (e: CancellationException) {
@@ -359,7 +359,7 @@ class AssetsActivity : ThemedActivity() {
             "geosite-custom.srs" to DataStore.geositeSrsSource.trim()
         )
         if (sources.all { it.second.isBlank() }) {
-            alert("Enter at least one GeoIP or GeoSite SRS URL first.").tryToShow()
+            alert(getString(R.string.srs_enter_url)).tryToShow()
             return
         }
         val ticket = beginGlobalOperation() ?: return
@@ -379,7 +379,7 @@ class AssetsActivity : ThemedActivity() {
                     }
                 }
                 adapter.reloadAssets()
-                snackbar("Updated: $updated, unchanged: $unchanged" + reconnectHint(updated)).show()
+                snackbar(getString(R.string.srs_update_summary, updated, unchanged) + reconnectHint(updated)).show()
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 adapter.reloadAssets()
@@ -420,20 +420,21 @@ class AssetsActivity : ThemedActivity() {
                 if (operations.busy || isFinishing || isDestroyed) return@launch
                 val choices = mutableListOf<Pair<String, String?>>()
                 SrsSourcePolicy.candidates(file.name).forEach { choices.add(SrsSourcePolicy.label(it) to it) }
-                if (!SrsSourcePolicy.protectedLocal(file.name)) choices.add("Custom URL" to null)
-                choices.add("Local — no updates" to null)
+                val customIndex = if (SrsSourcePolicy.protectedLocal(file.name)) -1 else choices.size
+                if (customIndex >= 0) choices.add(getString(R.string.srs_custom_url) to null)
+                choices.add(getString(R.string.srs_local_no_updates) to null)
                 MaterialAlertDialogBuilder(this@AssetsActivity)
-                    .setTitle("Assign source: ${file.name}")
+                    .setTitle(getString(R.string.srs_assign_named, file.name))
                     .setItems(choices.map { it.first }.toTypedArray()) { _, index ->
                         val choice = choices[index]
-                        if (choice.first == "Custom URL") {
+                        if (index == customIndex) {
                             val input = EditText(this@AssetsActivity).apply {
                                 setSingleLine()
                                 hint = "https://example.org/rules.srs"
                                 setText(target.admission.source.orEmpty())
                             }
                             MaterialAlertDialogBuilder(this@AssetsActivity)
-                                .setTitle("Custom HTTPS URL").setView(input)
+                                .setTitle(getString(R.string.srs_custom_https)).setView(input)
                                 .setPositiveButton(android.R.string.ok) { _, _ ->
                                     confirmSource(target, input.text.toString().trim())
                                 }.setNegativeButton(android.R.string.cancel, null).show()
@@ -451,15 +452,13 @@ class AssetsActivity : ThemedActivity() {
         val valid = try { source?.let(SrsSourcePolicy::exact) }
         catch (e: Exception) { alert(e.readableMessage).tryToShow(); return }
         MaterialAlertDialogBuilder(this)
-            .setTitle("Save update source?")
-            .setMessage(target.admission.ticket.name + "\n\n" +
-                (valid ?: "Local — no updates") +
-                "\n\nThe installed SRS stays unchanged. Future updates use the selected source.")
+            .setTitle(getString(R.string.srs_save_source))
+            .setMessage(getString(R.string.srs_source_confirm, target.admission.ticket.name, valid ?: getString(R.string.srs_local_no_updates)))
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 runSourceOperation {
                     BackupAssets.assignSource(target, valid)
-                    if (valid == null) "Local source saved. Automatic updates disabled."
-                    else "Source saved. Use Update to download new contents."
+                    if (valid == null) getString(R.string.srs_local_source_saved)
+                    else getString(R.string.srs_source_saved)
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -483,7 +482,7 @@ class AssetsActivity : ThemedActivity() {
 
     private fun chooseBulkSource() {
         if (operations.busy) return
-        MaterialAlertDialogBuilder(this).setTitle("Assign missing sources")
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.srs_assign_sources))
             .setItems(arrayOf("SagerNet", "RunetFreedom")) { _, index ->
                 val provider = if (index == 0) 0 else 5
                 lifecycleScope.launch {
@@ -492,12 +491,12 @@ class AssetsActivity : ThemedActivity() {
                             SrsSourcePolicy.assignmentUrl(provider, it.admission.ticket.name) != null
                         }
                         if (operations.busy || isFinishing || isDestroyed) return@launch
-                        if (targets.isEmpty()) { snackbar("No eligible SRS without a source").show(); return@launch }
+                        if (targets.isEmpty()) { snackbar(getString(R.string.srs_no_candidates)).show(); return@launch }
                         val selected = BooleanArray(targets.size)
                         MaterialAlertDialogBuilder(this@AssetsActivity)
-                            .setTitle("Select SRS for " + if (provider == 0) "SagerNet" else "RunetFreedom")
+                            .setTitle(getString(R.string.srs_select_for_provider, if (provider == 0) "SagerNet" else "RunetFreedom"))
                             .setMultiChoiceItems(targets.map { it.admission.ticket.name }.toTypedArray(), selected) { _, i, checked -> selected[i] = checked }
-                            .setPositiveButton("Assign") { _, _ ->
+                            .setPositiveButton(getString(R.string.srs_assign)) { _, _ ->
                                 val chosen = targets.filterIndexed { i, _ -> selected[i] }
                                 if (chosen.isEmpty()) return@setPositiveButton
                                 runSourceOperation {
@@ -513,7 +512,7 @@ class AssetsActivity : ThemedActivity() {
                                             failed++
                                         }
                                     }
-                                    "Assigned: $assigned, failed: $failed. Files unchanged; use Update All."
+                                    getString(R.string.srs_assigned_result, assigned, failed)
                                 }
                             }.setNegativeButton(android.R.string.cancel, null).show()
                     } catch (e: CancellationException) {
@@ -527,9 +526,9 @@ class AssetsActivity : ThemedActivity() {
 
     private fun detectSources() {
         if (operations.busy) return
-        MaterialAlertDialogBuilder(this).setTitle("Detect missing sources")
-            .setMessage("Download provider candidates for comparison. Only a unique matching SHA-256 assigns a source. Installed databases will not be replaced.")
-            .setPositiveButton("Detect") { _, _ ->
+        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.srs_detect_sources))
+            .setMessage(getString(R.string.srs_detect_sources_note))
+            .setPositiveButton(getString(R.string.srs_detect)) { _, _ ->
                 runSourceOperation {
                     val targets = missingSourceTargets()
                     var assigned = 0
@@ -566,7 +565,7 @@ class AssetsActivity : ThemedActivity() {
                             failed++
                         }
                     }
-                    "Matched: $assigned, unresolved: $unresolved, failed: $failed. Installed files unchanged."
+                    getString(R.string.srs_detect_result, assigned, unresolved, failed)
                 }
             }.setNegativeButton(android.R.string.cancel, null).show()
     }
@@ -600,9 +599,9 @@ class AssetsActivity : ThemedActivity() {
                         }
                     }
                 }
-                val result = "Updated: $updated, unchanged: $unchanged, skipped (unknown source): $skipped, failed: ${errors.size}" + reconnectHint(updated)
+                val result = getString(R.string.srs_update_report, updated, unchanged, skipped, errors.size) + reconnectHint(updated)
                 MaterialAlertDialogBuilder(this@AssetsActivity)
-                    .setTitle("Update all installed SRS")
+                    .setTitle(getString(R.string.srs_update_all))
                     .setMessage(result + if (errors.isEmpty()) "" else "\n\n" + errors.take(8).joinToString("\n"))
                     .setPositiveButton(android.R.string.ok, null).show()
             } catch (e: CancellationException) {
@@ -622,7 +621,7 @@ class AssetsActivity : ThemedActivity() {
         }
     }
     private fun reconnectHint(updated: Int): String =
-        if (updated > 0) "\nReconnect an active VPN/ROOT session to apply all SRS changes." else ""
+        if (updated > 0) "\n" + getString(R.string.srs_reconnect_hint) else ""
 
     private fun beginGlobalOperation(): AssetOperationAdmission.Ticket? {
         if (isFinishing || isDestroyed) return null
@@ -693,7 +692,7 @@ class AssetsActivity : ThemedActivity() {
             val version = info?.let {
                 SrsMetadata.tile(it.description) + " | " +
                     getString(R.string.route_asset_modified, DateFormat.getDateFormat(app).format(Date(it.modified)))
-            } ?: "SRS metadata unavailable"
+            } ?: getString(R.string.srs_metadata_unavailable)
             com.niefigger.hub.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,
                 file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, info?.bytes ?: 0L),
                 operations.isUpdating(file.name), info?.canUpdate == true,
@@ -707,8 +706,8 @@ class AssetsActivity : ThemedActivity() {
                     try {
                         val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }
                         adapter.reloadAssets()
-                        if (changed) snackbar("SRS updated." + reconnectHint(1)).show()
-                        else snackbar("SRS unchanged").show()
+                        if (changed) snackbar(getString(R.string.srs_updated) + reconnectHint(1)).show()
+                        else snackbar(getString(R.string.srs_unchanged)).show()
                     } catch (e: Exception) {
                         if (e is CancellationException) throw e
                         if (!isFinishing && !isDestroyed) alert(e.readableMessage).tryToShow()
