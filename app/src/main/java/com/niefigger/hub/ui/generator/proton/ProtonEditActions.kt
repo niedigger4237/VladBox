@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,7 +31,7 @@ internal fun ProtonEditActions(state: ProtonScreenState, horizontal: Boolean, sc
         }
         if (state.busy) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
-            Text(if (state.importing) "Importing configurations…" else "Working…",
+            Text(if (state.importing) stringResource(R.string.ui_importing_configurations) else stringResource(R.string.ui_working),
                 style = MaterialTheme.typography.bodySmall)
         }
         val canReset = state.canReset
@@ -36,33 +40,33 @@ internal fun ProtonEditActions(state: ProtonScreenState, horizontal: Boolean, sc
                 verticalAlignment = Alignment.CenterVertically) {
                 OutlinedIconButton(onClick = { focus.clearFocus(); state.requestReset() },
                     enabled = canReset, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reset Configuration",
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.ui_reset_configuration),
                         tint = if (canReset) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f))
                 }
                 if (state.busy) {
                     OutlinedButton(onClick = state::cancelWork, enabled = !state.resetRequested,
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Cancel") }
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text(stringResource(R.string.ui_cancel)) }
                 } else {
                     Button(onClick = { focus.clearFocus(); state.convert(scope) },
                         enabled = state.canConvert, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Convert Configuration")
+                        Text(stringResource(R.string.ui_convert_configuration))
                     }
                 }
             }
         } else {
             if (state.busy) {
                 OutlinedButton(onClick = state::cancelWork, enabled = !state.resetRequested,
-                    modifier = Modifier.fillMaxWidth()) { Text("Cancel") }
+                    modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.ui_cancel)) }
             } else {
                 Button(onClick = { focus.clearFocus(); state.convert(scope) },
                     enabled = state.canConvert, modifier = Modifier.fillMaxWidth()) {
-                    Text("Convert Configuration")
+                    Text(stringResource(R.string.ui_convert_configuration))
                 }
             }
             OutlinedButton(onClick = state::requestReset, enabled = canReset,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text("Reset Configuration")
+                Text(stringResource(R.string.ui_reset_configuration))
             }
         }
     }

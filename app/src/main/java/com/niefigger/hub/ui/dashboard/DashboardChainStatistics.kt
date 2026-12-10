@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.dashboard
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,11 +38,11 @@ internal fun DashboardChainStatistics(sessionId: Long, service: () -> IHubServic
         Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Proxy Chain", style = MaterialTheme.typography.titleMedium)
-                Text("Per-hop traffic", style = MaterialTheme.typography.bodySmall,
+                Text(stringResource(R.string.ui_proxy_chain), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.ui_per_hop_traffic), style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            TextButton(onClick = { open = true }) { Text("Statistics") }
+            TextButton(onClick = { open = true }) { Text(stringResource(R.string.ui_statistics)) }
         }
     }
     if (open) ChainStatisticsDialog(sessionId, service, onDismiss = { open = false })
@@ -49,7 +53,12 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
     val currentService by rememberUpdatedState(service)
     var hops by remember(sessionId) { mutableStateOf<List<ChainHopStatistics>?>(null) }
     var labels by remember(sessionId) { mutableStateOf(emptyList<ChainStatisticsSnapshotPolicy.HopLabel>()) }
-    var status by remember(sessionId) { mutableStateOf("Loading…") }
+    val loadingLabel = stringResource(R.string.ui_loading)
+    val unavailableLabel = stringResource(R.string.ui_statistics_unavailable)
+    val serviceLabel = stringResource(R.string.ui_service_unavailable)
+    val inactiveLabel = stringResource(R.string.ui_no_active_managed_chain)
+    val changedLabel = stringResource(R.string.ui_active_chain_changed)
+    var status by remember(sessionId, loadingLabel) { mutableStateOf(loadingLabel) }
     LaunchedEffect(sessionId) {
         var activeId = 0L
         var rates: ChainStatisticsRates? = null
@@ -63,7 +72,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
                 val binder = currentService()
                 if (binder == null) {
                     hops = null; labels = emptyList(); rates = null; reader = null; activeId = 0L; bound = null
-                    status = "Service unavailable"
+                    status = serviceLabel
                 } else {
                     val id = withContext(Dispatchers.IO) { binder.getActiveChainProfileId(sessionId) }
                     if (id != activeId || binder !== bound) {
@@ -74,7 +83,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
                         reader = if (id > 0) ChainStatisticsReader(sessionId, id) else null
                     }
                     if (id <= 0L) {
-                        status = "No active managed chain"
+                        status = inactiveLabel
                         outcome = ChainStatisticsPollingPolicy.Outcome.UNAVAILABLE
                     } else {
                         val sample = reader?.read(binder)
@@ -82,14 +91,14 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
                         coroutineContext.ensureActive()
                         if (currentService() !== binder || confirmed != id) {
                             hops = null; labels = emptyList(); rates = null; reader = null; activeId = 0L
-                            status = "Active chain changed"
+                            status = changedLabel
                             cadence.reset()
                             outcome = ChainStatisticsPollingPolicy.Outcome.CHANGED
                         } else {
                             val frame = rates?.update(sample)
                             hops = frame?.hops
                             labels = sample?.labels.orEmpty()
-                            status = if (frame == null) "Statistics unavailable" else ""
+                            status = if (frame == null) unavailableLabel else ""
                             outcome = when {
                                 frame == null -> ChainStatisticsPollingPolicy.Outcome.FAILURE
                                 sample?.sources?.none { it.key != null } == true -> ChainStatisticsPollingPolicy.Outcome.UNAVAILABLE
@@ -104,22 +113,22 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
             } catch (_: Exception) {
                 rates?.update(null)
                 hops = null; labels = emptyList()
-                status = "Statistics unavailable"
+                status = unavailableLabel
             }
             delay(cadence.nextDelay(outcome))
         }
     }
     AlertDialog(onDismissRequest = onDismiss,
-        title = { Text("Proxy Chain statistics") },
+        title = { Text(stringResource(R.string.ui_proxy_chain_statistics)) },
         text = {
             val current = hops
             if (current == null) {
                 Text(status, style = MaterialTheme.typography.bodyMedium)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Device → ingress → exit → destination",
+                    Text(stringResource(R.string.ui_device_ingress_exit_destination),
                         style = MaterialTheme.typography.labelMedium)
-                    Text("Counters measure different boundaries. Do not add them together.",
+                    Text(stringResource(R.string.ui_counters_measure_different_boundaries_do_not_add_them_together),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -130,7 +139,7 @@ private fun ChainStatisticsDialog(sessionId: Long, service: () -> IHubService?, 
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.ui_close)) } })
 }
 
 @Composable
@@ -144,31 +153,31 @@ private fun ChainHopCard(index: Int, label: ChainStatisticsSnapshotPolicy.HopLab
     val rxTotal = remember(context, hop.total?.rx) { format(hop.total?.rx, false) }
     val txTotal = remember(context, hop.total?.tx) { format(hop.total?.tx, false) }
     val kind = when (hop.source.kind) {
-        ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> "Routed payload"
-        ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> "External forwarding"
-        ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM -> "WireGuard datagrams"
-        ChainStatisticsConfig.Kind.WIREGUARD_PEER -> "WireGuard peer traffic"
+        ChainStatisticsConfig.Kind.ROUTED_PAYLOAD -> stringResource(R.string.ui_routed_payload)
+        ChainStatisticsConfig.Kind.EXTERNAL_MAPPING -> stringResource(R.string.ui_external_forwarding)
+        ChainStatisticsConfig.Kind.WIREGUARD_DATAGRAM -> stringResource(R.string.ui_wireguard_datagrams)
+        ChainStatisticsConfig.Kind.WIREGUARD_PEER -> stringResource(R.string.ui_wireguard_peer_traffic)
         ChainStatisticsConfig.Kind.UNAVAILABLE -> "N/A"
     }
     OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("${index + 1}. ${label?.name?.takeIf { it.isNotBlank() } ?: "Hop"}",
+            Text("${index + 1}. ${label?.name?.takeIf { it.isNotBlank() } ?: stringResource(R.string.dashboard_hop)}",
                 style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(listOfNotNull(label?.protocol?.takeIf { it.isNotBlank() }, kind).joinToString(" · "),
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             if (hop.source.kind == ChainStatisticsConfig.Kind.UNAVAILABLE) {
-                Text("N/A — counter not supported", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.ui_n_a_counter_not_supported), style = MaterialTheme.typography.bodySmall)
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Column(Modifier.weight(1f)) {
-                        Text("↓ Download", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.ui_download_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         Text(rxSpeed, style = MaterialTheme.typography.titleSmall, color = colors.primary)
-                        Text("Total: " + rxTotal, style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.ui_total) + rxTotal, style = MaterialTheme.typography.bodySmall)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text("↑ Upload", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                        Text(stringResource(R.string.ui_upload_label), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                         Text(txSpeed, style = MaterialTheme.typography.titleSmall, color = colors.tertiary)
-                        Text("Total: " + txTotal, style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.ui_total) + txTotal, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }

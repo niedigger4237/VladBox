@@ -161,22 +161,22 @@ class DashboardFragment : ToolbarFragment() {
                             }
                             Icon(painterResource(R.drawable.ic_dash_symbol_shield), contentDescription = null, modifier = Modifier.size(24.dp), tint = MaterialTheme.colorScheme.primary)
                             Spacer(Modifier.width(8.dp))
-                            Text("Dashboard", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                            Text(stringResource(R.string.ui_dashboard), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
                             IconButton(onClick = { tabs.toggleSearch() }) {
-                                Icon(painterResource(R.drawable.ic_dash_symbol_search), contentDescription = "Search dashboard", tint = MaterialTheme.colorScheme.onSurface)
+                                Icon(painterResource(R.drawable.ic_dash_symbol_search), contentDescription = stringResource(R.string.ui_search_dashboard), tint = MaterialTheme.colorScheme.onSurface)
                             }
                             Box {
-                                IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.ic_dash_symbol_more_vert), contentDescription = "Dashboard menu") }
+                                IconButton(onClick = { menuOpen = true }) { Icon(painterResource(R.drawable.ic_dash_symbol_more_vert), contentDescription = stringResource(R.string.ui_dashboard_menu)) }
                                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    listOf("Overview", "Connections", "Proxies", "Rules").forEachIndexed { index, label ->
+                                    listOf(stringResource(R.string.ui_overview), stringResource(R.string.ui_connections), stringResource(R.string.ui_proxies), stringResource(R.string.ui_rules)).forEachIndexed { index, label ->
                                         DropdownMenuItem(text = { Text(label) }, onClick = { tabs.tab = index; menuOpen = false })
                                     }
-                                    DropdownMenuItem(text = { Text("Return to configuration") }, onClick = { menuOpen = false; activity.displayFragmentWithId(R.id.nav_configuration) })
+                                    DropdownMenuItem(text = { Text(stringResource(R.string.ui_return_to_configuration)) }, onClick = { menuOpen = false; activity.displayFragmentWithId(R.id.nav_configuration) })
                                 }
                             }
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf("Overview", "Connections", "Proxies", "Rules").forEachIndexed { index, label ->
+                            listOf(stringResource(R.string.ui_overview), stringResource(R.string.ui_connections), stringResource(R.string.ui_proxies), stringResource(R.string.ui_rules)).forEachIndexed { index, label ->
                                 Surface(modifier = Modifier.weight(1f).clickable { tabs.tab = index }, shape = RoundedCornerShape(18.dp),
                                     color = androidx.compose.animation.animateColorAsState(if (tab == index) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent).value) {
                                     Column(Modifier.padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -205,27 +205,27 @@ class DashboardFragment : ToolbarFragment() {
                                         Column {
                                             Text(
                                                 when (ui.serviceState) {
-                                                    BaseService.State.Connected -> "Service active"
+                                                    BaseService.State.Connected -> stringResource(R.string.ui_service_active)
                                                     BaseService.State.Waiting -> stringResource(R.string.sc_waiting)
                                                     BaseService.State.Connecting -> stringResource(R.string.connecting)
                                                     BaseService.State.Stopping -> stringResource(R.string.stopping)
-                                                    else -> "Service inactive"
+                                                    else -> stringResource(R.string.ui_service_inactive)
                                                 },
                                                 style = MaterialTheme.typography.titleMedium
                                             )
-                                            Text(ui.mode + " · sing-box", style = MaterialTheme.typography.bodySmall)
+                                            Text(ui.mode + " · NF Core", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    DashboardMetric("Download", ui.rx, Modifier.weight(1f))
-                                    DashboardMetric("Upload", ui.tx, Modifier.weight(1f))
+                                    DashboardMetric(true, ui.rx, Modifier.weight(1f))
+                                    DashboardMetric(false, ui.tx, Modifier.weight(1f))
                                 }
                                 OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)), border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))) {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                             DashboardOverviewIcon(2, MaterialTheme.colorScheme.primary)
-                                            Text("Traffic (last 60 s)", style = MaterialTheme.typography.titleMedium)
+                                            Text(stringResource(R.string.ui_traffic_last_60_s), style = MaterialTheme.typography.titleMedium)
                                         }
                                         val primary = MaterialTheme.colorScheme.primary
                                         val grid = MaterialTheme.colorScheme.outlineVariant
@@ -279,9 +279,9 @@ class DashboardFragment : ToolbarFragment() {
                                         }
                                         }
                                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                                            Text("● Download", color = green)
+                                            Text(stringResource(R.string.ui_download_label), color = green)
                                             Spacer(Modifier.width(20.dp))
-                                            Text("● Upload", color = primary)
+                                            Text(stringResource(R.string.ui_upload_label), color = primary)
                                         }
                                     }
                                 }
@@ -313,14 +313,14 @@ class DashboardFragment : ToolbarFragment() {
 }
 
 @Composable
-private fun DashboardMetric(label: String, value: String, modifier: Modifier) {
+private fun DashboardMetric(download: Boolean, value: String, modifier: Modifier) {
     OutlinedCard(modifier, shape = RoundedCornerShape(12.dp), colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = .45f)), border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Icon(painterResource(if (label == "Download") R.drawable.ic_dash_symbol_download else R.drawable.ic_dash_symbol_upload), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (label == "Download") Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
-                Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
+                Icon(painterResource(if (download) R.drawable.ic_dash_symbol_download else R.drawable.ic_dash_symbol_upload), contentDescription = null, modifier = Modifier.size(22.dp), tint = if (download) Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
+                Text(if (download) stringResource(R.string.ui_download) else stringResource(R.string.ui_upload), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelLarge)
             }
-            Text(value.trimStart('▲', '▼', ' ').ifBlank { "—" }, style = MaterialTheme.typography.titleLarge, color = if (label.contains("Download")) Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
+            Text(value.trimStart('▲', '▼', ' ').ifBlank { "—" }, style = MaterialTheme.typography.titleLarge, color = if (download) Color(0xFF81D99A) else MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -383,20 +383,20 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, 
                         drawLine(tint, Offset(size.width * .78f, p), Offset(size.width, p), stroke)
                     }
                 }
-                Text("Memory usage", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = { tabs.memoryExpanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (expanded) "Less" else "Details") }
+                Text(stringResource(R.string.ui_memory_usage), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                TextButton(onClick = { tabs.memoryExpanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) { Text(if (expanded) stringResource(R.string.ui_less) else stringResource(R.string.ui_details)) }
             }
             val current = sample
             fun mb(value: Long?): String = value?.let { String.format(java.util.Locale.getDefault(), "%.1f MiB", it / 1048576.0) } ?: "—"
-            val rows = listOf("App process (PSS)" to mb(current?.pss),
-                "Java heap" to (mb(current?.javaUsed) + " / " + mb(current?.javaLimit)),
-                "Native heap (allocated)" to mb(current?.nativeAllocated),
-                "Background service (PSS)" to mb(current?.backgroundPss),
-                "ROOT core (PSS)" to if (rootMode && connected) mb(current?.rootPss) else "—")
+            val rows = listOf(stringResource(R.string.ui_app_process_pss) to mb(current?.pss),
+                stringResource(R.string.ui_java_heap) to (mb(current?.javaUsed) + " / " + mb(current?.javaLimit)),
+                stringResource(R.string.ui_native_heap_allocated) to mb(current?.nativeAllocated),
+                stringResource(R.string.ui_background_service_pss) to mb(current?.backgroundPss),
+                stringResource(R.string.ui_root_core_pss) to if (rootMode && connected) mb(current?.rootPss) else "—")
             val pssValues = listOfNotNull(current?.pss, current?.backgroundPss, current?.rootPss)
             val complete = current != null && current.backgroundPss != null && (!connected || !rootMode || current.rootPss != null)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(if (complete) "UI + service + core PSS" else "Measured process PSS", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                Text(if (complete) stringResource(R.string.ui_ui_service_core_pss) else stringResource(R.string.ui_measured_process_pss), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 Text(mb(pssValues.takeIf { it.isNotEmpty() }?.sum()), style = MaterialTheme.typography.titleMedium)
             }
             if (expanded) rows.forEach { (label, value) ->
@@ -408,12 +408,12 @@ private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, 
             if (current != null) {
                 val ratio = (current.javaUsed.toFloat() / current.javaLimit.coerceAtLeast(1)).coerceIn(0f, 1f)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("Java heap · " + mb(current.javaUsed) + " / " + mb(current.javaLimit), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+                    Text(stringResource(R.string.ui_java_heap) + " · " + mb(current.javaUsed) + " / " + mb(current.javaLimit), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
                     Text(String.format(java.util.Locale.getDefault(), "%.1f%%", ratio * 100), style = MaterialTheme.typography.labelLarge)
                 }
                 LinearProgressIndicator(progress = { ratio }, modifier = Modifier.fillMaxWidth())
             }
-            if (expanded) Text("Measured UI, service and ROOT core only; helper processes are not included. Heap values overlap PSS. — means unavailable or inactive.",
+            if (expanded) Text(stringResource(R.string.ui_measured_ui_service_and_root_core_only_helper_processes_are_not_included_heap_values_overlap_pss_means_unavailable_or_inactive),
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }

@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.dashboard
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -91,6 +95,7 @@ internal fun dashboardOutboundTypes(response: JSONObject): Map<String, String> {
 internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cache: DashboardSessionCache,
     tabs: DashboardTabState,
     service: () -> com.niefigger.hub.aidl.IHubService?) {
+    val unavailableLabel = stringResource(R.string.ui_local_api_unavailable)
     var entries by remember(tab, connected) { mutableStateOf(emptyList<DashboardEntry>()) }
     var error by remember(tab, connected) { mutableStateOf<String?>(null) }
     var loaded by remember(tab, connected) { mutableStateOf(false) }
@@ -132,7 +137,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                 entries = emptyList()
                 cache.invalidateTypes(sessionId)
                 typesRetryAt = 0L
-                error = "Local API unavailable"
+                error = unavailableLabel
                 retryMs = (retryMs * 2).coerceAtMost(30000L)
             }
             delay(retryMs)
@@ -148,17 +153,17 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 400.dp)
                     .verticalScroll(rememberScrollState())) {
-                    Text("Destination: " + item.address)
-                    if (item.source.isNotBlank()) Text("Source: " + item.source)
-                    if (item.network.isNotBlank()) Text("Network: " + item.network.uppercase(java.util.Locale.ROOT))
-                    if (item.process.isNotBlank()) Text("Process: " + item.process)
-                    Text("Download: " + dashboardBytes(item.download))
-                    Text("Upload: " + dashboardBytes(item.upload))
-                    Text("Route: " + item.detail)
-                    if (item.rule.isNotBlank()) Text("Rule: " + item.rule)
-                    if (item.start.isNotBlank()) Text("Start: " + item.start)
+                    Text(stringResource(R.string.ui_destination) + item.address)
+                    if (item.source.isNotBlank()) Text(stringResource(R.string.ui_source) + item.source)
+                    if (item.network.isNotBlank()) Text(stringResource(R.string.ui_network) + item.network.uppercase(java.util.Locale.ROOT))
+                    if (item.process.isNotBlank()) Text(stringResource(R.string.ui_process) + item.process)
+                    Text(stringResource(R.string.ui_download_label) + dashboardBytes(item.download))
+                    Text(stringResource(R.string.ui_upload_label) + dashboardBytes(item.upload))
+                    Text(stringResource(R.string.ui_route) + item.detail)
+                    if (item.rule.isNotBlank()) Text(stringResource(R.string.ui_rule) + item.rule)
+                    if (item.start.isNotBlank()) Text(stringResource(R.string.ui_start) + item.start)
                 }
-            }, confirmButton = { TextButton(onClick = { selectedId = null }) { Text("Close") } })
+            }, confirmButton = { TextButton(onClick = { selectedId = null }) { Text(stringResource(R.string.ui_close)) } })
     }
     val routeFilter = tabs.routeFilter
     var filterMenu by remember { mutableStateOf(false) }
@@ -167,24 +172,24 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = .35f))) {
         Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                Text("Active connections" + if (loaded && error == null) " (" + entries.size + ")" else "",
+                Text(stringResource(R.string.ui_active_connections) + if (loaded && error == null) " (" + entries.size + ")" else "",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Box {
                     IconButton(onClick = { filterMenu = true }) {
-                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = "Filter connections", tint = if (routeFilter == "All") colors.onSurface else colors.primary)
+                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = stringResource(R.string.ui_filter_connections), tint = if (routeFilter == "All") colors.onSurface else colors.primary)
                     }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
                         listOf("All", "Proxy", "Direct", "Other").forEach { option ->
-                            DropdownMenuItem(text = { Text(if (routeFilter == option) "✓  $option" else option) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })
+                            DropdownMenuItem(text = { val label = when (option) { "All" -> stringResource(R.string.ui_all); "Proxy" -> stringResource(R.string.ui_proxy); "Direct" -> stringResource(R.string.ui_direct); else -> stringResource(R.string.ui_other) }; Text(if (routeFilter == option) "✓  $label" else label) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })
                         }
-                        DropdownMenuItem(text = { Text("Search") }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.ui_search)) }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })
                     }
                 }
             }
             if (searching) OutlinedTextField(value = query, onValueChange = { tabs.connections.changeQuery(it) },
-                placeholder = { Text("Search connections") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                placeholder = { Text(stringResource(R.string.ui_search_connections)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
             if (!connected || error != null || !loaded || entries.isEmpty()) {
-                Text(if (!connected) "Service is not running" else error ?: if (!loaded) "Loading…" else "No connections",
+                Text(if (!connected) stringResource(R.string.ui_service_is_not_running) else error ?: if (!loaded) stringResource(R.string.ui_loading) else stringResource(R.string.ui_no_connections),
                     color = colors.onSurfaceVariant)
             }
             val filtered = remember(entries, routeFilter, query) {
@@ -192,7 +197,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                     (routeFilter == "All" || item.route.label == routeFilter) && item.searchText.contains(query, ignoreCase = true)
                 }
             }
-            if (entries.isNotEmpty() && filtered.isEmpty()) Text("No matching connections", color = colors.onSurfaceVariant)
+            if (entries.isNotEmpty() && filtered.isEmpty()) Text(stringResource(R.string.ui_no_matching_connections), color = colors.onSurfaceVariant)
             if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
             else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberDashboardListState(tabs.connections.listState),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -219,11 +224,11 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                             Text("↑ " + dashboardBytes(item.upload), style = MaterialTheme.typography.labelSmall)
                         }
                         Surface(shape = RoundedCornerShape(20.dp), color = tint.copy(alpha = .18f)) {
-                            Text(if (direct) "Direct" else if (proxy) "Proxy" else item.chains.firstOrNull().orEmpty().ifBlank { "Other" },
+                            Text(if (direct) stringResource(R.string.ui_direct) else if (proxy) stringResource(R.string.ui_proxy) else item.chains.firstOrNull().orEmpty().ifBlank { stringResource(R.string.ui_other) },
                                 Modifier.padding(horizontal = 7.dp, vertical = 3.dp), color = tint,
                                 style = MaterialTheme.typography.labelSmall, maxLines = 1)
                         }
-                        IconButton(onClick = { selectedId = item.id }, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_more_vert), contentDescription = "Connection details") }
+                        IconButton(onClick = { selectedId = item.id }, modifier = Modifier.size(32.dp)) { Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_more_vert), contentDescription = stringResource(R.string.ui_connection_details)) }
                     }
                 }
               }

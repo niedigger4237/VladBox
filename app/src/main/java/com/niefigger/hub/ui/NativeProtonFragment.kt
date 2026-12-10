@@ -76,7 +76,7 @@ open class NativeProtonFragment : ToolbarFragment() {
 
     private fun pickSources() {
         if (model.importing || model.pendingImportRevision != null) {
-            notify(requireContext(), "Previous file operation is still finishing")
+            notify(requireContext(), requireContext().getString(R.string.ui_previous_file_operation_is_still_finishing))
             return
         }
         val revision = proton.beginImport() ?: return
@@ -86,7 +86,7 @@ open class NativeProtonFragment : ToolbarFragment() {
         } catch (_: Exception) {
             model.pendingImportRevision = null
             proton.finishImport(revision)
-            notify(requireContext(), "Unable to open file picker")
+            notify(requireContext(), requireContext().getString(R.string.ui_unable_to_open_file_picker))
         }
     }
 
@@ -128,7 +128,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                             }
                         } ?: return@launch
                         if (state.publishImport(revision, loaded)) {
-                            notify(context, "Loaded ${loaded.size} configuration(s), skipped/failed: ${uris.size - loaded.size}")
+                            notify(context, getString(R.string.generator_files_loaded, loaded.size, uris.size - loaded.size))
                         }
                     } finally {
                         model.importing = false
@@ -154,7 +154,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                             resolver.writeGeneratedConfiguration(destination, output.text)
                         }.isSuccess
                     }
-                    notify(context, if (ok) "Configuration saved" else "Unable to save configuration")
+                    notify(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration))
                 } finally {
                     model.saving = false
                 }
@@ -192,7 +192,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                             }.isSuccess
                         }
                     }
-                    notify(context, "Saved $count of ${outputs.size} configuration(s); existing files skipped")
+                    notify(context, getString(R.string.generator_files_saved, count, outputs.size))
                 } finally {
                     model.saving = false
                 }
@@ -207,7 +207,7 @@ open class NativeProtonFragment : ToolbarFragment() {
             if (outputs.size == 1) save.launch(outputs.single().fileName) else folder.launch(null)
         } catch (_: Exception) {
             model.pending = emptyList()
-            notify(requireContext(), "Unable to open save dialog")
+            notify(requireContext(), requireContext().getString(R.string.ui_unable_to_open_save_dialog))
         }
     }
 
@@ -252,7 +252,7 @@ open class NativeProtonFragment : ToolbarFragment() {
         lifecycleScope.launch {
             val count = importGeneratedWireGuard(name, text)
             notify(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
-                else "Unable to import configuration")
+                else requireContext().getString(R.string.ui_unable_to_import_configuration))
         }
     }
 }

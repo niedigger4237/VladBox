@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.dashboard
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -32,12 +36,12 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Type: " + rule.type)
-                    Text("Conditions: " + rule.payload.ifBlank { "No conditions reported" })
-                    Text("Action: " + ruleAction(rule.target))
-                    Text("Core action: " + rule.target.ifBlank { "—" })
+                    Text(stringResource(R.string.ui_type) + rule.type)
+                    Text(stringResource(R.string.ui_conditions) + rule.payload.ifBlank { stringResource(R.string.ui_no_conditions_reported) })
+                    Text(stringResource(R.string.ui_action) + ruleAction(rule.target))
+                    Text(stringResource(R.string.ui_core_action) + rule.target.ifBlank { "—" })
                 }
-            }, confirmButton = { TextButton(onClick = { detail = null }) { Text("Close") } })
+            }, confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.ui_close)) } })
     }
     val filtered = remember(rules, query) {
         rules.filter { "${it.order} ${ruleLabel(it)} ${it.type} ${it.payload} ${ruleAction(it.target)} ${it.target}".contains(query, ignoreCase = true) }
@@ -46,21 +50,21 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = .45f))) {
         Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Routing rules" + if (rules.isNotEmpty()) " (${rules.size})" else "",
+                Text(stringResource(R.string.ui_routing_rules) + if (rules.isNotEmpty()) " (${rules.size})" else "",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 IconButton(onClick = { search.changeOpen(!searchOpen) }) {
-                    Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_search), contentDescription = "Search rules")
+                    Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_search), contentDescription = stringResource(R.string.ui_search_rules))
                 }
             }
             if (searchOpen) {
                 OutlinedTextField(query, { search.changeQuery(it) }, Modifier.fillMaxWidth(), singleLine = true,
-                    label = { Text("Search rules") })
+                    label = { Text(stringResource(R.string.ui_search_rules)) })
             }
             if (filtered.isEmpty()) {
-                Text(if (!connected) "Service is not running" else if (rules.isEmpty()) status ?: "No routing rules returned" else "No matching rules",
+                Text(if (!connected) stringResource(R.string.ui_service_is_not_running) else if (rules.isEmpty()) status ?: stringResource(R.string.ui_no_routing_rules_returned) else stringResource(R.string.ui_no_matching_rules),
                     Modifier.padding(vertical = 12.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             }
-            Text("Core routing rules · evaluation order", style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
+            Text(stringResource(R.string.ui_core_routing_rules_evaluation_order), style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
             if (filtered.isEmpty()) Spacer(Modifier.weight(1f))
             else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = rememberDashboardListState(search.listState),
                 verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -72,7 +76,7 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
                         RuleTypeIcon(ruleLabel(rule))
                         Column(Modifier.weight(1f)) {
                             Text((if (rule.order > 0) "#${rule.order} · " else "") + ruleLabel(rule), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(rule.payload.ifBlank { if (ruleLabel(rule) == "Final") "All remaining traffic" else "—" }, style = MaterialTheme.typography.bodySmall,
+                            Text(rule.payload.ifBlank { if (ruleLabel(rule) == "Final") stringResource(R.string.ui_all_remaining_traffic) else "—" }, style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_arrow_forward), contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onSurfaceVariant)
@@ -120,7 +124,9 @@ internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: Dash
     search: DashboardTabState.Search,
     service: () -> com.niefigger.hub.aidl.IHubService?) {
     var rules by remember(connected) { mutableStateOf(emptyList<DashboardRule>()) }
-    var status by remember(connected) { mutableStateOf<String?>("Loading…") }
+    val loadingLabel = stringResource(R.string.ui_loading)
+    val unavailableLabel = stringResource(R.string.ui_rules_unavailable_from_local_api)
+    var status by remember(connected, loadingLabel) { mutableStateOf<String?>(loadingLabel) }
     LaunchedEffect(connected) {
         if (!connected) return@LaunchedEffect
         var retryMs = 5000L
@@ -153,7 +159,7 @@ internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: Dash
                 // Never leave old rules visible after a possible session change.
                 cache.invalidateRules(sessionId)
                 rules = emptyList()
-                status = "Rules unavailable from local API"
+                status = unavailableLabel
                 retryMs = (retryMs * 2).coerceIn(5000L, 30000L)
             }
             kotlinx.coroutines.delay(retryMs)

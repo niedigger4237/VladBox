@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui.generator.common
 
+import com.niefigger.hub.R
+
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -19,5 +21,5 @@ internal fun Context.copyGeneratedConfiguration(text: String) {
 
 internal fun Context.shareGeneratedConfiguration(text: String) {
     val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    startActivity(Intent.createChooser(intent, "Share configuration"))
+    startActivity(Intent.createChooser(intent, getString(R.string.ui_share_configuration)))
 }

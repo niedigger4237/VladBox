@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.dashboard
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.selection.selectable
@@ -37,25 +41,25 @@ internal fun DashboardProxiesTab(
     Card(modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = .45f))) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Proxy groups", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.ui_proxy_groups), style = MaterialTheme.typography.titleMedium)
             OutlinedCard(Modifier.fillMaxWidth(), shape = RoundedCornerShape(10.dp), border = BorderStroke(0.5.dp, colors.outlineVariant.copy(alpha = .55f)), colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceVariant.copy(alpha = .35f))) {
                 Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_public), contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.primary)
-                            Text(group?.label ?: "No proxy groups", style = MaterialTheme.typography.titleSmall)
+                            Text(group?.let { if (it.synthetic) stringResource(R.string.ui_all_outbounds) else it.name } ?: stringResource(R.string.ui_no_proxy_groups), style = MaterialTheme.typography.titleSmall)
                         }
-                        Text(group?.let { when { it.synthetic -> "Read-only outbound overview"; it.type.equals("URLTest", true) -> "Automatic server selection"; it.type.equals("Fallback", true) -> "Automatic failover"; else -> "Proxy group" } }
-                            ?: if (connected) "Proxy data unavailable" else "Service is not running",
+                        Text(group?.let { when { it.synthetic -> stringResource(R.string.ui_read_only_outbound_overview); it.type.equals("URLTest", true) -> stringResource(R.string.ui_automatic_server_selection); it.type.equals("Fallback", true) -> stringResource(R.string.ui_automatic_failover); else -> stringResource(R.string.ui_proxy_group) } }
+                            ?: if (connected) stringResource(R.string.ui_proxy_data_unavailable) else stringResource(R.string.ui_service_is_not_running),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     if (group != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text((if (group.synthetic) "All" else if (group.type.equals("URLTest", true) || group.type.equals("Fallback", true)) "Auto" else group.type) + " ▾") }
+                            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text((if (group.synthetic) stringResource(R.string.ui_all) else if (group.type.equals("URLTest", true) || group.type.equals("Fallback", true)) stringResource(R.string.ui_auto) else group.type) + " ▾") }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 groups.forEach { item ->
-                                    DropdownMenuItem(text = { Text(item.label) }, onClick = { tabs.selectedGroup = item.name; expanded = false })
+                                    DropdownMenuItem(text = { Text(if (item.synthetic) stringResource(R.string.ui_all_outbounds) else item.name) }, onClick = { tabs.selectedGroup = item.name; expanded = false })
                                 }
                             }
                         }
@@ -66,13 +70,13 @@ internal fun DashboardProxiesTab(
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(group?.let { "Servers (" + it.label + ")" } ?: "Servers", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text(group?.let { stringResource(R.string.dashboard_servers_group, if (it.synthetic) stringResource(R.string.ui_all_outbounds) else it.name) } ?: stringResource(R.string.ui_servers), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 IconButton(onClick = { group?.let { onTest?.invoke(it.name) } }, enabled = connected && group != null && group.nodes.isNotEmpty() && onTest != null) {
-                    Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_refresh), contentDescription = "Test server latency")
+                    Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_refresh), contentDescription = stringResource(R.string.ui_test_server_latency))
                 }
             }
             if (group == null || group.nodes.isEmpty()) {
-                Text("No servers available", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.ui_no_servers_available), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
             } else {
                 OutlinedCard(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
                     val position = remember(group.name, tabs) { tabs.proxyList(group.name) }
@@ -122,7 +126,7 @@ private fun ProxyDelay(delay: Int?, showLightning: Boolean = false, failed: Bool
     Surface(color = tint.copy(alpha = .18f), shape = RoundedCornerShape(20.dp)) {
         Row(Modifier.defaultMinSize(minWidth = if (showLightning) 64.dp else 52.dp, minHeight = 24.dp).padding(horizontal = 8.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally)) {
             if (showLightning && delay != null && delay > 0) Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_bolt), contentDescription = null, modifier = Modifier.size(14.dp), tint = tint)
-            Text(if (failed) "Failed" else if (delay != null && delay > 0) "$delay ms" else "—", color = tint, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
+            Text(if (failed) stringResource(R.string.ui_failed) else if (delay != null && delay > 0) "$delay ms" else "—", color = tint, style = MaterialTheme.typography.labelMedium, textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1, softWrap = false)
         }
     }
 }

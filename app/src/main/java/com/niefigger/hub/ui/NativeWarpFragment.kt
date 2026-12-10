@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui
 
+import androidx.compose.ui.res.stringResource
+
 import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
 import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
 import com.niefigger.hub.util.documents.writeGeneratedConfiguration
@@ -58,7 +60,7 @@ open class NativeWarpFragment : ToolbarFragment() {
                             resolver.writeGeneratedConfiguration(destination, output.text)
                         }.isSuccess
                     }
-                    Toast.makeText(context, if (ok) "Configuration saved" else "Unable to save configuration",
+                    Toast.makeText(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration),
                         Toast.LENGTH_SHORT).show()
                 } finally {
                     model.saving = false
@@ -74,7 +76,7 @@ open class NativeWarpFragment : ToolbarFragment() {
             save.launch(output.fileName)
         } catch (_: Exception) {
             model.pendingOutput = null
-            Toast.makeText(requireContext(), "Unable to open save dialog", Toast.LENGTH_SHORT).show()
+            Toast.makeText(requireContext(), requireContext().getString(R.string.ui_unable_to_open_save_dialog), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -108,7 +110,7 @@ open class NativeWarpFragment : ToolbarFragment() {
         lifecycleScope.launch {
             val count = importGeneratedWireGuard(name, text)
             Toast.makeText(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
-                else "Unable to import configuration", Toast.LENGTH_LONG).show()
+                else requireContext().getString(R.string.ui_unable_to_import_configuration), Toast.LENGTH_LONG).show()
         }
     }
 }
@@ -136,21 +138,21 @@ private fun WarpEditActionBar(model: WarpViewModel, state: WarpViewModel.State) 
                     enabled = !state.busy,
                     modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Filled.Refresh, contentDescription = "Reset account",
+                    Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.ui_reset_account),
                         tint = if (state.busy) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         else MaterialTheme.colorScheme.error)
                 }
                 if (state.busy) {
                     OutlinedButton(onClick = model::cancel,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.ui_cancel))
                     }
                 } else {
                     Button(onClick = {
                         focusManager.clearFocus()
                         model.generate()
                     }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
-                        Text("Apply configuration")
+                        Text(stringResource(R.string.ui_apply_configuration))
                     }
                 }
             }
