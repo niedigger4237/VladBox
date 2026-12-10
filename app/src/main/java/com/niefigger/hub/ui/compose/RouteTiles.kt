@@ -26,7 +26,7 @@ fun installRouteProfiles(host: ComposeView, profiles: List<RouteProfileTile>, cr
         HubTheme {
             val colors = MaterialTheme.colorScheme
             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(onClick = create, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text("+ New profile") }
+                Button(onClick = create, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) { Text(stringResource(R.string.editor_new_profile)) }
                 profiles.forEach { profile ->
                     key(profile.id) {
                         var menu by remember { mutableStateOf(false) }
@@ -42,14 +42,14 @@ fun installRouteProfiles(host: ComposeView, profiles: List<RouteProfileTile>, cr
                                     Spacer(Modifier.width(12.dp))
                                     Column(Modifier.weight(1f)) {
                                         Text(profile.name, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                                        if (profile.active) Text("✓ Active", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+                                        if (profile.active) Text(stringResource(R.string.editor_active), color = colors.primary, style = MaterialTheme.typography.labelMedium)
                                     }
                                     Box {
                                         IconButton(onClick = { menu = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More") }
                                         DropdownMenu(menu, { menu = false }) {
-                                            DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; rename(profile.id) })
-                                            DropdownMenuItem(text = { Text("Duplicate") }, onClick = { menu = false; duplicate(profile.id) })
-                                            if (profile.id != "default" && !profile.active) DropdownMenuItem(text = { Text("Delete", color = colors.error) }, onClick = { menu = false; delete(profile.id) })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.editor_rename)) }, onClick = { menu = false; rename(profile.id) })
+                                            DropdownMenuItem(text = { Text(stringResource(R.string.editor_duplicate)) }, onClick = { menu = false; duplicate(profile.id) })
+                                            if (profile.id != "default" && !profile.active) DropdownMenuItem(text = { Text(stringResource(R.string.editor_delete), color = colors.error) }, onClick = { menu = false; delete(profile.id) })
                                         }
                                     }
                                 }
@@ -62,13 +62,13 @@ fun installRouteProfiles(host: ComposeView, profiles: List<RouteProfileTile>, cr
                                     }
                                     Surface(Modifier.weight(1f), shape = RoundedCornerShape(14.dp), color = colors.surface.copy(alpha = .75f)) {
                                         Column(Modifier.padding(12.dp)) {
-                                            Text("Rules", style = MaterialTheme.typography.labelSmall)
+                                            Text(stringResource(R.string.editor_rules), style = MaterialTheme.typography.labelSmall)
                                             Text(profile.count.toString(), fontWeight = FontWeight.Medium)
                                         }
                                     }
                                 }
-                                if (profile.active) Button(onClick = edit, modifier = Modifier.fillMaxWidth()) { Text("Edit rules") }
-                                else OutlinedButton(onClick = { select(profile.id) }, modifier = Modifier.fillMaxWidth()) { Text("Select") }
+                                if (profile.active) Button(onClick = edit, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_edit_rules)) }
+                                else OutlinedButton(onClick = { select(profile.id) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_select)) }
                             }
                         }
                     }

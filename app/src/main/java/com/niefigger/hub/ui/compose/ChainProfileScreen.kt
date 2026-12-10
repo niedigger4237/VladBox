@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import android.text.format.Formatter
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
@@ -111,8 +115,8 @@ fun ChainProfileScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = "Chain", onNavigation = onClose, onBack = onClose, extraActions = {
-            TextButton(onClick = onSave, enabled = valid) { Text("Save") }
+        HubTopAppBar(title = stringResource(R.string.editor_chain), onNavigation = onClose, onBack = onClose, extraActions = {
+            TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             var expanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expanded = true }, enabled = draggedKey == null) { Text("⋮") }
@@ -126,13 +130,13 @@ fun ChainProfileScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "chain-header") {
-                SimpleField("Profile name", name) { name = it; DataStore.profileName = it }
+                SimpleField(stringResource(R.string.editor_profile_name), name) { name = it; DataStore.profileName = it }
                 if (missingIds.isNotEmpty()) {
                     Text("Missing profiles: ${missingIds.joinToString()}", color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = onDiscardMissing) { Text("Remove missing references") }
+                    TextButton(onClick = onDiscardMissing) { Text(stringResource(R.string.editor_remove_missing_references)) }
                 }
-                Text("Proxy chain", style = MaterialTheme.typography.titleLarge)
-                Text("Drag the handle to reorder, or use the arrow buttons.", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.editor_proxy_chain), style = MaterialTheme.typography.titleLarge)
+                Text(stringResource(R.string.editor_drag_the_handle_to_reorder_or_use_the_arrow_buttons), style = MaterialTheme.typography.bodySmall)
             }
             itemsIndexed(profiles, key = { _, entry -> entry.key }) { i, entry ->
                 val profile = entry.profile
@@ -197,14 +201,14 @@ fun ChainProfileScreen(
                             Row {
                                 TextButton(onClick = { onMove(i, i - 1) }, enabled = idle && i > 0) { Text("↑") }
                                 TextButton(onClick = { onMove(i, i + 1) }, enabled = idle && i < profiles.lastIndex) { Text("↓") }
-                                TextButton(onClick = { onPick(i) }, enabled = idle) { Text("Replace") }
+                                TextButton(onClick = { onPick(i) }, enabled = idle) { Text(stringResource(R.string.editor_replace)) }
                                 TextButton(onClick = {
                                     onRemove(i)
                                     scope.launch {
                                         if (snackbar.showSnackbar("Profile removed", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
                                             onRestore(i, entry)
                                     }
-                                }, enabled = idle) { Text("Remove") }
+                                }, enabled = idle) { Text(stringResource(R.string.editor_remove)) }
                             }
                         }
                     }
@@ -214,9 +218,9 @@ fun ChainProfileScreen(
             item(key = "chain-footer") {
                 if (!loaded) CircularProgressIndicator()
                 else {
-                    FilledTonalButton(onClick = { onPick(-1) }, enabled = draggedKey == null, modifier = Modifier.fillMaxWidth()) { Text("+ Add profile") }
-                    if (profiles.isEmpty()) Text("Add at least one profile to the chain.")
-                    Button(onClick = onSave, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Save chain") }
+                    FilledTonalButton(onClick = { onPick(-1) }, enabled = draggedKey == null, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_add_profile)) }
+                    if (profiles.isEmpty()) Text(stringResource(R.string.editor_add_at_least_one_profile_to_the_chain))
+                    Button(onClick = onSave, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_save_chain)) }
                 }
             }
         }

@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -47,8 +51,8 @@ internal fun CustomConfigProfileScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = "Custom Config",onNavigation = onClose,onBack = onClose,extraActions = {
-            TextButton(onClick = onSave,enabled = error == null) { Text("Save") }
+        HubTopAppBar(title = stringResource(R.string.editor_custom_config),onNavigation = onClose,onBack = onClose,extraActions = {
+            TextButton(onClick = onSave,enabled = error == null) { Text(stringResource(R.string.editor_save)) }
             var expanded by remember { mutableStateOf(false) }
             Box {
                 IconButton(onClick = { expanded = true }) { Text("⋮") }
@@ -56,23 +60,23 @@ internal fun CustomConfigProfileScreen(
             }
         })
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SimpleField("Profile name",name) { value -> onEdit { rename(value) } }
+            SimpleField(stringResource(R.string.editor_profile_name),name) { value -> onEdit { rename(value) } }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = !outbound,onClick = { onEdit { setOutbound(false) } },label = { Text("Full config") })
-                FilterChip(selected = outbound,onClick = { onEdit { setOutbound(true) } },label = { Text("Outbound only") })
+                FilterChip(selected = !outbound,onClick = { onEdit { setOutbound(false) } },label = { Text(stringResource(R.string.editor_full_config)) })
+                FilterChip(selected = outbound,onClick = { onEdit { setOutbound(true) } },label = { Text(stringResource(R.string.editor_outbound_only)) })
             }
             Text(if (outbound) "Single sing-box outbound object." else "Complete sing-box configuration.",style = MaterialTheme.typography.bodySmall)
             Row {
-                TextButton(onClick = { onEdit { undo() } },enabled = state.canUndo) { Text("Undo") }
-                TextButton(onClick = { onEdit { redo() } },enabled = state.canRedo) { Text("Redo") }
-                TextButton(onClick = { parsed.getOrNull()?.let { value -> onEdit { updateJson(value.toString(2)) } } },enabled = parsed.isSuccess) { Text("Format") }
+                TextButton(onClick = { onEdit { undo() } },enabled = state.canUndo) { Text(stringResource(R.string.editor_undo)) }
+                TextButton(onClick = { onEdit { redo() } },enabled = state.canRedo) { Text(stringResource(R.string.editor_redo)) }
+                TextButton(onClick = { parsed.getOrNull()?.let { value -> onEdit { updateJson(value.toString(2)) } } },enabled = parsed.isSuccess) { Text(stringResource(R.string.editor_format)) }
             }
             Card(Modifier.fillMaxWidth()) {
                 BasicTextField(value = json,onValueChange = { value -> onEdit { updateJson(value) } },modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp).padding(12.dp),textStyle = TextStyle(color = colors.onSurface,fontFamily = FontFamily.Monospace,fontSize = 13.sp),cursorBrush = SolidColor(colors.primary),visualTransformation = highlight,keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))
             }
             Text(error ?: "JSON object valid. Runtime compatibility is not checked.",color = if (error != null) colors.error else colors.primary,style = MaterialTheme.typography.bodySmall)
             Text("${json.lines().size} lines · ${json.length} characters",style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onSave,enabled = error == null,modifier = Modifier.fillMaxWidth()) { Text("Save profile") }
+            Button(onClick = onSave,enabled = error == null,modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_save_profile)) }
         }
     }
 }

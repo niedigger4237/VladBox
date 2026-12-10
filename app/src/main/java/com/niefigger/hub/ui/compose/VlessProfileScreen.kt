@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -52,7 +56,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
     Column(Modifier.fillMaxSize()) {
     HubTopAppBar(title = section.ifEmpty { if (isHttp && security == "tls") "HTTPS" else protocol }, onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
         var expanded by remember { mutableStateOf(false) }
-        TextButton(onClick = onSave, enabled = valid) { Text("Save") }
+        TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
         Box {
             IconButton(onClick = { expanded = true }) { Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_baseline_more_vert_24), "More options") }
             DropdownMenu(expanded, { expanded = false }) { menuItems.forEach { (label, action) -> DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; action() }) } }
@@ -72,61 +76,61 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
             }
         }
         if (section == "General") item {
-            ProfileSection("General") {
-                ProfileText("Profile name", "name", read("name"), ::write)
-                ProfileText("Server address", "serverAddress", read("serverAddress"), ::write)
-                ProfileText("Server port", "serverPort", read("serverPort"), ::write)
+            ProfileSection(stringResource(R.string.editor_general)) {
+                ProfileText(stringResource(R.string.editor_profile_name), "name", read("name"), ::write)
+                ProfileText(stringResource(R.string.editor_server_address), "serverAddress", read("serverAddress"), ::write)
+                ProfileText(stringResource(R.string.editor_server_port), "serverPort", read("serverPort"), ::write)
                 if (isHttp) {
-                    ProfileText("Username", "username", read("username"), ::write)
-                    ProfileText("Password", "password", read("password"), ::write, secret = true)
-                    ProfileText("HTTP path", "httpPath", read("httpPath"), ::write)
-                    ProfileText("HTTP headers (JSON)", "httpHeaders", read("httpHeaders"), ::write)
+                    ProfileText(stringResource(R.string.editor_username), "username", read("username"), ::write)
+                    ProfileText(stringResource(R.string.editor_password), "password", read("password"), ::write, secret = true)
+                    ProfileText(stringResource(R.string.editor_http_path), "httpPath", read("httpPath"), ::write)
+                    ProfileText(stringResource(R.string.editor_http_headers_json), "httpHeaders", read("httpHeaders"), ::write)
                 } else ProfileText(if (isTrojan) "Password" else "UUID", "uuid", read("uuid"), ::write, secret = isTrojan)
                 if (isVless) {
-                    Text("Flow")
+                    Text(stringResource(R.string.editor_flow))
                     ProfileChoices(listOf("" to "None", "xtls-rprx-vision" to "Vision"), read("encryption")) { write("encryption", it) }
-                    ProfileText("Encryption", "vlessEncryption", read("vlessEncryption"), ::write)
+                    ProfileText(stringResource(R.string.editor_encryption), "vlessEncryption", read("vlessEncryption"), ::write)
                 }
                 if (isVmess) {
                     ProfileText("Alter ID", "alterId", read("alterId"), ::write)
-                    Text("Encryption")
+                    Text(stringResource(R.string.editor_encryption))
                     ProfileChoices(listOf("auto","none","zero","aes-128-cfb","aes-128-gcm","chacha20-poly1305").map { it to it }, read("encryption")) { write("encryption",it) }
                     ProfileSwitch("Global padding",store.getBoolean("globalPadding",false)) { toggle("globalPadding",it) }
                     ProfileSwitch("Authenticated length",store.getBoolean("authenticatedLength",false)) { toggle("authenticatedLength",it) }
                 }
                 if (!isTrojan && !isHttp) {
-                    Text("Packet encoding")
+                    Text(stringResource(R.string.editor_packet_encoding))
                     ProfileChoices(listOf("0" to "None","1" to "Packet address","2" to "XUDP"), read("packetEncoding")) { write("packetEncoding",it) }
                 }
             }
         }
         if (section == "Transport") item {
-            ProfileSection("Transport") {
+            ProfileSection(stringResource(R.string.editor_transport)) {
                 ProfileChoices(listOf("tcp" to "TCP", "ws" to "WebSocket", "grpc" to "gRPC", "xhttp" to "XHTTP", "http" to "HTTP", "httpupgrade" to "HTTP Upgrade", "kcp" to "mKCP", "quic" to "QUIC"), transport) { write("type", it) }
                 if (transport in listOf("ws","http","httpupgrade","xhttp")) {
-                    ProfileText("Host", "host", read("host"), ::write)
-                    ProfileText("Path", "path", read("path"), ::write)
+                    ProfileText(stringResource(R.string.editor_host), "host", read("host"), ::write)
+                    ProfileText(stringResource(R.string.editor_path), "path", read("path"), ::write)
                 }
                 if (transport == "xhttp") {
                     ProfileChoices(listOf("auto","packet-up","stream-up","stream-one").map { it to it }, read("xhttpMode").ifBlank { "auto" }) { write("xhttpMode", it) }
                     XhttpComposeFields(read("xhttpExtra"), read("xhttpMode"), reality) { write("xhttpExtra", it) }
                 }
                 if (transport == "grpc") {
-                    ProfileText("Service name", "path", read("path"), ::write)
-                    ProfileText("Idle timeout (seconds)", "grpcIdleTimeout", read("grpcIdleTimeout"), ::write)
-                    ProfileText("Ping timeout (seconds)", "grpcPingTimeout", read("grpcPingTimeout"), ::write)
+                    ProfileText(stringResource(R.string.editor_service_name), "path", read("path"), ::write)
+                    ProfileText(stringResource(R.string.editor_idle_timeout_seconds), "grpcIdleTimeout", read("grpcIdleTimeout"), ::write)
+                    ProfileText(stringResource(R.string.editor_ping_timeout_seconds), "grpcPingTimeout", read("grpcPingTimeout"), ::write)
                     ProfileSwitch("Permit without stream",store.getBoolean("grpcPermitWithoutStream",false)) { toggle("grpcPermitWithoutStream",it) }
                 }
                 if (transport == "ws") {
-                    ProfileText("Max early data", "wsMaxEarlyData", read("wsMaxEarlyData"), ::write)
-                    ProfileText("Early data header", "earlyDataHeaderName", read("earlyDataHeaderName"), ::write)
+                    ProfileText(stringResource(R.string.editor_max_early_data), "wsMaxEarlyData", read("wsMaxEarlyData"), ::write)
+                    ProfileText(stringResource(R.string.editor_early_data_header), "earlyDataHeaderName", read("earlyDataHeaderName"), ::write)
                 }
                 if (transport == "http") {
-                    ProfileText("HTTP method", "httpMethod", read("httpMethod"), ::write)
-                    ProfileText("Idle timeout (e.g. 30s)", "httpIdleTimeout", read("httpIdleTimeout"), ::write)
-                    ProfileText("Ping timeout (e.g. 15s)", "httpPingTimeout", read("httpPingTimeout"), ::write)
+                    ProfileText(stringResource(R.string.editor_http_method), "httpMethod", read("httpMethod"), ::write)
+                    ProfileText(stringResource(R.string.editor_idle_timeout_e_g_30s), "httpIdleTimeout", read("httpIdleTimeout"), ::write)
+                    ProfileText(stringResource(R.string.editor_ping_timeout_e_g_15s), "httpPingTimeout", read("httpPingTimeout"), ::write)
                 }
-                if (transport in listOf("http","ws","httpupgrade")) ProfileText("Headers", "transportHeaders", read("transportHeaders"), ::write)
+                if (transport in listOf("http","ws","httpupgrade")) ProfileText(stringResource(R.string.editor_headers), "transportHeaders", read("transportHeaders"), ::write)
                 if (transport == "kcp") {
                     listOf("kcpMtu" to "MTU","kcpTti" to "TTI (ms)","kcpUp" to "Uplink capacity","kcpDown" to "Downlink capacity","kcpRead" to "Read buffer size","kcpWrite" to "Write buffer size","kcpHeader" to "Header type","kcpSeed" to "Seed").forEach { (key,label) -> ProfileText(label,key,read(key),::write) }
                     ProfileSwitch("Congestion control", store.getBoolean("kcpCongestion", false)) { toggle("kcpCongestion", it) }
@@ -135,7 +139,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
         }
         if (section == "Security") {
             item {
-                ProfileSection("Security") {
+                ProfileSection(stringResource(R.string.editor_security)) {
                     ProfileChoices(listOf("none" to "None", "tls" to "TLS", "reality" to "Reality"), if (reality) "reality" else security) {
                         reality = it == "reality"
                         write("security", if (reality) "tls" else it)
@@ -143,7 +147,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                         else { toggle("tlsDisableSni",false); write("tlsSpoof",""); write("tlsSpoofMethod","") }
                     }
                     if ("tls" in security) {
-                        ProfileText("Server name (SNI)", "sni", read("sni"), ::write)
+                        ProfileText(stringResource(R.string.editor_server_name_sni), "sni", read("sni"), ::write)
                         ProfileText("ALPN", "alpn", read("alpn"), ::write)
                         UtlsFingerprintPicker("uTLS fingerprint", read("utlsFingerprint")) { write("utlsFingerprint", it) }
                         if (!reality) {
@@ -156,35 +160,35 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
             if ("tls" in security) {
                 if (reality) item {
                     ProfileSection("Reality") {
-                        ProfileText("Public key","realityPubKey",read("realityPubKey"),::write)
-                        ProfileText("Short ID","realityShortId",read("realityShortId"),::write)
-                        ProfileText("ML-DSA-65 verification key (optional)", "realityMldsa65Verify", read("realityMldsa65Verify"), ::write)
-                        if (!isValidRealityMldsa65(read("realityMldsa65Verify"))) Text("Invalid ML-DSA-65 public key", color = MaterialTheme.colorScheme.error)
+                        ProfileText(stringResource(R.string.editor_public_key),"realityPubKey",read("realityPubKey"),::write)
+                        ProfileText(stringResource(R.string.editor_short_id),"realityShortId",read("realityShortId"),::write)
+                        ProfileText(stringResource(R.string.editor_ml_dsa_65_verification_key_optional), "realityMldsa65Verify", read("realityMldsa65Verify"), ::write)
+                        if (!isValidRealityMldsa65(read("realityMldsa65Verify"))) Text(stringResource(R.string.editor_invalid_ml_dsa_65_public_key), color = MaterialTheme.colorScheme.error)
                         Text("X25519MLKEM768")
                         ProfileChoices(listOf("auto" to "Automatic", "enabled" to "Enabled", "disabled" to "Disabled"), read("realityHybridMode").ifBlank { "auto" }) { write("realityHybridMode", it) }
-                        Text("Automatic follows the TLS fingerprint. Enabled requires a hybrid key share in ClientHello. Disabled removes the hybrid group.", style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.editor_automatic_follows_the_tls_fingerprint_enabled_requires_a_hybrid_key_share_in_clienthello_disabled_removes_the_hybrid_group), style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 item {
-                    ProfileSection("TLS parameters") {
+                    ProfileSection(stringResource(R.string.editor_tls_parameters)) {
                         for ((key,label) in listOf("tlsMinVersion" to "Minimum TLS version","tlsMaxVersion" to "Maximum TLS version")) {
                             Text(label)
                             ProfileChoices(listOf("" to "Default","1.0" to "1.0","1.1" to "1.1","1.2" to "1.2","1.3" to "1.3"),read(key)) { write(key,it) }
                         }
-                        ProfileText("Cipher suites","tlsCipherSuites",read("tlsCipherSuites"),::write)
-                        ProfileText("Curve preferences","tlsCurves",read("tlsCurves"),::write)
-                        ProfileText("Handshake timeout","tlsHandshakeTimeout",read("tlsHandshakeTimeout"),::write)
-                        Text("TLS engine")
+                        ProfileText(stringResource(R.string.editor_cipher_suites),"tlsCipherSuites",read("tlsCipherSuites"),::write)
+                        ProfileText(stringResource(R.string.editor_curve_preferences),"tlsCurves",read("tlsCurves"),::write)
+                        ProfileText(stringResource(R.string.editor_handshake_timeout),"tlsHandshakeTimeout",read("tlsHandshakeTimeout"),::write)
+                        Text(stringResource(R.string.editor_tls_engine))
                         ProfileChoices(listOf("" to "Default","go" to "Go"),read("tlsEngine")) { write("tlsEngine",it) }
                     }
                 }
                 item {
-                    ProfileSection("Certificates and mTLS") {
+                    ProfileSection(stringResource(R.string.editor_certificates_and_mtls)) {
                         for ((key,label) in listOf("certificates" to "CA certificate (PEM)","tlsCertificatePath" to "CA certificate path","tlsPubKeySha256" to "Public key SHA-256 pin","tlsClientCertificate" to "Client certificate (PEM)","tlsClientCertificatePath" to "Client certificate path","tlsClientKey" to "Client private key (PEM)","tlsClientKeyPath" to "Client private key path")) ProfileText(label,key,read(key),::write)
                     }
                 }
                 item {
-                    ProfileSection("Encrypted Client Hello (ECH)") {
+                    ProfileSection(stringResource(R.string.editor_encrypted_client_hello_ech)) {
                         ProfileSwitch("Enable ECH",store.getBoolean("enableECH",false)) { toggle("enableECH",it) }
                         if (store.getBoolean("enableECH",false)) {
                             for ((key,label) in listOf("echConfig" to "ECH configuration","echConfigPath" to "ECH configuration path","echQueryName" to "ECH query server name")) ProfileText(label,key,read(key),::write)
@@ -192,14 +196,14 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                     }
                 }
                 item {
-                    ProfileSection("Fragmentation and advanced TLS") {
+                    ProfileSection(stringResource(R.string.editor_fragmentation_and_advanced_tls)) {
                         ProfileSwitch("TLS fragmentation",store.getBoolean("tlsFragment",false)) { toggle("tlsFragment",it) }
-                        if (store.getBoolean("tlsFragment",false)) ProfileText("Fragment fallback delay","tlsFragmentFallbackDelay",read("tlsFragmentFallbackDelay"),::write)
+                        if (store.getBoolean("tlsFragment",false)) ProfileText(stringResource(R.string.editor_fragment_fallback_delay),"tlsFragmentFallbackDelay",read("tlsFragmentFallbackDelay"),::write)
                         ProfileSwitch("TLS record fragmentation",store.getBoolean("tlsRecordFragment",false)) { toggle("tlsRecordFragment",it) }
                         if (!reality) {
-                            ProfileText("Spoof server name","tlsSpoof",read("tlsSpoof"),::write)
+                            ProfileText(stringResource(R.string.editor_spoof_server_name),"tlsSpoof",read("tlsSpoof"),::write)
                             if (read("tlsSpoof").isNotBlank()) {
-                                Text("Spoof method")
+                                Text(stringResource(R.string.editor_spoof_method))
                                 ProfileChoices(listOf("" to "Default","wrong-sequence" to "Wrong sequence","wrong-checksum" to "Wrong checksum","wrong-ack" to "Wrong ACK","wrong-md5" to "Wrong MD5","wrong-timestamp" to "Wrong timestamp"),read("tlsSpoofMethod")) { write("tlsSpoofMethod",it) }
                             }
                         }
@@ -211,10 +215,10 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
         }
         if (section == "Multiplex") {
             item {
-                ProfileSection("Multiplex") {
+                ProfileSection(stringResource(R.string.editor_multiplex)) {
                     ProfileSwitch("Enable multiplex", mux) { toggle("enableMux",it) }
                     if (mux) {
-                        Text("Protocol")
+                        Text(stringResource(R.string.editor_protocol))
                         ProfileChoices(listOf("0" to "h2mux","1" to "smux","2" to "yamux","3" to "rmux (experimental)"), read("muxType")) { write("muxType",it) }
                         ProfileSwitch("Padding",store.getBoolean("muxPadding",false)) { toggle("muxPadding",it) }
                     }
@@ -222,16 +226,16 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
             }
             if (mux) {
                 item {
-                    ProfileSection("Connection limits") {
-                        if (!muxValid) Text("Check connection limits and Brutal bandwidth.",color = MaterialTheme.colorScheme.error)
+                    ProfileSection(stringResource(R.string.editor_connection_limits)) {
+                        if (!muxValid) Text(stringResource(R.string.editor_check_connection_limits_and_brutal_bandwidth),color = MaterialTheme.colorScheme.error)
                         val connectionMode = (read("muxMaxConnections").toIntOrNull() ?: 0) > 0 || (read("muxMinStreams").toIntOrNull() ?: 0) > 0
-                        Text("Maximum streams and connection limits are alternative settings.",style = MaterialTheme.typography.bodySmall)
-                        if (!connectionMode) ProfileText("Maximum streams","muxConcurrency",read("muxConcurrency"),::write)
-                        ProfileText("Maximum connections","muxMaxConnections",read("muxMaxConnections")) { key,value ->
+                        Text(stringResource(R.string.editor_maximum_streams_and_connection_limits_are_alternative_settings),style = MaterialTheme.typography.bodySmall)
+                        if (!connectionMode) ProfileText(stringResource(R.string.editor_maximum_streams),"muxConcurrency",read("muxConcurrency"),::write)
+                        ProfileText(stringResource(R.string.editor_maximum_connections),"muxMaxConnections",read("muxMaxConnections")) { key,value ->
                             write(key,value)
                             if ((value.toIntOrNull() ?: 0) > 0) write("muxConcurrency","0")
                         }
-                        ProfileText("Minimum streams","muxMinStreams",read("muxMinStreams")) { key,value ->
+                        ProfileText(stringResource(R.string.editor_minimum_streams),"muxMinStreams",read("muxMinStreams")) { key,value ->
                             write(key,value)
                             if ((value.toIntOrNull() ?: 0) > 0) write("muxConcurrency","0")
                         }
@@ -242,19 +246,19 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                         val brutal = store.getBoolean("muxBrutal",false)
                         ProfileSwitch("Enable TCP Brutal",brutal) { toggle("muxBrutal",it) }
                         if (brutal) {
-                            ProfileText("Upload bandwidth (Mbps)","muxBrutalUp",read("muxBrutalUp"),::write)
-                            ProfileText("Download bandwidth (Mbps)","muxBrutalDown",read("muxBrutalDown"),::write)
+                            ProfileText(stringResource(R.string.editor_upload_bandwidth_mbps),"muxBrutalUp",read("muxBrutalUp"),::write)
+                            ProfileText(stringResource(R.string.editor_download_bandwidth_mbps),"muxBrutalDown",read("muxBrutalDown"),::write)
                         }
                     }
                 }
             }
         }
         if (section == "Advanced") {
-            if (!isHttp) item { ProfileSection("Network") { ProfileChoices(listOf("" to "TCP + UDP","tcp" to "TCP","udp" to "UDP"), read("vlessNetwork")) { write("vlessNetwork",it) } } }
+            if (!isHttp) item { ProfileSection(stringResource(R.string.editor_network)) { ProfileChoices(listOf("" to "TCP + UDP","tcp" to "TCP","udp" to "UDP"), read("vlessNetwork")) { write("vlessNetwork",it) } } }
             item { ProfileSection("Dialer settings") { VlessDialer(read("outboundDialer")) { write("outboundDialer",it) } } }
         }
         if (!tlsValid) item { Text("Check TLS version range, certificate sources and client certificate/key pair.", color = MaterialTheme.colorScheme.error) }
-        if (section.isEmpty()) item { Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = valid) { Text("Save profile") } }
+        if (section.isEmpty()) item { Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = valid) { Text(stringResource(R.string.editor_save_profile)) } }
     }
     }
 }
@@ -426,7 +430,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
         change(copy.toString())
     }
     if (json == null) {
-        Text("Invalid dialer JSON. Correct the JSON below.",color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.editor_invalid_dialer_json_correct_the_json_below),color = MaterialTheme.colorScheme.error)
     } else {
         val fields = linkedMapOf(
             "bind_interface" to "Bind interface",
@@ -456,7 +460,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                 update(key,it.takeIf { v -> v.isNotBlank() }?.toBooleanStrict())
             }
         }
-        Text("Network strategy")
+        Text(stringResource(R.string.editor_network_strategy))
         ProfileChoices(listOf("" to "Unset","default" to "Default","fallback" to "Fallback","hybrid" to "Hybrid"),json.optString("network_strategy")) { update("network_strategy",it.takeIf { v -> v.isNotBlank() }) }
         for ((key,label) in listOf("network_type" to "Network types","fallback_network_type" to "Fallback network types")) {
             val values = json.optJSONArray(key)
@@ -471,7 +475,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
         }
     }
     TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide extra JSON" else "Show extra JSON") }
-    if (advanced || json == null) ProfileText("Dialer extra JSON","outboundDialer",raw) { _, value -> change(value) }
+    if (advanced || json == null) ProfileText(stringResource(R.string.editor_dialer_extra_json),"outboundDialer",raw) { _, value -> change(value) }
 }
 
 @Composable

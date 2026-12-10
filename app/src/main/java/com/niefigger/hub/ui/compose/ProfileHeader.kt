@@ -51,7 +51,7 @@ fun installProfileHeader(fragment: ConfigurationFragment, root: View) {
                     IconButton(onClick = { activity.openDashboard() }) {
                         Icon(
                             painterResource(if (connected) R.drawable.ic_dashboard_connected else R.drawable.ic_dashboard_idle),
-                            contentDescription = "Dashboard",
+                            contentDescription = stringResource(R.string.editor_dashboard),
                             tint = if (connected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }

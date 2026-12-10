@@ -1,5 +1,9 @@
 package com.niefigger.hub.ui.compose
 
+import com.niefigger.hub.R
+
+import androidx.compose.ui.res.stringResource
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -74,7 +78,7 @@ internal fun WireGuardProfileScreen(
             onBack = { if (section.isNotEmpty()) section = "" else onClose() },
             extraActions = {
                 var expanded by remember { mutableStateOf(false) }
-                TextButton(onClick = onSave, enabled = error == null) { Text("Save") }
+                TextButton(onClick = onSave, enabled = error == null) { Text(stringResource(R.string.editor_save)) }
                 Box {
                     IconButton(onClick = { expanded = true }) {
                         Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_baseline_more_vert_24), "More options")
@@ -105,20 +109,20 @@ internal fun WireGuardProfileScreen(
         }
         if (section == "General") item {
             WgCard("General") {
-                WgText("Profile name",read("name")) { write("name",it) }
-                WgChoice("Protocol",if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
+                WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
+                WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
                     toggle("awgEnabled",it == "awg")
                 }
             }
         }
         if (section == "Interface") item {
             WgCard("Interface") {
-                WgText("Local address",read("localAddress")) { write("localAddress",it) }
-                WgText("Private key",read("privateKey"),true) { write("privateKey",it) }
-                WgToggle("System interface",checked("system")) { toggle("system",it) }
-                if (!awg && checked("system")) WgText("Interface name",read("wgInterfaceName")) { write("wgInterfaceName",it) }
-                WgText("Listen port",read("wgListenPort")) { write("wgListenPort",it) }
-                WgToggle("Automatic MTU", autoMtu) { enabled ->
+                WgText(stringResource(R.string.editor_local_address),read("localAddress")) { write("localAddress",it) }
+                WgText(stringResource(R.string.editor_private_key),read("privateKey"),true) { write("privateKey",it) }
+                WgToggle(stringResource(R.string.editor_system_interface),checked("system")) { toggle("system",it) }
+                if (!awg && checked("system")) WgText(stringResource(R.string.editor_interface_name),read("wgInterfaceName")) { write("wgInterfaceName",it) }
+                WgText(stringResource(R.string.editor_listen_port),read("wgListenPort")) { write("wgListenPort",it) }
+                WgToggle(stringResource(R.string.editor_automatic_mtu), autoMtu) { enabled ->
                     write("mtu", if (enabled) "0" else estimatedMtu.toString())
                 }
                 if (autoMtu) {
@@ -126,39 +130,39 @@ internal fun WireGuardProfileScreen(
                         value = estimatedMtu.toString(), onValueChange = {},
                         modifier = Modifier.fillMaxWidth(), readOnly = true,
                         label = { Text("MTU") },
-                        supportingText = { Text("Calculated from protocol settings, not measured network MTU.") }
+                        supportingText = { Text(stringResource(R.string.editor_calculated_from_protocol_settings_not_measured_network_mtu)) }
                     )
                 } else {
                     WgText("MTU",read("mtu")) { write("mtu",it) }
                 }
                 if (autoMtu && awg && s4 > 128) {
-                    Text("S4 exceeds the automatic MTU padding budget. Fragmentation may occur even at MTU 1280.",
+                    Text(stringResource(R.string.editor_s4_exceeds_the_automatic_mtu_padding_budget_fragmentation_may_occur_even_at_mtu_1280),
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                WgText("Workers",read("workers")) { write("workers",it) }
+                WgText(stringResource(R.string.editor_workers),read("workers")) { write("workers",it) }
             }
         }
         if (section == "Peers") item {
             WgCard("Peers") {
-                WgText("Endpoint address",read("serverAddress")) { write("serverAddress",it) }
-                WgText("Endpoint port",read("serverPort")) { write("serverPort",it) }
-                WgText("Public key",read("peerPublicKey")) { write("peerPublicKey",it) }
-                WgText("Pre-shared key",read("peerPreSharedKey"),true) { write("peerPreSharedKey",it) }
-                WgText("Allowed IPs",read("wgAllowedIps")) { write("wgAllowedIps",it) }
-                WgText("Persistent keepalive",read("persistentKeepalive")) { write("persistentKeepalive",it) }
+                WgText(stringResource(R.string.editor_endpoint_address),read("serverAddress")) { write("serverAddress",it) }
+                WgText(stringResource(R.string.editor_endpoint_port),read("serverPort")) { write("serverPort",it) }
+                WgText(stringResource(R.string.editor_public_key),read("peerPublicKey")) { write("peerPublicKey",it) }
+                WgText(stringResource(R.string.editor_pre_shared_key),read("peerPreSharedKey"),true) { write("peerPreSharedKey",it) }
+                WgText(stringResource(R.string.editor_allowed_ips),read("wgAllowedIps")) { write("wgAllowedIps",it) }
+                WgText(stringResource(R.string.editor_persistent_keepalive),read("persistentKeepalive")) { write("persistentKeepalive",it) }
                 if (!awg) WgText("Reserved (WireGuard / WARP)",read("reserved")) { write("reserved",it) }
                 if (!awg) WgPeers(read("wgExtraPeers")) { write("wgExtraPeers",it) }
             }
         }
         if (section == "Advanced") item {
             WgCard("UDP & NAT") {
-                WgText("UDP timeout",read("udpTimeout")) { write("udpTimeout",it) }
+                WgText(stringResource(R.string.editor_udp_timeout),read("udpTimeout")) { write("udpTimeout",it) }
                 if (!awg) {
-                WgChoice("UDP mapping",read("wgUdpMapping"),natModes) { write("wgUdpMapping",it) }
-                WgChoice("UDP filtering",read("wgUdpFiltering"),natModes) { write("wgUdpFiltering",it) }
-                WgText("UDP NAT max",read("wgUdpNatMax")) { write("wgUdpNatMax",it) }
-                WgText("Preallocated buffers per pool",read("wgBuffers")) { write("wgBuffers",it) }
-                WgToggle("Disable pauses",checked("wgDisablePauses")) { toggle("wgDisablePauses",it) }
+                WgChoice(stringResource(R.string.editor_udp_mapping),read("wgUdpMapping"),natModes) { write("wgUdpMapping",it) }
+                WgChoice(stringResource(R.string.editor_udp_filtering),read("wgUdpFiltering"),natModes) { write("wgUdpFiltering",it) }
+                WgText(stringResource(R.string.editor_udp_nat_max),read("wgUdpNatMax")) { write("wgUdpNatMax",it) }
+                WgText(stringResource(R.string.editor_preallocated_buffers_per_pool),read("wgBuffers")) { write("wgBuffers",it) }
+                WgToggle(stringResource(R.string.editor_disable_pauses),checked("wgDisablePauses")) { toggle("wgDisablePauses",it) }
                 }
             }
         }
@@ -169,8 +173,8 @@ internal fun WireGuardProfileScreen(
         }
         if (section == "Advanced") item {
             WgCard("Import / Export") {
-                FilledTonalButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text("Import .conf") }
-                OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text("Export .conf") }
+                FilledTonalButton(onClick = onImport, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_import_conf)) }
+                OutlinedButton(onClick = onExport, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_export_conf)) }
             }
         }
         if (awg) {
@@ -187,8 +191,8 @@ internal fun WireGuardProfileScreen(
                     WgCard(group) {
                         fields.forEach { (label,key) -> WgText(label,read(key),key == "awgHpk") { write(key,it) } }
                         if (section == "AWG 3.1") {
-                            WgToggle("Random trailers",checked("awgRandomTrailers")) { toggle("awgRandomTrailers",it) }
-                            WgToggle("Disable cookies",checked("awgDisableCookies")) { toggle("awgDisableCookies",it) }
+                            WgToggle(stringResource(R.string.editor_random_trailers),checked("awgRandomTrailers")) { toggle("awgRandomTrailers",it) }
+                            WgToggle(stringResource(R.string.editor_disable_cookies),checked("awgDisableCookies")) { toggle("awgDisableCookies",it) }
                         }
                     }
                 }
@@ -196,7 +200,7 @@ internal fun WireGuardProfileScreen(
         }
         if (error != null) item { Text(error,color = MaterialTheme.colorScheme.error) }
         if (section.isEmpty()) item {
-            Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = error == null) { Text("Save profile") }
+            Button(onClick = onSave, modifier = Modifier.fillMaxWidth(), enabled = error == null) { Text(stringResource(R.string.editor_save_profile)) }
         }
     }
     }
@@ -238,7 +242,7 @@ internal fun WireGuardProfileScreen(
         change(copy.toString())
     }
     if (json == null) {
-        Text("Invalid dialer JSON. Correct the JSON below.",color = MaterialTheme.colorScheme.error)
+        Text(stringResource(R.string.editor_invalid_dialer_json_correct_the_json_below),color = MaterialTheme.colorScheme.error)
     } else {
         val fields = linkedMapOf(
             "bind_interface" to "Bind interface",
@@ -267,7 +271,7 @@ internal fun WireGuardProfileScreen(
                 update(key,it.takeIf { v -> v.isNotBlank() }?.toBooleanStrict())
             }
         }
-        WgChoice("Network strategy",json.optString("network_strategy"),listOf("" to "Unset","default" to "Default","fallback" to "Fallback","hybrid" to "Hybrid")) { update("network_strategy",it.takeIf { v -> v.isNotBlank() }) }
+        WgChoice(stringResource(R.string.editor_network_strategy),json.optString("network_strategy"),listOf("" to "Unset","default" to "Default","fallback" to "Fallback","hybrid" to "Hybrid")) { update("network_strategy",it.takeIf { v -> v.isNotBlank() }) }
         for ((key,label) in listOf("network_type" to "Network types","fallback_network_type" to "Fallback network types")) {
             val values = json.optJSONArray(key)
             val selected = if (values != null) (0 until values.length()).map { values.optString(it) }.toSet() else setOf(json.optString(key)).filter { it.isNotBlank() }.toSet()
@@ -281,7 +285,7 @@ internal fun WireGuardProfileScreen(
         }
         var resolver by remember(raw) { mutableStateOf(json.opt("domain_resolver")?.toString().orEmpty()) }
         var resolverError by remember { mutableStateOf<String?>(null) }
-        WgText("Domain resolver (tag or JSON)",resolver) { resolver = it; resolverError = null }
+        WgText(stringResource(R.string.editor_domain_resolver_tag_or_json),resolver) { resolver = it; resolverError = null }
         resolverError?.let { Text(it,color = MaterialTheme.colorScheme.error) }
         OutlinedButton(onClick = {
             runCatching {
@@ -289,10 +293,10 @@ internal fun WireGuardProfileScreen(
                 val parsed = if (value.isBlank()) null else if (value.startsWith("{")) org.json.JSONObject(value).also { require(it.optString("server").isNotBlank()) { "DNS server tag is required" } } else value
                 update("domain_resolver",parsed)
             }.onSuccess { resolverError = null }.onFailure { resolverError = it.message ?: "Invalid domain resolver" }
-        },modifier = Modifier.fillMaxWidth()) { Text("Apply domain resolver") }
+        },modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_apply_domain_resolver)) }
     }
     TextButton(onClick = { advanced = !advanced }) { Text(if (advanced) "Hide extra JSON" else "Show extra JSON") }
-    if (advanced || json == null) WgText("Dialer extra JSON",raw,change = change)
+    if (advanced || json == null) WgText(stringResource(R.string.editor_dialer_extra_json),raw,change = change)
 }
 
 @Composable private fun WgPeers(raw: String, change: (String)->Unit) {
@@ -300,8 +304,8 @@ internal fun WireGuardProfileScreen(
     var editing by remember { mutableStateOf<Int?>(null) }
     var removing by remember { mutableStateOf<Int?>(null) }
     if (peers == null) {
-        Text("Invalid additional peers JSON",color = MaterialTheme.colorScheme.error)
-        WgText("Peers JSON",raw,change = change)
+        Text(stringResource(R.string.editor_invalid_additional_peers_json),color = MaterialTheme.colorScheme.error)
+        WgText(stringResource(R.string.editor_peers_json),raw,change = change)
         return
     }
     for (index in 0 until peers.length()) {
@@ -312,23 +316,23 @@ internal fun WireGuardProfileScreen(
                 Text(peer?.optString("address").orEmpty().ifBlank { "No endpoint" } + ":" + (peer?.optInt("port") ?: 0))
                 Text("Allowed IPs: " + (peer?.optJSONArray("allowed_ips")?.toString() ?: "—"),style = MaterialTheme.typography.bodySmall)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { editing = index }) { Text("Edit") }
-                    TextButton(onClick = { removing = index }) { Text("Remove",color = MaterialTheme.colorScheme.error) }
+                    TextButton(onClick = { editing = index }) { Text(stringResource(R.string.editor_edit)) }
+                    TextButton(onClick = { removing = index }) { Text(stringResource(R.string.editor_remove),color = MaterialTheme.colorScheme.error) }
                 }
             }
         }
     }
-    FilledTonalButton(onClick = { editing = peers.length() },modifier = Modifier.fillMaxWidth()) { Text("Add peer") }
+    FilledTonalButton(onClick = { editing = peers.length() },modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_add_peer)) }
     removing?.let { index ->
-        AlertDialog(onDismissRequest = { removing = null },title = { Text("Remove peer?") },
+        AlertDialog(onDismissRequest = { removing = null },title = { Text(stringResource(R.string.editor_remove_peer)) },
             text = { Text("Peer ${index + 2} will be removed from this profile.") },
             confirmButton = { TextButton(onClick = {
                 val copy = org.json.JSONArray(peers.toString())
                 copy.remove(index)
                 change(copy.toString())
                 removing = null
-            }) { Text("Remove") } },
-            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } })
+            }) { Text(stringResource(R.string.editor_remove)) } },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text(stringResource(R.string.editor_cancel)) } })
     }
     editing?.let { index ->
         val existing = peers.optJSONObject(index)
@@ -345,12 +349,12 @@ internal fun WireGuardProfileScreen(
                 title = { Text(if (existing == null) "Add peer" else "Edit peer") },
                 text = {
                     LazyColumn(Modifier.heightIn(max = 440.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { WgText("Endpoint address",address) { address = it } }
-                        item { WgText("Endpoint port",port) { port = it } }
-                        item { WgText("Public key",publicKey) { publicKey = it } }
-                        item { WgText("Pre-shared key",psk,true) { psk = it } }
-                        item { WgText("Allowed IPs",ips) { ips = it } }
-                        item { WgText("Persistent keepalive",keepalive) { keepalive = it } }
+                        item { WgText(stringResource(R.string.editor_endpoint_address),address) { address = it } }
+                        item { WgText(stringResource(R.string.editor_endpoint_port),port) { port = it } }
+                        item { WgText(stringResource(R.string.editor_public_key),publicKey) { publicKey = it } }
+                        item { WgText(stringResource(R.string.editor_pre_shared_key),psk,true) { psk = it } }
+                        item { WgText(stringResource(R.string.editor_allowed_ips),ips) { ips = it } }
+                        item { WgText(stringResource(R.string.editor_persistent_keepalive),keepalive) { keepalive = it } }
                     }
                 },
                 confirmButton = { TextButton(enabled = valid,onClick = {
@@ -362,8 +366,8 @@ internal fun WireGuardProfileScreen(
                     copy.put(index,obj)
                     change(copy.toString())
                     editing = null
-                }) { Text("Save") } },
-                dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } })
+                }) { Text(stringResource(R.string.editor_save)) } },
+                dismissButton = { TextButton(onClick = { editing = null }) { Text(stringResource(R.string.editor_cancel)) } })
         }
     }
 }

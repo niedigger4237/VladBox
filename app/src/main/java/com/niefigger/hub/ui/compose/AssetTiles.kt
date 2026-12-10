@@ -1,4 +1,6 @@
 package com.niefigger.hub.ui.compose
+
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -25,16 +27,16 @@ fun installAssetsPanel(host: ComposeView, count: StateFlow<Int>, bytes: StateFlo
             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Card(shape = RoundedCornerShape(24.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                        Text("Geodata · SRS", style = MaterialTheme.typography.titleLarge)
+                        Text(stringResource(R.string.editor_geodata_srs), style = MaterialTheme.typography.titleLarge)
                         Text("$n rule sets · ${Formatter.formatFileSize(LocalContext.current, size)}")
                         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 8.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = update, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Update all") }
-                            OutlinedButton(onClick = download, enabled = !busy, modifier = Modifier.weight(1f)) { Text("Download") }
+                            Button(onClick = update, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.editor_update_all)) }
+                            OutlinedButton(onClick = download, enabled = !busy, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.editor_download)) }
                         }
                     }
                 }
-                OutlinedTextField(q, search, Modifier.fillMaxWidth(), label = { Text("Search SRS") }, singleLine = true)
+                OutlinedTextField(q, search, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.editor_search_srs)) }, singleLine = true)
             }
         }
     }
@@ -60,14 +62,14 @@ fun installAssetTile(host: ComposeView, name: String, version: String, size: Str
                     }
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
                     else Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("✓ Installed", color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.editor_installed), color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.weight(1f))
-                        if (canUpdate) TextButton(onClick = update) { Text("Update") }
+                        if (canUpdate) TextButton(onClick = update) { Text(stringResource(R.string.editor_update)) }
                         var expanded by remember(name) { mutableStateOf(false) }
                         Box {
                             IconButton(onClick = { expanded = true }) { Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options") }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                                DropdownMenuItem(text = { Text("Assign source") }, onClick = { expanded = false; assignSource() })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.editor_assign_source)) }, onClick = { expanded = false; assignSource() })
                             }
                         }
                     }
