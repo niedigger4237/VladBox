@@ -117,6 +117,11 @@ on:
       - app/src/main/java/com/niefigger/hub/BootReceiver.kt
       - app/src/main/java/com/niefigger/hub/bg/proto/BoxInstance.kt
       - app/src/main/java/com/niefigger/hub/NieFiggerHub.kt
+      - app/src/main/java/com/niefigger/hub/generator/proton/ProtonScreen.kt
+      - app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt
+      - app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt
+      - app/src/main/java/com/niefigger/hub/config/wireguard/ProtonStructuredExporter.kt
+      - app/src/main/java/com/niefigger/hub/config/wireguard/ProtonConfExporter.kt
       - app/src/main/java/com/niefigger/hub/ui/preferences/PreferenceBindingManager.kt
       - app/src/main/java/com/niefigger/hub/util/Util.kt
       - app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt
@@ -511,6 +516,10 @@ on:
       - app/src/main/java/com/niefigger/hub/protocol/quic/QuicI1Generator.kt
       - app/src/main/java/com/niefigger/hub/generator/proton/ProtonPresets.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt
+      - app/src/main/java/com/niefigger/hub/generator/warp/WarpPresets.kt
+      - app/src/main/java/com/niefigger/hub/generator/warp/WarpScreen.kt
+      - app/src/main/java/com/niefigger/hub/generator/warp/WarpViewModel.kt
+      - app/src/test/java/com/niefigger/hub/generator/proton/ProtonConfCompatibilityTest.kt
       - app/src/main/java/com/niefigger/hub/service/traffic/DashboardTrafficHistory.kt
       - app/src/main/java/com/niefigger/hub/data/preferences/GlobalSettingsPolicy.kt
       - app/src/main/java/com/niefigger/hub/subscription/http/SubscriptionResponseMetadata.kt

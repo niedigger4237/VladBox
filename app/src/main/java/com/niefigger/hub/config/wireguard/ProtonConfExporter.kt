@@ -1,5 +1,6 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.config.wireguard
 
+import com.niefigger.hub.generator.proton.ProtonParser
 internal object ProtonConfExporter {
     enum class Format { AWG, WIRESOCK, CLASH, XRAY }
     enum class Junk { LIGHT, HEAVY, CUSTOM }

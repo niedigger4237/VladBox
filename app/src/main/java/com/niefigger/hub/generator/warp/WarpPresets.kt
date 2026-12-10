@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.WarpConfExporter
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject

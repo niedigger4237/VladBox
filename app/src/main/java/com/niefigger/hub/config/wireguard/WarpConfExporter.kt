@@ -1,5 +1,6 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.config.wireguard
 
+import com.niefigger.hub.generator.warp.WarpRegistration
 internal object WarpConfExporter {
     enum class Variant(val number: Int) { QUIC(1), DOMAIN(2), SIP(3) }
     class Output(val fileName: String, val text: String)

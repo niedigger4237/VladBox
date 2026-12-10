@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.WarpConfExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable

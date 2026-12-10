@@ -1,5 +1,6 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.config.wireguard
 
+import com.niefigger.hub.generator.warp.WarpRegistration
 import org.json.JSONArray
 import org.json.JSONObject
 

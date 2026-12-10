@@ -10,7 +10,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension
-import com.niefigger.hub.generator.warp.WarpConfExporter
+import com.niefigger.hub.config.wireguard.WarpConfExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView

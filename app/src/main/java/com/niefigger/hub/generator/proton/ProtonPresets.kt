@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.proton
 
+import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import android.content.Context
 import com.niefigger.hub.protocol.quic.QuicI1Generator
 import com.niefigger.hub.generator.warp.WarpPresets

@@ -1,8 +1,9 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.config.wireguard
 
+import com.niefigger.hub.generator.proton.ProtonParser
 import org.json.JSONObject
 import org.json.JSONArray
-import com.niefigger.hub.generator.proton.ProtonConfExporter as Conf
+import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 
 internal object ProtonStructuredExporter {
     private fun obj(vararg pairs: Pair<String, Any?>) = JSONObject().apply {

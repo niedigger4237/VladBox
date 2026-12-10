@@ -1,5 +1,7 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.config.wireguard.WarpStructuredExporter
 import android.content.Context
 import com.niefigger.hub.protocol.quic.QuicI1Generator
 

@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.proton
 
+import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -18,7 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
-import com.niefigger.hub.generator.proton.ProtonConfExporter as Conf
+import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext

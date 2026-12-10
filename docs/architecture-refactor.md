@@ -1621,3 +1621,7 @@ Architecture 48527127765, Transport 48527127376 and NF-Core 48527127430 passed a
 ### 14.23 Own profile preference binding in the UI
 
 Architecture 48527681066, Transport 48527681106 and NF-Core 48527681050 passed at `bbcd6dc6`. Move PreferenceBinding, its Type constants and PreferenceBindingManager from `proxy` to `ui/preferences`. Eight profile editors follow the new owner through explicit imports and qualified references. Field keys, coercions, save/apply callbacks and public Android activity identities match their checkpoints.
+
+### 14.24 Give generated WireGuard export formats a configuration owner
+
+Architecture 48528253925, Transport 48528254005 and NF-Core 48528254057 passed at `56398446`. Move the four internal Proton and WARP text and structured exporters to `config/wireguard`. Account registration, presets, parsing, screens and native DPI remain with their existing owners. Former same-package imports are made explicit, including the Proton compatibility fixture. Generated filenames, field values, format branches and encoder bodies are compared exactly against the source checkpoint.

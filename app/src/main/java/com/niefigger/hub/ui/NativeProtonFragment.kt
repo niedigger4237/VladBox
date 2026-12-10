@@ -27,7 +27,7 @@ import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.generator.proton.ProtonParser
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.generator.proton.ProtonScreen
-import com.niefigger.hub.generator.proton.ProtonConfExporter as Conf
+import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension

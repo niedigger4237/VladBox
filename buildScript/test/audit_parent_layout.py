@@ -10,6 +10,10 @@ MAIN = "app/src/main/java/com/niefigger/hub/"
 TEST = "app/src/test/java/com/niefigger/hub/"
 
 MOVES = {
+    MAIN + "generator/proton/ProtonConfExporter.kt": (MAIN + "config/wireguard/ProtonConfExporter.kt", ("ProtonConfExporter",)),
+    MAIN + "generator/proton/ProtonStructuredExporter.kt": (MAIN + "config/wireguard/ProtonStructuredExporter.kt", ("ProtonStructuredExporter",)),
+    MAIN + "generator/warp/WarpConfExporter.kt": (MAIN + "config/wireguard/WarpConfExporter.kt", ("WarpConfExporter",)),
+    MAIN + "generator/warp/WarpStructuredExporter.kt": (MAIN + "config/wireguard/WarpStructuredExporter.kt", ("WarpStructuredExporter",)),
     MAIN + "proxy/PreferenceBinding.kt": (
         MAIN + "ui/preferences/PreferenceBinding.kt", ("PreferenceBinding", "Type"),
     ),
@@ -168,6 +172,23 @@ MOVES = {
     TEST + "database/RoutingRulePersistenceTest.kt": (TEST + "data/route/RoutingRulePersistenceTest.kt", ("RoutingRulePersistenceTest",)),
 }
 IMPLICIT_CALLERS = {
+    MAIN + "generator/proton/ProtonConfExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
+    MAIN + "generator/proton/ProtonStructuredExporter.kt": ("com.niefigger.hub.generator.proton.ProtonParser",),
+    MAIN + "generator/warp/WarpConfExporter.kt": ("com.niefigger.hub.generator.warp.WarpRegistration",),
+    MAIN + "generator/warp/WarpStructuredExporter.kt": ("com.niefigger.hub.generator.warp.WarpRegistration",),
+    MAIN + "generator/proton/ProtonPresets.kt": ("com.niefigger.hub.config.wireguard.ProtonConfExporter",),
+    MAIN + "generator/proton/ProtonScreen.kt": ("com.niefigger.hub.config.wireguard.ProtonStructuredExporter",),
+    MAIN + "generator/warp/WarpGenerator.kt": (
+        "com.niefigger.hub.config.wireguard.WarpConfExporter",
+        "com.niefigger.hub.config.wireguard.WarpStructuredExporter",
+    ),
+    MAIN + "generator/warp/WarpPresets.kt": ("com.niefigger.hub.config.wireguard.WarpConfExporter",),
+    MAIN + "generator/warp/WarpScreen.kt": ("com.niefigger.hub.config.wireguard.WarpConfExporter",),
+    MAIN + "generator/warp/WarpViewModel.kt": ("com.niefigger.hub.config.wireguard.WarpConfExporter",),
+    TEST + "generator/proton/ProtonConfCompatibilityTest.kt": (
+        "com.niefigger.hub.config.wireguard.ProtonConfExporter",
+        "com.niefigger.hub.config.wireguard.ProtonStructuredExporter",
+    ),
     MAIN + "NieFiggerHub.kt": (
         "com.niefigger.hub.util.diagnostics.CrashHandler",
         "com.niefigger.hub.util.android.PackageCache",
