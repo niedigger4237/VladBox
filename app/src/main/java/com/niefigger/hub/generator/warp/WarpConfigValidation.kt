@@ -1,8 +1,8 @@
 package com.niefigger.hub.generator.warp
 
 import okhttp3.HttpUrl
-import com.niefigger.hub.generator.common.AwgJunkValidation
-import com.niefigger.hub.generator.proton.ProtonAwgValidation
+import com.niefigger.hub.config.wireguard.validation.AwgJunkValidation
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import java.net.IDN
 
 /** Local validation only: no DNS or Cloudflare requests. */

@@ -1,10 +1,10 @@
 package com.niefigger.hub.config.wireguard
 
-import com.niefigger.hub.generator.proton.ProtonAwgValidation
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import com.niefigger.hub.generator.proton.ProtonNetwork
 import com.niefigger.hub.generator.proton.ProtonParser
 import com.niefigger.hub.generator.warp.WarpConfigValidation
-import com.niefigger.hub.generator.common.AwgJunkValidation
+import com.niefigger.hub.config.wireguard.validation.AwgJunkValidation
 
 internal object ProtonConfExporter {
     enum class Format { AWG, WIRESOCK, CLASH, XRAY }

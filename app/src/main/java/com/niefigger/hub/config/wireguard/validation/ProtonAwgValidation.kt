@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.config.wireguard.validation
 
 /** Validation of the subset of AmneziaWG parameters exported by WP Toolkit.
  * Limits for packet sizes/counts are application bounds, not protocol maxima. */

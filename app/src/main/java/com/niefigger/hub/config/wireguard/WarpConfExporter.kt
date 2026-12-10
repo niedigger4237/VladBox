@@ -2,7 +2,7 @@ package com.niefigger.hub.config.wireguard
 
 import com.niefigger.hub.generator.warp.WarpConfigValidation
 import com.niefigger.hub.generator.warp.WarpRegistration
-import com.niefigger.hub.generator.proton.ProtonAwgValidation
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import java.util.Locale
 
 internal object WarpConfExporter {

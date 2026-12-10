@@ -413,7 +413,72 @@ GENERATOR_SYNC_SHA256 = {
 }
 
 
+# Stage 14.29.1: move the shared validators without changing their behavior.
+GENERATOR_VALIDATION_CHECKPOINT = "abcd312c7af5d27515554a84e62985ce8e3fc9ad"
+GENERATOR_VALIDATION_PACKAGE = "com.niefigger.hub.config.wireguard.validation"
+GENERATOR_VALIDATION_MOVES = {
+    MAIN + "generator/common/AwgJunkValidation.kt": MAIN + "config/wireguard/validation/AwgJunkValidation.kt",
+    MAIN + "generator/proton/ProtonAwgValidation.kt": MAIN + "config/wireguard/validation/ProtonAwgValidation.kt",
+}
+GENERATOR_VALIDATION_CALLERS = {
+    MAIN + "config/wireguard/ProtonConfExporter.kt",
+    MAIN + "config/wireguard/WarpConfExporter.kt",
+    MAIN + "config/wireguard/WarpStructuredExporter.kt",
+    MAIN + "generator/warp/WarpConfigValidation.kt",
+    MAIN + "generator/warp/WarpGenerator.kt",
+    TEST + "generator/proton/ProtonAwgConversionTest.kt",
+}
+
+
+def apply_generator_validation_layout(value, path):
+    if path in GENERATOR_VALIDATION_MOVES:
+        before = "package " + package_for(path) + "\n"
+        after = "package " + GENERATOR_VALIDATION_PACKAGE + "\n"
+        if value.count(before) != 1:
+            raise SystemExit("Missing validator package anchor: " + path)
+        return value.replace(before, after, 1)
+    value = value.replace("com.niefigger.hub.generator.common.AwgJunkValidation", "com.niefigger.hub.config.wireguard.validation.AwgJunkValidation")
+    value = value.replace("com.niefigger.hub.generator.proton.ProtonAwgValidation", "com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation")
+    if path == TEST + "generator/proton/ProtonAwgConversionTest.kt":
+        anchor = "package " + PREFIX + ".generator.proton\n\n"
+        if value.count(anchor) != 1:
+            raise SystemExit("Missing validation fixture package anchor: " + path)
+        value = value.replace(anchor, anchor + "import " + GENERATOR_VALIDATION_PACKAGE + ".ProtonAwgValidation\n", 1)
+    return value
+
+
+def verify_generator_validation_layout():
+    tracked = set(git("ls-files").splitlines())
+    baseline = set(GENERATOR_VALIDATION_MOVES) | GENERATOR_VALIDATION_CALLERS
+    references = git("grep", "-l", "-w", "-e", "AwgJunkValidation", "-e", "ProtonAwgValidation",
+                     GENERATOR_VALIDATION_CHECKPOINT, "--", "app/src")
+    actual = {line.split(":", 1)[1] for line in references.splitlines()}
+    if actual != baseline:
+        raise SystemExit("Unexpected baseline validator consumers: " + str(sorted(actual ^ baseline)))
+    for path in sorted(baseline):
+        destination = GENERATOR_VALIDATION_MOVES.get(path, path)
+        expected = apply_generator_validation_layout(
+            git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path), path)
+        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Validator layout differs from reviewed source: " + destination)
+        if path in GENERATOR_VALIDATION_MOVES and (path in tracked or (ROOT / path).exists()):
+            raise SystemExit("Retired validator path remains: " + path)
+    for path in sorted(tracked):
+        if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if "com.niefigger.hub.generator.common.AwgJunkValidation" in value or "com.niefigger.hub.generator.proton.ProtonAwgValidation" in value or any(
+                old.split("/java/", 1)[1] in value for old in GENERATOR_VALIDATION_MOVES):
+            raise SystemExit("Retired validator reference remains: " + path)
+    print("Shared AWG validator layout verified: two sources and six consumers; algorithms unchanged")
+
+
 def matches_reviewed_source(path, current, historical):
+    if path in GENERATOR_VALIDATION_CALLERS:
+        prior = git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path)
+        if current != apply_generator_validation_layout(prior, path):
+            return False
+        current = prior
     digest = GENERATOR_SYNC_SHA256.get(path)
     if digest is None:
         return current == historical
@@ -430,6 +495,7 @@ def apply_host_layout(value):
 
 
 def verify_parent_layout():
+    verify_generator_validation_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
     if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")

@@ -3,7 +3,7 @@ package com.niefigger.hub.config.wireguard
 import com.niefigger.hub.generator.warp.WarpConfigValidation
 import com.niefigger.hub.generator.warp.WarpRegistration
 import org.json.JSONArray
-import com.niefigger.hub.generator.proton.ProtonAwgValidation
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import org.json.JSONObject
 
 internal object WarpStructuredExporter {

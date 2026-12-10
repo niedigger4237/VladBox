@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.common
+package com.niefigger.hub.config.wireguard.validation
 
 /** Shared application bounds for exported junk packet parameters. */
 internal object AwgJunkValidation {

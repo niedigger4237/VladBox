@@ -3,7 +3,7 @@ package com.niefigger.hub.generator.warp
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import com.niefigger.hub.config.wireguard.WarpStructuredExporter
 import com.niefigger.hub.protocol.quic.QuicI1Generator
-import com.niefigger.hub.generator.proton.ProtonAwgValidation
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 
 /** Stateless configuration rendering; account and seed are owned by the caller. */
 internal class WarpGenerator(readAsset: (String) -> String) {

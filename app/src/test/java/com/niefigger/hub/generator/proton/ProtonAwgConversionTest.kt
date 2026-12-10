@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.proton
 
+import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import org.json.JSONObject
 import org.junit.Assert.*
