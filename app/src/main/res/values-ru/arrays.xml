@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="route_protocol_entry">
+        <item>TCP и UDP</item>
+        <item>TCP</item>
+        <item>UDP</item>
+    </string-array>
+    <string-array name="trojan_go_networks_entry">
+        <item>Нет</item>
+        <item>WebSocket</item>
+    </string-array>
+    <string-array name="trojan_go_security_entry">
+        <item>Нет</item>
+        <item>Shadowsocks</item>
+    </string-array>
+    <string-array name="notification_entry">
+        <item>@string/disable</item>
+        <item>500 мс</item>
+        <item>1 с</item>
+        <item>3 с</item>
+        <item>10 с</item>
+    </string-array>
+    <string-array name="rules_dat_provider">
+        <item>@string/route_rules_official</item>
+        <item>RunetFreedom (Россия)</item>
+        <item>@string/route_rules_custom</item>
+    </string-array>
+    <string-array name="tun_implementation">
+        <item>gVisor</item>
+        <item>Системная</item>
+        <item>Смешанная</item>
+    </string-array>
+    <string-array name="hysteria_protocol">
+        <item>UDP</item>
+        <item>FakeTCP (требуется ROOT)</item>
+        <item>WeChat Video</item>
+    </string-array>
+    <string-array name="packet_encoding_entry">
+        <item>Нет</item>
+        <item>packet</item>
+        <item>xudp</item>
+    </string-array>
+    <string-array name="reality_hybrid_entries">
+        <item>Автоматически</item>
+        <item>Включено</item>
+        <item>Отключено</item>
+    </string-array>
+    <string-array name="dns_network_labels">
+        <item>Автоматически</item>
+        <item>Предпочитать IPv6</item>
+        <item>Предпочитать IPv4</item>
+        <item>Только IPv4</item>
+        <item>Только IPv6</item>
+    </string-array>
+    <string-array name="log_level_labels">
+        <item>Нет</item>
+        <item>Предупреждения</item>
+        <item>Информация</item>
+        <item>Отладка</item>
+        <item>Трассировка</item>
+    </string-array>
+</resources>

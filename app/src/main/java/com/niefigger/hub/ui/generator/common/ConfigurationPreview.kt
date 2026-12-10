@@ -32,7 +32,7 @@ internal fun ConfigurationPreview(text: String) {
                 style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         }
         if (preview.length < text.length) {
-            Text(stringResource(R.string.generator_020),
+            Text(stringResource(R.string.generator_preview_truncated_copy_or_save_for_the),
                 style = MaterialTheme.typography.bodySmall)
         }
     }

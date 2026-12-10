@@ -611,4 +611,18 @@
     <string-array name="reality_hybrid_values" translatable="false">
         <item>auto</item><item>enabled</item><item>disabled</item>
     </string-array>
+    <string-array name="dns_network_labels">
+        <item>auto</item>
+        <item>prefer_ipv6</item>
+        <item>prefer_ipv4</item>
+        <item>ipv4_only</item>
+        <item>ipv6_only</item>
+    </string-array>
+    <string-array name="log_level_labels">
+        <item>None</item>
+        <item>Warnings</item>
+        <item>Info</item>
+        <item>Debug</item>
+        <item>Trace</item>
+    </string-array>
 </resources>

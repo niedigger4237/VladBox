@@ -60,35 +60,35 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GeneratorHeader(stringResource(R.string.generator_073), stringResource(R.string.generator_074), Icons.Filled.Cloud)
+        GeneratorHeader(stringResource(R.string.generator_warp_generator), stringResource(R.string.generator_generate_a_cloudflare_warp_configuration), Icons.Filled.Cloud)
         if (state.accountAddress != null) {
-            Text(stringResource(R.string.generator_075),
+            Text(stringResource(R.string.generator_using_the_existing_warp_account_no_new),
                 style = MaterialTheme.typography.bodySmall)
         }
         if (state.output == null || state.busy) {
         WarpTransportChoice(state.transport, enabled && state.accountAddress == null,
             model.availableTransports, model::transport, dpiSettings)
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-        GeneratorChoice(stringResource(R.string.generator_035), WarpGenerator.Format.entries, s.format, enabled,
+        GeneratorChoice(stringResource(R.string.generator_config_format), WarpGenerator.Format.entries, s.format, enabled,
                 { model.settings(s.copy(format = it)) }, Icons.Filled.Description, { format -> when (format) {
                     WarpGenerator.Format.AWG -> "AmneziaWG (.conf)"
                     WarpGenerator.Format.WIRESOCK -> "WireSock (.conf)"
                     WarpGenerator.Format.CLASH -> "Clash / Mihomo (.yaml)"
                     WarpGenerator.Format.XRAY -> "Xray (.json)"
                 } })
-        GeneratorChoice(stringResource(R.string.generator_036), WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
+        GeneratorChoice(stringResource(R.string.generator_endpoint), WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
                 { model.settings(s.copy(endpointMode = it)) }, Icons.Filled.Dns)
             if (s.endpointMode == WarpPresets.EndpointMode.CUSTOM)
-                GeneratorField(stringResource(R.string.generator_076), s.customEndpoint, enabled) { model.settings(s.copy(customEndpoint = it)) }
-        GeneratorSectionTile(stringResource(R.string.generator_038), if (advancedExpanded) stringResource(R.string.generator_039) else stringResource(R.string.generator_040), Icons.Filled.Tune, enabled, advancedExpanded) { advancedExpanded = !advancedExpanded }
+                GeneratorField(stringResource(R.string.generator_custom_endpoint), s.customEndpoint, enabled) { model.settings(s.copy(customEndpoint = it)) }
+        GeneratorSectionTile(stringResource(R.string.generator_advanced_settings), if (advancedExpanded) stringResource(R.string.generator_hide_advanced_settings) else stringResource(R.string.generator_show_advanced_settings), Icons.Filled.Tune, enabled, advancedExpanded) { advancedExpanded = !advancedExpanded }
         GeneratorExpandable(advancedExpanded) {
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.XRAY) {
-            GeneratorCard(stringResource(R.string.generator_077)) {
+            GeneratorCard(stringResource(R.string.generator_configuration_options)) {
                 if (s.format == WarpGenerator.Format.AWG)
-                    GeneratorChoice(stringResource(R.string.generator_078), WarpConfExporter.Variant.entries, s.variant, enabled,
+                    GeneratorChoice(stringResource(R.string.generator_variant), WarpConfExporter.Variant.entries, s.variant, enabled,
                         { model.settings(s.copy(variant = it)) })
                 if (s.format == WarpGenerator.Format.XRAY || s.variant == WarpConfExporter.Variant.DOMAIN)
-                    GeneratorField(stringResource(R.string.generator_072), s.domain, enabled) { model.settings(s.copy(domain = it)) }
+                    GeneratorField(stringResource(R.string.generator_domain), s.domain, enabled) { model.settings(s.copy(domain = it)) }
             }
         }
         val defaults = WarpConfigValidation.junk(emptyMap(), xray = s.format == WarpGenerator.Format.XRAY)
@@ -103,10 +103,10 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             onReset = { model.settings(s.copy(junkOverrides = emptyMap())) },
             preset = {
                 val custom = s.junkOverrides.isNotEmpty()
-                GeneratorChoice(stringResource(R.string.generator_041), listOf(false, true), custom, enabled, {
+                GeneratorChoice(stringResource(R.string.generator_preset), listOf(false, true), custom, enabled, {
                     model.settings(s.copy(junkOverrides = if (it) defaults else emptyMap()))
                 }, Icons.Filled.Description) {
-                    if (it) stringResource(R.string.generator_042) else "Jc ${defaults.getValue("jc")} · ${defaults.getValue("jmin")}–${defaults.getValue("jmax")}"
+                    if (it) stringResource(R.string.generator_custom) else "Jc ${defaults.getValue("jc")} · ${defaults.getValue("jmin")}–${defaults.getValue("jmax")}"
                 }
             }) { label ->
                 val key = label.lowercase(java.util.Locale.ROOT)
@@ -127,7 +127,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 { model.settings(s.copy(wireSockIb = it)) })
         } else {
             SignatureEditor(s.i, s.format == WarpGenerator.Format.XRAY, enabled,
-                stringResource(R.string.generator_079),
+                stringResource(R.string.generator_empty_fields_use_the_selected_variant_or),
                 { model.settings(s.copy(i = it)) })
         }
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.CLASH) {
@@ -145,11 +145,11 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 }) {
                     GeneratorToggle("AWG 3.1", s.awg31Enabled, enabled) { model.settings(s.copy(awg31Enabled = it)) }
                     if (s.awg31Enabled) {
-                        GeneratorToggle(stringResource(R.string.generator_080), s.randomTrailers, enabled) { model.settings(s.copy(randomTrailers = it)) }
-                        Text(stringResource(R.string.generator_081),
+                        GeneratorToggle(stringResource(R.string.generator_random_trailers), s.randomTrailers, enabled) { model.settings(s.copy(randomTrailers = it)) }
+                        Text(stringResource(R.string.generator_requires_matching_server_support_leave_off_for),
                             style = MaterialTheme.typography.bodySmall)
-                        GeneratorToggle(stringResource(R.string.generator_082), s.disableCookies, enabled) { model.settings(s.copy(disableCookies = it)) }
-                        Text(stringResource(R.string.generator_083), style = MaterialTheme.typography.bodySmall)
+                        GeneratorToggle(stringResource(R.string.generator_disable_cookies), s.disableCookies, enabled) { model.settings(s.copy(disableCookies = it)) }
+                        Text(stringResource(R.string.generator_disables_local_handshake_flood_protection), style = MaterialTheme.typography.bodySmall)
                     }
                 }
         }
@@ -166,8 +166,8 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             })
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK) {
             var expanded by remember { mutableStateOf(false) }
-            GeneratorCard(stringResource(R.string.generator_048)) {
-                GeneratorToggle(stringResource(R.string.generator_049), s.excludeLan, enabled) {
+            GeneratorCard(stringResource(R.string.generator_split_tunneling)) {
+                GeneratorToggle(stringResource(R.string.generator_exclude_lan), s.excludeLan, enabled) {
                     model.settings(s.copy(excludeLan = it, sites = if (it) emptySet() else s.sites))
                 }
                 TextButton(onClick = { expanded = !expanded }) { Text(stringResource(R.string.generator_services, s.sites.size)) }
@@ -182,33 +182,33 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         if (state.busy) {
             if (!useExternalActions) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                OutlinedButton(onClick = model::cancel) { Text(stringResource(R.string.generator_050)) }
+                OutlinedButton(onClick = model::cancel) { Text(stringResource(R.string.generator_cancel)) }
             }
         } else if (!useExternalActions) Button(onClick = model::generate, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
             Icon(Icons.Filled.PlayArrow, null)
             Spacer(Modifier.width(8.dp))
-            Text(if (state.accountAddress == null) stringResource(R.string.generator_084) else stringResource(R.string.generator_085))
+            Text(if (state.accountAddress == null) stringResource(R.string.generator_generate_configuration) else stringResource(R.string.generator_apply_configuration))
         }
         }
         if (!useExternalActions) state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.output?.let { output ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_058), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.generator_059)) }
+                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.generator_ready_to_use)) }
                 }
             }
-            GeneratorCard(stringResource(R.string.generator_086)) {
+            GeneratorCard(stringResource(R.string.generator_configuration)) {
                 Text(output.fileName)
                 ConfigurationPreview(output.text)
                 GeneratorActions {
-                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_063)) }
-                    FilledTonalButton(onClick = { onSave(output) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_064)) }
-                    FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_065)) }
+                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
+                    FilledTonalButton(onClick = { onSave(output) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
+                    FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
                     if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.generator_066))
+                            Text(stringResource(R.string.generator_import))
                         }
                     }
                 }
@@ -218,32 +218,32 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 model.editConfiguration()
                 scope.launch { scrollState.animateScrollTo(0) }
             }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.generator_067))
+                Text(stringResource(R.string.generator_edit_configuration))
             }
             OutlinedButton(onClick = model::regenerate, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.generator_087))
+                Text(stringResource(R.string.generator_regenerate_configuration))
             }
         }
         if (state.accountAddress != null && enabled && !useExternalActions) {
             OutlinedButton(onClick = model::requestResetAccount, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Text(stringResource(R.string.generator_088))
+                Text(stringResource(R.string.generator_reset_account))
             }
         }
     }
     if (state.resetRequested) {
         AlertDialog(
             onDismissRequest = model::dismissResetAccount,
-            title = { Text(stringResource(R.string.generator_089)) },
-            text = { Text(stringResource(R.string.generator_090)) },
+            title = { Text(stringResource(R.string.generator_reset_account_089)) },
+            text = { Text(stringResource(R.string.generator_the_current_warp_account_and_generated_configuration)) },
             confirmButton = {
                 TextButton(onClick = model::confirmResetAccount,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.generator_088))
+                    Text(stringResource(R.string.generator_reset_account))
                 }
             },
             dismissButton = {
-                TextButton(onClick = model::dismissResetAccount) { Text(stringResource(R.string.generator_050)) }
+                TextButton(onClick = model::dismissResetAccount) { Text(stringResource(R.string.generator_cancel)) }
             }
         )
     }
@@ -259,15 +259,15 @@ private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean
             settings = false
         }
     }
-    val byedpiLabel = stringResource(R.string.generator_091)
-    val proxyLabel = stringResource(R.string.generator_092)
-    val directLabel = stringResource(R.string.generator_093)
+    val byedpiLabel = stringResource(R.string.generator_byedpi_automatic)
+    val proxyLabel = stringResource(R.string.generator_local_proxy)
+    val directLabel = stringResource(R.string.generator_direct)
     fun label(t: WarpViewModel.Transport) = if (t == WarpViewModel.Transport.BYEDPI) byedpiLabel else if (t == WarpViewModel.Transport.LOCAL_PROXY) proxyLabel else directLabel
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { GeneratorTile(stringResource(R.string.generator_094), label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
+            Box(Modifier.weight(1f)) { GeneratorTile(stringResource(R.string.generator_api_connection), label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
             if (value == WarpViewModel.Transport.BYEDPI) IconButton(onClick = { settings = true }, enabled = enabled) {
-                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_095))
+                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_byedpi_settings))
             }
         }
         DropdownMenu(expanded && enabled, { expanded = false }) {
@@ -277,7 +277,7 @@ private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean
                     trailingIcon = if (option == WarpViewModel.Transport.BYEDPI) {
                         {
                             IconButton(onClick = { expanded = false; settings = true }) {
-                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_095))
+                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_byedpi_settings))
                             }
                         }
                     } else null)

@@ -31,11 +31,11 @@ internal fun DpiStrategyEditor(
 ) {
     var settings by state
     OutlinedTextField(
-        search, onSearch, label = { Text(stringResource(R.string.generator_096)) },
+        search, onSearch, label = { Text(stringResource(R.string.generator_search_strategies)) },
         singleLine = true, modifier = Modifier.fillMaxWidth()
     )
-    val builtInTitle = stringResource(R.string.generator_097)
-    val importedTitle = stringResource(R.string.generator_098)
+    val builtInTitle = stringResource(R.string.generator_built_in_strategies)
+    val importedTitle = stringResource(R.string.generator_byedpimanager_strategies)
     val groups = remember(imported, builtInTitle, importedTitle) {
         listOf(builtInTitle to DpiStrategyCatalog.strategies, importedTitle to imported)
             .map { (title, group) -> title to group.map { it to it.arguments.joinToString(" ") } }
@@ -57,7 +57,7 @@ internal fun DpiStrategyEditor(
                 }
             }
         }
-    StrategyGroup(stringResource(R.string.generator_099), settings.custom.size, search, initiallyExpanded = true, setAll = { enabled ->
+    StrategyGroup(stringResource(R.string.generator_custom_strategies), settings.custom.size, search, initiallyExpanded = true, setAll = { enabled ->
         settings = settings.copy(custom = settings.custom.map { it.copy(enabled = enabled) })
     }) {
         val visible = remember(settings.custom, search) { settings.custom.filter { matches(search, it.name, it.args) } }
@@ -68,16 +68,16 @@ internal fun DpiStrategyEditor(
                     if (it.id == item.id) it.copy(enabled = enabled) else it
                 })
             }) {
-                TextButton(onClick = { onEdit(item) }) { Text(stringResource(R.string.generator_100)) }
+                TextButton(onClick = { onEdit(item) }) { Text(stringResource(R.string.generator_edit)) }
                 TextButton(onClick = {
                     settings = settings.copy(custom = settings.custom.filterNot { it.id == item.id })
-                }) { Text(stringResource(R.string.generator_101)) }
+                }) { Text(stringResource(R.string.generator_delete)) }
             }
             }
         }
         OutlinedButton(onClick = {
             onEdit(DpiStrategyCatalog.Custom("custom-" + UUID.randomUUID(), "", ""))
-        }) { Text(stringResource(R.string.generator_102)) }
+        }) { Text(stringResource(R.string.generator_add_strategy)) }
     }
 }
 
@@ -98,8 +98,8 @@ internal fun StrategyGroup(
     if (expanded || search.isNotBlank()) {
         if (count > 0) {
             Row {
-                TextButton(onClick = { setAll(true) }) { Text(stringResource(R.string.generator_103)) }
-                TextButton(onClick = { setAll(false) }) { Text(stringResource(R.string.generator_104)) }
+                TextButton(onClick = { setAll(true) }) { Text(stringResource(R.string.generator_enable_all)) }
+                TextButton(onClick = { setAll(false) }) { Text(stringResource(R.string.generator_disable_all)) }
             }
         }
         content()
@@ -125,7 +125,7 @@ internal fun StrategyCard(
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             StrategyToggle(name, enabled, toggle)
-            Text(arguments.ifBlank { stringResource(R.string.generator_105) }, style = MaterialTheme.typography.bodySmall)
+            Text(arguments.ifBlank { stringResource(R.string.generator_no_arguments) }, style = MaterialTheme.typography.bodySmall)
             if (actions != null) Row(content = actions)
         }
     }
@@ -147,21 +147,21 @@ internal fun CustomStrategyDialog(
     AlertDialog(
         onDismissRequest = { if (!validating) dismiss() },
         properties = DialogProperties(dismissOnBackPress = !validating, dismissOnClickOutside = !validating),
-        title = { Text(stringResource(R.string.generator_106)) },
+        title = { Text(stringResource(R.string.generator_custom_strategy)) },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.generator_107)) },
+                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.generator_name)) },
                     modifier = Modifier.fillMaxWidth(), enabled = !validating, singleLine = true)
                 OutlinedTextField(
                     arguments, { arguments = it; error = null },
-                    label = { Text(stringResource(R.string.generator_108)) }, enabled = !validating, isError = error != null,
+                    label = { Text(stringResource(R.string.generator_byedpi_arguments)) }, enabled = !validating, isError = error != null,
                     modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 8,
                     supportingText = { error?.let { Text(it) } }
                 )
                 if (validating) {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
-                    Text(stringResource(R.string.generator_109), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.generator_validating_strategy), style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -187,8 +187,8 @@ internal fun CustomStrategyDialog(
                         validating = false
                     }
                 }
-            }) { Text(stringResource(R.string.generator_064)) }
+            }) { Text(stringResource(R.string.generator_save)) }
         },
-        dismissButton = { TextButton(onClick = dismiss, enabled = !validating) { Text(stringResource(R.string.generator_050)) } }
+        dismissButton = { TextButton(onClick = dismiss, enabled = !validating) { Text(stringResource(R.string.generator_cancel)) } }
     )
 }

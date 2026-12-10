@@ -705,4 +705,16 @@
     <string name="sc_waiting">Ожидание условий запуска</string>
     <string name="sc_monitor_only">Ожидать условия запуска</string>
     <string name="sc_monitor_only_sum">При ручном запуске ROOT активировать наблюдение без подключения. Необходимо хотя бы одно действительное правило запуска. Кнопка питания отключает наблюдение. Защита IPv6 при раздаче остаётся активной, если настроена.</string>
+    <plurals name="removed">
+        <item quantity="one">Удалено</item>
+        <item quantity="few">Удалено %d элемента</item>
+        <item quantity="many">Удалено %d элементов</item>
+        <item quantity="other">Удалено %d элемента</item>
+    </plurals>
+    <plurals name="added">
+        <item quantity="one">Добавлено</item>
+        <item quantity="few">Добавлено %d прокси</item>
+        <item quantity="many">Добавлено %d прокси</item>
+        <item quantity="other">Добавлено %d прокси</item>
+    </plurals>
 </resources>

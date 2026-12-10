@@ -35,29 +35,29 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
 
     AlertDialog(
         onDismissRequest = dismiss,
-        title = { Text(stringResource(R.string.generator_095)) },
+        title = { Text(stringResource(R.string.generator_byedpi_settings)) },
         text = {
             Column(
                 Modifier.heightIn(max = 500.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(stringResource(R.string.generator_110), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.generator_general), style = MaterialTheme.typography.titleMedium)
                 saveError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 OutlinedTextField(
-                    timeout, { timeout = it }, label = { Text(stringResource(R.string.generator_111)) },
+                    timeout, { timeout = it }, label = { Text(stringResource(R.string.generator_probe_timeout_seconds)) },
                     singleLine = true, isError = seconds == null,
-                    supportingText = { Text(stringResource(R.string.generator_112)) },
+                    supportingText = { Text(stringResource(R.string.generator_1_120_seconds_default_6)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     modifier = Modifier.fillMaxWidth()
                 )
-                StrategyToggle(stringResource(R.string.generator_113), settings.rememberSuccessful) {
+                StrategyToggle(stringResource(R.string.generator_remember_successful_strategy), settings.rememberSuccessful) {
                     settings = settings.copy(rememberSuccessful = it)
                 }
                 TextButton(onClick = { forgetOnSave = true }, enabled = !forgetOnSave) {
-                    Text(if (forgetOnSave) stringResource(R.string.generator_114) else stringResource(R.string.generator_115))
+                    Text(if (forgetOnSave) stringResource(R.string.generator_history_will_be_cleared_on_save) else stringResource(R.string.generator_clear_strategy_history_on_save))
                 }
                 DpiStrategyEditor(settingsState, imported, search, { search = it }, { editing = it })
-                TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.generator_006)) }
+                TextButton(onClick = { confirmReset = true }) { Text(stringResource(R.string.generator_reset_to_defaults)) }
             }
         },
         confirmButton = {
@@ -68,15 +68,15 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
                 } catch (_: Exception) {
                     saveError = "Unable to save settings"
                 }
-            }) { Text(stringResource(R.string.generator_064)) }
+            }) { Text(stringResource(R.string.generator_save)) }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_050)) } }
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_cancel)) } }
     )
     if (confirmReset) {
         AlertDialog(
             onDismissRequest = { confirmReset = false },
-            title = { Text(stringResource(R.string.generator_116)) },
-            text = { Text(stringResource(R.string.generator_117)) },
+            title = { Text(stringResource(R.string.generator_reset_byedpi_settings)) },
+            text = { Text(stringResource(R.string.generator_this_removes_custom_strategies_and_restores_all)) },
             confirmButton = {
                 TextButton(onClick = {
                     settings = DpiStrategyCatalog.Settings()
@@ -86,9 +86,9 @@ internal fun WarpDpiSettingsDialog(dismiss: () -> Unit) {
                     editing = null
                     saveError = null
                     confirmReset = false
-                }) { Text(stringResource(R.string.generator_118)) }
+                }) { Text(stringResource(R.string.generator_reset)) }
             },
-            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.generator_050)) } }
+            dismissButton = { TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.generator_cancel)) } }
         )
     }
     editing?.let { item ->

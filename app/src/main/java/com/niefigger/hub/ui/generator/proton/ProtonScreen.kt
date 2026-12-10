@@ -69,21 +69,21 @@ internal fun ProtonScreen(
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        GeneratorHeader(stringResource(R.string.generator_028), stringResource(R.string.generator_029), Icons.Filled.Security)
-        GeneratorCard(stringResource(R.string.generator_030), Icons.Filled.FolderOpen) {
+        GeneratorHeader(stringResource(R.string.generator_protonvpn_converter), stringResource(R.string.generator_convert_proton_wireguard_configurations), Icons.Filled.Security)
+        GeneratorCard(stringResource(R.string.generator_source_configuration), Icons.Filled.FolderOpen) {
             GeneratorActions {
-                FilledTonalButton(onClick = onPick, enabled = !busy) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_031)) }
-                OutlinedButton(onClick = { paste = true }, enabled = !busy) { Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_032)) }
+                FilledTonalButton(onClick = onPick, enabled = !busy) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_select_files)) }
+                OutlinedButton(onClick = { paste = true }, enabled = !busy) { Icon(Icons.Filled.ContentPaste, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_paste_text)) }
             }
-            if (sources.isEmpty()) Text(stringResource(R.string.generator_033), style = MaterialTheme.typography.bodySmall)
+            if (sources.isEmpty()) Text(stringResource(R.string.generator_no_configuration_files_selected), style = MaterialTheme.typography.bodySmall)
             sources.forEachIndexed { index, source ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(source.name, Modifier.weight(1f))
-                    TextButton(onClick = { state.updateSources(sources.filterIndexed { i, _ -> i != index }) }, enabled = !busy) { Text(stringResource(R.string.generator_034)) }
+                    TextButton(onClick = { state.updateSources(sources.filterIndexed { i, _ -> i != index }) }, enabled = !busy) { Text(stringResource(R.string.generator_remove)) }
                 }
             }
         }
-        GeneratorChoice(stringResource(R.string.generator_035), Conf.Format.entries, s.format, !busy, { change(presets.selectFormat(s, it)) }, Icons.Filled.Description) {
+        GeneratorChoice(stringResource(R.string.generator_config_format), Conf.Format.entries, s.format, !busy, { change(presets.selectFormat(s, it)) }, Icons.Filled.Description) {
                 when (it) {
                     Conf.Format.AWG -> "AmneziaWG (.conf)"
                     Conf.Format.WIRESOCK -> "WireSock (.conf)"
@@ -91,10 +91,10 @@ internal fun ProtonScreen(
                     Conf.Format.XRAY -> "Xray (.json)"
                 }
             }
-        GeneratorChoice(stringResource(R.string.generator_036), listOf<Int?>(null) + Conf.ports, s.port, !busy, { change(s.copy(port = it)) }, Icons.Filled.Dns) {
-            it?.let { port -> stringResource(R.string.generator_port, port) } ?: stringResource(R.string.generator_037)
+        GeneratorChoice(stringResource(R.string.generator_endpoint), listOf<Int?>(null) + Conf.ports, s.port, !busy, { change(s.copy(port = it)) }, Icons.Filled.Dns) {
+            it?.let { port -> stringResource(R.string.generator_port, port) } ?: stringResource(R.string.generator_original_port)
         }
-        GeneratorSectionTile(stringResource(R.string.generator_038), if (advanced) stringResource(R.string.generator_039) else stringResource(R.string.generator_040), Icons.Filled.Tune, !busy, advanced) { state.advanced = !advanced }
+        GeneratorSectionTile(stringResource(R.string.generator_advanced_settings), if (advanced) stringResource(R.string.generator_hide_advanced_settings) else stringResource(R.string.generator_show_advanced_settings), Icons.Filled.Tune, !busy, advanced) { state.advanced = !advanced }
         GeneratorExpandable(advanced) {
             val defaultJunk = if (s.format == Conf.Format.XRAY) Conf.Junk.CUSTOM else Conf.Junk.LIGHT
             val effectiveJunk = when (s.junk) {
@@ -111,8 +111,8 @@ internal fun ProtonScreen(
                     else s.copy(junk = defaultJunk, jc = 128, jmin = 1279, jmax = 1280))
                 },
                 preset = {
-                    GeneratorChoice(stringResource(R.string.generator_041), Conf.Junk.entries, s.junk, !busy, { change(s.copy(junk = it)) }, Icons.Filled.Description) {
-                        when (it) { Conf.Junk.LIGHT -> "Jc 3 · 1–3"; Conf.Junk.HEAVY -> "Jc 30 · 10–30"; Conf.Junk.CUSTOM -> stringResource(R.string.generator_042) }
+                    GeneratorChoice(stringResource(R.string.generator_preset), Conf.Junk.entries, s.junk, !busy, { change(s.copy(junk = it)) }, Icons.Filled.Description) {
+                        when (it) { Conf.Junk.LIGHT -> "Jc 3 · 1–3"; Conf.Junk.HEAVY -> "Jc 30 · 10–30"; Conf.Junk.CUSTOM -> stringResource(R.string.generator_custom) }
                     }
                 }) { label ->
                     val index = listOf("Jc", "Jmin", "Jmax").indexOf(label)
@@ -134,64 +134,64 @@ internal fun ProtonScreen(
                     listOf("quic", "dns"), listOf("chrome", "firefox", "curl"),
                     { change(s.copy(wsDomain = it)) }, { change(s.copy(wsIp = it)) },
                     { change(s.copy(wsBrowser = it)) }) {
-                        TextButton(onClick = { change(presets.randomWireSock(s)) }, enabled = !busy) { Text(stringResource(R.string.generator_043)) }
+                        TextButton(onClick = { change(presets.randomWireSock(s)) }, enabled = !busy) { Text(stringResource(R.string.generator_random_domain)) }
                     }
             } else {
                 SignatureEditor(s.i, s.format == Conf.Format.XRAY, !busy,
-                    stringResource(R.string.generator_045),
+                    stringResource(R.string.generator_empty_fields_preserve_the_source_if_i1),
                     { change(s.copy(i = it)) }) {
-                        TextButton(onClick = { change(presets.randomI1(s)) }, enabled = !busy) { Text(stringResource(R.string.generator_005)) }
-                        TextButton(onClick = { domainDialog = true }, enabled = !busy) { Text(stringResource(R.string.generator_044)) }
+                        TextButton(onClick = { change(presets.randomI1(s)) }, enabled = !busy) { Text(stringResource(R.string.generator_randomize)) }
+                        TextButton(onClick = { domainDialog = true }, enabled = !busy) { Text(stringResource(R.string.generator_from_domain)) }
                     }
             }
             if (s.format != Conf.Format.XRAY) {
                 AwgAdvancedEditor(s.awg3, s.ranges, !busy,
                     { change(s.copy(awg3 = it)) }, { change(s.copy(ranges = it)) },
                     onRandomize = { change(presets.randomAwg3(s)) },
-                    note = if (s.format == Conf.Format.WIRESOCK) stringResource(R.string.generator_046) else null) {
-                        GeneratorToggle(stringResource(R.string.generator_047), s.awg31, !busy) { change(s.copy(awg31 = it)) }
+                    note = if (s.format == Conf.Format.WIRESOCK) stringResource(R.string.generator_awg_3_x_options_require_a_compatible) else null) {
+                        GeneratorToggle(stringResource(R.string.generator_awg_3_1_disable_cookies), s.awg31, !busy) { change(s.copy(awg31 = it)) }
                     }
             }
             NetworkEditor(s.mtu, s.keepalive, !busy, preserveSource = true,
                 onMtu = { change(s.copy(mtu = it)) },
                 onKeepalive = { change(s.copy(keepalive = it)) })
             if (s.format == Conf.Format.AWG || s.format == Conf.Format.WIRESOCK) {
-                GeneratorCard(stringResource(R.string.generator_048)) {
-                    GeneratorToggle(stringResource(R.string.generator_049), s.excludeLan, !busy) { change(presets.excludeLan(s, it)) }
+                GeneratorCard(stringResource(R.string.generator_split_tunneling)) {
+                    GeneratorToggle(stringResource(R.string.generator_exclude_lan), s.excludeLan, !busy) { change(presets.excludeLan(s, it)) }
                 }
             }
         }
         if (!externalEditActions) {
             if (busy) {
                 OutlinedButton(onClick = state::cancelWork, enabled = !state.resetRequested,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.generator_050)) }
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.generator_cancel)) }
             } else {
                 Button(enabled = state.canConvert, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                     onClick = { state.convert(scope) }) {
-                    Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_051))
+                    Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_convert_configuration))
                 }
             }
         }
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
             Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Info, null)
-                Text(stringResource(R.string.generator_052), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.generator_select_or_paste_proton_wireguard_files_and), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (!externalEditActions) {
             if (busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(if (state.importing) stringResource(R.string.generator_053) else stringResource(R.string.generator_054))
+                Text(if (state.importing) stringResource(R.string.generator_importing_configurations) else stringResource(R.string.generator_working))
             }
             state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             batch?.errors?.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
             OutlinedButton(enabled = state.canReset, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                onClick = reset) { Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_055)) }
+                onClick = reset) { Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_reset_configuration)) }
         }
     }
     }
-    if (paste) ProtonTextDialog(stringResource(R.string.generator_069), stringResource(R.string.generator_070), true, { paste = false }) { value ->
+    if (paste) ProtonTextDialog(stringResource(R.string.generator_paste_configuration), stringResource(R.string.generator_wireguard_configuration), true, { paste = false }) { value ->
         try {
             state.updateSources(ProtonImport.append(sources, ProtonParser.Source("pasted_${sources.size + 1}.conf", value)))
         } catch (e: IllegalArgumentException) {
@@ -199,21 +199,21 @@ internal fun ProtonScreen(
         }
         paste = false
     }
-    if (domainDialog) ProtonTextDialog(stringResource(R.string.generator_071), stringResource(R.string.generator_072), false, { domainDialog = false }) { value ->
+    if (domainDialog) ProtonTextDialog(stringResource(R.string.generator_generate_quic_i1), stringResource(R.string.generator_domain), false, { domainDialog = false }) { value ->
         domainDialog = false
         state.generateDomain(scope, presets, value)
     }
     if (state.resetRequested) {
         AlertDialog(onDismissRequest = state::dismissReset,
-            title = { Text(stringResource(R.string.generator_056)) },
-            text = { Text(stringResource(R.string.generator_057)) },
+            title = { Text(stringResource(R.string.generator_reset_configuration_056)) },
+            text = { Text(stringResource(R.string.generator_imported_configurations_and_conversion_results_will_be)) },
             confirmButton = {
                 TextButton(onClick = state::confirmReset,
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.generator_055))
+                    Text(stringResource(R.string.generator_reset_configuration))
                 }
             },
-            dismissButton = { TextButton(onClick = state::dismissReset) { Text(stringResource(R.string.generator_050)) } })
+            dismissButton = { TextButton(onClick = state::dismissReset) { Text(stringResource(R.string.generator_cancel)) } })
     }
 }
 
@@ -233,7 +233,7 @@ private fun ProtonResults(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item(key = "header") { GeneratorHeader(stringResource(R.string.generator_028), stringResource(R.string.generator_029), Icons.Filled.Security) }
+        item(key = "header") { GeneratorHeader(stringResource(R.string.generator_protonvpn_converter), stringResource(R.string.generator_convert_proton_wireguard_configurations), Icons.Filled.Security) }
         items(batch.errors.size, key = { "error-$it" }) { index ->
             Text(batch.errors[index], color = MaterialTheme.colorScheme.error)
         }
@@ -243,8 +243,8 @@ private fun ProtonResults(
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.generator_058), style = MaterialTheme.typography.titleMedium)
-                        Text(if (batch.errors.isEmpty()) stringResource(R.string.generator_059) else stringResource(R.string.generator_060))
+                        Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
+                        Text(if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                     }
                 }
             }
@@ -253,8 +253,8 @@ private fun ProtonResults(
             GeneratorCard(stringResource(R.string.generator_count, batch.outputs.size)) {
                 if (batch.outputs.size > 1) {
                     GeneratorActions {
-                        TextButton(onClick = { onCopy(batch.outputs.joinToString("\n") { "### ${it.fileName}\n${it.text}" }) }) { Text(stringResource(R.string.generator_061)) }
-                        TextButton(onClick = { onSave(batch.outputs) }) { Text(stringResource(R.string.generator_062)) }
+                        TextButton(onClick = { onCopy(batch.outputs.joinToString("\n") { "### ${it.fileName}\n${it.text}" }) }) { Text(stringResource(R.string.generator_copy_all)) }
+                        TextButton(onClick = { onSave(batch.outputs) }) { Text(stringResource(R.string.generator_save_all)) }
                     }
                 }
             }
@@ -263,14 +263,14 @@ private fun ProtonResults(
             GeneratorCard(output.fileName) {
                 ConfigurationPreview(output.text)
                 GeneratorActions {
-                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_063)) }
-                    FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_064)) }
-                    FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_065)) }
+                    FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
+                    FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
+                    FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
                     if (format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.generator_066))
+                            Text(stringResource(R.string.generator_import))
                         }
                     }
                 }
@@ -278,13 +278,13 @@ private fun ProtonResults(
         }
         item(key = "edit") {
             OutlinedButton(onClick = editConfiguration, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.generator_067))
+                Text(stringResource(R.string.generator_edit_configuration))
             }
         }
         item(key = "reset") {
             OutlinedButton(onClick = reset, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
-                Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_055))
+                Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_reset_configuration))
             }
         }
     }
@@ -294,6 +294,6 @@ private fun ProtonResults(
     var value by remember { mutableStateOf("") }
     AlertDialog(onDismissRequest = dismiss, title = { Text(title) }, text = {
         OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = !multiline, minLines = if (multiline) 5 else 1, maxLines = if (multiline) 10 else 1)
-    }, confirmButton = { TextButton(onClick = { submit(value.trim()) }, enabled = value.isNotBlank()) { Text(stringResource(R.string.generator_068)) } },
-        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_050)) } })
+    }, confirmButton = { TextButton(onClick = { submit(value.trim()) }, enabled = value.isNotBlank()) { Text(stringResource(R.string.generator_confirm)) } },
+        dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_cancel)) } })
 }

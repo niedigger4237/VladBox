@@ -135,7 +135,7 @@ internal fun <T> GeneratorChoice(label: String, options: List<T>, value: T, enab
                     text = { Text(display(option)) },
                     onClick = { expanded = false; change(option) },
                     trailingIcon = if (option == value) {
-                        { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.generator_021)) }
+                        { Icon(Icons.Filled.Check, contentDescription = stringResource(R.string.generator_selected)) }
                     } else null
                 )
             }
