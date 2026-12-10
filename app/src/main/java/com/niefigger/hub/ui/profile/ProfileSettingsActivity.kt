@@ -120,7 +120,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
         dirtyState.prepare(restored = restored)
         super.onCreate(savedInstanceState)
         if (restored && !canRestore) {
-            Toast.makeText(this, "Editor session lost. Reopen the profile.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, getString(R.string.profile_editor_session_lost), Toast.LENGTH_LONG).show()
             finish()
             return
         }
@@ -227,7 +227,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             onMainDispatcher {
                 if (!isFinishing && !isDestroyed)
                     MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
-                        .setMessage(e.message ?: "Unable to delete")
+                        .setMessage(e.message ?: getString(R.string.profile_delete_failed))
                         .setPositiveButton(android.R.string.ok, null).show()
             }
         }
@@ -355,7 +355,7 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             } catch (e: Exception) {
                 Toast.makeText(
                     NieFiggerHub.application,
-                    "Error on createPreferences, please try again.",
+                    getString(R.string.profile_preferences_load_failed),
                     Toast.LENGTH_SHORT
                 ).show()
                 Logs.e(e)

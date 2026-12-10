@@ -120,4 +120,20 @@
     <string name="routing_dns_remote_paused">Remote DNS is unavailable in Direct Only. This override is paused. Later DNS rules or the default resolver apply.</string>
     <string name="routing_configured_conditions">Advanced conditions · configured</string>
     <string name="routing_match_logic_note">Combine match categories. Values within a category are alternatives. NOT negates the AND group. Define DNS policy separately.</string>
+    <string name="routing_profile_duplicate">Duplicate routing profile</string>
+    <string name="routing_profile_new">New routing profile</string>
+    <string name="routing_profile_rename">Rename profile</string>
+    <string name="routing_profile_read_failed">Unable to read routing profile</string>
+    <string name="routing_reset_failed">Unable to reset routing rules</string>
+    <string name="routing_delete_failed">Unable to delete rule</string>
+    <string name="routing_edit_failed">Unable to edit routing rules</string>
+    <string name="routing_reorder_failed">Unable to reorder rules</string>
+    <string name="routing_save_failed">Unable to save rule</string>
+    <string name="srs_open_assets">Open Assets</string>
+    <string name="srs_download_running">SRS download in progress</string>
+    <string name="routing_save_anyway">Save anyway</string>
+    <string name="routing_legacy_domains">Domains</string>
+    <string name="routing_legacy_srs">Choose installed SRS</string>
+    <string name="routing_legacy_srs_note">Select GeoSite and GeoIP rule sets</string>
+    <string name="routing_legacy_destination_ip">Destination IP</string>
 </resources>

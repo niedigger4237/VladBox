@@ -252,7 +252,7 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
             preference.isEnabled = false
             com.niefigger.hub.util.coroutines.runOnDefaultDispatcher {
                 val err = runCatching { com.niefigger.hub.bg.root.RootBoot.apply(enable) }
-                    .getOrElse { it.message ?: "Cannot change ROOT boot configuration" }
+                    .getOrElse { it.message ?: getString(R.string.root_boot_configuration_failed) }
                 com.niefigger.hub.util.coroutines.onMainDispatcher {
                     (preference as SwitchPreference).isChecked =
                         DataStore.configurationStore.getBoolean("startOnBoot", false)

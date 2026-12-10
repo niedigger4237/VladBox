@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.qr.QrFailure
 import android.Manifest
 import android.content.Intent
 import android.content.pm.ShortcutManager
@@ -95,7 +96,7 @@ class ScannerActivity : ThemedActivity(),
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    showImportError()
+                    showImportError(e)
                 }
             }
             completeImport()
@@ -112,7 +113,7 @@ class ScannerActivity : ThemedActivity(),
                     startFilesForResult(importCodeFile, "image/*")
                 } catch (e: Exception) {
                     if (session.cancelPicker()) resumeAnalysis()
-                    showImportError()
+                    showImportError(e)
                 }
             }
             true
@@ -162,6 +163,7 @@ class ScannerActivity : ThemedActivity(),
         if (result == null || !session.acceptCamera()) return true
         lifecycleScope.launch {
             cameraScan.setAnalyzeImage(false)
+            var error = R.string.action_import_err
             try {
                 importResult(result)
             } catch (e: CancellationException) {
@@ -169,8 +171,9 @@ class ScannerActivity : ThemedActivity(),
             } catch (e: Exception) {
                 // Retry requires explicit user action; do not keep importing
                 // the same invalid QR in every camera frame.
+                error = (e as? QrFailure)?.messageRes ?: R.string.action_import_err
             }
-            completeImport()
+            completeImport(error)
         }
         return true
     }
@@ -196,9 +199,9 @@ class ScannerActivity : ThemedActivity(),
         }
     }
 
-    private fun showImportError() {
+    private fun showImportError(error: Exception? = null) {
         // Some parser exceptions contain credentials. Do not show or log the QR payload.
-        Toast.makeText(this, getString(R.string.action_import_err), Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, (error as? QrFailure)?.messageRes ?: R.string.action_import_err, Toast.LENGTH_SHORT).show()
     }
 
     private fun resumeAnalysis() {
@@ -208,14 +211,14 @@ class ScannerActivity : ThemedActivity(),
         }
     }
 
-    private fun completeImport() {
+    private fun completeImport(@androidx.annotation.StringRes error: Int = R.string.action_import_err) {
         if (importedN.get() > 0 || forwardedSubscription) {
             finishImport()
             return
         }
         if (!session.fail() || isFinishing || isDestroyed) return
         MaterialAlertDialogBuilder(this)
-            .setMessage(R.string.action_import_err)
+            .setMessage(error)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 if (session.retry()) resumeAnalysis()
             }

@@ -120,4 +120,20 @@
     <string name="routing_dns_remote_paused">В режиме Direct Only Remote DNS недоступен. Эта цель DNS приостановлена. Применяются последующие правила DNS или резолвер по умолчанию.</string>
     <string name="routing_configured_conditions">Дополнительные условия · настроены</string>
     <string name="routing_match_logic_note">Объединяет категории условий. Значения внутри категории считаются альтернативами. NOT инвертирует группу AND. Политика DNS задаётся отдельно.</string>
+    <string name="routing_profile_duplicate">Дублировать профиль маршрутизации</string>
+    <string name="routing_profile_new">Новый профиль маршрутизации</string>
+    <string name="routing_profile_rename">Переименовать профиль</string>
+    <string name="routing_profile_read_failed">Не удалось открыть профиль маршрутизации</string>
+    <string name="routing_reset_failed">Не удалось сбросить правила маршрутизации</string>
+    <string name="routing_delete_failed">Не удалось удалить правило</string>
+    <string name="routing_edit_failed">Не удалось открыть правила маршрутизации</string>
+    <string name="routing_reorder_failed">Не удалось изменить порядок правил</string>
+    <string name="routing_save_failed">Не удалось сохранить правило</string>
+    <string name="srs_open_assets">Открыть базу геоданных</string>
+    <string name="srs_download_running">Выполняется загрузка SRS</string>
+    <string name="routing_save_anyway">Всё равно сохранить</string>
+    <string name="routing_legacy_domains">Домены</string>
+    <string name="routing_legacy_srs">Выбрать установленные наборы SRS</string>
+    <string name="routing_legacy_srs_note">Выберите наборы правил Geosite и GeoIP</string>
+    <string name="routing_legacy_destination_ip">IP назначения</string>
 </resources>

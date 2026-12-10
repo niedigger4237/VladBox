@@ -283,40 +283,40 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
     private fun PreferenceFragmentCompat.addXhttpFields() {
         val category = PreferenceCategory(requireContext()).apply {
             key = "xhttpStructured"
-            title = "XHTTP advanced settings"
+            title = getString(R.string.xhttp_advanced_settings)
         }
         preferenceScreen.addPreference(category)
         val fields = linkedMapOf(
-            "headers" to "Headers (JSON)",
-            "x_padding_bytes" to "Padding bytes",
-            "no_grpc_header" to "Disable gRPC header",
-            "no_sse_header" to "Disable SSE header",
-            "sc_max_each_post_bytes" to "Max POST bytes",
-            "sc_min_posts_interval_ms" to "Min POST interval (ms)",
-            "sc_max_buffered_posts" to "Max buffered POSTs",
-            "sc_stream_up_server_secs" to "Stream up server seconds",
-            "x_padding_obfs_mode" to "Padding obfuscation",
-            "x_padding_key" to "Padding key",
-            "x_padding_header" to "Padding header",
-            "x_padding_placement" to "Padding placement",
-            "x_padding_method" to "Padding method",
-            "uplink_http_method" to "Uplink HTTP method",
-            "session_placement" to "Session placement",
-            "session_key" to "Session key",
-            "session_id_table" to "Session ID table",
-            "session_id_length" to "Session ID length",
-            "seq_placement" to "Sequence placement",
-            "seq_key" to "Sequence key",
-            "uplink_data_placement" to "Uplink data placement",
-            "uplink_data_key" to "Uplink data key",
-            "uplink_chunk_size" to "Uplink chunk size",
-            "server_max_header_bytes" to "Max header bytes",
-            "domain_strategy" to "Domain strategy",
-            "congestion_controller" to "Congestion controller",
-            "cwnd" to "CWND",
-            "trusted_x_forwarded_for" to "Trusted X-Forwarded-For",
-            "xmux" to "XMUX (JSON)",
-            "download" to "Download settings (JSON)"
+            "headers" to getString(R.string.xhttp_field_headers),
+            "x_padding_bytes" to getString(R.string.xhttp_field_x_padding_bytes),
+            "no_grpc_header" to getString(R.string.xhttp_field_no_grpc_header),
+            "no_sse_header" to getString(R.string.xhttp_field_no_sse_header),
+            "sc_max_each_post_bytes" to getString(R.string.xhttp_field_sc_max_each_post_bytes),
+            "sc_min_posts_interval_ms" to getString(R.string.xhttp_field_sc_min_posts_interval_ms),
+            "sc_max_buffered_posts" to getString(R.string.xhttp_field_sc_max_buffered_posts),
+            "sc_stream_up_server_secs" to getString(R.string.xhttp_field_sc_stream_up_server_secs),
+            "x_padding_obfs_mode" to getString(R.string.xhttp_field_x_padding_obfs_mode),
+            "x_padding_key" to getString(R.string.xhttp_field_x_padding_key),
+            "x_padding_header" to getString(R.string.xhttp_field_x_padding_header),
+            "x_padding_placement" to getString(R.string.xhttp_field_x_padding_placement),
+            "x_padding_method" to getString(R.string.xhttp_field_x_padding_method),
+            "uplink_http_method" to getString(R.string.xhttp_field_uplink_http_method),
+            "session_placement" to getString(R.string.xhttp_field_session_placement),
+            "session_key" to getString(R.string.xhttp_field_session_key),
+            "session_id_table" to getString(R.string.xhttp_field_session_id_table),
+            "session_id_length" to getString(R.string.xhttp_field_session_id_length),
+            "seq_placement" to getString(R.string.xhttp_field_seq_placement),
+            "seq_key" to getString(R.string.xhttp_field_seq_key),
+            "uplink_data_placement" to getString(R.string.xhttp_field_uplink_data_placement),
+            "uplink_data_key" to getString(R.string.xhttp_field_uplink_data_key),
+            "uplink_chunk_size" to getString(R.string.xhttp_field_uplink_chunk_size),
+            "server_max_header_bytes" to getString(R.string.xhttp_field_server_max_header_bytes),
+            "domain_strategy" to getString(R.string.xhttp_field_domain_strategy),
+            "congestion_controller" to getString(R.string.xhttp_field_congestion_controller),
+            "cwnd" to getString(R.string.xhttp_field_cwnd),
+            "trusted_x_forwarded_for" to getString(R.string.xhttp_field_trusted_x_forwarded_for),
+            "xmux" to getString(R.string.xhttp_field_xmux),
+            "download" to getString(R.string.xhttp_field_download)
         )
         val booleans = setOf("no_grpc_header", "no_sse_header", "x_padding_obfs_mode")
         val numbers = setOf("sc_max_buffered_posts", "server_max_header_bytes", "cwnd")
@@ -336,7 +336,7 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
                 writeExtra(json)
                 true
             } catch (e: Exception) {
-                android.widget.Toast.makeText(requireContext(), "Invalid XHTTP value", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(requireContext(), R.string.xhttp_invalid_value, android.widget.Toast.LENGTH_SHORT).show()
                 false
             }
         }
@@ -347,35 +347,35 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
             target?.opt(parts.last())?.takeUnless { it == org.json.JSONObject.NULL }
         }.getOrNull()
         val xmuxFields = linkedMapOf(
-            "xmux.max_concurrency" to "XMUX Max concurrency",
-            "xmux.max_connections" to "XMUX Max connections",
-            "xmux.c_max_reuse_times" to "XMUX Connection reuse times",
-            "xmux.h_max_request_times" to "XMUX HTTP request times",
-            "xmux.h_max_reusable_secs" to "XMUX Reusable seconds",
-            "xmux.h_keep_alive_period" to "XMUX Keep alive period"
+            "xmux.max_concurrency" to getString(R.string.xhttp_field_xmux_max_concurrency),
+            "xmux.max_connections" to getString(R.string.xhttp_field_xmux_max_connections),
+            "xmux.c_max_reuse_times" to getString(R.string.xhttp_field_xmux_c_max_reuse_times),
+            "xmux.h_max_request_times" to getString(R.string.xhttp_field_xmux_h_max_request_times),
+            "xmux.h_max_reusable_secs" to getString(R.string.xhttp_field_xmux_h_max_reusable_secs),
+            "xmux.h_keep_alive_period" to getString(R.string.xhttp_field_xmux_h_keep_alive_period)
         )
         val downloadFields = linkedMapOf(
-            "download.server" to "Download server address",
-            "download.server_port" to "Download server port",
-            "download.host" to "Download host",
-            "download.path" to "Download path",
-            "download.x_padding_bytes" to "Download padding bytes",
-            "download.headers" to "Download headers (JSON)",
-            "download.detour" to "Download detour",
-            "download.tls.enabled" to "Download TLS",
-            "download.tls.server_name" to "Download SNI",
-            "download.tls.insecure" to "Download allow insecure",
-            "download.tls.alpn" to "Download ALPN (JSON array)",
-            "download.tls.utls.enabled" to "Download uTLS",
-            "download.tls.utls.fingerprint" to "Download fingerprint",
-            "download.tls.reality.enabled" to "Download Reality",
-            "download.tls.reality.public_key" to "Download Reality public key",
-            "download.tls.reality.short_id" to "Download Reality short ID"
+            "download.server" to getString(R.string.xhttp_field_download_server),
+            "download.server_port" to getString(R.string.xhttp_field_download_server_port),
+            "download.host" to getString(R.string.xhttp_field_download_host),
+            "download.path" to getString(R.string.xhttp_field_download_path),
+            "download.x_padding_bytes" to getString(R.string.xhttp_field_download_x_padding_bytes),
+            "download.headers" to getString(R.string.xhttp_field_download_headers),
+            "download.detour" to getString(R.string.xhttp_field_download_detour),
+            "download.tls.enabled" to getString(R.string.xhttp_field_download_tls_enabled),
+            "download.tls.server_name" to getString(R.string.xhttp_field_download_tls_server_name),
+            "download.tls.insecure" to getString(R.string.xhttp_field_download_tls_insecure),
+            "download.tls.alpn" to getString(R.string.xhttp_field_download_tls_alpn),
+            "download.tls.utls.enabled" to getString(R.string.xhttp_field_download_tls_utls_enabled),
+            "download.tls.utls.fingerprint" to getString(R.string.xhttp_field_download_tls_utls_fingerprint),
+            "download.tls.reality.enabled" to getString(R.string.xhttp_field_download_tls_reality_enabled),
+            "download.tls.reality.public_key" to getString(R.string.xhttp_field_download_tls_reality_public_key),
+            "download.tls.reality.short_id" to getString(R.string.xhttp_field_download_tls_reality_short_id)
         )
         val downloadSwitches = setOf("download.tls.enabled", "download.tls.insecure", "download.tls.utls.enabled", "download.tls.reality.enabled")
         category.addPreference(androidx.preference.SwitchPreferenceCompat(requireContext()).apply {
             key = "xhttp_download_enabled"
-            title = "Separate download connection"
+            title = getString(R.string.xhttp_separate_download)
             isPersistent = false
             isChecked = read("download") != null
             setOnPreferenceChangeListener { _, value ->
@@ -414,7 +414,7 @@ abstract class StandardV2RaySettingsActivity : ProfileSettingsActivity<StandardV
                         else -> raw
                     })
                 } catch (e: Exception) {
-                    android.widget.Toast.makeText(requireContext(), "Invalid XHTTP value", android.widget.Toast.LENGTH_SHORT).show()
+                    android.widget.Toast.makeText(requireContext(), R.string.xhttp_invalid_value, android.widget.Toast.LENGTH_SHORT).show()
                     false
                 }
             }

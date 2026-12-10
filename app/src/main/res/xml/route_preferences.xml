@@ -19,50 +19,50 @@
         <EditTextPreference
             app:icon="@drawable/ic_baseline_domain_24"
             app:key="routeDomain"
-            app:title="domain"
+            app:title="@string/routing_legacy_domains"
             app:useSimpleSummaryProvider="true" />
         <Preference
             app:key="routeSrsPicker"
-            app:title="Choose installed SRS"
-            app:summary="Select GeoSite and GeoIP rule sets" />
+            app:title="@string/routing_legacy_srs"
+            app:summary="@string/routing_legacy_srs_note" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_add_road_24"
             app:key="routeIP"
-            app:title="dst ip"
+            app:title="@string/routing_legacy_destination_ip"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             app:icon="@drawable/ic_maps_directions_boat"
             app:key="routePort"
-            app:title="dst port"
+            app:title="@string/editor_destination_ports"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_local_bar_24"
             app:key="routeSource"
-            app:title="src ip"
+            app:title="@string/editor_source_ip_addresses"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_home_24"
             app:key="routeSourcePort"
-            app:title="src port"
+            app:title="@string/editor_source_ports"
             app:useSimpleSummaryProvider="true" />
         <com.niefigger.hub.ui.SimpleMenuPreference
             app:entries="@array/route_protocol_entry"
             app:entryValues="@array/route_protocol_value"
             app:icon="@drawable/ic_baseline_compare_arrows_24"
             app:key="routeNetwork"
-            app:title="network"
+            app:title="@string/editor_transport_protocol"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_layers_24"
             app:key="routeProtocol"
-            app:title="protocol"
+            app:title="@string/editor_protocol"
             app:useSimpleSummaryProvider="true" />
         <com.niefigger.hub.widget.OutboundPreference
             app:icon="@drawable/ic_hardware_router"
             app:key="routeOutbound"
-            app:title="outbound"
+            app:title="@string/editor_outbound_action"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 </PreferenceScreen>

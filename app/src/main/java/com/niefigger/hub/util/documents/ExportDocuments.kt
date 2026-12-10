@@ -8,8 +8,16 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.result.contract.ActivityResultContract
+import androidx.annotation.StringRes
+import com.niefigger.hub.R
+import com.niefigger.hub.util.logging.readableMessage
 import java.io.IOException
 import java.util.Locale
+
+internal class ExportDocumentException(@StringRes val messageRes: Int, message: String) : IOException(message)
+
+internal fun Context.exportDocumentError(error: Exception): String =
+    (error as? ExportDocumentException)?.let { getString(it.messageRes) } ?: error.readableMessage
 
 /** Do not advertise arbitrary text-based formats as text/plain: SAF providers
  * may otherwise append .txt to the explicitly requested filename. */
@@ -42,7 +50,7 @@ internal class CreateExportDocument : ActivityResultContract<String, Uri?>() {
 private fun ContentResolver.exportDisplayName(uri: Uri): String =
     query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
         if (it.moveToFirst()) it.getString(0) else null
-    } ?: throw IOException("Cannot verify exported filename")
+    } ?: throw ExportDocumentException(R.string.export_filename_unverified, "Cannot verify exported filename")
 
 /** Providers can ignore the suggested MIME/name. Correct an added suffix,
  * retaining the user's chosen basename and the returned URI after rename.
@@ -52,10 +60,10 @@ internal fun ContentResolver.ensureExportExtension(uri: Uri, requested: String):
     val corrected = correctedExportName(actual, requested)
     if (actual == corrected) return uri
     val renamed = DocumentsContract.renameDocument(this, uri, corrected)
-        ?: throw IOException("Document provider cannot preserve the requested file extension")
+        ?: throw ExportDocumentException(R.string.export_extension_unavailable, "Document provider cannot preserve the requested file extension")
     val finalName = exportDisplayName(renamed)
     val extension = requested.substringAfterLast('.', "")
     if (!finalName.endsWith(".$extension", ignoreCase = true))
-        throw IOException("Document provider changed the requested file extension")
+        throw ExportDocumentException(R.string.export_extension_changed, "Document provider changed the requested file extension")
     return renamed
 }

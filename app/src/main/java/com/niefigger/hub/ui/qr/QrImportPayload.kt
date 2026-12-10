@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.qr
 
+import com.niefigger.hub.R
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.group.RawUpdater
@@ -20,7 +21,7 @@ internal object QrImportPayload {
         var xray = false
         val beans = RawUpdater.parseRaw(text, onXrayChains = { chains.addAll(it) },
             onXrayProfiles = { xray = true }).orEmpty()
-        require(beans.isNotEmpty()) { "QR contains no supported profiles" }
+        if (beans.isEmpty()) throw QrFailure(R.string.qr_no_supported_profiles, "QR contains no supported profiles")
         return Parsed(beans, chains.toList(), xray || chains.isNotEmpty())
     }
 }

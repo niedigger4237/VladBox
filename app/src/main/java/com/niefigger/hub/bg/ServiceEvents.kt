@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg
 
+import com.niefigger.hub.R
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter

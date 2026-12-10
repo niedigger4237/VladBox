@@ -81,7 +81,7 @@ class BackupFragment : NamedFragment() {
             val request = exportState.takeDestination()
             val origin = view
             if (request == null) {
-                if (data != null && canShowResult(origin)) snackbar("Backup export expired; export again").show()
+                if (data != null && canShowResult(origin)) snackbar(getString(R.string.backup_export_expired)).show()
             } else if (data == null) {
                 request.file.delete()
                 exportState.finish(request.ticket)
@@ -418,7 +418,7 @@ class BackupFragment : NamedFragment() {
                         // Do not interrupt the active VPN for an invalid file.
                         BackupRestore.validateDependencies(plan)
                         val gate = BackupRestoreGate.tryAcquire()
-                            ?: error("Another restore or service start is in progress")
+                            ?: error(getString(R.string.backup_restore_already_busy))
                         gate.use {
                             stopBeforeRestore(binder)
                             BackupRestore.apply(plan)

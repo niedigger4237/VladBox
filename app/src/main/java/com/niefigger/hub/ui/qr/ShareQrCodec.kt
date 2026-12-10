@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.qr
 
+import com.niefigger.hub.R
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.EncodeHintType
@@ -47,9 +48,9 @@ internal object ShareQrCodec {
     }
 
     fun encode(text: String, size: Int): BitMatrix {
-        require(text.isNotEmpty()) { "Empty QR content" }
-        require(size > 0) { "Invalid QR size" }
-        require(text.length <= MAX_INPUT_CHARS) { "QR content too large; use clipboard or file export" }
+        if (text.isEmpty()) throw QrFailure(R.string.qr_empty, "Empty QR content")
+        if (size <= 0) throw QrFailure(R.string.qr_invalid_size, "Invalid QR size")
+        if (text.length > MAX_INPUT_CHARS) throw QrFailure(R.string.qr_payload_too_large, "QR content too large; use clipboard or file export")
         val hints = mutableMapOf<EncodeHintType, Any>(
             EncodeHintType.CHARACTER_SET to "UTF-8",
             EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,
@@ -70,8 +71,8 @@ internal object ShareQrCodec {
                 if (readable(matrix, text)) return matrix
             }
         } catch (e: WriterException) {
-            throw IllegalArgumentException("QR content too large or invalid; use clipboard or file export", e)
+            throw QrFailure(R.string.qr_payload_invalid, "QR content too large or invalid; use clipboard or file export", e)
         }
-        throw IllegalArgumentException("QR code cannot be reliably decoded; use clipboard or file export")
+        throw QrFailure(R.string.qr_unreadable, "QR code cannot be reliably decoded; use clipboard or file export")
     }
 }

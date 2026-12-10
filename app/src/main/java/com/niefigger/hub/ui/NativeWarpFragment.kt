@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.util.documents.ExportDocumentException
 import androidx.compose.ui.res.stringResource
 
 import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
@@ -49,18 +50,23 @@ open class NativeWarpFragment : ToolbarFragment() {
         val output = model.pendingOutput
         model.pendingOutput = null
         if (uri != null && output != null) {
-            val context = requireContext().applicationContext
+            val context = requireContext()
             val resolver = context.contentResolver
             model.saving = true
             lifecycleScope.launch {
                 try {
-                    val ok = withContext(Dispatchers.IO) {
+                    val result = withContext(Dispatchers.IO) {
                         runCatching {
                             val destination = resolver.ensureExportExtension(uri, output.fileName)
                             resolver.writeGeneratedConfiguration(destination, output.text)
-                        }.isSuccess
+                        }
                     }
-                    Toast.makeText(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration),
+                    val message = when {
+                        result.isSuccess -> R.string.ui_configuration_saved
+                        else -> (result.exceptionOrNull() as? ExportDocumentException)?.messageRes
+                            ?: R.string.ui_unable_to_save_configuration
+                    }
+                    Toast.makeText(context, context.getString(message),
                         Toast.LENGTH_SHORT).show()
                 } finally {
                     model.saving = false

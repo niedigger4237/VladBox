@@ -157,7 +157,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
     private fun exportGroupProfiles(group: ProxyGroup): String {
         val profiles = HubDatabase.proxyDao.getByGroup(group.id)
         require(group.frontProxy <= 0L && group.landingProxy <= 0L) {
-            "Group front/landing proxies cannot be represented by portable profile export"
+            getString(R.string.portable_profile_group_proxies)
         }
         return PortableChainBundle.exportGroup(profiles) { ProfileManager.getProfile(it) }
     }
@@ -251,7 +251,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     Logs.e(e)
                     onMainDispatcher {
                         if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
-                            .setMessage(e.message ?: "Unable to save order")
+                            .setMessage(e.message ?: getString(R.string.ui_order_save_failed))
                             .setPositiveButton(android.R.string.ok, null).show()
                     }
                 }
@@ -278,7 +278,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 } catch (e: Exception) {
                     onMainDispatcher {
                         if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                            .setMessage(e.message ?: "Unable to delete groups")
+                            .setMessage(e.message ?: getString(R.string.group_delete_failed))
                             .setPositiveButton(android.R.string.ok, null).show()
                     }
                 } finally {
@@ -424,7 +424,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                                 } catch (e: Exception) {
                                     onMainDispatcher {
                                         if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                                            .setMessage(e.message ?: "Unable to clear group")
+                                            .setMessage(e.message ?: getString(R.string.group_clear_failed))
                                             .setPositiveButton(android.R.string.ok, null).show()
                                     }
                                 }

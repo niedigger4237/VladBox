@@ -1,5 +1,6 @@
 package com.niefigger.hub.widget
 
+import com.niefigger.hub.ui.qr.QrFailure
 import com.niefigger.hub.ui.qr.ShareQrCodec
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -14,7 +15,6 @@ import android.widget.TextView
 import androidx.core.os.bundleOf
 import androidx.fragment.app.DialogFragment
 import com.niefigger.hub.R
-import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.ui.MainActivity
 import kotlin.math.roundToInt
 
@@ -56,15 +56,16 @@ class QRCodeDialog() : DialogFragment() {
         val size = if (pixelMin > 0) pixelMin else resources.getDimensionPixelSize(R.dimen.qrcode_size)
 
         // draw QR Code
-        val url = requireNotNull(arguments?.getString(KEY_URL)) { "Missing QR content" }
+        val url = arguments?.getString(KEY_URL) ?: throw QrFailure(R.string.qr_missing_content, "Missing QR content")
         val displayName = arguments?.getString(KEY_NAME).orEmpty()
 
         val qrBits = ShareQrCodec.encode(url, size)
         // Do not show a verified bitmap at a smaller, fractional scale.
         // On a genuinely small window use the existing non-QR export path.
-        require(qrBits.width <= size) {
-            "Screen too small for a readable QR code; use clipboard or file export"
-        }
+        if (qrBits.width > size) throw QrFailure(
+            R.string.qr_small_screen,
+            "Screen too small for a readable QR code; use clipboard or file export",
+        )
         val pixels = IntArray(qrBits.width * qrBits.height) { i ->
             if (qrBits.get(i % qrBits.width, i / qrBits.width)) Color.BLACK else Color.WHITE
         }
@@ -93,7 +94,7 @@ class QRCodeDialog() : DialogFragment() {
             })
         }
     } catch (e: IllegalArgumentException) {
-        (activity as? MainActivity)?.snackbar(e.readableMessage)?.show()
+        (activity as? MainActivity)?.snackbar((e as? QrFailure)?.messageRes ?: R.string.qr_render_failed)?.show()
         dismissAllowingStateLoss()
         null
     }

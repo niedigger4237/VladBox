@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui.compose
 
+import androidx.compose.ui.res.stringResource
+import com.niefigger.hub.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -19,62 +21,63 @@ fun NaiveProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
     }
     androidx.activity.compose.BackHandler(section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = section.ifEmpty { "NaiveProxy" }, onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { "NaiveProxy" }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
             var expanded by remember { mutableStateOf(false) }
-            TextButton(onClick = onSave, enabled = valid) { Text("Save") }
+            TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             Box {
                 IconButton(onClick = { expanded = true }) { Text("⋮") }
                 DropdownMenu(expanded, { expanded = false }) { menuItems.forEach { (label, action) -> DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; action() }) } }
             }
         })
+        val context = androidx.compose.ui.platform.LocalContext.current
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (section.isEmpty()) {
-                val sections = listOf("General" to "Server and transport", "Authentication" to "Username and password", "Security" to "Server name and certificate", "Advanced" to "Headers and connection options")
+                val sections = listOf("General" to context.getString(R.string.profile_server_and_transport), "Authentication" to context.getString(R.string.profile_username_and_password), "Security" to context.getString(R.string.profile_server_name_and_certificate), "Advanced" to context.getString(R.string.profile_headers_and_connection_options))
                 items(sections.size) { i ->
                     val (label, detail) = sections[i]
                     Card(onClick = { section = label }, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(20.dp)) {
-                            Column(Modifier.weight(1f)) { Text(label, style = MaterialTheme.typography.titleLarge); Text(detail) }
+                            Column(Modifier.weight(1f)) { Text(profileSectionTitle(label), style = MaterialTheme.typography.titleLarge); Text(detail) }
                             Text("›", style = MaterialTheme.typography.headlineMedium)
                         }
                     }
                 }
-                item { Button(onClick = onSave, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text("Save profile") } }
+                item { Button(onClick = onSave, enabled = valid, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_save_profile)) } }
             } else item {
-                SimpleSection(section) {
+                SimpleSection(profileSectionTitle(section)) {
                     when(section) {
                         "General" -> {
-                            SimpleField("Profile name",DataStore.profileName) { DataStore.profileName = it; revision++ }
-                            SimpleField("Server address",DataStore.serverAddress) { DataStore.serverAddress = it; revision++ }
+                            SimpleField(stringResource(R.string.editor_profile_name),DataStore.profileName) { DataStore.profileName = it; revision++ }
+                            SimpleField(stringResource(R.string.editor_server_address),DataStore.serverAddress) { DataStore.serverAddress = it; revision++ }
                             var port by rememberSaveable { mutableStateOf(DataStore.serverPort.toString()) }
-                            SimpleField("Server port",port) { port = it; DataStore.serverPort = it.toIntOrNull() ?: 0; revision++ }
+                            SimpleField(stringResource(R.string.editor_server_port),port) { port = it; DataStore.serverPort = it.toIntOrNull() ?: 0; revision++ }
                             ProfileChoices(listOf("https" to "HTTPS","quic" to "QUIC"),DataStore.serverProtocol) { DataStore.serverProtocol = it; revision++ }
                         }
                         "Authentication" -> {
-                            SimpleField("Username",DataStore.serverUsername) { DataStore.serverUsername = it; revision++ }
-                            SimpleField("Password",DataStore.serverPassword,true) { DataStore.serverPassword = it; revision++ }
+                            SimpleField(stringResource(R.string.username),DataStore.serverUsername) { DataStore.serverUsername = it; revision++ }
+                            SimpleField(stringResource(R.string.password),DataStore.serverPassword,true) { DataStore.serverPassword = it; revision++ }
                         }
                         "Security" -> {
-                            SimpleField("Server name (SNI)",DataStore.serverSNI) { DataStore.serverSNI = it; revision++ }
-                            SimpleField("CA certificate (PEM)",DataStore.serverCertificates) { DataStore.serverCertificates = it; revision++ }
-                            Text("Optional trusted CA certificates in PEM format. Leave empty to use the default trust store.",style = MaterialTheme.typography.bodySmall)
+                            SimpleField(stringResource(R.string.editor_server_name_sni),DataStore.serverSNI) { DataStore.serverSNI = it; revision++ }
+                            SimpleField(stringResource(R.string.editor_ca_certificate_pem),DataStore.serverCertificates) { DataStore.serverCertificates = it; revision++ }
+                            Text(stringResource(R.string.profile_ca_certificate_hint),style = MaterialTheme.typography.bodySmall)
                         }
                         "Advanced" -> {
-                            SimpleField("Extra HTTP headers",DataStore.serverHeaders) { DataStore.serverHeaders = it; revision++ }
+                            SimpleField(stringResource(R.string.profile_extra_http_headers),DataStore.serverHeaders) { DataStore.serverHeaders = it; revision++ }
                             var concurrency by rememberSaveable { mutableStateOf(DataStore.serverInsecureConcurrency.toString()) }
-                            SimpleField("Insecure concurrency",concurrency) { concurrency = it; DataStore.serverInsecureConcurrency = it.toIntOrNull() ?: -1; revision++ }
-                            Text("Use 0 (automatic) or 1 for a single Cronet engine. Higher concurrency creates additional engines and may increase memory use.",style = MaterialTheme.typography.bodySmall)
-                            Text("Memory profile", style = MaterialTheme.typography.titleMedium)
-                            ProfileChoices(listOf("automatic" to "Automatic", "low_memory" to "Low memory"),
+                            SimpleField(stringResource(R.string.profile_insecure_concurrency),concurrency) { concurrency = it; DataStore.serverInsecureConcurrency = it.toIntOrNull() ?: -1; revision++ }
+                            Text(stringResource(R.string.profile_naive_concurrency_hint),style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.profile_memory_profile), style = MaterialTheme.typography.titleMedium)
+                            ProfileChoices(listOf("automatic" to stringResource(R.string.tun_address_automatic), "low_memory" to stringResource(R.string.profile_low_memory)),
                                 DataStore.profileCacheStore.getString("naiveMemoryProfile") ?: "automatic") {
                                 DataStore.profileCacheStore.putString("naiveMemoryProfile",it); revision++
                             }
-                            Text("Low memory reduces receive windows and may reduce throughput on high-latency links. Automatic keeps the core defaults.",style = MaterialTheme.typography.bodySmall)
-                            SimpleToggle("UDP over TCP",DataStore.profileCacheStore.getBoolean("sUoT",false)) { DataStore.profileCacheStore.putBoolean("sUoT",it); revision++ }
-                            Text("UDP over TCP requires a compatible server (for example, sing-box Naive inbound). Leave disabled for Caddy forward_proxy.",style = MaterialTheme.typography.bodySmall)
+                            Text(stringResource(R.string.profile_naive_memory_hint),style = MaterialTheme.typography.bodySmall)
+                            SimpleToggle(stringResource(R.string.profile_udp_over_tcp),DataStore.profileCacheStore.getBoolean("sUoT",false)) { DataStore.profileCacheStore.putBoolean("sUoT",it); revision++ }
+                            Text(stringResource(R.string.profile_naive_udp_hint),style = MaterialTheme.typography.bodySmall)
                         }
                     }
-                    if (!valid) Text("Check server and connection settings.",color = MaterialTheme.colorScheme.error)
+                    if (!valid) Text(stringResource(R.string.profile_check_server_and_connection_settings),color = MaterialTheme.colorScheme.error)
                 }
             }
         }

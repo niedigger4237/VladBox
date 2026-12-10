@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.compose
 
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -32,7 +33,7 @@ fun HubTopAppBar(
         },
         navigationIcon = {
             IconButton(onClick = onBack ?: onNavigation) {
-                Icon(painterResource(if (onBack != null) R.drawable.baseline_arrow_back_24 else R.drawable.ic_navigation_menu), if (onBack != null) "Back" else "Open navigation menu")
+                Icon(painterResource(if (onBack != null) R.drawable.baseline_arrow_back_24 else R.drawable.ic_navigation_menu), if (onBack != null) stringResource(R.string.sc_ui_back) else stringResource(R.string.ui_open_navigation_menu))
             }
         },
         windowInsets = TopAppBarDefaults.windowInsets,
@@ -44,7 +45,7 @@ fun HubTopAppBar(
             if (onReset != null) {
                 Box {
                     IconButton(onClick = { expanded = true }) {
-                        Icon(painterResource(R.drawable.ic_baseline_more_vert_24), "More options")
+                        Icon(painterResource(R.drawable.ic_baseline_more_vert_24), stringResource(R.string.ui_more_options))
                     }
                     DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                         DropdownMenuItem(text = { Text(resetLabel) }, onClick = { expanded = false; onReset() })

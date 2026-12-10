@@ -125,6 +125,9 @@ fun ChainProfileScreen(
                 }
             }
         })
+        val reorderDescription = stringResource(R.string.ui_reorder_profile)
+        val removedMessage = stringResource(R.string.profile_removed)
+        val undoLabel = stringResource(R.string.undo)
         LazyColumn(
             Modifier.weight(1f), state = listState, contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -132,7 +135,7 @@ fun ChainProfileScreen(
             item(key = "chain-header") {
                 SimpleField(stringResource(R.string.editor_profile_name), name) { name = it; DataStore.profileName = it }
                 if (missingIds.isNotEmpty()) {
-                    Text("Missing profiles: ${missingIds.joinToString()}", color = MaterialTheme.colorScheme.error)
+                    Text(stringResource(R.string.profile_missing_list, missingIds.joinToString()), color = MaterialTheme.colorScheme.error)
                     TextButton(onClick = onDiscardMissing) { Text(stringResource(R.string.editor_remove_missing_references)) }
                 }
                 Text(stringResource(R.string.editor_proxy_chain), style = MaterialTheme.typography.titleLarge)
@@ -173,7 +176,7 @@ fun ChainProfileScreen(
                                 }
                                 Box(
                                     Modifier.size(48.dp)
-                                        .semantics { contentDescription = "Reorder profile" }
+                                        .semantics { contentDescription = reorderDescription }
                                         .pointerInput(entry.key) {
                                             detectVerticalDragGestures(
                                                 onDragStart = {
@@ -205,7 +208,7 @@ fun ChainProfileScreen(
                                 TextButton(onClick = {
                                     onRemove(i)
                                     scope.launch {
-                                        if (snackbar.showSnackbar("Profile removed", actionLabel = "Undo", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
+                                        if (snackbar.showSnackbar(removedMessage, actionLabel = undoLabel, duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed)
                                             onRestore(i, entry)
                                     }
                                 }, enabled = idle) { Text(stringResource(R.string.editor_remove)) }

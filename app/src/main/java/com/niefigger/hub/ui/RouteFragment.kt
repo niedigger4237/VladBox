@@ -199,7 +199,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 renderProfileHome()
             } catch (e: Exception) {
                 MaterialAlertDialogBuilder(requireContext())
-                    .setMessage(e.message ?: "Operation failed")
+                    .setMessage(e.message ?: getString(R.string.ui_operation_failed))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
         }
@@ -213,7 +213,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             setText(if (duplicate) "$original copy" else original)
         }
         MaterialAlertDialogBuilder(requireContext())
-            .setTitle(if (duplicate) "Duplicate routing profile" else if (id == null) "New routing profile" else "Rename profile")
+            .setTitle(if (duplicate) getString(R.string.routing_profile_duplicate) else if (id == null) getString(R.string.routing_profile_new) else getString(R.string.routing_profile_rename))
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
@@ -282,7 +282,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     if (showingRules) ruleAdapter.boundProfileId() else RouteProfiles.selectedId()
                 } catch (e: Exception) {
                     MaterialAlertDialogBuilder(activity)
-                        .setMessage(e.message ?: "Unable to read routing profile")
+                        .setMessage(e.message ?: getString(R.string.routing_profile_read_failed))
                         .setPositiveButton(android.R.string.ok, null).show()
                     return true
                 }
@@ -303,7 +303,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                             } catch (e: Exception) {
                                 onMainDispatcher {
                                     if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
-                                        .setMessage(e.message ?: "Unable to reset routing rules")
+                                        .setMessage(e.message ?: getString(R.string.routing_reset_failed))
                                         .setPositiveButton(android.R.string.ok, null).show()
                                 }
                             }
@@ -334,7 +334,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     .also { if (it > 0) undoOwners[rule.id] = profile }
             } catch (e: Exception) {
                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                    .setMessage(e.message ?: "Unable to delete rule")
+                    .setMessage(e.message ?: getString(R.string.routing_delete_failed))
                     .setPositiveButton(android.R.string.ok, null).show()
                 0
             }
@@ -349,7 +349,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 } catch (e: Exception) {
                     onMainDispatcher {
                         if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
-                            .setMessage(e.message ?: "Unable to edit routing rules")
+                            .setMessage(e.message ?: getString(R.string.routing_edit_failed))
                             .setPositiveButton(android.R.string.ok, null).show()
                     }
                 }
@@ -430,7 +430,7 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                     if (isAdded && view != null) {
                         if (result.isSuccess) NieFiggerHub.notifyRoutingChanged()
                         else MaterialAlertDialogBuilder(requireContext())
-                            .setMessage(result.exceptionOrNull()?.message ?: "Unable to reorder rules")
+                            .setMessage(result.exceptionOrNull()?.message ?: getString(R.string.routing_reorder_failed))
                             .setPositiveButton(android.R.string.ok, null).show()
                     }
                 }

@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.qr
 
+import com.niefigger.hub.R
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.PortableChainBundle
 import com.niefigger.hub.fmt.toUniversalLink
@@ -20,7 +21,7 @@ internal object ProfileQrPayload {
     }
 
     fun build(entity: ProxyEntity, format: Format, lookup: (Long) -> ProxyEntity? = { null }): String {
-        require(supports(entity, format)) { "Requested QR format is unsupported for this profile" }
+        if (!supports(entity, format)) throw QrFailure(R.string.qr_format_unsupported, "Requested QR format is unsupported for this profile")
         return when (format) {
             Format.STANDARD -> entity.toStdLink()
             Format.SN -> if (entity.type == ProxyEntity.TYPE_CHAIN)

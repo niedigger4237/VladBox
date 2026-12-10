@@ -203,12 +203,12 @@
         <EditTextPreference
             app:icon="@drawable/ic_baseline_vpn_key_24"
             app:key="realityPubKey"
-            app:title="Reality Public Key"
+            app:title="@string/profile_reality_public_key"
             app:useSimpleSummaryProvider="true" />
         <EditTextPreference
             app:icon="@drawable/ic_baseline_texture_24"
             app:key="realityShortId"
-            app:title="Reality ShortId"
+            app:title="@string/profile_reality_short_id"
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
@@ -281,41 +281,41 @@
             app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
 
-    <PreferenceCategory app:key="httpAdvanced" app:title="HTTP settings">
-        <EditTextPreference app:key="httpPath" app:title="HTTP path" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="httpHeaders" app:title="Custom headers (JSON)" />
+    <PreferenceCategory app:key="httpAdvanced" app:title="@string/legacy_http_settings">
+        <EditTextPreference app:key="httpPath" app:title="@string/legacy_http_path" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="httpHeaders" app:title="@string/legacy_custom_headers" />
     </PreferenceCategory>
-    <PreferenceCategory app:title="Advanced TLS">
-        <EditTextPreference app:key="tlsMinVersion" app:title="Minimum TLS version" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="tlsMaxVersion" app:title="Maximum TLS version" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="tlsCurves" app:title="Curve preferences" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="tlsHandshakeTimeout" app:title="Handshake timeout" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="tlsClientCertificate" app:title="Client certificate (PEM)" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="tlsClientKey" app:title="Client private key (PEM)" app:dialogLayout="@layout/layout_password_dialog" />
-        <EditTextPreference app:key="echQueryName" app:title="ECH query server name" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="realityMldsa65Verify" app:title="ML-DSA-65 verification key" app:useSimpleSummaryProvider="true" />
+    <PreferenceCategory app:title="@string/legacy_advanced_tls">
+        <EditTextPreference app:key="tlsMinVersion" app:title="@string/profile_minimum_tls_version" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsMaxVersion" app:title="@string/profile_maximum_tls_version" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsCurves" app:title="@string/editor_curve_preferences" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsHandshakeTimeout" app:title="@string/editor_handshake_timeout" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsClientCertificate" app:title="@string/profile_client_certificate_pem" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="tlsClientKey" app:title="@string/profile_client_private_key_pem" app:dialogLayout="@layout/layout_password_dialog" />
+        <EditTextPreference app:key="echQueryName" app:title="@string/profile_ech_query_server_name" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="realityMldsa65Verify" app:title="@string/legacy_mldsa_verification" app:useSimpleSummaryProvider="true" />
         <DropDownPreference app:key="realityHybridMode" app:title="Reality X25519MLKEM768" app:entries="@array/reality_hybrid_entries" app:entryValues="@array/reality_hybrid_values" app:defaultValue="auto" app:useSimpleSummaryProvider="true" />
     </PreferenceCategory>
-    <EditTextPreference app:key="vlessEncryption" app:title="VLESS encryption" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="vlessNetwork" app:title="Network (tcp / udp)" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="vlessEncryption" app:title="@string/legacy_vless_encryption" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="vlessNetwork" app:title="@string/legacy_vless_network" app:useSimpleSummaryProvider="true" />
     <PreferenceCategory app:title="mKCP">
         <EditTextPreference app:key="kcpMtu" app:title="MTU" app:useSimpleSummaryProvider="true" />
         <EditTextPreference app:key="kcpTti" app:title="TTI" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpUp" app:title="Uplink capacity" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpDown" app:title="Downlink capacity" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpRead" app:title="Read buffer size" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpWrite" app:title="Write buffer size" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpHeader" app:title="Header type" app:useSimpleSummaryProvider="true" />
-        <EditTextPreference app:key="kcpSeed" app:title="Seed" app:useSimpleSummaryProvider="true" />
-        <SwitchPreference app:key="kcpCongestion" app:title="Congestion control" />
+        <EditTextPreference app:key="kcpUp" app:title="@string/profile_uplink_capacity" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpDown" app:title="@string/profile_downlink_capacity" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpRead" app:title="@string/profile_read_buffer_size" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpWrite" app:title="@string/profile_write_buffer_size" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpHeader" app:title="@string/profile_header_type" app:useSimpleSummaryProvider="true" />
+        <EditTextPreference app:key="kcpSeed" app:title="@string/profile_seed" app:useSimpleSummaryProvider="true" />
+        <SwitchPreference app:key="kcpCongestion" app:title="@string/profile_congestion_control" />
     </PreferenceCategory>
-    <EditTextPreference app:key="tlsEngine" app:title="TLS engine" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="tlsCertificatePath" app:title="Certificate path" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="tlsClientCertificatePath" app:title="Client certificate path" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="tlsClientKeyPath" app:title="Client key path" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="echConfigPath" app:title="ECH configuration path" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="tlsSpoof" app:title="TLS spoof server name" app:useSimpleSummaryProvider="true" />
-    <EditTextPreference app:key="tlsSpoofMethod" app:title="TLS spoof method" app:useSimpleSummaryProvider="true" />
-    <SwitchPreference app:key="tlsKernelTx" app:title="Kernel TLS TX (experimental)" app:defaultValue="false" />
-    <SwitchPreference app:key="tlsKernelRx" app:title="Kernel TLS RX (experimental)" app:defaultValue="false" />
+    <EditTextPreference app:key="tlsEngine" app:title="@string/legacy_tls_engine" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsCertificatePath" app:title="@string/legacy_tls_certificate_path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsClientCertificatePath" app:title="@string/profile_client_certificate_path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsClientKeyPath" app:title="@string/profile_client_key_path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="echConfigPath" app:title="@string/profile_ech_configuration_path" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsSpoof" app:title="@string/legacy_tls_spoof" app:useSimpleSummaryProvider="true" />
+    <EditTextPreference app:key="tlsSpoofMethod" app:title="@string/legacy_tls_spoof_method" app:useSimpleSummaryProvider="true" />
+    <SwitchPreference app:key="tlsKernelTx" app:title="@string/legacy_kernel_tls_tx" app:defaultValue="false" />
+    <SwitchPreference app:key="tlsKernelRx" app:title="@string/legacy_kernel_tls_rx" app:defaultValue="false" />
 </PreferenceScreen>

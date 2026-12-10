@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.util.documents.exportDocumentError
 import android.os.Bundle
 import android.view.View
 import android.view.LayoutInflater
@@ -56,7 +57,7 @@ class LogcatFragment : ToolbarFragment() {
                     if (isAdded) snackbar(getString(R.string.logs_saved)).show()
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
-                    if (isAdded) snackbar(e.readableMessage).show()
+                    if (isAdded) snackbar(requireContext().exportDocumentError(e)).show()
                 } finally { busy.value = false }
             }
         }

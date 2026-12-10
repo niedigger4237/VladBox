@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.util.documents.ExportDocumentException
 import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
 import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
 import com.niefigger.hub.util.documents.writeGeneratedConfiguration
@@ -148,13 +149,18 @@ open class NativeProtonFragment : ToolbarFragment() {
             model.saving = true
             lifecycleScope.launch {
                 try {
-                    val ok = withContext(Dispatchers.IO) {
+                    val result = withContext(Dispatchers.IO) {
                         runCatching {
                             val destination = resolver.ensureExportExtension(uri, output.fileName)
                             resolver.writeGeneratedConfiguration(destination, output.text)
-                        }.isSuccess
+                        }
                     }
-                    notify(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration))
+                    val message = when {
+                        result.isSuccess -> R.string.ui_configuration_saved
+                        else -> (result.exceptionOrNull() as? ExportDocumentException)?.messageRes
+                            ?: R.string.ui_unable_to_save_configuration
+                    }
+                    notify(context, getString(message))
                 } finally {
                     model.saving = false
                 }

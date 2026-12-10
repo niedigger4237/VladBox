@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.R
 import android.os.Bundle
 import android.os.Build
 import com.google.android.material.color.MaterialColors
@@ -31,7 +32,7 @@ class RouteProfilesActivity : ThemedActivity() {
             setPadding(dp(16), dp(20) + resources.getDimensionPixelSize(resources.getIdentifier("status_bar_height", "dimen", "android")).coerceAtLeast(0), dp(16), dp(12))
         }
         val header = TextView(this).apply {
-            text = "Routing profiles"
+            text = getString(R.string.routing_profiles_title)
             textSize = 23f
             setPadding(0, 0, 0, dp(16))
         }
@@ -57,7 +58,7 @@ class RouteProfilesActivity : ThemedActivity() {
                 refresh()
             } catch (e: Exception) {
                 MaterialAlertDialogBuilder(this@RouteProfilesActivity)
-                    .setMessage(e.message ?: "Operation failed")
+                    .setMessage(e.message ?: getString(R.string.ui_operation_failed))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
         }
@@ -74,7 +75,7 @@ class RouteProfilesActivity : ThemedActivity() {
             }
         }
         MaterialAlertDialogBuilder(this)
-            .setTitle(if (duplicate) "Duplicate routing profile" else if (profileId == null) "New routing profile" else "Rename profile")
+            .setTitle(if (duplicate) getString(R.string.routing_profile_duplicate) else if (profileId == null) getString(R.string.routing_profile_new) else getString(R.string.routing_profile_rename))
             .setView(input)
             .setPositiveButton(android.R.string.ok) { _, _ ->
                 val name = input.text.toString().trim()
@@ -133,7 +134,7 @@ class RouteProfilesActivity : ThemedActivity() {
                     setOnClickListener { click() }
                 }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
             }
-            action(if (active) "Edit rules" else "Select") {
+            action(if (active) getString(R.string.editor_edit_rules) else getString(R.string.editor_select)) {
                 if (active) finish() else perform { RouteProfiles.select(profile.id) }
             }
             action("Rename") { nameDialog(profile.id) }

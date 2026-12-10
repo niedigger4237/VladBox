@@ -4,6 +4,31 @@ package com.niefigger.hub.fmt.wireguard
  * Matches the pinned WireGuard-go UAPI's uint32 ranges and header cipher requirements.
  * CPS validation matches the pinned core's tag set, with stricter input and UDP size guards. */
 object AwgValidation {
+    internal enum class Problem {
+        JUNK,
+        JUNK_ORDER,
+        PADDING,
+        HEADER_RANGE,
+        HEADER_OVERLAP,
+        RANGE,
+        HEADER_KEY,
+        HEADER_PADDING,
+        SIGNATURE_LINE,
+        SIGNATURE_TEXT,
+        SIGNATURE_CLOSING,
+        SIGNATURE_TAG,
+        SIGNATURE_TAG_UNKNOWN,
+        SIGNATURE_HEX_ARG,
+        SIGNATURE_HEX_VALUE,
+        SIGNATURE_INTEGER,
+        SIGNATURE_LENGTH,
+        SIGNATURE_TAG_LIMIT,
+        SIGNATURE_NO_ARG,
+        SIGNATURE_LIMIT,
+    }
+
+    internal class Issue(val problem: Problem, val message: String, vararg val arguments: Any)
+
     private val rangePattern = Regex("[0-9]+(?:-[0-9]+)?")
     private val keyPattern = Regex("[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=")
     private fun range(raw: String): LongRange? {
@@ -25,11 +50,11 @@ object AwgValidation {
      * payload to these tags, so d/ds contribute zero bytes. Preserve those
      * tags and zero-length arguments for compatibility with existing profiles.
      */
-    private fun signatureError(raw: String, index: Int): String? {
+    private fun signatureIssue(raw: String, index: Int): Issue? {
         val name = "I$index"
         val value = raw.trim()
         if (value.isEmpty()) return null
-        if ('\n' in value || '\r' in value) return "$name: signature must be single-line"
+        if ('\n' in value || '\r' in value) return Issue(Problem.SIGNATURE_LINE, "$name: signature must be single-line", name)
         var pos = 0
         var total = 0L
         while (pos < value.length) {
@@ -37,71 +62,75 @@ object AwgValidation {
                 pos++
                 continue
             }
-            if (value[pos] != '<') return "$name: unexpected text outside CPS tags"
+            if (value[pos] != '<') return Issue(Problem.SIGNATURE_TEXT, "$name: unexpected text outside CPS tags", name)
             val end = value.indexOf('>', pos + 1)
-            if (end < 0) return "$name: missing closing >"
+            if (end < 0) return Issue(Problem.SIGNATURE_CLOSING, "$name: missing closing >", name)
             val body = value.substring(pos + 1, end).trim()
-            if (body.isEmpty() || '<' in body) return "$name: invalid CPS tag"
+            if (body.isEmpty() || '<' in body) return Issue(Problem.SIGNATURE_TAG, "$name: invalid CPS tag", name)
             val parts = body.split(cpsWhitespace)
             val tag = parts[0]
             val bytes = when (tag) {
                 "b" -> {
-                    if (parts.size != 2) return "$name: b requires one HEX argument"
+                    if (parts.size != 2) return Issue(Problem.SIGNATURE_HEX_ARG, "$name: b requires one HEX argument", name)
                     val hex = parts[1].removePrefix("0x")
                     if (hex.length % 2 != 0 || !cpsHex.matches(hex))
-                        return "$name: b requires a nonempty, even-length HEX value"
+                        return Issue(Problem.SIGNATURE_HEX_VALUE, "$name: b requires a nonempty, even-length HEX value", name)
                     (hex.length / 2).toLong()
                 }
                 "r", "rc", "rd", "dz" -> {
                     if (parts.size != 2 || !cpsLength.matches(parts[1]))
-                        return "$name: $tag requires a nonnegative integer length"
+                        return Issue(Problem.SIGNATURE_INTEGER, "$name: $tag requires a nonnegative integer length", name, tag)
                     val length = parts[1].toLongOrNull()
-                        ?: return "$name: $tag length is too large"
+                        ?: return Issue(Problem.SIGNATURE_LENGTH, "$name: $tag length is too large", name, tag)
                     if (length > MAX_CPS_PACKET_BYTES)
-                        return "$name: $tag length exceeds $MAX_CPS_PACKET_BYTES bytes"
+                        return Issue(Problem.SIGNATURE_TAG_LIMIT, "$name: $tag length exceeds $MAX_CPS_PACKET_BYTES bytes", name, tag, MAX_CPS_PACKET_BYTES)
                     length
                 }
                 "t", "c", "d", "ds" -> {
-                    if (parts.size != 1) return "$name: $tag does not take an argument"
+                    if (parts.size != 1) return Issue(Problem.SIGNATURE_NO_ARG, "$name: $tag does not take an argument", name, tag)
                     if (tag == "t" || tag == "c") 4L else 0L
                 }
-                else -> return "$name: unknown CPS tag"
+                else -> return Issue(Problem.SIGNATURE_TAG_UNKNOWN, "$name: unknown CPS tag", name)
             }
             total += bytes
             if (total > MAX_CPS_PACKET_BYTES)
-                return "$name: signature exceeds $MAX_CPS_PACKET_BYTES bytes"
+                return Issue(Problem.SIGNATURE_LIMIT, "$name: signature exceeds $MAX_CPS_PACKET_BYTES bytes", name, MAX_CPS_PACKET_BYTES)
             pos = end + 1
         }
         return null
     }
 
-    fun error(junk: List<Int>, padding: List<Int>, headers: List<String>,
-              ranges: Map<String, String>, hpk: String, signatures: List<String>): String? {
-        if (junk.any { it < 0 }) return "Invalid AWG junk packet parameter"
-        if (junk[1] > junk[2]) return "Jmin must not exceed Jmax"
-        if (padding.any { it !in 0..65535 }) return "S1–S4 must be within 0..65535"
+    internal fun issue(junk: List<Int>, padding: List<Int>, headers: List<String>,
+                       ranges: Map<String, String>, hpk: String, signatures: List<String>): Issue? {
+        if (junk.any { it < 0 }) return Issue(Problem.JUNK, "Invalid AWG junk packet parameter")
+        if (junk[1] > junk[2]) return Issue(Problem.JUNK_ORDER, "Jmin must not exceed Jmax")
+        if (padding.any { it !in 0..65535 }) return Issue(Problem.PADDING, "S1–S4 must be within 0..65535")
         val parsed = headers.mapIndexed { index, raw ->
             if (raw.isBlank()) (index + 1L)..(index + 1L)
-            else range(raw) ?: return "Invalid H${index + 1} range"
+            else range(raw) ?: return Issue(Problem.HEADER_RANGE, "Invalid H${index + 1} range", index + 1)
         }
         for (i in parsed.indices) for (j in i + 1 until parsed.size) {
             if (parsed[i].first <= parsed[j].last && parsed[j].first <= parsed[i].last)
-                return "H${i + 1} and H${j + 1} must not overlap"
+                return Issue(Problem.HEADER_OVERLAP, "H${i + 1} and H${j + 1} must not overlap", i + 1, j + 1)
         }
         for ((name, value) in ranges) {
-            if (value.isNotBlank() && range(value) == null) return "Invalid $name range"
+            if (value.isNotBlank() && range(value) == null) return Issue(Problem.RANGE, "Invalid $name range", name)
         }
         val key = hpk.trim()
         if (key.isNotEmpty()) {
-            if (!keyPattern.matches(key)) return "Header protection key must contain 32 bytes in Base64"
+            if (!keyPattern.matches(key)) return Issue(Problem.HEADER_KEY, "Header protection key must contain 32 bytes in Base64")
             if (key != "A".repeat(43) + "=" && padding.any { it < 12 })
-                return "Header protection requires S1–S4 of at least 12"
+                return Issue(Problem.HEADER_PADDING, "Header protection requires S1–S4 of at least 12")
         }
         signatures.forEachIndexed { index, signature ->
-            signatureError(signature, index + 1)?.let { return it }
+            signatureIssue(signature, index + 1)?.let { return it }
         }
         return null
     }
+
+    fun error(junk: List<Int>, padding: List<Int>, headers: List<String>,
+              ranges: Map<String, String>, hpk: String, signatures: List<String>): String? =
+        issue(junk, padding, headers, ranges, hpk, signatures)?.message
 
     fun error(bean: WireGuardBean): String? = error(
         listOf(bean.awgJc, bean.awgJmin, bean.awgJmax),

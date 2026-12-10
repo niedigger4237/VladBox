@@ -67,7 +67,7 @@ class ConfigEditActivity : ThemedActivity() {
         if (requestToken != null) {
             profileRequest = ProfileJsonEditRequest.find(requestToken)
             if (profileRequest == null) {
-                android.widget.Toast.makeText(this, "Editor session lost. Reopen the profile.", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, getString(R.string.profile_editor_session_lost), android.widget.Toast.LENGTH_LONG).show()
                 finish()
                 return
             }

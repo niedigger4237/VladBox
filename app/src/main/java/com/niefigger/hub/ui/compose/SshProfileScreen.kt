@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui.compose
 
+import androidx.compose.ui.res.stringResource
+import com.niefigger.hub.R
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -39,8 +41,8 @@ fun SshProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pa
                     DataStore.serverPrivateKey = key
                     write("privateKeyPath","")
                     importError = ""
-                } else importError = "Unsupported private key file"
-            }.onFailure { importError = "Unable to read private key" }
+                } else importError = context.getString(R.string.ssh_key_unsupported)
+            }.onFailure { importError = context.getString(R.string.ssh_key_read_failed) }
         }
     }
     val auth = remember(revision, DataStore.profileCacheStore.observableRevision) { DataStore.serverAuthType }
@@ -54,9 +56,9 @@ fun SshProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pa
     }
     androidx.activity.compose.BackHandler(section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = section.ifEmpty { "SSH" }, onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { "SSH" }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
             var expanded by remember { mutableStateOf(false) }
-            TextButton(onClick = onSave, enabled = valid) { Text("Save") }
+            TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             Box {
                 IconButton(onClick = { expanded = true }) { Text("⋮") }
                 DropdownMenu(expanded, { expanded = false }) { menuItems.forEach { (label, action) -> DropdownMenuItem(text = { Text(label) }, onClick = { expanded = false; action() }) } }
@@ -64,56 +66,56 @@ fun SshProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pa
         })
         LazyColumn(Modifier.weight(1f),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (section.isEmpty()) {
-                val sections = listOf("General" to "Server and username","Authentication" to "Password or private key","Security" to "Host key and SSH algorithms","Advanced" to "Dialer options")
+                val sections = listOf("General" to context.getString(R.string.profile_server_and_username),"Authentication" to context.getString(R.string.profile_password_or_private_key),"Security" to context.getString(R.string.profile_host_key_and_ssh_algorithms),"Advanced" to context.getString(R.string.profile_dialer_options))
                 items(sections.size) { i ->
                     val (label,detail) = sections[i]
                     Card(onClick = { section = label },modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.padding(20.dp)) {
-                            Column(Modifier.weight(1f)) { Text(label,style = MaterialTheme.typography.titleLarge); Text(detail) }
+                            Column(Modifier.weight(1f)) { Text(profileSectionTitle(label), style = MaterialTheme.typography.titleLarge); Text(detail) }
                             Text("›",style = MaterialTheme.typography.headlineMedium)
                         }
                     }
                 }
-                item { Button(onClick = onSave,enabled = valid,modifier = Modifier.fillMaxWidth()) { Text("Save profile") } }
+                item { Button(onClick = onSave,enabled = valid,modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.editor_save_profile)) } }
             } else item {
                 // Read revision inside the section so cache-backed controls refresh after edits.
                 val current = revision
                 key(section) {
-                    SimpleSection(section) {
+                    SimpleSection(profileSectionTitle(section)) {
                         when(section) {
                             "General" -> {
-                                SimpleField("Profile name",DataStore.profileName) { DataStore.profileName = it; revision++ }
-                                SimpleField("Server address",DataStore.serverAddress) { DataStore.serverAddress = it; revision++ }
+                                SimpleField(stringResource(R.string.editor_profile_name),DataStore.profileName) { DataStore.profileName = it; revision++ }
+                                SimpleField(stringResource(R.string.editor_server_address),DataStore.serverAddress) { DataStore.serverAddress = it; revision++ }
                                 var port by rememberSaveable { mutableStateOf(DataStore.serverPort.toString()) }
-                                SimpleField("Server port",port) { port = it; DataStore.serverPort = it.toIntOrNull() ?: 0; revision++ }
-                                SimpleField("Username",DataStore.serverUsername) { DataStore.serverUsername = it; revision++ }
+                                SimpleField(stringResource(R.string.editor_server_port),port) { port = it; DataStore.serverPort = it.toIntOrNull() ?: 0; revision++ }
+                                SimpleField(stringResource(R.string.username),DataStore.serverUsername) { DataStore.serverUsername = it; revision++ }
                             }
                             "Authentication" -> {
-                                ProfileChoices(listOf("0" to "None","1" to "Password","2" to "Private key"),auth.toString()) { DataStore.serverAuthType = it.toInt(); revision++ }
-                                if (auth == 1) SimpleField("Password",DataStore.serverPassword,true) { DataStore.serverPassword = it; revision++ }
+                                ProfileChoices(listOf("0" to stringResource(R.string.ssh_auth_type_none),"1" to stringResource(R.string.password),"2" to stringResource(R.string.editor_private_key)),auth.toString()) { DataStore.serverAuthType = it.toInt(); revision++ }
+                                if (auth == 1) SimpleField(stringResource(R.string.password),DataStore.serverPassword,true) { DataStore.serverPassword = it; revision++ }
                                 if (auth == 2) {
-                                    SimpleField("Private key (PEM)",DataStore.serverPrivateKey,true) { DataStore.serverPrivateKey = it; revision++ }
-                                    OutlinedButton(onClick = { importKey.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text("Import private key from file") }
+                                    SimpleField(stringResource(R.string.profile_private_key_pem),DataStore.serverPrivateKey,true) { DataStore.serverPrivateKey = it; revision++ }
+                                    OutlinedButton(onClick = { importKey.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.profile_import_private_key_from_file)) }
                                     if (importError.isNotEmpty()) Text(importError,color = MaterialTheme.colorScheme.error)
-                                    SimpleField("Private key path",read("privateKeyPath")) { write("privateKeyPath",it) }
-                                    SimpleField("Private key passphrase",DataStore.serverPassword1,true) { DataStore.serverPassword1 = it; revision++ }
+                                    SimpleField(stringResource(R.string.profile_private_key_path),read("privateKeyPath")) { write("privateKeyPath",it) }
+                                    SimpleField(stringResource(R.string.profile_private_key_passphrase),DataStore.serverPassword1,true) { DataStore.serverPassword1 = it; revision++ }
                                 }
                             }
                             "Security" -> {
-                                SimpleField("Server host key",DataStore.serverCertificates) { DataStore.serverCertificates = it; revision++ }
-                                Text("Set a trusted server host key to verify the SSH server identity.",style = MaterialTheme.typography.bodySmall)
-                                if (DataStore.serverCertificates.isBlank()) Text("Warning: server identity is not verified without a host key.",color = MaterialTheme.colorScheme.error)
-                                Text("Exported profiles can contain passwords and private keys. Share only with trusted recipients.",style = MaterialTheme.typography.bodySmall)
-                                Text("Leave algorithm lists empty to use core defaults. Separate custom algorithms with commas.",style = MaterialTheme.typography.bodySmall)
-                                SimpleField("Client version",read("clientVersion")) { write("clientVersion",it) }
-                                SshAlgorithms("Host key algorithms",read("hostKeyAlgorithms"),listOf("ssh-ed25519","ecdsa-sha2-nistp256","ecdsa-sha2-nistp384","ecdsa-sha2-nistp521","rsa-sha2-256","rsa-sha2-512")) { write("hostKeyAlgorithms",it) }
-                                SshAlgorithms("Cipher algorithms",read("cipherAlgorithms"),listOf("aes128-ctr","aes192-ctr","aes256-ctr","aes128-gcm@openssh.com","aes256-gcm@openssh.com","chacha20-poly1305@openssh.com")) { write("cipherAlgorithms",it) }
-                                SshAlgorithms("MAC algorithms",read("macAlgorithms"),listOf("hmac-sha2-256","hmac-sha2-512","hmac-sha2-256-etm@openssh.com","hmac-sha2-512-etm@openssh.com")) { write("macAlgorithms",it) }
-                                SshAlgorithms("Key exchange algorithms",read("kexAlgorithms"),listOf("curve25519-sha256","curve25519-sha256@libssh.org","ecdh-sha2-nistp256","ecdh-sha2-nistp384","ecdh-sha2-nistp521","diffie-hellman-group14-sha256")) { write("kexAlgorithms",it) }
+                                SimpleField(stringResource(R.string.profile_server_host_key),DataStore.serverCertificates) { DataStore.serverCertificates = it; revision++ }
+                                Text(stringResource(R.string.profile_ssh_host_key_hint),style = MaterialTheme.typography.bodySmall)
+                                if (DataStore.serverCertificates.isBlank()) Text(stringResource(R.string.profile_ssh_missing_host_key),color = MaterialTheme.colorScheme.error)
+                                Text(stringResource(R.string.profile_ssh_export_warning),style = MaterialTheme.typography.bodySmall)
+                                Text(stringResource(R.string.profile_ssh_algorithms_hint),style = MaterialTheme.typography.bodySmall)
+                                SimpleField(stringResource(R.string.profile_client_version),read("clientVersion")) { write("clientVersion",it) }
+                                SshAlgorithms(stringResource(R.string.profile_host_key_algorithms),read("hostKeyAlgorithms"),listOf("ssh-ed25519","ecdsa-sha2-nistp256","ecdsa-sha2-nistp384","ecdsa-sha2-nistp521","rsa-sha2-256","rsa-sha2-512")) { write("hostKeyAlgorithms",it) }
+                                SshAlgorithms(stringResource(R.string.profile_cipher_algorithms),read("cipherAlgorithms"),listOf("aes128-ctr","aes192-ctr","aes256-ctr","aes128-gcm@openssh.com","aes256-gcm@openssh.com","chacha20-poly1305@openssh.com")) { write("cipherAlgorithms",it) }
+                                SshAlgorithms(stringResource(R.string.profile_mac_algorithms),read("macAlgorithms"),listOf("hmac-sha2-256","hmac-sha2-512","hmac-sha2-256-etm@openssh.com","hmac-sha2-512-etm@openssh.com")) { write("macAlgorithms",it) }
+                                SshAlgorithms(stringResource(R.string.profile_key_exchange_algorithms),read("kexAlgorithms"),listOf("curve25519-sha256","curve25519-sha256@libssh.org","ecdh-sha2-nistp256","ecdh-sha2-nistp384","ecdh-sha2-nistp521","diffie-hellman-group14-sha256")) { write("kexAlgorithms",it) }
                             }
                             "Advanced" -> VlessDialer(read("outboundDialer")) { write("outboundDialer",it) }
                         }
-                        if (!valid) Text("Check required fields and authentication settings.",color = MaterialTheme.colorScheme.error)
+                        if (!valid) Text(stringResource(R.string.profile_ssh_invalid_settings),color = MaterialTheme.colorScheme.error)
                     }
                 }
             }
@@ -127,7 +129,7 @@ private fun SshAlgorithms(label: String, value: String, choices: List<String>, c
     val selected = value.split(',', '\n').map { it.trim() }.filter { it.isNotEmpty() }
     Text(label, style = MaterialTheme.typography.titleMedium)
     OutlinedButton(onClick = { expanded = !expanded }, modifier = Modifier.fillMaxWidth()) {
-        Text(if (selected.isEmpty()) "Core default" else "${selected.size} selected")
+        Text(if (selected.isEmpty()) stringResource(R.string.profile_core_default) else stringResource(R.string.profile_choices_selected, selected.size))
     }
     if (expanded) {
         choices.forEach { algorithm ->
@@ -138,7 +140,7 @@ private fun SshAlgorithms(label: String, value: String, choices: List<String>, c
                 Text(algorithm, Modifier.weight(1f))
             }
         }
-        SimpleField("Custom ordered list",value,change = change)
-        TextButton(onClick = { change("") }) { Text("Reset to core default") }
+        SimpleField(stringResource(R.string.profile_custom_ordered_list),value,change = change)
+        TextButton(onClick = { change("") }) { Text(stringResource(R.string.profile_reset_to_core_default)) }
     }
 }

@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.qr.QrFailure
 import com.niefigger.hub.ui.reorder.DragCommitQueue
 import com.niefigger.hub.ui.reorder.DragOrderPolicy
 import com.niefigger.hub.ui.profile.list.GroupPagerSelectionPolicy
@@ -595,7 +596,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         } catch (e: Exception) {
                                             onMainDispatcher {
                                                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                                                    .setMessage(e.message ?: "Unable to delete profiles")
+                                                    .setMessage(e.message ?: getString(R.string.profile_delete_multiple_failed))
                                                     .setPositiveButton(android.R.string.ok, null).show()
                                             }
                                         }
@@ -641,7 +642,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                         } catch (e: Exception) {
                                             onMainDispatcher {
                                                 if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                                                    .setMessage(e.message ?: "Unable to delete profiles")
+                                                    .setMessage(e.message ?: getString(R.string.profile_delete_multiple_failed))
                                                     .setPositiveButton(android.R.string.ok, null).show()
                                             }
                                         }
@@ -1383,7 +1384,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         Logs.e(e)
                         onMainDispatcher {
                             if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
-                                .setMessage(e.message ?: "Unable to save order")
+                                .setMessage(e.message ?: getString(R.string.ui_order_save_failed))
                                 .setPositiveButton(android.R.string.ok, null).show()
                         }
                     }
@@ -1645,7 +1646,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             } catch (e: Exception) {
                                 onMainDispatcher {
                                     if (isAdded) MaterialAlertDialogBuilder(requireContext())
-                                        .setMessage(e.message ?: "Unable to delete profile")
+                                        .setMessage(e.message ?: getString(R.string.profile_delete_single_failed))
                                         .setPositiveButton(android.R.string.ok, null).show()
                                 }
                             }
@@ -1738,7 +1739,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     try {
                                         val group = HubDatabase.groupDao.getById(selected.groupId)
                                         require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
-                                            "Group front/landing proxies cannot be represented by portable chain export"
+                                            getString(R.string.portable_chain_group_proxies)
                                         }
                                         val link = ProfileQrPayload.build(selected, ProfileQrPayload.Format.SN) {
                                             ProfileManager.getProfile(it)
@@ -1774,6 +1775,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                             )
                         }
                     }
+                } catch (e: QrFailure) {
+                    (activity as MainActivity).snackbar(e.messageRes).show()
+                    return true
                 } catch (e: Exception) {
                     Logs.w(e)
                     (activity as MainActivity).snackbar(e.readableMessage).show()

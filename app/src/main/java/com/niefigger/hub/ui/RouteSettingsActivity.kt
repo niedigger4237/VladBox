@@ -194,7 +194,7 @@ class RouteSettingsActivity(
                 throw e
             } catch (e: Exception) {
                 if (!isFinishing && !isDestroyed) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setTitle(getString(R.string.srs_download_failed)).setMessage(e.message ?: "Unknown error")
+                    .setTitle(getString(R.string.srs_download_failed)).setMessage(e.message ?: getString(R.string.ui_unknown_error))
                     .setPositiveButton(android.R.string.ok, null).show()
             } finally {
                 onlineSrsInstalling = false
@@ -270,7 +270,7 @@ class RouteSettingsActivity(
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
                     .setTitle(getString(R.string.srs_installed_empty))
                     .setMessage(getString(R.string.srs_install_first))
-                    .setPositiveButton("Open Assets") { _, _ ->
+                    .setPositiveButton(getString(R.string.srs_open_assets)) { _, _ ->
                         startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))
                     }.setNeutralButton("Online") { _, _ -> showOnlineSrsPicker() }
                     .setNegativeButton(android.R.string.cancel, null).show()
@@ -369,15 +369,15 @@ class RouteSettingsActivity(
     private fun deleteEditedRule(id: Long) {
         runOnDefaultDispatcher {
             try {
-                val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
-                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                val profile = requireNotNull(editorProfileId) { getString(R.string.routing_profile_reopen_rules) }
+                val original = requireNotNull(originalRule) { getString(R.string.routing_profile_reopen_rules) }
                 check(id == original.id) { "Rule editor changed" }
                 ProfileManager.deleteRule(id, profile, original)
                 onMainDispatcher { finish() }
             } catch (e: Exception) {
                 onMainDispatcher {
                     if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                        .setMessage(e.message ?: "Unable to delete rule")
+                        .setMessage(e.message ?: getString(R.string.routing_delete_failed))
                         .setPositiveButton(android.R.string.ok, null).show()
                 }
             }
@@ -451,7 +451,7 @@ class RouteSettingsActivity(
         if (onlineSrsInstalling) {
             onMainDispatcher {
                 if (!isFinishing && !isDestroyed) Toast.makeText(this@RouteSettingsActivity,
-                    "SRS download in progress", Toast.LENGTH_SHORT).show()
+                    getString(R.string.srs_download_running), Toast.LENGTH_SHORT).show()
             }
             return
         }
@@ -578,10 +578,10 @@ class RouteSettingsActivity(
                         .setMessage(getString(R.string.srs_missing_not_installed) + "\n\n" +
                             missing.joinToString("\n") +
                             "\n\nInstall them in Assets or save the rule anyway.")
-                        .setPositiveButton("Open Assets") { _, _ ->
+                        .setPositiveButton(getString(R.string.srs_open_assets)) { _, _ ->
                             startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))
                         }
-                        .setNeutralButton("Save anyway") { _, _ ->
+                        .setNeutralButton(getString(R.string.routing_save_anyway)) { _, _ ->
                             runOnDefaultDispatcher { saveAndExit(skipSrsWarning = true) }
                         }
                         .setNegativeButton(android.R.string.cancel, null)
@@ -592,14 +592,14 @@ class RouteSettingsActivity(
         }
 
         try {
-            val profile = requireNotNull(editorProfileId) { "Reopen the rule editor" }
+            val profile = requireNotNull(editorProfileId) { getString(R.string.routing_profile_reopen_rules) }
             val editingId = DataStore.editingId
             if (editingId == 0L) {
                 check(originalRule == null) { "Rule editor changed" }
                 ProfileManager.createRule(RuleEntity().apply { serialize() }, expectedProfile = profile)
                 if (intent.hasExtra(EXTRA_PACKAGE_NAME)) setResult(RESULT_OK, Intent())
             } else {
-                val original = requireNotNull(originalRule) { "Reopen the rule editor" }
+                val original = requireNotNull(originalRule) { getString(R.string.routing_profile_reopen_rules) }
                 check(original.id == editingId) { "Rule editor changed. Reopen rules." }
                 ProfileManager.updateRule(original.copy().apply { serialize() }, profile, original)
             }
@@ -607,7 +607,7 @@ class RouteSettingsActivity(
         } catch (e: Exception) {
             onMainDispatcher {
                 if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage(e.message ?: "Unable to save rule")
+                    .setMessage(e.message ?: getString(R.string.routing_save_failed))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
         }
@@ -654,7 +654,7 @@ class RouteSettingsActivity(
             } catch (e: Exception) {
                 Toast.makeText(
                     NieFiggerHub.application,
-                    "Error on createPreferences, please try again.",
+                    R.string.profile_preferences_load_failed,
                     Toast.LENGTH_SHORT
                 ).show()
                 Logs.e(e)
