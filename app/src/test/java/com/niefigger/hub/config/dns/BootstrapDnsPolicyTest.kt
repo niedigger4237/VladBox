@@ -1,5 +1,6 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
+import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import org.junit.Assert.assertEquals

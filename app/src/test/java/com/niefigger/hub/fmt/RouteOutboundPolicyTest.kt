@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsRoutingPolicy
 import org.junit.Assert.*
 import org.junit.Test
 

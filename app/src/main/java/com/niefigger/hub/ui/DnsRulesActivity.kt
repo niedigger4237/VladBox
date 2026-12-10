@@ -84,7 +84,7 @@ class DnsRulesActivity : ThemedActivity() {
                     val parsed = ManagedDnsRules.decode(json)
                     val useRemote = routing.dnsMain != "direct_only"
                     val bootstrap = runCatching {
-                        com.niefigger.hub.fmt.BootstrapDnsPolicy.select(
+                        com.niefigger.hub.config.dns.BootstrapDnsPolicy.select(
                             DataStore.dnsBootstrapPreset, DataStore.dnsBootstrapAddress, DataStore.dnsBootstrapTlsName)
                     }
                     val useBootstrap = bootstrap.getOrNull() != null

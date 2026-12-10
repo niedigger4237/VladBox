@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.BootstrapDnsPolicy
+import com.niefigger.hub.config.dns.DnsRoutingPolicy
 import com.niefigger.hub.SingBoxOptions.DNSOptions
 import org.junit.Assert.*
 import org.junit.Test

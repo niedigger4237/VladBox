@@ -1,5 +1,7 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
+import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.fmt.DnsServerAddress
 import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions
 import com.niefigger.hub.fmt.config.ConfigBean

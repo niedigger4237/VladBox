@@ -225,14 +225,14 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
         }
         bootstrapAddress.setOnPreferenceChangeListener { _, v ->
             val valid = runCatching {
-                com.niefigger.hub.fmt.BootstrapDnsPolicy.parse(v.toString(), DataStore.dnsBootstrapTlsName)
+                com.niefigger.hub.config.dns.BootstrapDnsPolicy.parse(v.toString(), DataStore.dnsBootstrapTlsName)
             }.isSuccess
             if (valid) needReload()
             else android.widget.Toast.makeText(requireContext(), R.string.dns_bootstrap_invalid, android.widget.Toast.LENGTH_LONG).show()
             valid
         }
         bootstrapTlsName.setOnPreferenceChangeListener { _, v ->
-            val valid = com.niefigger.hub.fmt.BootstrapDnsPolicy.validTlsName(v.toString())
+            val valid = com.niefigger.hub.config.dns.BootstrapDnsPolicy.validTlsName(v.toString())
             if (valid) needReload()
             else android.widget.Toast.makeText(requireContext(), R.string.dns_bootstrap_invalid_tls, android.widget.Toast.LENGTH_LONG).show()
             valid

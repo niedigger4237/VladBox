@@ -1699,7 +1699,7 @@ def verify_config_builder_entry(sources):
     dns_policy = dns_policy.replace("package com.niefigger.hub.fmt\n", "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.IPv6Mode\n", 1)
     dns_policy = dns_policy.replace("/** FakeIP policy for the managed Modern DNS engine. No Legacy overrides. */", "/** Global DNS strategy and FakeIP policy for the managed Modern DNS engine. No Legacy overrides. */", 1)
     dns_policy = dns_policy.replace("internal object DnsRuleStrategy {\n", "internal object DnsRuleStrategy {\n" + "    /** Explicit settings take precedence; unknown automatic modes inherit core defaults. */\n    fun globalStrategy(configured: String, ipv6Mode: Int): String? {\n        val s = configured.takeUnless { it == \"auto\" }.orEmpty()\n        if (s.isNotEmpty()) {\n            return s\n        }\n        return when (ipv6Mode) {\n            IPv6Mode.DISABLE -> \"ipv4_only\"\n            IPv6Mode.ENABLE -> \"prefer_ipv4\"\n            IPv6Mode.PREFER -> \"prefer_ipv6\"\n            IPv6Mode.ONLY -> \"ipv6_only\"\n            else -> null\n        }\n    }\n\n", 1)
-    if sources.get(dns_path) != dns_policy:
+    if sources.get(layout_path(dns_path)) != apply_parent_moves(dns_policy, dns_path):
         raise SystemExit("Global DNS strategy differs from reviewed extraction")
     # 12.7d3: move typed DNS server assembly without changing dependency order.
     begin = expected.index("        // ---- DNS servers:")
@@ -1710,7 +1710,7 @@ def verify_config_builder_entry(sources):
     server_fmt = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + server_path)
     server_fmt = server_fmt.replace("import com.niefigger.hub.SingBoxOptions.DNSServerOptions\n", "import com.niefigger.hub.SingBoxOptions.DNSServerOptions\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\n", 1)
     server_fmt += "\n/** Append typed Modern DNS servers in dependency order; no settings or network reads. */\ninternal fun appendManagedDnsServers(\n    dns: DNSOptions, dnsServers: DnsRoutingPolicy.Servers, bootstrap: BootstrapDnsPolicy.Server?,\n) {\n" + moved + "}\n"
-    if sources.get(server_path) != server_fmt:
+    if sources.get(server_path) != apply_parent_moves(server_fmt, server_path):
         raise SystemExit("Managed DNS server assembly differs from reviewed extraction")
     expected = expected[:begin] + "        appendManagedDnsServers(dns, dnsServers, bootstrap)\n\n" + expected[end:]
     # 12.7d4: preserve the existing bootstrap-domain collection call order and IP predicate.
@@ -1725,7 +1725,7 @@ def verify_config_builder_entry(sources):
     marker = "    fun options(bootstrap: Server): DNSServerOptions = DNSServerOptions().apply {\n"
     bootstrap_policy = bootstrap_policy.replace(marker, "    /** Keep the existing strategy gate for previous chain hops. */\n    fun appendPreviousHopDomain(\n        domainListDNSDirectForce: MutableList<String>, previousBean: AbstractBean?, defaultServerDomainStrategy: String,\n    ) {\n        previousBean?.apply {\n            // don't loopback\n            if (defaultServerDomainStrategy != \"\" && !serverAddress.isIpAddress()) {\n                domainListDNSDirectForce.add(\"full:$serverAddress\")\n            }\n        }\n    }\n\n    /** Collect physical ingress and active Remote hostnames before server assembly. */\n    fun appendIngressDomains(\n        domainListDNSDirectForce: MutableList<String>, bypassDNSBeans: Set<AbstractBean>, dnsServers: DnsRoutingPolicy.Servers,\n    ) {\n        // Bypass Lookup for the first profile\n        bypassDNSBeans.forEach {\n            var serverAddr = it.serverAddress\n\n            if (it is ConfigBean) {\n                var config = mutableMapOf<String, Any>()\n                config = gson.fromJson(it.config, config.javaClass)\n                config[\"server\"]?.apply {\n                    serverAddr = toString()\n                }\n            }\n\n            if (!serverAddr.isIpAddress()) {\n                domainListDNSDirectForce.add(\"full:${serverAddr}\")\n            }\n        }\n\n        // Only the configured Remote transport needs its hostname resolved\n        // through Direct DNS. Unused lines must never alter query routing.\n        dnsServers.remoteHostname?.let { domainListDNSDirectForce.add(\"full:$it\") }\n    }\n\n" + marker, 1)
     bootstrap_policy = apply_network_explicit_d1(bootstrap_policy, "fmt/BootstrapDnsPolicy.kt")
-    if sources.get(bootstrap_path) != bootstrap_policy:
+    if sources.get(layout_path(bootstrap_path)) != apply_parent_moves(bootstrap_policy, bootstrap_path):
         raise SystemExit("Bootstrap domain collection differs from reviewed extraction")
     # 12.7d5: move explicit DNS compilation and missing asset registration.
     old = "            val managedRules = ManagedDnsRules.decode(routingInputs?.dnsRulesJson ?: \"[]\")\n            val bootstrapAvailable = bootstrap != null\n            val plan = ManagedDnsRules.plan(managedRules, dnsRouting.useRemote, bootstrapAvailable)\n            plan.paused.forEach { (id, reason) -> Logs.w(\"Pausing managed DNS rule $id: ${reason.message}\") }\n            val dnsRuleSets = plan.active.flatMap { ManagedDnsRules.assetRuleSets(it) }.distinct()\n            val missingTags = dnsRuleSets.filterNot { tag -> route.rule_set.any { it.tag == tag } }\n            if (missingTags.isNotEmpty()) {\n                val additions = mutableListOf<RuleSet>()\n                generateRuleSet(missingTags, additions)\n                route.rule_set = route.rule_set + additions\n            }\n            dns.rules.addAll(ManagedDnsRules.options(plan))"
@@ -1745,7 +1745,8 @@ def verify_config_builder_entry(sources):
     original = expected[begin:end]
     moved = "\n".join(line[8:] if line.startswith("        ") else line for line in original.split("\n"))
     finalization = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSOptions\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.SingBoxOptions.DNSServerOptions\nimport com.niefigger.hub.makeSingBoxRule\n\n/** Complete non-test DNS rules without reordering the already assembled entries. */\ninternal fun finishManagedDnsRules(\n    dns: DNSOptions, useFakeDns: Boolean, domainListDNSDirectForce: List<String>,\n) {\n" + moved + "\n}\n"
-    if sources.get(SOURCE + "fmt/ManagedDnsFinalization.kt") != finalization:
+    finalization_path = SOURCE + "fmt/ManagedDnsFinalization.kt"
+    if sources.get(finalization_path) != apply_parent_moves(finalization, finalization_path):
         raise SystemExit("Final DNS rule assembly differs from reviewed extraction")
     expected = expected[:begin] + "            finishManagedDnsRules(dns, useFakeDns, domainListDNSDirectForce)" + expected[end:]
     # The complete generator comparison below also fences route-derived DNS order,
@@ -1768,7 +1769,8 @@ def verify_config_builder_entry(sources):
     moved = moved.replace("bootstrap != null", "bootstrapAvailable", 1)
     moved = moved.replace("Logs.w(\"Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(decision.pause)}\")", "onPaused(decision.pause)", 1)
     route_dns = "package com.niefigger.hub.fmt\n\nimport com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions\nimport com.niefigger.hub.database.RuleEntity\nimport com.niefigger.hub.makeSingBoxRule\n\n/** Stage DNS entries for a traffic rule; the caller owns acceptance and publication. */\ninternal fun appendRouteDerivedDnsRules(\n    pendingDnsRules: MutableList<DNSRule_DefaultOptions>, rule: RuleEntity,\n    uidList: List<Int>, domainList: List<String>?, isVPN: Boolean,\n    dnsRouting: DnsRoutingPolicy.Plan, bootstrapAvailable: Boolean,\n    enableDnsRouting: Boolean, useFakeDns: Boolean, resolvedOutboundTag: String,\n    onPaused: (RouteDnsChoice.Pause) -> Unit,\n) {\n" + moved + "\n}\n"
-    if sources.get(SOURCE + "fmt/RouteDerivedDnsRules.kt") != route_dns:
+    route_dns_path = SOURCE + "fmt/RouteDerivedDnsRules.kt"
+    if sources.get(route_dns_path) != apply_parent_moves(route_dns, route_dns_path):
         raise SystemExit("Route-derived DNS staging differs from reviewed extraction")
     expected = expected[:begin] + "                appendRouteDerivedDnsRules(\n                    pendingDnsRules, rule, uidList, domainList, isVPN, dnsRouting, bootstrap != null,\n                    enableDnsRouting, useFakeDns, resolvedOutboundTag,\n                ) { pause ->\n                    Logs.w(\"Pausing DNS target for routing rule ${rule.id}: ${RouteDnsChoice.pauseMessage(pause)}\")\n                }\n" + expected[end:]
     # 12.7e4: move effective rule admission, SRS staging and publication as one unit.
@@ -1886,11 +1888,11 @@ def verify_dns_regression_registration():
     preview = (ROOT / ".github/workflows/preview.yml").read_text(encoding="utf-8")
     for kind, name in (("main", "DnsRuleStrategy"), ("test", "DnsRuleStrategyTest"),
                        ("main", "DnsHijackPolicy"), ("test", "DnsHijackPolicyTest")):
-        relative = "com/niefigger/hub/fmt/" + name + ".kt"
-        path = "app/src/" + kind + "/java/" + relative
+        path = layout_path("app/src/" + kind + "/java/com/niefigger/hub/fmt/" + name + ".kt")
+        relative = path.split("/java/", 1)[1]
         if not (ROOT / path).is_file() or 'kotlin.include("' + relative + '")' not in gradle:
             raise SystemExit("Isolated DNS regression source missing: " + path)
-        if kind == "test" and 'includeTestsMatching("com.niefigger.hub.fmt.' + name + '")' not in gradle:
+        if kind == "test" and 'includeTestsMatching("' + package_for(path) + '.' + name + '")' not in gradle:
             raise SystemExit("Isolated DNS regression filter missing: " + name)
         if name.startswith("DnsRuleStrategy") and "- " + path not in workflow:
             raise SystemExit("DNS strategy regression trigger missing: " + path)
@@ -1899,8 +1901,8 @@ def verify_dns_regression_registration():
         ("test", ("DnsServerAddressTest", "BootstrapDnsPolicyTest", "ManagedDnsRulesTest", "ManagedDnsFinalizationTest")),
     ):
         for name in names:
-            relative = "com/niefigger/hub/fmt/" + name + ".kt"
-            path = "app/src/" + kind + "/java/" + relative
+            path = layout_path("app/src/" + kind + "/java/com/niefigger/hub/fmt/" + name + ".kt")
+            relative = path.split("/java/", 1)[1]
             if not (ROOT / path).is_file() or "- " + path not in workflow:
                 raise SystemExit("Typed DNS regression source or trigger missing: " + path)
             if 'kotlin.include("' + relative + '")' in gradle:
@@ -4698,6 +4700,7 @@ def verify_network_explicit_d1(sources):
         path = SOURCE + relative
         expected = apply_network_explicit_d1(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Network protocol caller or trigger changed beyond reviewed imports: " + path)
     print("Network d1 verified: seven callers and ten exact import substitutions")

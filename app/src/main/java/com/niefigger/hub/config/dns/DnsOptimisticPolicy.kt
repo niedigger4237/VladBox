@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 /** Opt-in stale-answer window; no config key is emitted when disabled. */
 internal object DnsOptimisticPolicy {

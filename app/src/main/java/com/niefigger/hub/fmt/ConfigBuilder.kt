@@ -1,6 +1,12 @@
 package com.niefigger.hub.fmt
 
 import com.niefigger.hub.config.dns.DnsPresets
+import com.niefigger.hub.config.dns.BootstrapDnsPolicy
+import com.niefigger.hub.config.dns.DnsClientTuningPolicy
+import com.niefigger.hub.config.dns.DnsOptimisticPolicy
+import com.niefigger.hub.config.dns.DnsRoutingPolicy
+import com.niefigger.hub.config.dns.DnsRuleStrategy
+import com.niefigger.hub.config.dns.ServerResolverPolicy
 import com.niefigger.hub.util.logging.Logs
 
 import android.widget.Toast

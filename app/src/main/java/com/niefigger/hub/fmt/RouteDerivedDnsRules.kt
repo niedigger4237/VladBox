@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsRoutingPolicy
+import com.niefigger.hub.config.dns.DnsRuleStrategy
 import com.niefigger.hub.SingBoxOptions.DNSRule_DefaultOptions
 import com.niefigger.hub.database.RuleEntity
 import com.niefigger.hub.makeSingBoxRule

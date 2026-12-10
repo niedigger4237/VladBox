@@ -1548,3 +1548,7 @@ Architecture 48488925912, Transport 48488926053 and NF-Core 48488925855 passed a
 ### 14.11 Complete the shared traffic policy package
 
 Architecture 48489339545, Transport 48489339512 and NF-Core 48489339577 passed at 27f1184e. Move the traffic ledger, ROOT sampling policy, VPN screen state policy and their fixtures to service/traffic alongside dashboard history. Both loopers import the same policy implementations. Transport follows the relocated fixture names and source selections. All traffic state defaults and synchronization remain in the original bodies.
+
+### 14.12 DNS policy ownership
+
+Architecture 48489749953, Transport 48489749956 and NF-Core 48489749896 passed at 9b11f466. Relocate bootstrap, routing, strategy, resolver, client tuning and optimistic-cache policies with their six fixtures to config/dns. The DNS server parser and public builder facade remain at their current entry points. Domain collection, literal-address validation, TLS options, managed routing, FakeIP and DNS cache tuning all use the same code. The exact config assembly checks and host/Android fixture registrations follow the new paths.

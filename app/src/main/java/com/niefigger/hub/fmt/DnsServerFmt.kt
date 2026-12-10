@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.BootstrapDnsPolicy
+import com.niefigger.hub.config.dns.DnsRoutingPolicy
 import java.net.IDN
 import java.util.Locale
 import com.niefigger.hub.SingBoxOptions.DNSServerOptions

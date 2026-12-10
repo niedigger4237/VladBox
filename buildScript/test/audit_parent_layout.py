@@ -128,13 +128,33 @@ MOVES = {
     TEST + "bg/traffic/VpnTrafficScreenStateTest.kt": (
         TEST + "service/traffic/VpnTrafficScreenStateTest.kt", ("VpnTrafficScreenStateTest",),
     ),
+    MAIN + "fmt/BootstrapDnsPolicy.kt": (MAIN + "config/dns/BootstrapDnsPolicy.kt", ("BootstrapDnsPolicy",)),
+    TEST + "fmt/BootstrapDnsPolicyTest.kt": (TEST + "config/dns/BootstrapDnsPolicyTest.kt", ("BootstrapDnsPolicyTest",)),
+    MAIN + "fmt/DnsClientTuningPolicy.kt": (MAIN + "config/dns/DnsClientTuningPolicy.kt", ("DnsClientTuningPolicy",)),
+    TEST + "fmt/DnsClientTuningPolicyTest.kt": (TEST + "config/dns/DnsClientTuningPolicyTest.kt", ("DnsClientTuningPolicyTest",)),
+    MAIN + "fmt/DnsOptimisticPolicy.kt": (MAIN + "config/dns/DnsOptimisticPolicy.kt", ("DnsOptimisticPolicy",)),
+    TEST + "fmt/DnsOptimisticPolicyTest.kt": (TEST + "config/dns/DnsOptimisticPolicyTest.kt", ("DnsOptimisticPolicyTest",)),
+    MAIN + "fmt/DnsRoutingPolicy.kt": (MAIN + "config/dns/DnsRoutingPolicy.kt", ("DnsRoutingPolicy",)),
+    TEST + "fmt/DnsRoutingPolicyTest.kt": (TEST + "config/dns/DnsRoutingPolicyTest.kt", ("DnsRoutingPolicyTest",)),
+    MAIN + "fmt/DnsRuleStrategy.kt": (MAIN + "config/dns/DnsRuleStrategy.kt", ("DnsRuleStrategy",)),
+    TEST + "fmt/DnsRuleStrategyTest.kt": (TEST + "config/dns/DnsRuleStrategyTest.kt", ("DnsRuleStrategyTest",)),
+    MAIN + "fmt/ServerResolverPolicy.kt": (MAIN + "config/dns/ServerResolverPolicy.kt", ("ServerResolverPolicy",)),
+    TEST + "fmt/ServerResolverPolicyTest.kt": (TEST + "config/dns/ServerResolverPolicyTest.kt", ("ServerResolverPolicyTest",)),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
     MAIN + "widget/QRCodeDialog.kt": ("com.niefigger.hub.ui.qr.ShareQrCodec",),
     MAIN + "fmt/RouteDnsChoice.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
     MAIN + "fmt/ManagedDnsRules.kt": ("com.niefigger.hub.config.dns.DnsTargetCatalog",),
-    MAIN + "fmt/ConfigBuilder.kt": ("com.niefigger.hub.config.dns.DnsPresets",),
+    MAIN + "fmt/ConfigBuilder.kt": (
+        "com.niefigger.hub.config.dns.DnsPresets",
+        "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
+        "com.niefigger.hub.config.dns.DnsClientTuningPolicy",
+        "com.niefigger.hub.config.dns.DnsOptimisticPolicy",
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+        "com.niefigger.hub.config.dns.DnsRuleStrategy",
+        "com.niefigger.hub.config.dns.ServerResolverPolicy",
+    ),
     MAIN + "group/SubscriptionAcquisition.kt": (
         "com.niefigger.hub.subscription.http.SubscriptionResponseMetadata",
         "com.niefigger.hub.subscription.parse.SubscriptionFormatParser",
@@ -154,6 +174,50 @@ IMPLICIT_CALLERS = {
     MAIN + "group/GroupUpdater.kt": (
         "com.niefigger.hub.subscription.refresh.SubscriptionRefreshLease",
         "com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy",
+    ),
+    MAIN + "fmt/BootstrapDnsPolicy.kt": (
+        "com.niefigger.hub.fmt.AbstractBean",
+        "com.niefigger.hub.fmt.DnsServerAddress",
+    ),
+    MAIN + "fmt/DnsRoutingPolicy.kt": (
+        "com.niefigger.hub.fmt.DnsServerAddress",
+    ),
+    MAIN + "fmt/DnsServerFmt.kt": (
+        "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+    ),
+    MAIN + "fmt/ManagedConfigReferences.kt": (
+        "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
+    ),
+    MAIN + "fmt/ManagedDnsFinalization.kt": (
+        "com.niefigger.hub.config.dns.DnsRuleStrategy",
+    ),
+    MAIN + "fmt/RouteDerivedDnsRules.kt": (
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+        "com.niefigger.hub.config.dns.DnsRuleStrategy",
+    ),
+    TEST + "fmt/BootstrapDnsPolicyTest.kt": (
+        "com.niefigger.hub.fmt.AbstractBean",
+    ),
+    TEST + "fmt/DnsRoutingPolicyTest.kt": (
+        "com.niefigger.hub.fmt.TAG_PROXY",
+        "com.niefigger.hub.fmt.buildDnsServer",
+    ),
+    TEST + "fmt/DnsServerAddressTest.kt": (
+        "com.niefigger.hub.config.dns.BootstrapDnsPolicy",
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+    ),
+    TEST + "fmt/ManagedDnsFinalizationTest.kt": (
+        "com.niefigger.hub.config.dns.DnsRuleStrategy",
+    ),
+    TEST + "fmt/ManagedInboundPolicyTest.kt": (
+        "com.niefigger.hub.config.dns.DnsRuleStrategy",
+    ),
+    TEST + "fmt/RouteDerivedDnsRulesTest.kt": (
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
+    ),
+    TEST + "fmt/RouteOutboundPolicyTest.kt": (
+        "com.niefigger.hub.config.dns.DnsRoutingPolicy",
     ),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")

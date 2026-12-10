@@ -42,14 +42,10 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsFinalization.kt
       - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsFinalizationTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/DnsServerFmt.kt
-      - app/src/main/java/com/niefigger/hub/fmt/BootstrapDnsPolicy.kt
       - app/src/main/java/com/niefigger/hub/fmt/ManagedDnsRules.kt
       - app/src/test/java/com/niefigger/hub/fmt/DnsServerAddressTest.kt
-      - app/src/test/java/com/niefigger/hub/fmt/BootstrapDnsPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/fmt/ManagedDnsRulesTest.kt
       - app/src/main/java/com/niefigger/hub/Constants.kt
-      - app/src/main/java/com/niefigger/hub/fmt/DnsRuleStrategy.kt
-      - app/src/test/java/com/niefigger/hub/fmt/DnsRuleStrategyTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/SelectorRoutingPolicy.kt
       - app/src/test/java/com/niefigger/hub/fmt/SelectorRoutingPolicyTest.kt
       - app/src/main/java/com/niefigger/hub/fmt/ChainTrafficMapping.kt
@@ -549,6 +545,21 @@ on:
       - app/src/test/java/com/niefigger/hub/service/traffic/RootTrafficSamplingPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/service/traffic/TrafficLedgerTest.kt
       - app/src/test/java/com/niefigger/hub/service/traffic/VpnTrafficScreenStateTest.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/BootstrapDnsPolicy.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsClientTuningPolicy.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsOptimisticPolicy.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsRoutingPolicy.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/DnsRuleStrategy.kt
+      - app/src/main/java/com/niefigger/hub/fmt/ManagedConfigReferences.kt
+      - app/src/main/java/com/niefigger/hub/config/dns/ServerResolverPolicy.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/BootstrapDnsPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/DnsClientTuningPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/DnsOptimisticPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/DnsRoutingPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/DnsRuleStrategyTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ManagedInboundPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/RouteOutboundPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/config/dns/ServerResolverPolicyTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

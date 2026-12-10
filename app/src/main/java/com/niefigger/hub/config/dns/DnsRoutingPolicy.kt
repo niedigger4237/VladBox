@@ -1,5 +1,6 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
+import com.niefigger.hub.fmt.DnsServerAddress
 /** Keep the persisted dnsMain values compatible with existing installations. */
 internal object DnsRoutingPolicy {
     data class Plan(val useRemote: Boolean, val finalServer: String, val proxyRuleServer: String) {

@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame

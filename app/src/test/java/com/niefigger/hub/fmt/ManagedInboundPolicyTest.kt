@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.dns.DnsRuleStrategy
 import com.google.gson.JsonParser
 import com.niefigger.hub.Key
 import org.junit.Assert.*

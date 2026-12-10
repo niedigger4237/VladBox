@@ -1,5 +1,7 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
+import com.niefigger.hub.fmt.TAG_PROXY
+import com.niefigger.hub.fmt.buildDnsServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

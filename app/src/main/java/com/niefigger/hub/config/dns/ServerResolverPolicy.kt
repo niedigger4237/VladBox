@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 /** Keep bootstrap direct by default; preserve an explicit outbound resolver.
  * Raw full configurations bypass the managed builder.

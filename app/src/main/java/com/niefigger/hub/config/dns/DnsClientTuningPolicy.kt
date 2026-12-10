@@ -1,4 +1,4 @@
-package com.niefigger.hub.fmt
+package com.niefigger.hub.config.dns
 
 /** Managed opt-in DNS tuning. Null inherits the selected core's defaults. */
 internal object DnsClientTuningPolicy {
