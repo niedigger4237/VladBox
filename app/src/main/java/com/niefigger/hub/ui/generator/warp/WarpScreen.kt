@@ -2,7 +2,7 @@ package com.niefigger.hub.ui.generator.warp
 
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
-import com.niefigger.hub.generator.warp.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape

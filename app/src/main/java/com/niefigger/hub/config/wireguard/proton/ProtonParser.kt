@@ -1,8 +1,8 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.config.wireguard.proton
 
 import java.util.Locale
 import org.bouncycastle.util.encoders.Base64
-import com.niefigger.hub.generator.warp.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 
 internal object ProtonParser {
     data class Source(val name: String, val text: String) {

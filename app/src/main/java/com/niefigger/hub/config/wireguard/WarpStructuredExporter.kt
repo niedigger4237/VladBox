@@ -1,7 +1,7 @@
 package com.niefigger.hub.config.wireguard
 
-import com.niefigger.hub.generator.warp.WarpConfigValidation
-import com.niefigger.hub.generator.warp.WarpRegistration
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import org.json.JSONArray
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import org.json.JSONObject
@@ -22,7 +22,7 @@ internal object WarpStructuredExporter {
         "MaxHandshakeAttempts" to "max-handshake-attempts"
     )
 
-    fun clash(a: WarpRegistration.Account, o: WarpConfExporter.Options,
+    fun clash(a: WarpAccount, o: WarpConfExporter.Options,
               number: Int, presets: List<List<String>>): WarpConfExporter.Output {
         require(number in 10..99 && presets.size == 3)
         WarpConfigValidation.network(o.mtu, o.keepalive, o.ipv6)
@@ -85,7 +85,7 @@ internal object WarpStructuredExporter {
         return WarpConfExporter.Output("ClashWARP_$number.yaml", text)
     }
 
-    fun xray(a: WarpRegistration.Account, o: WarpConfExporter.Options,
+    fun xray(a: WarpAccount, o: WarpConfExporter.Options,
              number: Int, hex: String): WarpConfExporter.Output {
         require(number in 10..99 && hex.isNotEmpty() && hex.length % 2 == 0 &&
             hex.matches(Regex("[0-9a-fA-F]+")))

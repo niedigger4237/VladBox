@@ -1,12 +1,12 @@
 package com.niefigger.hub.config.wireguard
 
-import com.niefigger.hub.generator.proton.ProtonImport
-import com.niefigger.hub.generator.proton.ProtonNetwork
-import com.niefigger.hub.generator.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonImport
+import com.niefigger.hub.config.wireguard.proton.ProtonNetwork
+import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import org.json.JSONObject
 import org.json.JSONArray
 import java.util.Locale
-import com.niefigger.hub.generator.warp.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 
 internal object ProtonStructuredExporter {

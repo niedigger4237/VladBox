@@ -1,9 +1,9 @@
 package com.niefigger.hub.config.wireguard
 
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
-import com.niefigger.hub.generator.proton.ProtonNetwork
-import com.niefigger.hub.generator.proton.ProtonParser
-import com.niefigger.hub.generator.warp.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.proton.ProtonNetwork
+import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.validation.AwgJunkValidation
 
 internal object ProtonConfExporter {

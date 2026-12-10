@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.ui.generator.warp.WarpViewModel
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
@@ -12,7 +13,7 @@ class WarpViewModelTest {
     private fun asset(name: String): String =
         requireNotNull(javaClass.classLoader?.getResourceAsStream(name)).bufferedReader().use { it.readText() }
 
-    private fun account(index: Int) = WarpRegistration.Account(
+    private fun account(index: Int) = WarpAccount(
         "test-private-$index", "test-public-$index", "192.0.2.$index/32", "2001:db8::$index/128"
     )
 

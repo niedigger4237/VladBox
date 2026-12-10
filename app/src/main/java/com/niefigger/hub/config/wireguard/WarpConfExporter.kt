@@ -1,7 +1,7 @@
 package com.niefigger.hub.config.wireguard
 
-import com.niefigger.hub.generator.warp.WarpConfigValidation
-import com.niefigger.hub.generator.warp.WarpRegistration
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import java.util.Locale
 
@@ -27,7 +27,7 @@ internal object WarpConfExporter {
         require(value.isNotBlank() && value.none { it == '\r' || it == '\n' || it == '\u0000' })
         return value
     }
-    private fun common(account: WarpRegistration.Account, o: Options, wireSock: Boolean = false): MutableList<String> {
+    private fun common(account: WarpAccount, o: Options, wireSock: Boolean = false): MutableList<String> {
         WarpConfigValidation.network(o.mtu, o.keepalive, o.ipv6)
         val addresses = listOf(account.ipv4.let { if ('/' in it) it else "$it/32" }) +
             if (o.ipv6) listOf(account.ipv6.let { if ('/' in it) it else "$it/128" }) else emptyList()
@@ -44,14 +44,14 @@ internal object WarpConfExporter {
             }
         }
     }
-    private fun peer(lines: MutableList<String>, account: WarpRegistration.Account, o: Options) {
+    private fun peer(lines: MutableList<String>, account: WarpAccount, o: Options) {
         require(o.allowedIps.isNotEmpty())
         lines += listOf("", "[Peer]", "PublicKey = ${single(account.peerPublicKey)}",
             "AllowedIPs = ${o.allowedIps.joinToString(", ", transform = ::single)}",
             "Endpoint = ${single(o.endpoint)}")
         o.keepalive?.let { lines += "PersistentKeepalive = $it" }
     }
-    fun awg(account: WarpRegistration.Account, o: Options, variant: Variant,
+    fun awg(account: WarpAccount, o: Options, variant: Variant,
             number: Int, i1: String, i2: String? = null): Output {
         require(number in 10..99)
         val lines = common(account, o)
@@ -68,7 +68,7 @@ internal object WarpConfExporter {
         peer(lines, account, o)
         return Output("WARPv${variant.number}_$number.conf", lines.joinToString("\n", postfix = "\n"))
     }
-    fun wireSock(account: WarpRegistration.Account, o: Options, number: Int,
+    fun wireSock(account: WarpAccount, o: Options, number: Int,
                  domain: String, ip: String, ib: String): Output {
         require(number in 10..99)
         val lines = common(account, o, wireSock = true)

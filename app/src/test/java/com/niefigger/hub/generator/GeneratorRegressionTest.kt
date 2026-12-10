@@ -1,11 +1,11 @@
 package com.niefigger.hub.generator
 
-import com.niefigger.hub.generator.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
-import com.niefigger.hub.generator.warp.WarpRegistration
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import org.junit.Assert.*
 import org.junit.Test
 import kotlin.random.Random
@@ -22,7 +22,7 @@ class GeneratorRegressionTest {
             customEndpoint = "192.0.2.1:2408",
             ipv6 = false, mtu = 1300, keepalive = 25, noJunk = true
         )
-        val account = WarpRegistration.Account("test-private", "test-public", "192.0.2.2/32", "2001:db8::2/128")
+        val account = WarpAccount("test-private", "test-public", "192.0.2.2/32", "2001:db8::2/128")
         val out = generator.render(account, generator.presets.newSeed(Random(42)), settings)
         assertTrue(out.fileName.endsWith(".conf"))
         assertTrue(out.text.contains("PrivateKey = test-private"))

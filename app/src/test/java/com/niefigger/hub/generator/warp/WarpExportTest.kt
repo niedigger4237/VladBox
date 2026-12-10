@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -12,7 +13,7 @@ class WarpExportTest {
 
     private val generator = WarpGenerator(::asset)
     private val seed = generator.presets.newSeed(Random(42))
-    private val account = WarpRegistration.Account("test-private", "test-public", "192.0.2.2", "2001:db8::2")
+    private val account = WarpAccount("test-private", "test-public", "192.0.2.2", "2001:db8::2")
     private val settings = WarpGenerator.Settings(
         endpointMode = WarpPresets.EndpointMode.CUSTOM,
         customEndpoint = "[2001:db8::1]:443",

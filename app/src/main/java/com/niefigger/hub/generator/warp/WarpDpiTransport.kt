@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -23,7 +24,7 @@ internal class WarpDpiTransport(private val context: Context) {
 
     suspend fun register(
         progress: (Int, Int, DpiStrategySelector.Strategy) -> Unit
-    ): WarpRegistration.Account = registrationLock.withLock {
+    ): WarpAccount = registrationLock.withLock {
         withContext(Dispatchers.IO) {
             suspendCancellableCoroutine { continuation ->
                 val calls = RegistrationCalls()
@@ -40,7 +41,7 @@ internal class WarpDpiTransport(private val context: Context) {
     private fun register(
         calls: RegistrationCalls,
         progress: (Int, Int, DpiStrategySelector.Strategy) -> Unit
-    ): WarpRegistration.Account {
+    ): WarpAccount {
         WarpRateLimit.shared.check()
         val revision = AndroidDpiSettings.revision()
         val settings = AndroidDpiSettings.settings(context)

@@ -1,8 +1,8 @@
 package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.generator.proton.ProtonPresets
-import com.niefigger.hub.generator.proton.ProtonImport
-import com.niefigger.hub.generator.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonImport
+import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape

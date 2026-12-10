@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import org.junit.Assert.*
 import org.junit.Test
 

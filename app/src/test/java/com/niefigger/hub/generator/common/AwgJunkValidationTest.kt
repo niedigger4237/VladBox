@@ -3,7 +3,7 @@ package com.niefigger.hub.generator.common
 import org.junit.Test
 import org.junit.Assert.*
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
-import com.niefigger.hub.generator.warp.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 
 class AwgJunkValidationTest {
     @Test fun bothEditorsUseSameApplicationBounds() {

@@ -342,7 +342,7 @@ def package_for(path):
 
 
 def current_path(path):
-    return GENERATOR_STATE_MOVES.get(path, GENERATOR_UI_MOVES.get(path, MOVES[path][0] if path in MOVES else path))
+    return GENERATOR_CONFIG_MOVES.get(path, GENERATOR_STATE_MOVES.get(path, GENERATOR_UI_MOVES.get(path, MOVES[path][0] if path in MOVES else path)))
 
 
 REFERENCES = {
@@ -459,6 +459,8 @@ def verify_generator_validation_layout():
         destination = GENERATOR_VALIDATION_MOVES.get(path, path)
         expected = apply_generator_validation_layout(
             git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path), path)
+        expected = apply_generator_config_layout(expected, destination)
+        destination = GENERATOR_CONFIG_MOVES.get(destination, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Validator layout differs from reviewed source: " + destination)
         if path in GENERATOR_VALIDATION_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -524,6 +526,7 @@ def verify_generator_ui_layout():
         expected = apply_generator_ui_layout(git("show", GENERATOR_UI_CHECKPOINT + ":" + path), path)
         expected = apply_generator_state_layout(expected, destination)
         expected = apply_generator_document_layout(expected, destination)
+        expected = apply_generator_config_layout(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -604,6 +607,7 @@ def verify_generator_state_layout():
         destination = GENERATOR_STATE_MOVES.get(path, path)
         expected = apply_generator_state_layout(git("show", GENERATOR_STATE_CHECKPOINT + ":" + path), path)
         expected = apply_generator_document_layout(expected, destination)
+        expected = apply_generator_config_layout(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator state layout differs from reviewed source: " + destination)
         if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -666,12 +670,155 @@ def verify_generator_document_layout():
     for path in sorted(GENERATOR_DOCUMENT_CALLERS):
         expected = apply_generator_document_layout(
             git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path), path)
+        expected = apply_generator_config_layout(expected, path)
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator document caller differs from reviewed source: " + path)
     print("Generator document actions verified: four unchanged functions in three ownership packages")
 
 
+# Stage 14.29.6: move pure config inputs to their owner and extract the account model.
+GENERATOR_CONFIG_CHECKPOINT = "bc1b7c0d80a3631a1d017297adccb81be6379365"
+GENERATOR_CONFIG_MOVES = {
+    MAIN + "generator/proton/ProtonImport.kt": MAIN + "config/wireguard/proton/ProtonImport.kt",
+    MAIN + "generator/proton/ProtonNetwork.kt": MAIN + "config/wireguard/proton/ProtonNetwork.kt",
+    MAIN + "generator/proton/ProtonParser.kt": MAIN + "config/wireguard/proton/ProtonParser.kt",
+    MAIN + "generator/warp/WarpConfigValidation.kt": MAIN + "config/wireguard/validation/WarpConfigValidation.kt",
+}
+GENERATOR_CONFIG_ORIGINS = {destination: source for source, destination in GENERATOR_CONFIG_MOVES.items()}
+GENERATOR_CONFIG_CALLERS = {
+    MAIN + "config/wireguard/ProtonConfExporter.kt",
+    MAIN + "config/wireguard/ProtonStructuredExporter.kt",
+    MAIN + "config/wireguard/WarpConfExporter.kt",
+    MAIN + "config/wireguard/WarpStructuredExporter.kt",
+    MAIN + "generator/warp/WarpGenerator.kt",
+    MAIN + "generator/warp/WarpApi.kt",
+    MAIN + "generator/warp/WarpDpiTransport.kt",
+    MAIN + "generator/warp/WarpRegistration.kt",
+    MAIN + "ui/generator/warp/WarpScreen.kt",
+    MAIN + "ui/generator/warp/WarpViewModel.kt",
+    MAIN + "ui/generator/proton/ProtonScreen.kt",
+    MAIN + "ui/generator/proton/ProtonScreenState.kt",
+    MAIN + "ui/NativeProtonFragment.kt",
+    TEST + "generator/GeneratorRegressionTest.kt",
+    TEST + "generator/common/AwgJunkValidationTest.kt",
+    TEST + "generator/proton/ProtonAwgConversionTest.kt",
+    TEST + "generator/proton/ProtonBatchTest.kt",
+    TEST + "generator/proton/ProtonConfCompatibilityTest.kt",
+    TEST + "generator/proton/ProtonImportTest.kt",
+    TEST + "generator/proton/ProtonNetworkTest.kt",
+    TEST + "generator/proton/ProtonParserTest.kt",
+    TEST + "generator/proton/ProtonPreservationTest.kt",
+    TEST + "generator/proton/ProtonScreenStateTest.kt",
+    TEST + "generator/warp/WarpConfigValidationTest.kt",
+    TEST + "generator/warp/WarpExportTest.kt",
+    TEST + "generator/warp/WarpViewModelTest.kt",
+}
+GENERATOR_CONFIG_IMPORTS = {
+    MAIN + "generator/warp/WarpGenerator.kt": ("com.niefigger.hub.config.wireguard.validation.WarpConfigValidation", "com.niefigger.hub.config.wireguard.model.WarpAccount",),
+    MAIN + "generator/warp/WarpApi.kt": ("com.niefigger.hub.config.wireguard.model.WarpAccount",),
+    MAIN + "generator/warp/WarpDpiTransport.kt": ("com.niefigger.hub.config.wireguard.model.WarpAccount",),
+    MAIN + "generator/warp/WarpRegistration.kt": ("com.niefigger.hub.config.wireguard.model.WarpAccount",),
+    TEST + "generator/proton/ProtonAwgConversionTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/proton/ProtonBatchTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser", "com.niefigger.hub.config.wireguard.proton.ProtonNetwork",),
+    TEST + "generator/proton/ProtonConfCompatibilityTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/proton/ProtonImportTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonImport", "com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/proton/ProtonNetworkTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser", "com.niefigger.hub.config.wireguard.proton.ProtonNetwork",),
+    TEST + "generator/proton/ProtonParserTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/proton/ProtonPreservationTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/proton/ProtonScreenStateTest.kt": ("com.niefigger.hub.config.wireguard.proton.ProtonParser",),
+    TEST + "generator/warp/WarpConfigValidationTest.kt": ("com.niefigger.hub.config.wireguard.validation.WarpConfigValidation",),
+    TEST + "generator/warp/WarpExportTest.kt": ("com.niefigger.hub.config.wireguard.model.WarpAccount",),
+    TEST + "generator/warp/WarpViewModelTest.kt": ("com.niefigger.hub.config.wireguard.model.WarpAccount",),
+}
+GENERATOR_CONFIG_REFERENCES = (
+    ("import com.niefigger.hub.generator.proton.ProtonImport\n", "import com.niefigger.hub.config.wireguard.proton.ProtonImport\n"),
+    ("import com.niefigger.hub.generator.proton.ProtonNetwork\n", "import com.niefigger.hub.config.wireguard.proton.ProtonNetwork\n"),
+    ("import com.niefigger.hub.generator.proton.ProtonParser\n", "import com.niefigger.hub.config.wireguard.proton.ProtonParser\n"),
+    ("import com.niefigger.hub.generator.warp.WarpConfigValidation\n", "import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation\n"),
+)
+GENERATOR_CONFIG_REGISTRATION = MAIN + "generator/warp/WarpRegistration.kt"
+GENERATOR_CONFIG_ACCOUNT = MAIN + "config/wireguard/model/WarpAccount.kt"
+GENERATOR_CONFIG_ACCOUNT_START = "    // Do not use a data class: its generated toString would expose the private key.\n    class Account("
+GENERATOR_CONFIG_ACCOUNT_END = "\n\n    fun register("
+GENERATOR_CONFIG_OLD_REGISTRATION_IMPORT = "import com.niefigger.hub.generator.warp.WarpRegistration\n"
+GENERATOR_CONFIG_ACCOUNT_IMPORT = "import com.niefigger.hub.config.wireguard.model.WarpAccount\n"
+
+
+def generator_account_class(value):
+    start = value.index(GENERATOR_CONFIG_ACCOUNT_START)
+    end = value.index(GENERATOR_CONFIG_ACCOUNT_END, start)
+    return value[start:end]
+
+
+def apply_generator_config_layout(value, path):
+    if path not in GENERATOR_CONFIG_MOVES and path not in GENERATOR_CONFIG_CALLERS:
+        return value
+    if path in GENERATOR_CONFIG_MOVES or path in GENERATOR_CONFIG_IMPORTS:
+        before = "package " + package_for(path) + "\n\n"
+        after = "package " + package_for(GENERATOR_CONFIG_MOVES.get(path, path)) + "\n\n"
+        after += "".join("import " + name + "\n" for name in GENERATOR_CONFIG_IMPORTS.get(path, ()))
+        if value.count(before) != 1:
+            raise SystemExit("Missing config owner package anchor: " + path)
+        value = value.replace(before, after, 1)
+    for before, after in GENERATOR_CONFIG_REFERENCES:
+        value = value.replace(before, after)
+    if "WarpRegistration.Account" in value:
+        value = value.replace("WarpRegistration.Account", "WarpAccount")
+        if GENERATOR_CONFIG_OLD_REGISTRATION_IMPORT in value:
+            if re.search(r"\bWarpRegistration\b", value.replace(GENERATOR_CONFIG_OLD_REGISTRATION_IMPORT, "")):
+                raise SystemExit("Unexpected registration consumer: " + path)
+            value = value.replace(GENERATOR_CONFIG_OLD_REGISTRATION_IMPORT, GENERATOR_CONFIG_ACCOUNT_IMPORT)
+    if path == GENERATOR_CONFIG_REGISTRATION:
+        original = generator_account_class(value)
+        value = value.replace(original + "\n\n", "", 1)
+        value = value.replace("): Account {", "): WarpAccount {", 1).replace("return Account(", "return WarpAccount(", 1)
+    return value
+
+
+def verify_generator_config_layout():
+    tracked = set(git("ls-files").splitlines())
+    baseline = set(GENERATOR_CONFIG_MOVES) | GENERATOR_CONFIG_CALLERS
+    patterns = ("ProtonImport", "ProtonNetwork", "ProtonParser", "WarpConfigValidation", r"WarpRegistration\.Account")
+    references = git("grep", "-l", "-w", *[item for name in patterns for item in ("-e", name)],
+                     GENERATOR_CONFIG_CHECKPOINT, "--", "app/src")
+    actual = {line.split(":", 1)[1] for line in references.splitlines()} | {GENERATOR_CONFIG_REGISTRATION}
+    if actual != baseline:
+        raise SystemExit("Unexpected config owner consumers: " + str(sorted(actual ^ baseline)))
+    for path in sorted(baseline):
+        destination = GENERATOR_CONFIG_MOVES.get(path, path)
+        expected = apply_generator_config_layout(git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + path), path)
+        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Generator config owner differs from reviewed source: " + destination)
+        if path in GENERATOR_CONFIG_MOVES and (path in tracked or (ROOT / path).exists()):
+            raise SystemExit("Retired config source remains: " + path)
+    registration = git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + GENERATOR_CONFIG_REGISTRATION)
+    account = generator_account_class(registration)
+    account = "\n".join(line[4:] if line.startswith("    ") else line for line in account.split("\n"))
+    account = account.replace("class Account(", "internal class WarpAccount(", 1)
+    expected = "package " + package_for(GENERATOR_CONFIG_ACCOUNT) + "\n\n" + account + "\n"
+    if GENERATOR_CONFIG_ACCOUNT not in tracked or (ROOT / GENERATOR_CONFIG_ACCOUNT).read_text(encoding="utf-8") != expected:
+        raise SystemExit("WARP account model differs from reviewed class")
+    retired_names = {package_for(path) + "." + path.rsplit("/", 1)[1].removesuffix(".kt")
+                     for path in GENERATOR_CONFIG_MOVES}
+    retired = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(retired_names))) + r"|WarpRegistration\.Account)\b")
+    for path in sorted(tracked):
+        if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if retired.search(value) or any(old.split("/java/", 1)[1] in value for old in GENERATOR_CONFIG_MOVES):
+            raise SystemExit("Retired config reference remains: " + path)
+        if path.startswith(MAIN + "config/wireguard/") and re.search(r"\bcom\.niefigger\.hub\.generator\.", value):
+            raise SystemExit("WireGuard configuration depends on generator: " + path)
+    print("Generator configuration ownership verified: four relocations, one account model, no config-to-generator references")
+
+
 def matches_reviewed_source(path, current, historical):
+    original = GENERATOR_CONFIG_ORIGINS.get(path, path)
+    if original in GENERATOR_CONFIG_MOVES or original in GENERATOR_CONFIG_CALLERS:
+        prior = git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + original)
+        if current != apply_generator_config_layout(prior, original):
+            return False
+        current, path = prior, original
     if path in GENERATOR_DOCUMENT_CALLERS:
         prior = git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path)
         if current != apply_generator_document_layout(prior, path):
@@ -714,6 +861,7 @@ def verify_parent_layout():
     verify_generator_ui_layout()
     verify_generator_state_layout()
     verify_generator_document_layout()
+    verify_generator_config_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
     if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")

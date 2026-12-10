@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.config.wireguard.proton
 
 import java.io.InputStream
 import java.nio.ByteBuffer

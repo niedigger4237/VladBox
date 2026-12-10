@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -56,7 +57,7 @@ object WarpApi {
 
     /** Reuse one client for the registration, and cancel its active HTTP call
      * when the owning coroutine is cancelled. Never replay an ambiguous POST. */
-    internal suspend fun register(connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT): WarpRegistration.Account =
+    internal suspend fun register(connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT): WarpAccount =
         withContext(Dispatchers.IO) {
             suspendCancellableCoroutine { continuation ->
                 val calls = RegistrationCalls()

@@ -1,5 +1,7 @@
 package com.niefigger.hub.generator.proton
 
+import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonNetwork
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import org.junit.Assert.*
 import org.junit.Test

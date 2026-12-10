@@ -1,5 +1,6 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import org.bouncycastle.util.encoders.Base64
 import org.json.JSONObject
 import java.security.SecureRandom
@@ -10,11 +11,7 @@ import java.util.Locale
 import java.util.TimeZone
 
 internal object WarpRegistration {
-    // Do not use a data class: its generated toString would expose the private key.
-    class Account(val privateKey: String, val peerPublicKey: String,
-                  val ipv4: String, val ipv6: String)
-
-    fun register(request: (String, String, JSONObject?, String?) -> JSONObject): Account {
+    fun register(request: (String, String, JSONObject?, String?) -> JSONObject): WarpAccount {
         val key = X25519PrivateKeyParameters(SecureRandom())
         val secret = key.encoded
         try {
@@ -36,7 +33,7 @@ internal object WarpRegistration {
             val addresses = WarpAccountValidation.objectField(WarpAccountValidation.objectField(config, "interface"), "addresses")
             val ipv4 = WarpAccountValidation.ipv4(WarpAccountValidation.stringField(addresses, "v4"))
             val ipv6 = WarpAccountValidation.ipv6(WarpAccountValidation.stringField(addresses, "v6"))
-            return Account(Base64.toBase64String(secret), peer, ipv4, ipv6)
+            return WarpAccount(Base64.toBase64String(secret), peer, ipv4, ipv6)
         } finally {
             secret.fill(0)
         }

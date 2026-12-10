@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.config.wireguard.validation
 
 import okhttp3.HttpUrl
 import com.niefigger.hub.config.wireguard.validation.AwgJunkValidation

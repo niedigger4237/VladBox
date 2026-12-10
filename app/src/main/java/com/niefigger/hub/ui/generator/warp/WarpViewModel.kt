@@ -1,7 +1,7 @@
 package com.niefigger.hub.ui.generator.warp
 
 import com.niefigger.hub.generator.warp.DpiStrategySelector
-import com.niefigger.hub.generator.warp.WarpRegistration
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.generator.warp.WarpApi
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.update
 internal class WarpViewModel(
     readAsset: (String) -> String,
     private val scope: CoroutineScope,
-    private val registerDpi: (suspend ((Int, Int, DpiStrategySelector.Strategy) -> Unit) -> WarpRegistration.Account)? = null,
-    private val registerNetwork: suspend (WarpApi.Connection) -> WarpRegistration.Account = { WarpApi.register(it) }
+    private val registerDpi: (suspend ((Int, Int, DpiStrategySelector.Strategy) -> Unit) -> WarpAccount)? = null,
+    private val registerNetwork: suspend (WarpApi.Connection) -> WarpAccount = { WarpApi.register(it) }
 ) {
     val availableTransports get() = if (registerDpi == null)
         listOf(Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
@@ -43,7 +43,7 @@ internal class WarpViewModel(
     val presets get() = generator.presets
     private val mutableState = MutableStateFlow(State())
     val state = mutableState.asStateFlow()
-    private var account: WarpRegistration.Account? = null
+    private var account: WarpAccount? = null
     private var seed: WarpPresets.Seed? = null
     private var job: Job? = null
     @Volatile private var revision = 0L

@@ -1,5 +1,7 @@
 package com.niefigger.hub.generator.warp
 
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
+import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import com.niefigger.hub.config.wireguard.WarpStructuredExporter
 import com.niefigger.hub.protocol.quic.QuicI1Generator
@@ -61,7 +63,7 @@ internal class WarpGenerator(readAsset: (String) -> String) {
         }
     }
 
-    fun render(account: WarpRegistration.Account, seed: WarpPresets.Seed,
+    fun render(account: WarpAccount, seed: WarpPresets.Seed,
                settings: Settings): WarpConfExporter.Output {
         val s = settings
         validate(s)
