@@ -4,9 +4,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Version matching hub.properties (no publication)"
+        description: "Release version/tag (no publication)"
         required: true
-        default: '1.0.1'
 permissions:
   contents: read
 jobs:

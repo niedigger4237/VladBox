@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "New release tag (e.g. v1.0)"
+        description: "Release version/tag (e.g. 1.0.1 or v1.1); determines the APK version and release title"
         required: true
       publish:
         description: "Publish GitHub Release after successful build"
@@ -46,7 +46,8 @@ jobs:
           test "$GITHUB_REF" = refs/heads/main
           [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]]
           git check-ref-format "refs/tags/$TAG"
-          test "${TAG#v}" = "$(sed -n 's/^VERSION_NAME=//p' hub.properties)"
+          # The user-supplied tag is the release version; hub.properties is a local-build fallback.
+          test -n "${TAG#v}"
           if [ "$PUBLISH" = true ]; then
             for candidate in "${TAG#v}" "v${TAG#v}"; do
               if git ls-remote --exit-code --tags origin "refs/tags/$candidate" >/dev/null; then
@@ -140,10 +141,13 @@ jobs:
         env:
           BUILD_PLUGIN: none
           XRAY_EXPORT_CHECK_REQUIRED: "1"
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun
+          ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun \
+            -PappVersionName="${TAG#v}" \
+            -PappVersionCode="$((1000 + ${{ github.run_number }}))"
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v6
