@@ -1,0 +1,26 @@
+package com.niefigger.hub.data.profile
+
+import com.niefigger.hub.database.DataStore
+import com.niefigger.hub.database.ProfileManager
+import com.niefigger.hub.group.RawUpdater
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal suspend fun importGeneratedWireGuard(name: String, text: String): Int = withContext(Dispatchers.IO) {
+    try {
+        val profiles = RawUpdater.parseWireGuard(text)
+        if (profiles.isEmpty()) return@withContext 0
+        val group = DataStore.selectedGroupForImport()
+        for (bean in profiles) {
+            bean.name = name
+            ProfileManager.createProfile(group, bean)
+        }
+        DataStore.editingGroup = group
+        profiles.size
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        0
+    }
+}

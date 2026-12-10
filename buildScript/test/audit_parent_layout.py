@@ -523,6 +523,7 @@ def verify_generator_ui_layout():
         destination = GENERATOR_UI_MOVES.get(path, path)
         expected = apply_generator_ui_layout(git("show", GENERATOR_UI_CHECKPOINT + ":" + path), path)
         expected = apply_generator_state_layout(expected, destination)
+        expected = apply_generator_document_layout(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -602,6 +603,7 @@ def verify_generator_state_layout():
     for path in sorted(baseline):
         destination = GENERATOR_STATE_MOVES.get(path, path)
         expected = apply_generator_state_layout(git("show", GENERATOR_STATE_CHECKPOINT + ":" + path), path)
+        expected = apply_generator_document_layout(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator state layout differs from reviewed source: " + destination)
         if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -618,7 +620,63 @@ def verify_generator_state_layout():
     print("Generator state and DPI presentation verified: five sources and seven consumers; lifecycle and UI bodies unchanged")
 
 
+# Stage 14.29.5: split document actions by owner; preserve all four function bodies.
+GENERATOR_DOCUMENT_CHECKPOINT = "a283f345b78b3050c864595dcd8f3831a4adb744"
+GENERATOR_DOCUMENT_SOURCE = MAIN + "ui/GeneratorDocumentActions.kt"
+GENERATOR_DOCUMENT_CALLERS = {MAIN + "ui/NativeProtonFragment.kt", MAIN + "ui/NativeWarpFragment.kt"}
+GENERATOR_DOCUMENT_IMPORTS = ("com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration", "com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration", "com.niefigger.hub.util.documents.writeGeneratedConfiguration", "com.niefigger.hub.data.profile.importGeneratedWireGuard",)
+GENERATOR_DOCUMENT_PARTS = (
+    (MAIN + "ui/generator/common/GeneratorTextActions.kt", "internal fun Context.copyGeneratedConfiguration", ("android.content.ClipData", "android.content.ClipboardManager", "android.content.Context", "android.content.Intent", "android.os.Build", "android.os.PersistableBundle",)),
+    (MAIN + "util/documents/GeneratedConfigurationWriter.kt", "internal fun ContentResolver.writeGeneratedConfiguration", ("android.content.ContentResolver", "android.net.Uri",)),
+    (MAIN + "data/profile/GeneratedWireGuardImport.kt", "internal suspend fun importGeneratedWireGuard", ("com.niefigger.hub.database.DataStore", "com.niefigger.hub.database.ProfileManager", "com.niefigger.hub.group.RawUpdater", "kotlinx.coroutines.CancellationException", "kotlinx.coroutines.Dispatchers", "kotlinx.coroutines.withContext",)),
+)
+
+
+def apply_generator_document_layout(value, path):
+    if path in GENERATOR_DOCUMENT_CALLERS:
+        anchor = "package " + PREFIX + ".ui\n\n"
+        if value.count(anchor) != 1:
+            raise SystemExit("Missing document action caller package: " + path)
+        value = value.replace(anchor, anchor + "".join(
+            "import " + name + "\n" for name in GENERATOR_DOCUMENT_IMPORTS), 1)
+    return value
+
+
+def verify_generator_document_layout():
+    tracked = set(git("ls-files").splitlines())
+    baseline = git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + GENERATOR_DOCUMENT_SOURCE)
+    if GENERATOR_DOCUMENT_SOURCE in tracked or (ROOT / GENERATOR_DOCUMENT_SOURCE).exists():
+        raise SystemExit("Retired generator document actions remain")
+    symbols = ("copyGeneratedConfiguration", "shareGeneratedConfiguration",
+               "writeGeneratedConfiguration", "importGeneratedWireGuard")
+    references = git("grep", "-l", "-w", *[item for name in symbols for item in ("-e", name)],
+                     GENERATOR_DOCUMENT_CHECKPOINT, "--", "app/src")
+    actual = {line.split(":", 1)[1] for line in references.splitlines()}
+    expected_callers = {GENERATOR_DOCUMENT_SOURCE} | GENERATOR_DOCUMENT_CALLERS
+    if actual != expected_callers:
+        raise SystemExit("Unexpected document action consumers: " + str(sorted(actual ^ expected_callers)))
+    for index, (path, anchor, imports) in enumerate(GENERATOR_DOCUMENT_PARTS):
+        start = baseline.index(anchor)
+        end = baseline.index(GENERATOR_DOCUMENT_PARTS[index + 1][1]) if index + 1 < len(GENERATOR_DOCUMENT_PARTS) else len(baseline)
+        expected = "package " + package_for(path) + "\n\n"
+        expected += "".join("import " + name + "\n" for name in imports) + "\n"
+        expected += baseline[start:end].rstrip() + "\n"
+        if path not in tracked or (ROOT / path).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Generator document action differs from reviewed source: " + path)
+    for path in sorted(GENERATOR_DOCUMENT_CALLERS):
+        expected = apply_generator_document_layout(
+            git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path), path)
+        if (ROOT / path).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Generator document caller differs from reviewed source: " + path)
+    print("Generator document actions verified: four unchanged functions in three ownership packages")
+
+
 def matches_reviewed_source(path, current, historical):
+    if path in GENERATOR_DOCUMENT_CALLERS:
+        prior = git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path)
+        if current != apply_generator_document_layout(prior, path):
+            return False
+        current = prior
     original = GENERATOR_STATE_ORIGINS.get(path, path)
     if original in GENERATOR_STATE_MOVES or original in GENERATOR_STATE_CALLERS:
         prior = git("show", GENERATOR_STATE_CHECKPOINT + ":" + original)
@@ -655,6 +713,7 @@ def verify_parent_layout():
     verify_generator_validation_layout()
     verify_generator_ui_layout()
     verify_generator_state_layout()
+    verify_generator_document_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
     if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")

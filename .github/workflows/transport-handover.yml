@@ -144,6 +144,8 @@ on:
       - app/src/main/java/com/niefigger/hub/net/LocalResolverImpl.kt
       - app/src/main/java/com/niefigger/hub/util/coroutines/Asyncs.kt
       - app/src/main/java/com/niefigger/hub/util/documents/ExportDocuments.kt
+      - app/src/main/java/com/niefigger/hub/util/documents/GeneratedConfigurationWriter.kt
+      - app/src/main/java/com/niefigger/hub/data/profile/GeneratedWireGuardImport.kt
       - app/src/test/java/com/niefigger/hub/util/documents/ExportDocumentsTest.kt
       - app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt
