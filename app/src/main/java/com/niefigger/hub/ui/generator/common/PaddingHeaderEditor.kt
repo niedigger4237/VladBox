@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.common
+package com.niefigger.hub.ui.generator.common
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text

@@ -342,7 +342,7 @@ def package_for(path):
 
 
 def current_path(path):
-    return MOVES[path][0] if path in MOVES else path
+    return GENERATOR_UI_MOVES.get(path, MOVES[path][0] if path in MOVES else path)
 
 
 REFERENCES = {
@@ -473,7 +473,76 @@ def verify_generator_validation_layout():
     print("Shared AWG validator layout verified: two sources and six consumers; algorithms unchanged")
 
 
+# Stages 14.29.2-3: relocate shared presentation and both screens together.
+GENERATOR_UI_CHECKPOINT = "2cc6eb1e26a7c19344ebf61ac04fb4f12d350078"
+GENERATOR_UI_MOVES = {
+    MAIN + "generator/common/AwgEditors.kt": MAIN + "ui/generator/common/AwgEditors.kt",
+    MAIN + "generator/common/ConfigurationPreview.kt": MAIN + "ui/generator/common/ConfigurationPreview.kt",
+    MAIN + "generator/common/GeneratorComponents.kt": MAIN + "ui/generator/common/GeneratorComponents.kt",
+    MAIN + "generator/common/PaddingHeaderEditor.kt": MAIN + "ui/generator/common/PaddingHeaderEditor.kt",
+    MAIN + "generator/common/PreviewText.kt": MAIN + "ui/generator/common/PreviewText.kt",
+    MAIN + "generator/proton/ProtonScreen.kt": MAIN + "ui/generator/proton/ProtonScreen.kt",
+    MAIN + "generator/proton/ProtonEditActions.kt": MAIN + "ui/generator/proton/ProtonEditActions.kt",
+    MAIN + "generator/warp/WarpScreen.kt": MAIN + "ui/generator/warp/WarpScreen.kt",
+}
+GENERATOR_UI_ORIGINS = {destination: source for source, destination in GENERATOR_UI_MOVES.items()}
+GENERATOR_UI_CALLERS = {
+    MAIN + "ui/NativeProtonFragment.kt",
+    MAIN + "ui/NativeWarpFragment.kt",
+    TEST + "generator/PreviewTextTest.kt",
+}
+GENERATOR_UI_IMPORTS = {
+    MAIN + "generator/proton/ProtonScreen.kt": ("com.niefigger.hub.generator.proton.ProtonPresets", "com.niefigger.hub.generator.proton.ProtonScreenState", "com.niefigger.hub.generator.proton.ProtonImport", "com.niefigger.hub.generator.proton.ProtonParser",),
+    MAIN + "generator/proton/ProtonEditActions.kt": ("com.niefigger.hub.generator.proton.ProtonScreenState",),
+    MAIN + "generator/warp/WarpScreen.kt": ("com.niefigger.hub.generator.warp.WarpViewModel", "com.niefigger.hub.generator.warp.WarpGenerator", "com.niefigger.hub.generator.warp.WarpPresets", "com.niefigger.hub.generator.warp.WarpConfigValidation",),
+}
+GENERATOR_UI_REFERENCES = (
+    ("import com.niefigger.hub.generator.common.", "import com.niefigger.hub.ui.generator.common."),
+    ("import com.niefigger.hub.generator.proton.ProtonScreen\n", "import com.niefigger.hub.ui.generator.proton.ProtonScreen\n"),
+    ("import com.niefigger.hub.generator.proton.ProtonEditActions\n", "import com.niefigger.hub.ui.generator.proton.ProtonEditActions\n"),
+    ("import com.niefigger.hub.generator.warp.WarpScreen\n", "import com.niefigger.hub.ui.generator.warp.WarpScreen\n"),
+)
+
+
+def apply_generator_ui_layout(value, path):
+    if path in GENERATOR_UI_MOVES:
+        before = "package " + package_for(path) + "\n\n"
+        after = "package " + package_for(GENERATOR_UI_MOVES[path]) + "\n\n"
+        after += "".join("import " + name + "\n" for name in GENERATOR_UI_IMPORTS.get(path, ()))
+        if value.count(before) != 1:
+            raise SystemExit("Missing generator UI package anchor: " + path)
+        value = value.replace(before, after, 1)
+    for before, after in GENERATOR_UI_REFERENCES:
+        value = value.replace(before, after)
+    return value
+
+
+def verify_generator_ui_layout():
+    tracked = set(git("ls-files").splitlines())
+    for path in sorted(set(GENERATOR_UI_MOVES) | GENERATOR_UI_CALLERS):
+        destination = GENERATOR_UI_MOVES.get(path, path)
+        expected = apply_generator_ui_layout(git("show", GENERATOR_UI_CHECKPOINT + ":" + path), path)
+        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
+        if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
+            raise SystemExit("Retired generator UI path remains: " + path)
+    for path in sorted(tracked):
+        if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if any(before in value for before, _ in GENERATOR_UI_REFERENCES) or any(
+                old.split("/java/", 1)[1] in value for old in GENERATOR_UI_MOVES):
+            raise SystemExit("Retired generator UI reference remains: " + path)
+    print("Generator UI layout verified: eight sources and three consumers; screen and component bodies unchanged")
+
+
 def matches_reviewed_source(path, current, historical):
+    original = GENERATOR_UI_ORIGINS.get(path, path)
+    if original in GENERATOR_UI_MOVES or original in GENERATOR_UI_CALLERS:
+        prior = git("show", GENERATOR_UI_CHECKPOINT + ":" + original)
+        if current != apply_generator_ui_layout(prior, original):
+            return False
+        current, path = prior, original
     if path in GENERATOR_VALIDATION_CALLERS:
         prior = git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path)
         if current != apply_generator_validation_layout(prior, path):
@@ -496,6 +565,7 @@ def apply_host_layout(value):
 
 def verify_parent_layout():
     verify_generator_validation_layout()
+    verify_generator_ui_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
     if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")

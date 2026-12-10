@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.common
+package com.niefigger.hub.ui.generator.common
 
 /** Limit UI text layout work; exported content is never changed. */
 internal object PreviewText {

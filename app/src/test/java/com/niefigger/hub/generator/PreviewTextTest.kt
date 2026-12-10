@@ -1,6 +1,6 @@
 package com.niefigger.hub.generator
 
-import com.niefigger.hub.generator.common.PreviewText
+import com.niefigger.hub.ui.generator.common.PreviewText
 import org.junit.Assert.*
 import org.junit.Test
 

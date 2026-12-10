@@ -1,4 +1,4 @@
-package com.niefigger.hub.generator.common
+package com.niefigger.hub.ui.generator.common
 
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Column

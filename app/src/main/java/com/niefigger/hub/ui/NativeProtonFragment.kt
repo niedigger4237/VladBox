@@ -24,11 +24,11 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.R
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
-import com.niefigger.hub.generator.proton.ProtonEditActions
+import com.niefigger.hub.ui.generator.proton.ProtonEditActions
 import com.niefigger.hub.generator.proton.ProtonImport
 import com.niefigger.hub.generator.proton.ProtonParser
 import com.niefigger.hub.generator.proton.ProtonPresets
-import com.niefigger.hub.generator.proton.ProtonScreen
+import com.niefigger.hub.ui.generator.proton.ProtonScreen
 import com.niefigger.hub.generator.proton.ProtonScreenState
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar

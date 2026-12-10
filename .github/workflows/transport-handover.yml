@@ -123,8 +123,9 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/RouteCustomPolicy.kt
       - app/src/main/java/com/niefigger/hub/data/route/RuleOrderPolicy.kt
       - app/src/main/java/com/niefigger/hub/config/routing/RouteConditionValidation.kt
-      - app/src/main/java/com/niefigger/hub/generator/proton/ProtonScreen.kt
+      - app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt
       - app/src/main/java/com/niefigger/hub/generator/**
+      - app/src/main/java/com/niefigger/hub/ui/generator/**
       - app/src/main/java/com/niefigger/hub/config/wireguard/**
       - app/src/test/java/com/niefigger/hub/generator/**
       - app/src/main/cpp/warp_dpi/**
@@ -527,7 +528,7 @@ on:
       - app/src/main/java/com/niefigger/hub/generator/proton/ProtonPresets.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpPresets.kt
-      - app/src/main/java/com/niefigger/hub/generator/warp/WarpScreen.kt
+      - app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpViewModel.kt
       - app/src/test/java/com/niefigger/hub/generator/proton/ProtonConfCompatibilityTest.kt
       - app/src/main/java/com/niefigger/hub/service/traffic/DashboardTrafficHistory.kt

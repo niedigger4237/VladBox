@@ -27,7 +27,7 @@ import com.niefigger.hub.R
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import com.niefigger.hub.generator.warp.AndroidWarpViewModel
 import com.niefigger.hub.generator.warp.WarpDpiSettingsDialog
-import com.niefigger.hub.generator.warp.WarpScreen
+import com.niefigger.hub.ui.generator.warp.WarpScreen
 import com.niefigger.hub.generator.warp.WarpViewModel
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
