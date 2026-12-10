@@ -110,6 +110,24 @@ MOVES = {
     TEST + "group/SubscriptionSchedulePolicyTest.kt": (
         TEST + "subscription/schedule/SubscriptionSchedulePolicyTest.kt", ("SubscriptionSchedulePolicyTest",),
     ),
+    MAIN + "bg/traffic/RootTrafficSamplingPolicy.kt": (
+        MAIN + "service/traffic/RootTrafficSamplingPolicy.kt", ("RootTrafficSamplingPolicy",),
+    ),
+    TEST + "bg/traffic/RootTrafficSamplingPolicyTest.kt": (
+        TEST + "service/traffic/RootTrafficSamplingPolicyTest.kt", ("RootTrafficSamplingPolicyTest",),
+    ),
+    MAIN + "bg/traffic/TrafficLedger.kt": (
+        MAIN + "service/traffic/TrafficLedger.kt", ("TrafficLedger",),
+    ),
+    TEST + "bg/traffic/TrafficLedgerTest.kt": (
+        TEST + "service/traffic/TrafficLedgerTest.kt", ("TrafficLedgerTest",),
+    ),
+    MAIN + "bg/traffic/VpnTrafficScreenState.kt": (
+        MAIN + "service/traffic/VpnTrafficScreenState.kt", ("VpnTrafficScreenState",),
+    ),
+    TEST + "bg/traffic/VpnTrafficScreenStateTest.kt": (
+        TEST + "service/traffic/VpnTrafficScreenStateTest.kt", ("VpnTrafficScreenStateTest",),
+    ),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),

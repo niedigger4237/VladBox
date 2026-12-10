@@ -1,7 +1,7 @@
 package com.niefigger.hub.bg.proto
 
-import com.niefigger.hub.bg.traffic.RootTrafficSamplingPolicy
-import com.niefigger.hub.bg.traffic.VpnTrafficScreenState
+import com.niefigger.hub.service.traffic.RootTrafficSamplingPolicy
+import com.niefigger.hub.service.traffic.VpnTrafficScreenState
 
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.bg.BaseService

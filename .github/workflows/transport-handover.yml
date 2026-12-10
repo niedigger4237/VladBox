@@ -543,6 +543,12 @@ on:
       - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRefreshPolicyTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/refresh/SubscriptionRemovalValidationTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/schedule/SubscriptionSchedulePolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/service/traffic/RootTrafficSamplingPolicy.kt
+      - app/src/main/java/com/niefigger/hub/service/traffic/TrafficLedger.kt
+      - app/src/main/java/com/niefigger/hub/service/traffic/VpnTrafficScreenState.kt
+      - app/src/test/java/com/niefigger/hub/service/traffic/RootTrafficSamplingPolicyTest.kt
+      - app/src/test/java/com/niefigger/hub/service/traffic/TrafficLedgerTest.kt
+      - app/src/test/java/com/niefigger/hub/service/traffic/VpnTrafficScreenStateTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

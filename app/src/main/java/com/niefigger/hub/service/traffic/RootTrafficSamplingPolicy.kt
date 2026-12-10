@@ -1,4 +1,4 @@
-package com.niefigger.hub.bg.traffic
+package com.niefigger.hub.service.traffic
 
 /** Do not suspend a delta-only stream: missed deltas cannot be reconstructed. */
 internal object RootTrafficSamplingPolicy {

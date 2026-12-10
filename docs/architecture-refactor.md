@@ -1544,3 +1544,7 @@ Architecture [48488675774](https://github.com/niedigger4237/VladBox/actions/runs
 ### 14.10 Subscription refresh and scheduling owners
 
 Architecture 48488925912, Transport 48488926053 and NF-Core 48488925855 passed at aced6060. Move the internal refresh preparation, validation, dependency checks, mutation, lease and policy to subscription/refresh, and the interval policy to subscription/schedule. Move all eight corresponding fixtures with their owners. GroupUpdater and RawUpdater keep their existing public entry points. SubscriptionUpdater keeps the current WorkManager class and unique work name, with the legacy worker mapping still verified in Architecture CI. The backup path keeps using the same lease implementation and lock file. The isolated JVM suite tracks the relocated lease and scheduling fixtures.
+
+### 14.11 Complete the shared traffic policy package
+
+Architecture 48489339545, Transport 48489339512 and NF-Core 48489339577 passed at 27f1184e. Move the traffic ledger, ROOT sampling policy, VPN screen state policy and their fixtures to service/traffic alongside dashboard history. Both loopers import the same policy implementations. Transport follows the relocated fixture names and source selections. All traffic state defaults and synchronization remain in the original bodies.

@@ -1,4 +1,4 @@
-package com.niefigger.hub.bg.traffic
+package com.niefigger.hub.service.traffic
 
 /** A generation identifies an uninterrupted interactive interval. */
 internal data class VpnTrafficScreenState(val interactive: Boolean, val generation: Long = 0L) {
