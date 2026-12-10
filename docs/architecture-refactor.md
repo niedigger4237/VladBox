@@ -1658,3 +1658,23 @@ The first manual [Preview 48537951542](https://github.com/niedigger4237/VladBox/
 [Architecture 48538708816](https://github.com/niedigger4237/VladBox/actions/runs/48538708816), [Transport 48538708467](https://github.com/niedigger4237/VladBox/actions/runs/48538708467) and [NF-Core 48538708653](https://github.com/niedigger4237/VladBox/actions/runs/48538708653) passed at `14a5a7c63a2773344ff5e8061b3d3cf51a0f52ff`. Manual [Preview 48539180987](https://github.com/niedigger4237/VladBox/actions/runs/48539180987) used that SHA. Both native CI jobs, Android JVM tests, signed assembly, apksigner and NF-Core payload checks passed. The `arm64-v8a` signing certificate matched the prior signed 14.27 Preview. [Signed APK](https://github.com/niedigger4237/VladBox/actions/runs/48539180987/artifacts/16403329546) · [JVM reports](https://github.com/niedigger4237/VladBox/actions/runs/48539180987/artifacts/16402048025)
 
 The local generator suite ran 149 JVM tests with the project's Kotlin, OkHttp and JSON versions. The native host test exercised 78 strategies, private TCP retries, rejection, cancellation and descriptor cleanup. The upstream strategy fingerprint binds remembered success to the actual arguments. A previous success entry without the fingerprint is probed again, while the existing settings namespace and custom entries carry forward. Signed 14.28 validation covers automated tests. The integrated screens, Android document providers and live registration are device scenarios.
+
+### 14.29 Integrate generator ownership after the WP Toolkit sync
+
+- [14.29.1 — 2cc6eb1](https://github.com/niedigger4237/VladBox/commit/2cc6eb1e26a7c19344ebf61ac04fb4f12d350078): relocate the two shared AWG validators under `config/wireguard/validation`.
+- [14.29.2–3 — c3984c1](https://github.com/niedigger4237/VladBox/commit/c3984c16c02b4a0b2403effef45a921f848e040e): move the shared Compose components, preview policy and both screens to `ui/generator` together.
+- [14.29.4 — a283f34](https://github.com/niedigger4237/VladBox/commit/a283f345b78b3050c864595dcd8f3831a4adb744): move session state, Android ViewModel and DPI presentation to the UI owner.
+- [14.29.5 — bc1b7c0](https://github.com/niedigger4237/VladBox/commit/bc1b7c0d80a3631a1d017297adccb81be6379365): split clipboard/share, SAF writing and generated profile import into UI, document and data owners with unchanged function bodies.
+- [14.29.6 — 354cca6](https://github.com/niedigger4237/VladBox/commit/354cca61e74695b0506ddcec36c68eaefe966b09): move the pure Proton input/parser/network types and WARP configuration validation under `config/wireguard`; extract the session-only, non-data-class `WarpAccount` model. The registration algorithm, API, native identity and exported field values remain unchanged. All thirteen affected test files keep their fixture bodies.
+
+The new scoped layout checks compose exact transformations from the preceding checkpoints. The original generator sync SHA-256 comparisons remain active. The new ownership audit rejects references from `config/wireguard` back to `generator`. The prior four code commits passed Architecture, Transport and NF-Core regression. The final code commit passed [Architecture 48553735573](https://github.com/niedigger4237/VladBox/actions/runs/48553735573); [Transport 48553735085](https://github.com/niedigger4237/VladBox/actions/runs/48553735085) and [NF-Core 48553735269](https://github.com/niedigger4237/VladBox/actions/runs/48553735269) were still running when this checkpoint was recorded.
+
+| Explicit-import metric | 14.28 | 14.29 |
+| --- | ---: | ---: |
+| Production source files | 555 | 558 |
+| Packages | 87 | 93 |
+| Directed package edges | 478 | 492 |
+| Largest strongly connected component | 69 | 68 |
+| Implementation-to-UI imports | 2 | 2 |
+
+The lexical graph shows a local dependency cut, not removal of every remaining cycle. All eight Room schema blobs, persistent builders, Manifest identities, four AIDL files, protected widget identities, WorkManager mapping and JNI/R8 contracts passed the independent audit. The explicit checkpoint Preview workflow is requested for full Android JVM tests and signed APK validation. Runtime registration, document providers, in-place upgrade and backup restore remain device checks; no device result for 14.29 is claimed.
