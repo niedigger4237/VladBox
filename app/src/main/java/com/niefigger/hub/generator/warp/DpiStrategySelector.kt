@@ -20,23 +20,42 @@ internal object DpiStrategySelector {
         for ((index, strategy) in ordered.withIndex()) {
             checkCancelled()
             progress(index + 1, ordered.size, strategy)
+            checkCancelled()
             val session = try {
                 open(strategy)
             } catch (_: IOException) {
+                checkCancelled()
                 continue
             }
-            session.use {
+            var failure: Throwable? = null
+            try {
                 checkCancelled()
                 val start = System.nanoTime()
                 val working = try {
-                    probe(it)
+                    probe(session)
                 } catch (_: IOException) {
                     false
                 }
                 checkCancelled()
                 if (working) {
                     val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start)
-                    return use(Match(strategy, elapsed), it)
+                    val result = use(Match(strategy, elapsed), session)
+                    checkCancelled()
+                    return result
+                }
+            } catch (e: Throwable) {
+                failure = e
+                throw e
+            } finally {
+                try {
+                    session.close()
+                } catch (cleanup: Exception) {
+                    // A failed native stop is fatal, even when the request
+                    // also failed. Do not allow a transport retry to start
+                    // another engine while its predecessor may still own state.
+                    val fatal = IllegalStateException("Unable to close ByeDPI session", cleanup)
+                    failure?.let { if (it !== cleanup) fatal.addSuppressed(it) }
+                    throw fatal
                 }
             }
         }

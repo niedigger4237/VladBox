@@ -1,5 +1,6 @@
 """Exact source and consumer comparisons for reviewed parent-package moves."""
 
+from hashlib import sha256
 import re
 import subprocess
 
@@ -378,6 +379,47 @@ def reviewed_sources():
     return indexed | MOVES.keys() | IMPLICIT_CALLERS.keys()
 
 
+# Stage 14.28 replaces the generator behavior at these historically audited
+# paths with the reviewed WP Toolkit e1136db port.
+GENERATOR_SYNC_SHA256 = {
+    "app/src/main/cpp/warp_dpi/byedpi_jni.c":
+        "10d38677c6782f7ba08bbe0af6f9b4538fc094b1240acbf77c0a4fa6b843a879",
+    "app/src/main/java/com/niefigger/hub/config/wireguard/ProtonConfExporter.kt":
+        "095bcab6bbfd8df4d6410d24ae567a4be649c3d517009c8eb66c7651850c6bab",
+    "app/src/main/java/com/niefigger/hub/config/wireguard/ProtonStructuredExporter.kt":
+        "34b8785fd11a4a33da8e64d6ce50a39f1c48cde9482d08daeb059b36236d147c",
+    "app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt":
+        "fddc8ac2fe184f714aca087101f5e9e9efc329dce7aa2061bd9a8585a45c3268",
+    "app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt":
+        "b0886f0be6d6a15118db14af61983f6d1454aa6ddb30b1a3b53e0742c7ed8195",
+    "app/src/main/java/com/niefigger/hub/generator/proton/ProtonPresets.kt":
+        "de0daf9b7d6bde1d3bf422ddf43f899806da2c305308ed793a6b224ad39b6c57",
+    "app/src/main/java/com/niefigger/hub/generator/proton/ProtonScreen.kt":
+        "9f4e9a80bc022ef3b97eb8a84b16d9c465a74370f96fcfe890b76262db0d82dc",
+    "app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt":
+        "aa03621702899001ba485227ebea313b33003927650b6fd9b7bca7ba585a53b9",
+    "app/src/main/java/com/niefigger/hub/generator/warp/WarpPresets.kt":
+        "cd3aa73d2efc8344c6cff2e77da80a50bb41b1cdbe078e0432158b358822f4f2",
+    "app/src/main/java/com/niefigger/hub/generator/warp/WarpScreen.kt":
+        "f0d29cb017cc14addab0805154fecaf76d394f86a0daa497f534db93f34f717a",
+    "app/src/main/java/com/niefigger/hub/generator/warp/WarpViewModel.kt":
+        "98cbbcc8d20ed309817ff785734b847bea2518a98d38ab5a2fe5aabae3b9ed52",
+    "app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt":
+        "aef52a83b9a443db61e5d698b27eb4cf422a6e3c587feed9f64cad30d66a505a",
+    "app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt":
+        "3a798c6f1855a1beac2e4783415402736558d46a1f6436b69fafe812d92481b1",
+    "app/src/test/java/com/niefigger/hub/generator/proton/ProtonConfCompatibilityTest.kt":
+        "1f8f73874ed146374b19d1d6ccbd6c886c2ba40a85fa2af42a2f6aae3eb80eba",
+}
+
+
+def matches_reviewed_source(path, current, historical):
+    digest = GENERATOR_SYNC_SHA256.get(path)
+    if digest is None:
+        return current == historical
+    return current is not None and sha256(current.encode("utf-8")).hexdigest() == digest
+
+
 HOST_BUILD = "buildScript/test/transport-jvm/build.gradle.kts"
 
 
@@ -397,7 +439,8 @@ def verify_parent_layout():
     for path in sorted(reviewed):
         destination = current_path(path)
         expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or not matches_reviewed_source(
+                destination, (ROOT / destination).read_text(encoding="utf-8"), expected):
             raise SystemExit("Parent-package move differs from reviewed source: " + destination)
         if "- " + destination + "\n" not in workflow:
             raise SystemExit("Missing parent-package regression trigger: " + destination)

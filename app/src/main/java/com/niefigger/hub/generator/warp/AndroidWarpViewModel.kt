@@ -1,0 +1,25 @@
+package com.niefigger.hub.generator.warp
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.database.DataStore
+
+internal class AndroidWarpViewModel(application: Application) : AndroidViewModel(application) {
+    private val dpi = WarpDpiTransport(application)
+    val model = WarpViewModel(
+        { name -> application.assets.open(name).bufferedReader().use { it.readText() } },
+        viewModelScope,
+        dpi::register,
+        registerNetwork = { connection -> WarpApi.register(connection, DataStore.mixedPort) }
+    )
+    var pendingOutput: WarpConfExporter.Output? = null
+    var saving = false
+
+    override fun onCleared() {
+        pendingOutput = null
+        model.dispose()
+        super.onCleared()
+    }
+}

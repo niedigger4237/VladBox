@@ -9,13 +9,13 @@ import org.junit.Test
 class ProtonConfCompatibilityTest {
     private val source = ProtonParser.Source("example.conf", """
         [Interface]
-        PrivateKey = fixture-private
+        PrivateKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
         Address = 10.0.0.2/32, fd00::2/128
         DNS = 192.0.2.53
         [Peer]
         # TEST-FREE1
-        PublicKey = fixture-public
-        PresharedKey = fixture-preshared
+        PublicKey = AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=
+        PresharedKey = AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM=
         AllowedIPs = 0.0.0.0/0, ::/0
         Endpoint = [2001:db8::1]:51820
     """.trimIndent())
@@ -57,7 +57,7 @@ class ProtonConfCompatibilityTest {
         val yaml = clash.outputs.single()
         assertEquals("clash-config.yaml", yaml.fileName)
         assertTrue(yaml.text.contains("server: \"2001:db8::1\""))
-        assertTrue(yaml.text.contains("private-key: \"fixture-private\""))
+        assertTrue(yaml.text.contains("private-key: \"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\""))
 
         val xray = ProtonStructuredExporter.convert(listOf(source),
             options.copy(format = ProtonConfExporter.Format.XRAY))
@@ -66,15 +66,16 @@ class ProtonConfCompatibilityTest {
         val wireguard = json.getJSONArray("outbounds").getJSONObject(0)
         assertEquals("wireguard", wireguard.getString("protocol"))
         val settings = wireguard.getJSONObject("settings")
-        assertEquals("fixture-private", settings.getString("secretKey"))
+        assertEquals("AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=", settings.getString("secretKey"))
         val peer = settings.getJSONArray("peers").getJSONObject(0)
         assertEquals("[2001:db8::1]:443", peer.getString("endpoint"))
-        assertEquals("fixture-public", peer.getString("publicKey"))
+        assertEquals("AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI=", peer.getString("publicKey"))
     }
 
     @Test fun batchReportsInvalidFilesAndDeduplicatesNames() {
         val invalid = ProtonParser.Source("invalid.conf", "[Interface]")
-        val batch = ProtonStructuredExporter.convert(listOf(source, invalid, source),
+        val sameName = source.copy(text = source.text.replace(":51820", ":51821"))
+        val batch = ProtonStructuredExporter.convert(listOf(source, invalid, sameName),
             ProtonConfExporter.Options(defaultI1 = "<b 0x00>"))
         assertEquals(1, batch.errors.size)
         assertTrue(batch.errors.single().startsWith("invalid.conf:"))

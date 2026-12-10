@@ -124,6 +124,10 @@ on:
       - app/src/main/java/com/niefigger/hub/data/route/RuleOrderPolicy.kt
       - app/src/main/java/com/niefigger/hub/config/routing/RouteConditionValidation.kt
       - app/src/main/java/com/niefigger/hub/generator/proton/ProtonScreen.kt
+      - app/src/main/java/com/niefigger/hub/generator/**
+      - app/src/main/java/com/niefigger/hub/config/wireguard/**
+      - app/src/test/java/com/niefigger/hub/generator/**
+      - app/src/main/cpp/warp_dpi/**
       - app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt
       - app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt
       - app/src/main/java/com/niefigger/hub/config/wireguard/ProtonStructuredExporter.kt

@@ -87,4 +87,76 @@ class DpiStrategySelectorTest {
         assertEquals(first, chosen)
         assertEquals(listOf(Triple(1, 2, bad.name), Triple(2, 2, first.name)), progress)
     }
+    @Test
+    fun cleanupFailureOverridesRetryableRegistrationFailure() {
+        var opened = 0
+        val request = IOException("registration failed before POST")
+        val cleanup = IOException("native stop timeout")
+        val error = assertThrows(IllegalStateException::class.java) {
+            DpiStrategySelector.withWorkingStrategy(
+                listOf(first, preferred), null,
+                open = {
+                    opened++
+                    AutoCloseable { throw cleanup }
+                },
+                checkCancelled = {},
+                progress = { _, _, _ -> },
+                probe = { true }
+            ) { _, _ -> throw request }
+        }
+        assertEquals(1, opened)
+        assertTrue(error.cause === cleanup)
+        assertTrue(error.suppressed.single() === request)
+    }
+
+    @Test
+    fun cleanupFailureAfterUnsuccessfulProbeDoesNotOpenNextEngine() {
+        var opened = 0
+        assertThrows(IllegalStateException::class.java) {
+            DpiStrategySelector.withWorkingStrategy(
+                listOf(first, preferred), null,
+                open = {
+                    opened++
+                    AutoCloseable { throw IOException("stop failed") }
+                },
+                checkCancelled = {},
+                progress = { _, _, _ -> },
+                probe = { false }
+            ) { _, _ -> error("Unexpected registration") }
+        }
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun cancellationDuringProgressDoesNotStartEngine() {
+        var cancelled = false
+        var opened = 0
+        assertThrows(CancellationException::class.java) {
+            DpiStrategySelector.withWorkingStrategy(
+                listOf(first, preferred), null,
+                open = { opened++; Session(it.id) },
+                checkCancelled = { if (cancelled) throw CancellationException() },
+                progress = { _, _, _ -> cancelled = true },
+                probe = { true }
+            ) { _, _ -> error("Unexpected registration") }
+        }
+        assertEquals(0, opened)
+    }
+
+    @Test
+    fun cancellationAfterRegistrationClosesSessionWithoutReturningResult() {
+        var cancelled = false
+        val session = Session(first.id)
+        assertThrows(CancellationException::class.java) {
+            DpiStrategySelector.withWorkingStrategy(
+                listOf(first), null, { session },
+                { if (cancelled) throw CancellationException() },
+                { _, _, _ -> }, { true }
+            ) { _, _ ->
+                cancelled = true
+                "result"
+            }
+        }
+        assertEquals(1, session.closeCount)
+    }
 }

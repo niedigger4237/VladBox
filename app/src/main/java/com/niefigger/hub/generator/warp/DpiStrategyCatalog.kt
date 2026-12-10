@@ -1,9 +1,5 @@
 package com.niefigger.hub.generator.warp
 
-import android.content.Context
-import org.json.JSONArray
-import org.json.JSONObject
-
 internal object DpiStrategyCatalog {
     private fun preset(id: String, args: String) =
         DpiStrategySelector.Strategy(id, args.split(' ').filter { it.isNotEmpty() })
@@ -29,16 +25,11 @@ internal object DpiStrategyCatalog {
         preset("md5oob", "--oob 1 --fake -1 --md5sig")
     )
 
-    fun imported(context: Context): List<DpiStrategySelector.Strategy> =
-        context.assets.open("generator/byedpi-manager/strategies.tsv").bufferedReader().useLines { lines ->
-            lines.filter(String::isNotBlank).map { line ->
-                val (number, args) = line.split('\t', limit = 2)
-                DpiStrategySelector.Strategy("manager-$number", DpiStrategyArguments.tokenize(args), "ByeDPIManager #$number")
-            }.toList()
-        }
-
-    private fun prefs(context: Context) =
-        context.getSharedPreferences("warp_dpi", Context.MODE_PRIVATE)
+    fun imported(text: String): List<DpiStrategySelector.Strategy> =
+        text.lineSequence().filter(String::isNotBlank).map { line ->
+            val (number, args) = line.split('\t', limit = 2)
+            DpiStrategySelector.Strategy("manager-$number", DpiStrategyArguments.tokenize(args), "ByeDPIManager #$number")
+        }.toList()
 
     data class Custom(val id: String, val name: String, val args: String, val enabled: Boolean = true)
     data class Settings(
@@ -48,67 +39,38 @@ internal object DpiStrategyCatalog {
         val disabled: Set<String> = emptySet()
     )
 
-    fun settings(context: Context): Settings {
-        val p = prefs(context)
-        val array = runCatching { JSONArray(p.getString("custom", "[]") ?: "[]") }.getOrNull()
-        val custom = (0 until (array?.length() ?: 0)).mapNotNull { index ->
-            val item = array?.optJSONObject(index) ?: return@mapNotNull null
-            val id = item.optString("id")
-            if (id.isEmpty()) return@mapNotNull null
-            Custom(id, item.optString("name"), item.optString("args"), item.optBoolean("enabled", true))
-        }
-        return Settings(
-            p.getInt("timeout", 6).coerceIn(1, 120),
-            custom,
-            p.getBoolean("remember_successful", true),
-            p.getStringSet("disabled", emptySet()).orEmpty().toSet()
-        )
-    }
-
-    @Synchronized
-    fun save(context: Context, updated: Settings, forget: Boolean = false) {
-        require(updated.timeout in 1..120)
-        val prefs = prefs(context)
-        val previous = settings(context)
-        val preferred = prefs.getString("strategy", null)
-        val array = JSONArray()
-        updated.custom.forEach {
-            array.put(JSONObject().put("id", it.id).put("name", it.name)
-                .put("args", it.args).put("enabled", it.enabled))
-        }
-        val edit = prefs.edit().putInt("timeout", updated.timeout).putString("custom", array.toString())
-            .putBoolean("remember_successful", updated.rememberSuccessful)
-            .putStringSet("disabled", updated.disabled)
-        if (forget || !updated.rememberSuccessful ||
-            !retainPreferred(preferred, previous, updated)
-        ) edit.remove("strategy")
-        edit.apply()
-    }
-
     internal fun retainPreferred(id: String?, previous: Settings, current: Settings): Boolean {
-        if (id == null || id in current.disabled) return false
-        val prior = previous.custom.firstOrNull { it.id == id } ?: return true
+        if (id == null || !current.rememberSuccessful || id in current.disabled) return false
+        if (!id.startsWith("custom-")) return true
+        val prior = previous.custom.firstOrNull { it.id == id } ?: return false
         val updated = current.custom.firstOrNull { it.id == id } ?: return false
         return updated.enabled && updated.args == prior.args
     }
 
-    fun available(context: Context, settings: Settings) =
-        (strategies + imported(context)).filterNot { it.id in settings.disabled } +
-            settings.custom.filter { it.enabled }.mapNotNull {
-                runCatching { DpiStrategyArguments.tokenize(it.args) }.getOrNull()
-                    ?.takeIf { args -> args.isNotEmpty() }
-                    ?.let { args -> DpiStrategySelector.Strategy(it.id, args, it.name) }
-            }
-
-    fun preferred(context: Context, settings: Settings): String? =
-        if (settings.rememberSuccessful) prefs(context).getString("strategy", null) else null
-
-    @Synchronized
-    fun remember(context: Context, match: DpiStrategySelector.Match) {
-        val current = settings(context)
-        if (!current.rememberSuccessful || available(context, current).none {
-                it.id == match.strategy.id && it.arguments == match.strategy.arguments
-            }) return
-        prefs(context).edit().putString("strategy", match.strategy.id).apply()
+    // A saved ID is only a ranking hint. Bind it to the actual arguments,
+    // so an updated bundled catalog cannot inherit stale success history.
+    internal fun fingerprint(strategy: DpiStrategySelector.Strategy): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        strategy.arguments.forEach {
+            digest.update(it.toByteArray(Charsets.UTF_8))
+            digest.update(0.toByte())
+        }
+        return digest.digest().joinToString("") { "%02x".format(java.util.Locale.ROOT, it.toInt() and 255) }
     }
+
+    internal fun preferred(id: String?, fingerprint: String?, candidates: List<DpiStrategySelector.Strategy>): String? =
+        candidates.firstOrNull { it.id == id && fingerprint(it) == fingerprint }?.id
+
+    internal fun validCustomId(id: String): Boolean =
+        id.startsWith("custom-") && id.length in 8..128 &&
+            id.all { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '-' || it == '_' }
+
+    fun available(imported: List<DpiStrategySelector.Strategy>, settings: Settings) =
+        (strategies + imported).filterNot { it.id in settings.disabled } +
+            settings.custom.filter { validCustomId(it.id) }.distinctBy { it.id }
+                .filter { it.enabled && it.id !in settings.disabled }.mapNotNull {
+                    runCatching { DpiStrategyArguments.customTokens(it.args) }.getOrNull()
+                        ?.let { args -> DpiStrategySelector.Strategy(it.id, args, it.name) }
+                }
+
 }

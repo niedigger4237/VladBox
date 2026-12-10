@@ -1,13 +1,12 @@
 package com.niefigger.hub.generator.warp
 
 import com.niefigger.hub.config.wireguard.WarpConfExporter
-import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
-internal class WarpPresets(context: Context) {
-    private val data = context.assets.open("generator/warp_data.json").bufferedReader().use { JSONObject(it.readText()) }
+internal class WarpPresets(readAsset: (String) -> String) {
+    private val data by lazy { JSONObject(readAsset("generator/warp_data.json")) }
     data class Dns(val id: String, val label: String, val addresses: List<String>)
     data class Seed(val port: Int, val prefix: String, val last: Int, val number: Int, val domain: String, val xray: String)
     enum class EndpointMode { RANDOM, ENGAGE, CUSTOM }
@@ -21,32 +20,57 @@ internal class WarpPresets(context: Context) {
     )
     private val prefixes = listOf("162.159.192.", "162.159.195.", "engage.cloudflareclient.com", "8.6.112.", "8.34.70.", "8.34.146.", "8.35.211.", "8.39.125.", "8.39.204.", "8.39.214.", "8.47.69.", "188.114.96.", "188.114.97.", "188.114.98.", "188.114.99.")
     private val labels = mapOf("youtube" to "YouTube", "discord" to "Discord", "whatsapp" to "WhatsApp", "telegram" to "Telegram", "twitter" to "Twitter", "instagram" to "Instagram", "facebook" to "Facebook", "viber" to "Viber", "itch" to "Itch.io", "rutracker" to "RuTracker", "rutor" to "Rutor", "nnmclub" to "NNMClub", "bestchange" to "BestChange", "animego" to "AnimeGo", "hdrezka" to "HDrezka")
-    private val sites = data.getJSONObject("sites")
-    val siteNames = sites.keys().asSequence().associateWith { labels[it] ?: it }
+    private val sites by lazy { data.getJSONObject("sites") }
+    val siteNames by lazy { sites.keys().asSequence().associateWith { labels[it] ?: it } }
     private fun strings(a: JSONArray) = List(a.length()) { a.getString(it) }
-    val clash = data.getJSONArray("clash").let { a -> List(a.length()) { strings(a.getJSONArray(it)) } }
+    val clash by lazy { data.getJSONArray("clash").let { a -> List(a.length()) { strings(a.getJSONArray(it)) } } }
+    private fun randomString(a: JSONArray, random: Random): String = a.getString(random.nextInt(a.length()))
+    private fun parsePackets(name: String): Map<String, String> =
+        data.getJSONObject("awgVariants").getString(name)
+            .lineSequence().filter { it.contains('=') }
+            .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+
+    private val quicPackets by lazy { parsePackets("quic") }
+    private val sipPackets by lazy { parsePackets("sip") }
+
     fun awgPackets(variant: WarpConfExporter.Variant): Map<String, String> {
         require(variant != WarpConfExporter.Variant.DOMAIN)
-        return data.getJSONObject("awgVariants").getString(if (variant == WarpConfExporter.Variant.QUIC) "quic" else "sip")
-            .lineSequence().filter { it.contains('=') }.associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+        return if (variant == WarpConfExporter.Variant.QUIC) quicPackets else sipPackets
     }
     fun newSeed(random: Random = Random.Default): Seed {
         val ports = data.getJSONArray("ports")
         return Seed(ports.getInt(random.nextInt(ports.length())), prefixes.random(random),
             random.nextInt(1, 11), random.nextInt(10, 100),
-            strings(data.getJSONArray("domains")).random(random), strings(data.getJSONArray("xray")).random(random))
+            randomString(data.getJSONArray("domains"), random), randomString(data.getJSONArray("xray"), random))
     }
     fun endpoint(mode: EndpointMode, seed: Seed, custom: String = "") = when (mode) {
         EndpointMode.ENGAGE -> "engage.cloudflareclient.com:2408"
         EndpointMode.CUSTOM -> custom.trim().ifEmpty { "162.159.192.1:2408" }
         EndpointMode.RANDOM -> if (seed.prefix == "engage.cloudflareclient.com") "${seed.prefix}:${seed.port}" else "${seed.prefix}${seed.last}:${seed.port}"
     }
+    private fun parseRoutes(raw: String): List<String> =
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+
+    private val fullV4 = listOf("0.0.0.0/0")
+    private val fullDual = listOf("0.0.0.0/0", "::/0")
+    private val noLanDual by lazy { parseRoutes(data.getString("nolan")) }
+    private val noLanV4 by lazy { noLanDual.filterNot { ':' in it } }
+    private val serviceRoutes by lazy {
+        siteNames.keys.associateWith { id -> lazy { parseRoutes(sites.getString(id)) } }
+    }
+
     fun allowedIps(ipv6: Boolean, excludeLan: Boolean, selected: Set<String>): List<String> {
-        val raw = when {
-            excludeLan -> data.getString("nolan")
-            selected.isEmpty() -> "0.0.0.0/0, ::/0"
-            else -> siteNames.keys.filter { it in selected }.joinToString(", ") { sites.getString(it) }
+        if (excludeLan) return if (ipv6) noLanDual else noLanV4
+        if (selected.isEmpty()) return if (ipv6) fullDual else fullV4
+        // Keep catalog order, remove duplicates across selected services.
+        return buildList {
+            val seen = mutableSetOf<String>()
+            for ((id, routes) in serviceRoutes) {
+                if (id !in selected) continue
+                for (route in routes.value) {
+                    if ((ipv6 || ':' !in route) && seen.add(route)) add(route)
+                }
+            }
         }
-        return raw.split(',').map { it.trim() }.filter { it.isNotEmpty() && (ipv6 || ':' !in it) }.distinct()
     }
 }

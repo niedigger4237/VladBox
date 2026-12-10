@@ -7,7 +7,9 @@ import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract
-from audit_parent_layout import apply_parent_moves, current_path as layout_path, package_for, verify_parent_layout
+from audit_parent_layout import (
+    apply_parent_moves, current_path as layout_path, matches_reviewed_source, package_for, verify_parent_layout,
+)
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
@@ -5638,8 +5640,8 @@ def verify_export_document_layout(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
-            raise SystemExit("Export document caller changed beyond imports: " + path)
+        if not matches_reviewed_source(path, sources.get(path), expected):
+            raise SystemExit("Export document caller differs from its reviewed source: " + path)
         allowed.add(path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     for path in allowed:

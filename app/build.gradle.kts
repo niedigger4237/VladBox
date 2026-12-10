@@ -65,6 +65,7 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    sourceSets.getByName("test").resources.srcDir("src/main/assets")
 }
 
 dependencies {
@@ -77,6 +78,7 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.09.03"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.compose.material:material-icons-extended")
@@ -109,6 +111,7 @@ dependencies {
     implementation("com.blacksquircle.ui:language-json:2.6.0")
 
     implementation("com.squareup.okhttp3:okhttp:5.0.0-alpha.3")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.87")
     implementation("androidx.documentfile:documentfile:1.0.1")
     implementation("org.yaml:snakeyaml:1.30")
     implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")

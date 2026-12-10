@@ -1,24 +1,20 @@
 package com.niefigger.hub.generator.proton
 
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
-import android.content.Context
 import com.niefigger.hub.protocol.quic.QuicI1Generator
-import com.niefigger.hub.generator.warp.WarpPresets
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.random.Random
 
-internal class ProtonPresets(context: Context) {
-    private val assets = context.applicationContext.assets
-    private val packets = assets.open("generator/proton_i1.json").bufferedReader().use {
-        val a = JSONArray(it.readText())
+internal class ProtonPresets(readAsset: (String) -> String) {
+    private val packets by lazy {
+        val a = JSONArray(readAsset("generator/proton_i1.json"))
         List(a.length()) { n -> a.getString(n) }
     }
-    private val domains = assets.open("generator/warp_data.json").bufferedReader().use {
-        val a = JSONObject(it.readText()).getJSONArray("domains")
+    private val domains by lazy {
+        val a = JSONObject(readAsset("generator/warp_data.json")).getJSONArray("domains")
         List(a.length()) { n -> a.getString(n) }
     }
-    private val network = WarpPresets(context.applicationContext)
 
     fun defaults() = ProtonConfExporter.Options(
         defaultI1 = packets.first(), wsIp = "quic", wsBrowser = "curl",
@@ -28,9 +24,7 @@ internal class ProtonPresets(context: Context) {
     )
 
     fun selectFormat(o: ProtonConfExporter.Options, format: ProtonConfExporter.Format) =
-        if (format == ProtonConfExporter.Format.XRAY && o.format != format)
-            o.copy(format = format, junk = ProtonConfExporter.Junk.CUSTOM, jc = 5, jmin = 40, jmax = 70)
-        else o.copy(format = format)
+        o.copy(format = format)
 
     fun randomJunk(o: ProtonConfExporter.Options, random: Random = Random.Default): ProtonConfExporter.Options {
         val jc = random.nextInt(1, 101)
@@ -40,10 +34,10 @@ internal class ProtonPresets(context: Context) {
     }
 
     fun randomI1(o: ProtonConfExporter.Options, random: Random = Random.Default) =
-        o.copy(i = listOf(packets.random(random), "", "", "", ""))
+        o.copy(i = o.i.toMutableList().apply { set(0, packets.random(random)) })
 
     fun domainI1(o: ProtonConfExporter.Options, domain: String) =
-        o.copy(i = listOf(QuicI1Generator.generate(domain.trim()), "", "", "", ""))
+        o.copy(i = o.i.toMutableList().apply { set(0, QuicI1Generator.generate(domain.trim())) })
 
     fun randomWireSock(o: ProtonConfExporter.Options, random: Random = Random.Default) =
         o.copy(wsDomain = domains.random(random))
@@ -61,5 +55,5 @@ internal class ProtonPresets(context: Context) {
     }
 
     fun excludeLan(o: ProtonConfExporter.Options, enabled: Boolean) =
-        o.copy(splitAllowedIps = if (enabled) network.allowedIps(true, true, emptySet()) else null)
+        o.copy(excludeLan = enabled)
 }

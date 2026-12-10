@@ -60,11 +60,15 @@ Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeValidate(
     JNIEnv *env, jclass clazz, jobjectArray arguments)
 {
     (void)clazz;
+    if (!arguments)
+        return (*env)->NewStringUTF(env, "Missing strategy arguments.");
     char error[WARP_DPI_ERROR_SIZE];
     jsize count = (*env)->GetArrayLength(env, arguments);
     char **tokens = copy_tokens(env, arguments, count, error);
-    if ((*env)->ExceptionCheck(env))
+    if ((*env)->ExceptionCheck(env)) {
+        if (tokens) free_tokens(tokens, count);
         return NULL;
+    }
     if (!tokens)
         return (*env)->NewStringUTF(env, error);
     int result = warp_dpi_validate_args(count, tokens, error);
@@ -77,9 +81,15 @@ Java_com_niefigger_hub_generator_warp_NativeByeDpi_nativeStart(
     JNIEnv *env, jclass clazz, jobjectArray arguments)
 {
     (void)clazz;
+    if (!arguments)
+        return 0;
     char error[WARP_DPI_ERROR_SIZE];
     jsize count = (*env)->GetArrayLength(env, arguments);
     char **tokens = copy_tokens(env, arguments, count, error);
+    if ((*env)->ExceptionCheck(env)) {
+        if (tokens) free_tokens(tokens, count);
+        return 0;
+    }
     if (!tokens)
         return 0;
     void *engine = warp_dpi_start_args(count, tokens);

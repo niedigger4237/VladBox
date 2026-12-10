@@ -6,14 +6,12 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.UnknownHostException
-import java.util.concurrent.CancellationException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -43,10 +41,12 @@ internal class WarpDpiTransport(private val context: Context) {
         calls: RegistrationCalls,
         progress: (Int, Int, DpiStrategySelector.Strategy) -> Unit
     ): WarpRegistration.Account {
-        val settings = DpiStrategyCatalog.settings(context)
-        return DpiStrategySelector.withWorkingStrategy(
-            DpiStrategyCatalog.available(context, settings),
-            DpiStrategyCatalog.preferred(context, settings),
+        WarpRateLimit.shared.check()
+        val revision = AndroidDpiSettings.revision()
+        val settings = AndroidDpiSettings.settings(context)
+        val (match, account) = DpiStrategySelector.withWorkingStrategy(
+            AndroidDpiSettings.available(context, settings),
+            AndroidDpiSettings.preferred(context, settings),
             { strategy ->
                 val engine = NativeByeDpi.open(strategy)
                 try {
@@ -59,14 +59,23 @@ internal class WarpDpiTransport(private val context: Context) {
             calls::checkCancelled, progress,
             ApiSession::probe
         ) { match, api ->
-            val result = WarpRegistration.register { method, endpoint, body, token ->
-                val call = api.client.newCall(WarpApi.buildRequest(method, endpoint, body, token))
-                calls.execute(call, WarpApi::readResponse)
+            val result = try {
+                WarpRegistration.register { method, endpoint, body, token ->
+                    WarpRequestPolicy.execute(method, calls::checkCancelled, WarpRateLimit.shared::check) {
+                        val call = api.client.newCall(WarpApi.buildRequest(method, endpoint, body, token))
+                        calls.execute(call, WarpApi::readResponse)
+                    }
+                }
+            } catch (e: java.io.IOException) {
+                calls.checkCancelled()
+                AndroidDpiSettings.forgetFailed(context, match, revision)
+                throw e
             }
-            calls.checkCancelled()
-            if (settings.rememberSuccessful) DpiStrategyCatalog.remember(context, match)
-            result
+            match to result
         }
+        calls.checkCancelled()
+        if (settings.rememberSuccessful) AndroidDpiSettings.remember(context, match, revision)
+        return account
     }
 
     private class ApiSession(
@@ -77,11 +86,13 @@ internal class WarpDpiTransport(private val context: Context) {
         val client: OkHttpClient = WarpApi.clientBuilder()
             .proxy(Proxy.NO_PROXY)
             .socketFactory(WarpDpiSocketFactory(engine))
-            .dns(Dns { host ->
-                if (host != WarpApi.HOST) throw UnknownHostException(host)
-                // OkHttp needs a route address. Native code resolves the only
-                // permitted upstream. This address is never used for TCP.
-                listOf(InetAddress.getByAddress(host, byteArrayOf(127, 0, 0, 1)))
+            .dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    if (hostname != WarpApi.HOST) throw UnknownHostException(hostname)
+                    // Give the app's OkHttp version a single route for the private stream.
+                    // Native code resolves the only permitted upstream.
+                    return listOf(InetAddress.getByAddress(hostname, byteArrayOf(127, 0, 0, 1)))
+                }
             })
             .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS))
             .build()
@@ -94,8 +105,21 @@ internal class WarpDpiTransport(private val context: Context) {
                 .writeTimeout(seconds, TimeUnit.SECONDS)
                 .callTimeout(seconds, TimeUnit.SECONDS)
                 .build()
-            val call = probeClient.newCall(WarpApi.buildRequest("GET", "reg", null, null))
-            return calls.execute(call) { it.code in 200..499 && it.code != 429 }
+            return DpiProbe.repeat(calls::checkCancelled) {
+                WarpRateLimit.shared.check()
+                // Use a fresh private stream for each read-only probe.
+                val request = WarpApi.buildRequest("GET", "reg", null, null).newBuilder()
+                    .header("Connection", "close")
+                    .build()
+                calls.execute(probeClient.newCall(request)) { response ->
+                    WarpApi.checkRateLimit(response)
+                    if (!DpiProbe.acceptableStatus(response.code)) false
+                    else {
+                        DpiResponse.drain(response) {}
+                        true
+                    }
+                }
+            }
         }
 
         override fun close() {
@@ -104,36 +128,6 @@ internal class WarpDpiTransport(private val context: Context) {
                 client.dispatcher.executorService.shutdown()
             } finally {
                 engine.close()
-            }
-        }
-    }
-
-    private class RegistrationCalls {
-        @Volatile private var cancelled = false
-        private var active: Call? = null
-
-        fun checkCancelled() {
-            if (cancelled) throw CancellationException()
-        }
-
-        fun cancel() {
-            val call = synchronized(this) {
-                cancelled = true
-                active
-            }
-            call?.cancel()
-        }
-
-        fun <T> execute(call: Call, read: (okhttp3.Response) -> T): T {
-            synchronized(this) {
-                checkCancelled()
-                active = call
-            }
-            try {
-                return call.execute().use(read)
-            } finally {
-                synchronized(this) { active = null }
-                checkCancelled()
             }
         }
     }
