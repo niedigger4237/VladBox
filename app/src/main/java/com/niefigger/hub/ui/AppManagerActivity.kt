@@ -39,7 +39,7 @@ import com.niefigger.hub.ui.layout.crossFadeFrom
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive

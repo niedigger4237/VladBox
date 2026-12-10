@@ -4,7 +4,7 @@ import android.os.Bundle
 import android.view.View
 import androidx.core.view.ViewCompat
 import com.niefigger.hub.R
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 
 class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
 

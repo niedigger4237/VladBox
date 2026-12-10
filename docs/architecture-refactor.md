@@ -1506,3 +1506,7 @@ Architecture [48481659808](https://github.com/niedigger4237/VladBox/actions/runs
 ### 14.3 Retire the generic extensions parent
 
 Architecture 48481929552, Transport 48481929534 and NF-Core 48481929587 passed at `729a0604`. Move browser launch to ui/navigation, dialogs to ui/feedback and Parcelable API compatibility to util/android. Verify eight caller files including the external Shadowsocks dialog wrapper. Preserve the two Parcelable overloads, platform API gate, Java overload on dialog presentation, alert dispatch and Custom Tabs behavior. The historical extension checks now compare the complete source at its destination. The parent has no live source declarations or tracked runtime callers after this transfer.
+
+### 14.4 Source-only widgets and QR helpers
+
+Architecture 48482230222, Transport 48482230276 and NF-Core 48482230310 passed at 112e00a8. Move insets handling to ui/layout, Snackbar undo to ui/feedback and the QR payload, raster and scan-session helpers with their tests to ui/qr. The moved QR fixtures still render and decode the production raster before import. QRCodeDialog keeps its FragmentManager class identity and imports the relocated codec. StatsBar and the XML-instantiated preference classes retain their names for device inflation coverage. The parser fixture and historical UI caller checks follow the exact imports and source paths.

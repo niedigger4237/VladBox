@@ -24,9 +24,20 @@ MOVES = {
     MAIN + "extensions/ParcelableCompat.kt": (
         MAIN + "util/android/ParcelableCompat.kt", ("parcelableCompat", "ParcelableCompatKt"),
     ),
+    MAIN + "widget/WindowInsetsListeners.kt": (MAIN + "ui/layout/WindowInsetsListeners.kt", ("ListListener",)),
+    MAIN + "widget/UndoSnackbarManager.kt": (MAIN + "ui/feedback/UndoSnackbarManager.kt", ("UndoSnackbarManager",)),
+    MAIN + "widget/ProfileQrPayload.kt": (MAIN + "ui/qr/ProfileQrPayload.kt", ("ProfileQrPayload",)),
+    MAIN + "widget/QrImportPayload.kt": (MAIN + "ui/qr/QrImportPayload.kt", ("QrImportPayload",)),
+    MAIN + "widget/QrScanSession.kt": (MAIN + "ui/qr/QrScanSession.kt", ("QrScanSession",)),
+    MAIN + "widget/ShareQrCodec.kt": (MAIN + "ui/qr/ShareQrCodec.kt", ("ShareQrCodec",)),
+    TEST + "widget/QrImportPayloadTest.kt": (TEST + "ui/qr/QrImportPayloadTest.kt", ()),
+    TEST + "widget/QrRoundTripFixture.kt": (TEST + "ui/qr/QrRoundTripFixture.kt", ("QrRoundTripFixture",)),
+    TEST + "widget/QrScanSessionTest.kt": (TEST + "ui/qr/QrScanSessionTest.kt", ()),
+    TEST + "widget/ShareQrCodecTest.kt": (TEST + "ui/qr/ShareQrCodecTest.kt", ()),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
+    MAIN + "widget/QRCodeDialog.kt": ("com.niefigger.hub.ui.qr.ShareQrCodec",),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
 

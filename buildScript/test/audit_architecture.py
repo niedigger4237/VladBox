@@ -5120,6 +5120,7 @@ def verify_format_profile_layout(sources):
         path = source_root + relative
         expected = apply_format_profile_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
+        path = layout_path(path)
         if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
             raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
         allowed.add(path)

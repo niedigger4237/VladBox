@@ -27,7 +27,7 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.serialization.applyDefaultValues
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.widget.OutboundPreference
 import kotlinx.parcelize.Parcelize
 import com.niefigger.hub.ui.SimpleMenuPreference

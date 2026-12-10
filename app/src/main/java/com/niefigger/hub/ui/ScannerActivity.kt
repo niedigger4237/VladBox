@@ -31,8 +31,8 @@ import com.niefigger.hub.R
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProfileManager
 import com.niefigger.hub.databinding.LayoutScannerBinding
-import com.niefigger.hub.widget.QrImportPayload
-import com.niefigger.hub.widget.QrScanSession
+import com.niefigger.hub.ui.qr.QrImportPayload
+import com.niefigger.hub.ui.qr.QrScanSession
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.niefigger.hub.ui.documents.startFilesForResult
 import com.niefigger.hub.fmt.importing.SubscriptionFoundException

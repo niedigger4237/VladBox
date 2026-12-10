@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.qr
 
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport

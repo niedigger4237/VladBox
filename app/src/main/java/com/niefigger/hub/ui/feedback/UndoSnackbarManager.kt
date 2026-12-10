@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.feedback
 
 import com.google.android.material.snackbar.Snackbar
 import com.niefigger.hub.R

@@ -2,8 +2,8 @@ package com.niefigger.hub.fmt.v2ray
 
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.widget.ProfileQrPayload
-import com.niefigger.hub.widget.QrRoundTripFixture
+import com.niefigger.hub.ui.qr.ProfileQrPayload
+import com.niefigger.hub.ui.qr.QrRoundTripFixture
 import kotlinx.coroutines.runBlocking
 import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean

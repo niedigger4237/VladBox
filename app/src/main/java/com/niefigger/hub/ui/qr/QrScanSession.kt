@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.qr
 
 import java.util.concurrent.atomic.AtomicReference
 

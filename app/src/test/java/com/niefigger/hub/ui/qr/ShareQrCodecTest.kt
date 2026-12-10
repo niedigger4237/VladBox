@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.qr
 
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType

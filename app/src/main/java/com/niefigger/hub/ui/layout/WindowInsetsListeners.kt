@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.layout
 
 import android.view.View
 import androidx.core.view.OnApplyWindowInsetsListener

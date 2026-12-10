@@ -110,8 +110,8 @@ import com.niefigger.hub.ui.profile.TuicSettingsActivity
 import com.niefigger.hub.ui.profile.VMessSettingsActivity
 import com.niefigger.hub.ui.profile.WireGuardSettingsActivity
 import com.niefigger.hub.widget.QRCodeDialog
-import com.niefigger.hub.widget.ProfileQrPayload
-import com.niefigger.hub.widget.UndoSnackbarManager
+import com.niefigger.hub.ui.qr.ProfileQrPayload
+import com.niefigger.hub.ui.feedback.UndoSnackbarManager
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job

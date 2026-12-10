@@ -15,8 +15,8 @@ import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.group.RawUpdater
-import com.niefigger.hub.widget.ProfileQrPayload
-import com.niefigger.hub.widget.QrRoundTripFixture
+import com.niefigger.hub.ui.qr.ProfileQrPayload
+import com.niefigger.hub.ui.qr.QrRoundTripFixture
 import kotlinx.coroutines.runBlocking
 import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import com.niefigger.hub.fmt.config.ConfigBean

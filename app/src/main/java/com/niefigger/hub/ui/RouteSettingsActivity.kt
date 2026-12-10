@@ -48,7 +48,7 @@ import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.AppListPreference
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.widget.OutboundPreference
 import kotlinx.parcelize.Parcelize
 import com.niefigger.hub.ui.EditConfigPreference

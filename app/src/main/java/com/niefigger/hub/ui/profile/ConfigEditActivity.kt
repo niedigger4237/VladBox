@@ -25,7 +25,7 @@ import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.util.json.toStringPretty
 import com.niefigger.hub.ui.ThemedActivity
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.ui.ExtendedKeyboard
 import org.json.JSONObject
 

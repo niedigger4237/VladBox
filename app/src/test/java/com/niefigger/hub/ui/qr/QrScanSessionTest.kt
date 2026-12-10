@@ -1,4 +1,4 @@
-package com.niefigger.hub.widget
+package com.niefigger.hub.ui.qr
 
 import org.junit.Assert.*
 import org.junit.Test

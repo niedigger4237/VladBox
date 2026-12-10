@@ -355,7 +355,6 @@ on:
       - app/src/main/java/com/niefigger/hub/fmt/importing/ProfileLinkParser.kt
       - app/src/main/java/com/niefigger/hub/ui/ScannerActivity.kt
       - app/src/test/java/com/niefigger/hub/fmt/ClipboardLinksImportTest.kt
-      - app/src/test/java/com/niefigger/hub/widget/QrImportPayloadTest.kt
       - app/src/main/java/com/niefigger/hub/util/json/JsonExtensions.kt
       - app/src/main/java/com/niefigger/hub/util/encoding/Base64.kt
       - app/src/main/java/com/niefigger/hub/widget/StatsBar.kt
@@ -518,6 +517,19 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/feedback/DialogPresentation.kt
       - app/src/main/java/com/niefigger/hub/ui/feedback/Dialogs.kt
       - app/src/main/java/com/niefigger/hub/util/android/ParcelableCompat.kt
+      - app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/qr/ProfileQrPayload.kt
+      - app/src/main/java/com/niefigger/hub/ui/qr/QrImportPayload.kt
+      - app/src/main/java/com/niefigger/hub/ui/qr/QrScanSession.kt
+      - app/src/main/java/com/niefigger/hub/ui/qr/ShareQrCodec.kt
+      - app/src/main/java/com/niefigger/hub/ui/feedback/UndoSnackbarManager.kt
+      - app/src/main/java/com/niefigger/hub/ui/layout/WindowInsetsListeners.kt
+      - app/src/test/java/com/niefigger/hub/fmt/ShareLinkRoundTripTest.kt
+      - app/src/test/java/com/niefigger/hub/fmt/v2ray/XrayRoundTripTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/qr/QrImportPayloadTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/qr/QrRoundTripFixture.kt
+      - app/src/test/java/com/niefigger/hub/ui/qr/QrScanSessionTest.kt
+      - app/src/test/java/com/niefigger/hub/ui/qr/ShareQrCodecTest.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

@@ -34,9 +34,9 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
-import com.niefigger.hub.widget.ListListener
+import com.niefigger.hub.ui.layout.ListListener
 import com.niefigger.hub.widget.QRCodeDialog
-import com.niefigger.hub.widget.UndoSnackbarManager
+import com.niefigger.hub.ui.feedback.UndoSnackbarManager
 import kotlinx.coroutines.delay
 import com.niefigger.hub.utils.Util
 import com.niefigger.hub.utils.toBytesString

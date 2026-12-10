@@ -1,5 +1,6 @@
 package com.niefigger.hub.widget
 
+import com.niefigger.hub.ui.qr.ShareQrCodec
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.os.Bundle
