@@ -85,6 +85,7 @@ def main():
     graph = {package: set() for package in packages}
     grouped = {component(package): set() for package in packages}
     edges = collections.Counter()
+    parent_imports = collections.Counter()
     missing = []
     duplicates = []
     wildcards = 0
@@ -115,6 +116,7 @@ def main():
             src, dst = component(package), component(candidate)
             if src != dst:
                 grouped[src].add(dst)
+                parent_imports[src, dst] += 1
     print("SOURCE COUNTS (implementation namespace)")
     for (source_set, name), count in sorted(counts.items()):
         print(source_set, name, count)
@@ -124,6 +126,9 @@ def main():
     print("EXPLICIT INTERNAL IMPORT EDGES", len(edges))
     for (src, dst), count in sorted(edges.items()):
         print("EDGE", src, "->", dst, count)
+    print("EXPLICIT IMPORTS BETWEEN PARENT PACKAGES", len(parent_imports), "distinct directions")
+    for (src, dst), count in sorted(parent_imports.items()):
+        print("PARENT_EDGE", src, "->", dst, count)
     print("TOP-LEVEL PACKAGE CYCLES")
     for group in cycles(grouped):
         print("SCC", ", ".join(group))
