@@ -612,11 +612,11 @@
         <item>auto</item><item>enabled</item><item>disabled</item>
     </string-array>
     <string-array name="dns_network_labels">
-        <item>auto</item>
-        <item>prefer_ipv6</item>
-        <item>prefer_ipv4</item>
-        <item>ipv4_only</item>
-        <item>ipv6_only</item>
+        <item>Automatic</item>
+        <item>Prefer IPv6</item>
+        <item>Prefer IPv4</item>
+        <item>IPv4 only</item>
+        <item>IPv6 only</item>
     </string-array>
     <string-array name="log_level_labels">
         <item>None</item>

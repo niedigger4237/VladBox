@@ -21,7 +21,11 @@ internal class DashboardTabState {
     var memoryExpanded by mutableStateOf(false)
     val connections = Search()
     val rules = Search()
-    var routeFilter by mutableStateOf("All")
+    companion object {
+        const val ALL_ROUTES = "All"
+    }
+
+    var routeFilter by mutableStateOf(ALL_ROUTES)
         private set
     var selectedGroup by mutableStateOf<String?>(null)
     private val proxyLists = LinkedHashMap<String, Position>(16, 0.75f, true)

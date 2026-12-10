@@ -22,19 +22,23 @@ internal object DashboardRulePolicy {
         "wifi_bssid" to "Wi-Fi BSSID", "auth_user" to "Authenticated user"
     )
 
-    fun label(type: String, payload: String): String {
-        val normalized = type.lowercase(Locale.ROOT).replace("-", "").replace("_", "")
+    private fun normalizedType(type: String) = type.lowercase(Locale.ROOT).replace("-", "").replace("_", "")
+
+    fun isFinal(type: String): Boolean = normalizedType(type) in setOf("match", "final")
+
+    fun label(type: String, payload: String, translate: (String) -> String = { it }): String {
+        val normalized = normalizedType(type)
         val text = payload.trim()
-        if (normalized == "logical") return if (text.startsWith("!(")) "Inverted logical rule" else "Logical rule"
+        if (normalized == "logical") return translate(if (text.startsWith("!(")) "Inverted logical rule" else "Logical rule")
         if (normalized == "default") {
-            if (text.startsWith("!(")) return "Inverted rule"
-            if (text.isBlank()) return "Unconditional rule"
+            if (text.startsWith("!(")) return translate("Inverted rule")
+            if (text.isBlank()) return translate("Unconditional rule")
             // The API exposes a human-readable expression, not a structured rule.
             // Do not split arbitrary regex/list values or reconstruct match semantics.
             val field = text.substringBefore('=').substringBefore(':').trim().lowercase(Locale.ROOT)
-            return fields[field] ?: "Routing rule"
+            return translate(fields[field] ?: "Routing rule")
         }
-        return when (normalized) {
+        return translate(when (normalized) {
             "match", "final" -> "Final"
             "domain" -> "Domain"
             "domainsuffix" -> "Domain suffix"
@@ -45,11 +49,11 @@ internal object DashboardRulePolicy {
             "geoip" -> "GeoIP"
             "geosite" -> "Geosite"
             "ruleset" -> "Rule set (SRS)"
-            else -> type.ifBlank { "Routing rule" }
-        }
+            else -> return type.ifBlank { translate("Routing rule") }
+        })
     }
 
-    fun action(raw: String): Action {
+    fun action(raw: String, translate: (String) -> String = { it }): Action {
         val text = raw.trim()
         val name = text.substringBefore('(').lowercase(Locale.ROOT)
         val argument = text.substringAfter('(', "").substringBeforeLast(')', "").substringBefore(',').trim()
@@ -62,13 +66,13 @@ internal object DashboardRulePolicy {
         }
         return when (name) {
             "route" -> route(argument)
-            "bypass" -> if (text.contains('(')) Action("Bypass action" + if (argument.isNotBlank()) " → $argument" else "", Kind.OTHER) else route("bypass")
+            "bypass" -> if (text.contains('(')) Action(translate("Bypass action") + if (argument.isNotBlank()) " → $argument" else "", Kind.OTHER) else route("bypass")
             "direct", "proxy", "block" -> route(name)
-            "reject" -> Action(if (argument.isBlank()) "Block" else "Reject ($argument)", Kind.BLOCK)
-            "hijack-dns" -> Action("DNS Hijack", Kind.DNS)
-            "resolve" -> Action("DNS Resolve", Kind.DNS)
-            "sniff" -> Action("Sniff", Kind.OTHER)
-            "route-options" -> Action("Route options", Kind.OTHER)
+            "reject" -> Action(if (argument.isBlank()) "Block" else translate("Reject") + " ($argument)", Kind.BLOCK)
+            "hijack-dns" -> Action(translate("DNS Hijack"), Kind.DNS)
+            "resolve" -> Action(translate("DNS Resolve"), Kind.DNS)
+            "sniff" -> Action(translate("Sniff"), Kind.OTHER)
+            "route-options" -> Action(translate("Route options"), Kind.OTHER)
             else -> Action(text.ifBlank { "—" }, Kind.OTHER)
         }
     }

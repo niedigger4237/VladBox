@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui.dashboard
 
+import android.content.Context
+import androidx.compose.ui.platform.LocalContext
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -26,25 +28,26 @@ internal data class DashboardRule(val type: String, val payload: String, val tar
 
 @Composable
 internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = emptyList(), status: String? = null, search: DashboardTabState.Search) {
+    val context = LocalContext.current
     val query = search.query
     val searchOpen = search.open
     var detail by remember(connected, rules) { mutableStateOf<DashboardRule?>(null) }
     val colors = MaterialTheme.colorScheme
     detail?.let { rule ->
         AlertDialog(onDismissRequest = { detail = null },
-            title = { Text("#${rule.order} · ${ruleLabel(rule)}") },
+            title = { Text("#${rule.order} · ${ruleLabel(rule, context)}") },
             text = {
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.ui_type) + rule.type)
                     Text(stringResource(R.string.ui_conditions) + rule.payload.ifBlank { stringResource(R.string.ui_no_conditions_reported) })
-                    Text(stringResource(R.string.ui_action) + ruleAction(rule.target))
+                    Text(stringResource(R.string.ui_action) + ruleAction(rule.target, context))
                     Text(stringResource(R.string.ui_core_action) + rule.target.ifBlank { "—" })
                 }
             }, confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.ui_close)) } })
     }
-    val filtered = remember(rules, query) {
-        rules.filter { "${it.order} ${ruleLabel(it)} ${it.type} ${it.payload} ${ruleAction(it.target)} ${it.target}".contains(query, ignoreCase = true) }
+    val filtered = remember(rules, query, context) {
+        rules.filter { "${it.order} ${ruleLabel(it, context)} ${DashboardRulePolicy.label(it.type, it.payload)} ${it.type} ${it.payload} ${ruleAction(it.target, context)} ${DashboardRulePolicy.action(it.target).label} ${it.target}".contains(query, ignoreCase = true) }
     }
     Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(containerColor = colors.surfaceVariant.copy(alpha = .45f))) {
@@ -73,10 +76,10 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
                     colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceVariant.copy(alpha = .35f))) {
                     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        RuleTypeIcon(ruleLabel(rule))
+                        RuleTypeIcon(DashboardRulePolicy.label(rule.type, rule.payload))
                         Column(Modifier.weight(1f)) {
-                            Text((if (rule.order > 0) "#${rule.order} · " else "") + ruleLabel(rule), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(rule.payload.ifBlank { if (ruleLabel(rule) == "Final") stringResource(R.string.ui_all_remaining_traffic) else "—" }, style = MaterialTheme.typography.bodySmall,
+                            Text((if (rule.order > 0) "#${rule.order} · " else "") + ruleLabel(rule, context), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(rule.payload.ifBlank { if (DashboardRulePolicy.isFinal(rule.type)) stringResource(R.string.ui_all_remaining_traffic) else "—" }, style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_arrow_forward), contentDescription = null, modifier = Modifier.size(16.dp), tint = colors.onSurfaceVariant)
@@ -87,7 +90,7 @@ internal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = 
                             else -> colors.primary
                         }
                         Surface(shape = RoundedCornerShape(20.dp), color = targetColor.copy(alpha = .15f)) {
-                            Text(ruleAction(rule.target), Modifier.padding(horizontal = 7.dp, vertical = 3.dp).widthIn(max = 100.dp), color = targetColor,
+                            Text(ruleAction(rule.target, context), Modifier.padding(horizontal = 7.dp, vertical = 3.dp).widthIn(max = 100.dp), color = targetColor,
                                 style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -168,6 +171,47 @@ internal fun DashboardLiveRules(connected: Boolean, sessionId: Long, cache: Dash
     DashboardRulesTab(connected, rules, status, search)
 }
 
-private fun ruleLabel(rule: DashboardRule): String = DashboardRulePolicy.label(rule.type, rule.payload)
+private fun ruleLabel(rule: DashboardRule, context: Context): String =
+    DashboardRulePolicy.label(rule.type, rule.payload, context::dashboardRuleLabel)
 
-private fun ruleAction(target: String): String = DashboardRulePolicy.action(target).label
+private fun ruleAction(target: String, context: Context): String =
+    DashboardRulePolicy.action(target, context::dashboardRuleLabel).label
+
+private fun Context.dashboardRuleLabel(label: String): String {
+    val resource = when (label) {
+        "Network" -> R.string.network
+        "Protocol" -> R.string.protocol
+        "Destination port" -> R.string.dashboard_rule_destination_port
+        "Destination port range" -> R.string.dashboard_rule_destination_port_range
+        "Source port" -> R.string.dashboard_rule_source_port
+        "Source port range" -> R.string.dashboard_rule_source_port_range
+        "Private destination IP" -> R.string.dashboard_rule_private_destination_ip
+        "Private source IP" -> R.string.dashboard_rule_private_source_ip
+        "Source IP CIDR" -> R.string.dashboard_rule_source_ip_cidr
+        "Destination IP CIDR" -> R.string.dashboard_rule_destination_ip_cidr
+        "IP version" -> R.string.editor_ip_version
+        "Rule set (SRS)" -> R.string.dashboard_rule_rule_set_srs
+        "Domain suffix" -> R.string.dashboard_rule_domain_suffix
+        "Domain keyword" -> R.string.dashboard_rule_domain_keyword
+        "Domain regex" -> R.string.dashboard_rule_domain_regex
+        "Domain" -> R.string.generator_domain
+        "Application" -> R.string.dashboard_rule_application
+        "Clash mode" -> R.string.dashboard_rule_clash_mode
+        "Network type" -> R.string.dashboard_rule_network_type
+        "Authenticated user" -> R.string.dashboard_rule_authenticated_user
+        "Inverted logical rule" -> R.string.dashboard_rule_inverted_logical_rule
+        "Logical rule" -> R.string.dashboard_rule_logical_rule
+        "Inverted rule" -> R.string.dashboard_rule_inverted_rule
+        "Unconditional rule" -> R.string.dashboard_rule_unconditional_rule
+        "Routing rule" -> R.string.dashboard_rule_routing_rule
+        "Final" -> R.string.dashboard_rule_final
+        "Bypass action" -> R.string.dashboard_rule_bypass_action
+        "Reject" -> R.string.dashboard_rule_reject
+        "DNS Hijack" -> R.string.dashboard_rule_dns_hijack
+        "DNS Resolve" -> R.string.dashboard_rule_dns_resolve
+        "Sniff" -> R.string.dashboard_rule_sniff
+        "Route options" -> R.string.dashboard_rule_route_options
+        else -> return label
+    }
+    return getString(resource)
+}

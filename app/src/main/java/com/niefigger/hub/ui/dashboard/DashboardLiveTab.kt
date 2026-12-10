@@ -76,7 +76,7 @@ private fun dashboardEntries(data: JSONObject, types: Map<String, String>): List
         val source = DashboardConnectionPolicy.address(metadata.string("sourceIP"), metadata.string("sourcePort"))
         val start = item.string("start")
         val id = item.string("id").ifBlank { "legacy:$i:$source:$address:$start" }
-        entries.add(DashboardEntry(id, host.ifBlank { "Unknown destination" }, address, source,
+        entries.add(DashboardEntry(id, host, address, source,
             metadata.string("network"), metadata.string("processPath"), start, chains, item.string("rule"),
             DashboardConnectionPolicy.route(chains, types), item.optLong("download").coerceAtLeast(0),
             item.optLong("upload").coerceAtLeast(0)))
@@ -149,7 +149,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
         if (selectedId != null && selected == null) selectedId = null
     }
     selected?.let { item ->
-        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.title) },
+        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.title.ifBlank { stringResource(R.string.dashboard_unknown_destination) }) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 400.dp)
                     .verticalScroll(rememberScrollState())) {
@@ -176,11 +176,23 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 Box {
                     IconButton(onClick = { filterMenu = true }) {
-                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = stringResource(R.string.ui_filter_connections), tint = if (routeFilter == "All") colors.onSurface else colors.primary)
+                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = stringResource(R.string.ui_filter_connections), tint = if (routeFilter == DashboardTabState.ALL_ROUTES) colors.onSurface else colors.primary)
                     }
                     DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {
-                        listOf("All", "Proxy", "Direct", "Other").forEach { option ->
-                            DropdownMenuItem(text = { val label = when (option) { "All" -> stringResource(R.string.ui_all); "Proxy" -> stringResource(R.string.ui_proxy); "Direct" -> stringResource(R.string.ui_direct); else -> stringResource(R.string.ui_other) }; Text(if (routeFilter == option) "✓  $label" else label) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })
+                        val options = listOf(
+                            DashboardTabState.ALL_ROUTES to R.string.ui_all,
+                            DashboardConnectionPolicy.Route.PROXY.label to R.string.ui_proxy,
+                            DashboardConnectionPolicy.Route.DIRECT.label to R.string.ui_direct,
+                            DashboardConnectionPolicy.Route.OTHER.label to R.string.ui_other,
+                        )
+                        options.forEach { (option, labelRes) ->
+                            DropdownMenuItem(
+                                text = {
+                                    val label = stringResource(labelRes)
+                                    Text(if (routeFilter == option) "✓  $label" else label)
+                                },
+                                onClick = { tabs.changeRouteFilter(option); filterMenu = false },
+                            )
                         }
                         DropdownMenuItem(text = { Text(stringResource(R.string.ui_search)) }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })
                     }
@@ -194,7 +206,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
             }
             val filtered = remember(entries, routeFilter, query) {
                 entries.filter { item ->
-                    (routeFilter == "All" || item.route.label == routeFilter) && item.searchText.contains(query, ignoreCase = true)
+                    (routeFilter == DashboardTabState.ALL_ROUTES || item.route.label == routeFilter) && item.searchText.contains(query, ignoreCase = true)
                 }
             }
             if (entries.isNotEmpty() && filtered.isEmpty()) Text(stringResource(R.string.ui_no_matching_connections), color = colors.onSurfaceVariant)
@@ -214,7 +226,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                             Box(contentAlignment = androidx.compose.ui.Alignment.Center) { DashboardBrandIcon(item.title) { Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_public), contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onSecondaryContainer) } }
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                            Text(item.title.ifBlank { stringResource(R.string.dashboard_unknown_destination) }, style = MaterialTheme.typography.titleSmall, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(item.address, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)

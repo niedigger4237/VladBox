@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.Key
+import com.niefigger.hub.ui.compose.serviceModeTitle
 import com.niefigger.hub.service.traffic.DashboardTrafficHistory
 import com.niefigger.hub.service.traffic.DashboardTrafficSample
 import android.os.Bundle
@@ -213,7 +215,7 @@ class DashboardFragment : ToolbarFragment() {
                                                 },
                                                 style = MaterialTheme.typography.titleMedium
                                             )
-                                            Text(ui.mode + " · NF Core", style = MaterialTheme.typography.bodySmall)
+                                            Text(serviceModeTitle(ui.mode) + " · NF Core", style = MaterialTheme.typography.bodySmall)
                                         }
                                     }
                                 }
@@ -339,7 +341,7 @@ private fun DashboardTabIcon(index: Int) {
 @Composable
 private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState, sessionId: Long,
     service: () -> com.niefigger.hub.aidl.IHubService?) {
-    val rootMode = mode.contains("root", ignoreCase = true) || mode.contains("tproxy", ignoreCase = true)
+    val rootMode = mode in setOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
     var sample by remember(connected, mode, sessionId) { mutableStateOf<DashboardMemorySample?>(null) }
     val rootSampler = remember(mode, sessionId) { com.niefigger.hub.bg.root.RootMemorySampler() }
     val expanded = tabs.memoryExpanded

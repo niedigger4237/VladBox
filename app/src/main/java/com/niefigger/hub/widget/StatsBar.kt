@@ -1,5 +1,6 @@
 package com.niefigger.hub.widget
 
+import com.niefigger.hub.ui.compose.serviceModeTitle
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.annotation.SuppressLint
 import androidx.compose.runtime.collectAsState
@@ -158,7 +159,7 @@ class StatsBar @JvmOverloads constructor(
     }
 
     private fun refreshMode() {
-        model.updateMode(DataStore.serviceMode.uppercase() + " Mode")
+        model.updateMode(DataStore.serviceMode)
     }
 
     override fun setOnClickListener(l: OnClickListener?) {
@@ -193,7 +194,7 @@ class StatsBar @JvmOverloads constructor(
                                                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                                         }
-                                        Text(ui.mode, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                        Text(serviceModeTitle(ui.mode), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                     }
                                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {

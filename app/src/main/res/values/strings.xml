@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name" translatable="false">NieFigger Hub</string>
     <string name="app_name_long" translatable="false">NieFigger Hub</string>
-    <string name="app_desc">The universal proxy toolchain for Android, written in Kotlin.</string>
+    <string name="app_desc">Universal VPN and proxy client for Android powered by NF Core.</string>
     <string name="project">Project</string>
     <string name="github">Source code</string>
     <string name="telegram">Telegram update channel</string>
@@ -38,9 +38,9 @@
     <string name="group_status_empty">Empty group</string>
     <string name="group_status_empty_subscription">Not updated yet</string>
     <string name="group_status_proxies">%d Proxies</string>
-    <string name="group_status_proxies_subscription">%d Proxies | Updated on %s</string>
+    <string name="group_status_proxies_subscription">%1$d Proxies | Updated on %2$s</string>
     <string name="group_no_difference">%s: No difference</string>
-    <string name="group_updated">%s: Updated %d proxies</string>
+    <string name="group_updated">%1$s: Updated %2$d proxies</string>
     <string name="group_show_diff">Diff</string>
     <string name="group_diff">Diff (%s)</string>
     <string name="group_delete_confirm_prompt">Are you sure you want to remove this group?</string>
@@ -51,7 +51,7 @@
     <!-- misc -->
     <string name="service_mode">Service Mode</string>
     <string name="root_settings">Root mode</string>
-    <string name="wireguard_reserved">Reserved (WARP, Throne core only)</string>
+    <string name="wireguard_reserved">Reserved (WireGuard / WARP)</string>
     <string name="reserved_hint">Three bytes, e.g. 1,2,3 or base64</string>
     <string name="wireguard_persistent_keepalive">Persistent keepalive (s)</string>
     <string name="wireguard_system">System interface</string>
@@ -65,7 +65,7 @@
     <string name="root_core_bundled">Use bundled (patched) core</string>
     <string name="service_mode_proxy">Proxy only</string>
     <string name="service_mode_root_tun">Root: TUN (tun2socks-style, no VpnService)</string>
-    <string name="service_mode_root_tproxy">Root: TPROXY (iptables)</string>
+    <string name="service_mode_root_tproxy">ROOT MIXED (TPROXY / iptables)</string>
     <string name="service_mode_root_tun2socks">Root: TUN2SOCKS (hev-socks5-tunnel)</string>
     <string name="service_mode_root_bpf2socks">Root: BPF2SOCKS (eBPF)</string>
     <string name="route_final">Default outbound (unmatched traffic)</string>
@@ -380,7 +380,7 @@
     <string name="subscription_user_agent">UserAgent</string>
     <string name="confirm">Confirm</string>
     <string name="missing_plugin">Missing Plugin</string>
-    <string name="profile_requiring_plugin">Profile %s requires the %s plugin to be installed, but
+    <string name="profile_requiring_plugin">Profile %1$s requires the %2$s plugin to be installed, but
         it was not found.</string>
     <string name="action_learn_more">LEARN MORE</string>
     <string name="action_download">DOWNLOAD</string>
@@ -399,7 +399,7 @@
     <string name="subscription_update_message">Updating %s …</string>
     <string name="group_filter">Filter</string>
     <string name="subscription_used">%s Used</string>
-    <string name="subscription_traffic">%s Used / %s Remaining</string>
+    <string name="subscription_traffic">%1$s Used / %2$s Remaining</string>
     <string name="subscription_expire">Expire: %s</string>
     <string name="subscription_import">Import subscription</string>
     <string name="subscription_import_message">Confirm you want to import subscription %s? If you
@@ -424,7 +424,7 @@
     <string name="group_order_origin">Origin</string>
     <string name="group_order_by_name">By Name</string>
     <string name="group_order_by_delay">By Delay</string>
-    <string name="plugin_exists_but_on_shit_system">Profile %s requires the %s plugin, but your
+    <string name="plugin_exists_but_on_shit_system">Profile %1$s requires the %2$s plugin, but your
         proprietary equipment vendor (usually surveillance capital giants and malware maker)
         tampered with your Android, making the plugin unusable.</string>
 
@@ -528,9 +528,9 @@
     <string name="tuic_disable_sni">Disable SNI</string>
     <string name="tuic_reduce_rtt">Enable 0-RTT QUIC handshake</string>
 
-    <string name="please_update">Your APP is too old (%s). And will stop working at %s. Please
+    <string name="please_update">Your APP is too old (%1$s). And will stop working at %2$s. Please
         update!</string>
-    <string name="please_update_force">Your APP is too old (%s). And has been stopped working at %s.
+    <string name="please_update_force">Your APP is too old (%1$s). And has been stopped working at %2$s.
         Please update!</string>
     <string name="connection_test_delete_unavailable">Clear unavailable</string>
     <string name="move">Move</string>

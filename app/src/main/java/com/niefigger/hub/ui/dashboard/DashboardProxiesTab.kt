@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.dashboard
 
+import androidx.compose.ui.res.pluralStringResource
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -141,7 +142,8 @@ private fun proxyFlag(countryCode: String?): String {
 @Composable
 internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.IHubService?) {
     var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }
-    var error by remember(connected) { mutableStateOf<String?>(null) }
+    var error by remember(connected) { mutableStateOf<Int?>(null) }
+    var failedDelays by remember(connected) { mutableIntStateOf(0) }
     var busy by remember(connected) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val refreshLock = remember { kotlinx.coroutines.sync.Mutex() }
@@ -193,7 +195,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
                 cache.invalidateTypes(expectedSession)
                 outcomes = emptyMap()
                 groups = emptyList()
-                error = "Local API unavailable; refresh failed"
+                error = R.string.dashboard_proxy_refresh_failed
                 retryMs = (retryMs * 2).coerceAtMost(30000L)
             }
             kotlinx.coroutines.delay(retryMs)
@@ -202,10 +204,11 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
     fun action(refreshAfter: Boolean = true, block: suspend () -> Unit) {
         if (busy || !connected) return
         busy = true
+        failedDelays = 0
         scope.launch {
             try { block(); if (refreshAfter) refresh(); error = null }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { error = e.message?.takeIf { it.startsWith("Delay test failed for ") } ?: "Proxy operation failed" }
+            catch (e: Exception) { error = R.string.dashboard_proxy_operation_failed }
             finally { busy = false }
         }
     }
@@ -271,11 +274,14 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
                 verifySession()
                 outcomes = updated.outcomes
                 groups = updated.groups
-                val failed = tags.count { it !in results }
-                if (failed > 0) error("Delay test failed for $failed server(s)")
+                failedDelays = tags.count { it !in results }
             }
         })
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
+    if (error == null && failedDelays > 0) {
+        Text(pluralStringResource(R.plurals.dashboard_delay_test_failed, failedDelays, failedDelays),
+            color = MaterialTheme.colorScheme.error)
+    }
     }
 }
