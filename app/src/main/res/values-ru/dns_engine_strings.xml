@@ -13,7 +13,7 @@
     <string name="dns_cache_capacity">Размер кеша DNS</string>
     <string name="dns_timeout_default">Стандарт ядра (10 секунд)</string>
     <string name="dns_capacity_default">Стандарт ядра (1024 записи)</string>
-    <string name="dns_bootstrap">Bootstrap DNS</string>
+    <string name="dns_bootstrap">Начальное разрешение DNS</string>
     <string name="dns_bootstrap_system">Системный DNS (по умолчанию)</string>
     <string name="dns_bootstrap_custom">Свой DNS</string>
     <string name="dns_bootstrap_address">Адрес Bootstrap DNS (только IP)</string>

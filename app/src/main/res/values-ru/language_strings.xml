@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_language">Язык приложения</string>
+    <string name="app_language_system">Как в системе</string>
+    <string name="app_language_ru">Русский</string>
+    <string name="app_language_en">English</string>
+    <string name="settings_search">Поиск по настройкам</string>
+    <string name="settings_missing_suffix">%1$s (отсутствует)</string>
+    <string name="settings_log_buffer_kb">Размер буфера журнала (КБ)</string>
+    <string name="settings_log_buffer">Размер буфера журнала</string>
+    <string name="settings_concurrent_tests">Одновременные проверки</string>
+    <string name="settings_custom_mtu">Пользовательский MTU</string>
+</resources>

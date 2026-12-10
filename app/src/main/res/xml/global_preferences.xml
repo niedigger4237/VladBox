@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
     <PreferenceCategory app:title="@string/cat_general">
+        <com.niefigger.hub.ui.SimpleMenuPreference app:key="appLanguage" app:title="@string/app_language" app:persistent="false" />
         <SwitchPreference app:defaultValue="false" app:icon="@drawable/ic_communication_phonelink_ring" app:key="isAutoConnect" app:summary="@string/auto_connect_summary" app:title="@string/auto_connect" />
         <com.niefigger.hub.ui.SimpleMenuPreference app:defaultValue="1" app:entries="@array/night_mode" app:entryValues="@array/int_array_4" app:icon="@drawable/ic_baseline_wb_sunny_24" app:key="nightTheme" app:title="@string/night_mode" app:useSimpleSummaryProvider="true" />
         <SwitchPreference app:icon="@drawable/ic_baseline_center_focus_weak_24" app:key="alwaysShowAddress" app:summary="@string/always_show_address_sum" app:title="@string/always_show_address" />

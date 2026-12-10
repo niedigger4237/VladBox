@@ -40,7 +40,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                         Text(groups.firstOrNull { it.title.toString() == category }?.title?.toString().orEmpty(), style = MaterialTheme.typography.titleLarge)
                     }
                 } else {
-                    OutlinedTextField(query, { model.search(it) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), label = { Text("Search settings") }, singleLine = true)
+                    OutlinedTextField(query, { model.search(it) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), label = { Text(stringResource(R.string.settings_search)) }, singleLine = true)
                 }
                 val tetherTitle = stringResource(R.string.cat_tethering)
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
@@ -116,7 +116,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                                 Checkbox(tag in selected, onCheckedChange = { checked ->
                                     selected = if (checked) selected + tag else selected - tag
                                 }, enabled = enabled || tag in selected)
-                                Text(tag + if (enabled) "" else " (missing)")
+                                Text(if (enabled) tag else stringResource(R.string.settings_missing_suffix, tag))
                             }
                         }
                     }
@@ -127,9 +127,9 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                     val value = selected.sorted().joinToString("\n")
                     if (pref.callChangeListener(value)) (pref as EditTextPreference).text = value
                     edit = false; changed()
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = { edit = false }) { Text("Cancel") } })
+            dismissButton = { TextButton(onClick = { edit = false }) { Text(stringResource(android.R.string.cancel)) } })
     } else if (edit || extra) {
         val port = pref.key in setOf("mixedPort", "socksPort", "rootTproxyPort", "bpfBridgePort")
         val tunSubnet = pref.key == "tunIpv4Subnet" || pref.key == "tunIpv6Subnet"
@@ -143,7 +143,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
             else -> true
         }
         AlertDialog(onDismissRequest = { edit = false; extra = false },
-            title = { Text(if (extra && pref.key == "logLevel") "Log buffer size (KB)" else pref.title.toString()) },
+            title = { Text(if (extra && pref.key == "logLevel") stringResource(R.string.settings_log_buffer_kb) else pref.title.toString()) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(draft, { draft = it }, isError = !valid, label = { Text(pref.title.toString()) })
@@ -151,7 +151,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                         Text(stringResource(if (pref.key == "tunIpv6Subnet") R.string.tun_ipv6_subnet_hint else R.string.tun_ipv4_subnet_hint), style = MaterialTheme.typography.bodySmall)
                         if (!valid) Text(stringResource(R.string.tun_subnet_invalid), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     }
-                    if (pref.key == "connectionTestURL") OutlinedTextField(concurrent, { concurrent = it }, label = { Text("Concurrent tests") })
+                    if (pref.key == "connectionTestURL") OutlinedTextField(concurrent, { concurrent = it }, label = { Text(stringResource(R.string.settings_concurrent_tests)) })
                 }
             },
             confirmButton = {
@@ -167,9 +167,9 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                         if (pref.key == "connectionTestURL") data.connectionTestConcurrent = concurrent.toIntOrNull()?.takeIf { it > 0 } ?: 5
                     }
                     edit = false; extra = false; changed()
-                }) { Text("Save") }
+                }) { Text(stringResource(R.string.save)) }
             },
-            dismissButton = { TextButton(onClick = { edit = false; extra = false }) { Text("Cancel") } })
+            dismissButton = { TextButton(onClick = { edit = false; extra = false }) { Text(stringResource(android.R.string.cancel)) } })
     }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = if (featured) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant)) {
         Row(Modifier.fillMaxWidth().clickable(enabled = pref.isEnabled) {
@@ -200,7 +200,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                     Text("›", style = MaterialTheme.typography.headlineSmall)
                     if (pref is ListPreference) DropdownMenu(expanded, { expanded = false }) {
                         if (pref.key == "mtu" || pref.key == "logLevel") DropdownMenuItem(
-                            text = { Text(if (pref.key == "mtu") "Custom MTU" else "Log buffer size") },
+                            text = { Text(if (pref.key == "mtu") stringResource(R.string.settings_custom_mtu) else stringResource(R.string.settings_log_buffer)) },
                             onClick = {
                                 expanded = false
                                 draft = if (pref.key == "mtu") pref.value.orEmpty() else data.logBufSize.takeIf { it > 0 }?.toString() ?: "50"

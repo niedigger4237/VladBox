@@ -73,6 +73,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
     }
 
     private fun configureSettings() {
+        com.niefigger.hub.ui.preferences.AppLanguagePreference.bind(findPreference<ListPreference>(com.niefigger.hub.ui.preferences.AppLanguagePreference.KEY)!!)
         val nightTheme = findPreference<SimpleMenuPreference>(Key.NIGHT_THEME)!!
         nightTheme.setOnPreferenceChangeListener { _, newTheme ->
             Theme.currentNightMode = (newTheme as String).toInt()
@@ -116,7 +117,7 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                 setText(size.toString())
             }
 
-            MaterialAlertDialogBuilder(requireContext()).setTitle("Log buffer size (kb)")
+            MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.settings_log_buffer_kb)
                 .setView(view)
                 .setPositiveButton(android.R.string.ok) { _, _ ->
                     DataStore.logBufSize = view.text.toString().toInt()

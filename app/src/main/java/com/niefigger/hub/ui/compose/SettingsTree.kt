@@ -12,6 +12,7 @@ fun buildSettingsTree(manager: PreferenceManager): PreferenceScreen {
         group.content()
     }
     category(R.string.cat_general) {
+        addPreference(SimpleMenuPreference(ctx).apply { key = com.niefigger.hub.ui.preferences.AppLanguagePreference.KEY; setTitle(R.string.app_language); isPersistent = false })
         addPreference(SwitchPreference(ctx).apply { key = "isAutoConnect"; setTitle(R.string.auto_connect); setSummary(R.string.auto_connect_summary); setDefaultValue(false) })
         addPreference(SimpleMenuPreference(ctx).apply { key = "nightTheme"; setTitle(R.string.night_mode); setEntries(R.array.night_mode); setEntryValues(R.array.int_array_4); setDefaultValue("1"); summaryProvider = ListPreference.SimpleSummaryProvider.getInstance() })
         addPreference(SwitchPreference(ctx).apply { key = "alwaysShowAddress"; setTitle(R.string.always_show_address); setSummary(R.string.always_show_address_sum) })
