@@ -47,8 +47,8 @@ import com.niefigger.hub.ui.connection.triggerFullRestart
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
-import com.niefigger.hub.extensions.alert
-import com.niefigger.hub.extensions.tryToShow
+import com.niefigger.hub.ui.feedback.alert
+import com.niefigger.hub.ui.feedback.tryToShow
 import kotlinx.coroutines.delay
 import com.niefigger.hub.utils.Util
 import org.json.JSONArray

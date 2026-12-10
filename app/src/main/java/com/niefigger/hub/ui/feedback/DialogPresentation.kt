@@ -1,4 +1,4 @@
-package com.niefigger.hub.extensions
+package com.niefigger.hub.ui.feedback
 
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.FragmentManager

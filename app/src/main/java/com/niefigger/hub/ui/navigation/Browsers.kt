@@ -1,4 +1,4 @@
-  package com.niefigger.hub.extensions
+  package com.niefigger.hub.ui.navigation
 
 import android.content.Context
 import android.net.Uri

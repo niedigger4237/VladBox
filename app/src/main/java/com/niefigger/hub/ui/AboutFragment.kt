@@ -31,7 +31,7 @@ import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnIoDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
-import com.niefigger.hub.extensions.launchCustomTab
+import com.niefigger.hub.ui.navigation.launchCustomTab
 import com.niefigger.hub.plugin.PluginManager.loadString
 import com.niefigger.hub.utils.PackageCache
 import com.niefigger.hub.widget.ListListener

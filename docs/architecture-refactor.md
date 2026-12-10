@@ -1502,3 +1502,7 @@ Sequence. Start with independent utilities and UI/Android extensions. Move sourc
 ### 14.2 Utility leaves
 
 Architecture [48481659808](https://github.com/niedigger4237/VladBox/actions/runs/48481659808) passed the parent inventory commit `fa05a4fc`. Move Subnet to util/network, Commandline to util/process and CrashRebirthPolicy with its fixture to util/diagnostics. The VPN parser uses the same Subnet through an explicit import. CrashHandler explicitly imports the previous same-package recovery policy. The Commandline inventory has no in-tree callers, including FQN and build-path references. The parent-layout audit derives the exact moved sources and consumers from the signed checkpoint and composes these path and import changes into the historical comparisons.
+
+### 14.3 Retire the generic extensions parent
+
+Architecture 48481929552, Transport 48481929534 and NF-Core 48481929587 passed at `729a0604`. Move browser launch to ui/navigation, dialogs to ui/feedback and Parcelable API compatibility to util/android. Verify eight caller files including the external Shadowsocks dialog wrapper. Preserve the two Parcelable overloads, platform API gate, Java overload on dialog presentation, alert dispatch and Custom Tabs behavior. The historical extension checks now compare the complete source at its destination. The parent has no live source declarations or tracked runtime callers after this transfer.

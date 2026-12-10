@@ -57,8 +57,8 @@ import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.logging.readableMessage
 import com.niefigger.hub.ui.documents.startFilesForResult
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.extensions.alert
-import com.niefigger.hub.extensions.tryToShow
+import com.niefigger.hub.ui.feedback.alert
+import com.niefigger.hub.ui.feedback.tryToShow
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import java.io.File
 import java.util.Date

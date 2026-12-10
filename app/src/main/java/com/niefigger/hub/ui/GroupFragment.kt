@@ -27,7 +27,7 @@ import com.niefigger.hub.fmt.PortableChainBundle
 import com.niefigger.hub.group.GroupUpdater
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.readableMessage
-import com.niefigger.hub.extensions.showAllowingStateLoss
+import com.niefigger.hub.ui.feedback.showAllowingStateLoss
 import com.niefigger.hub.ui.feedback.snackbar
 import com.niefigger.hub.ui.documents.startFilesForResult
 import com.niefigger.hub.util.logging.Logs

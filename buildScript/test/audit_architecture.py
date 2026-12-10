@@ -7,7 +7,7 @@ import subprocess
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract
-from audit_parent_layout import verify_parent_layout
+from audit_parent_layout import apply_parent_moves, current_path as layout_path, verify_parent_layout
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
 GLOBALS = ("DataStore", "NieFiggerHub", "HubDatabase", "BaseService", "RootDaemon", "RootShell", "Libcore")
@@ -4353,7 +4353,7 @@ def verify_logging_infra_callers_c3(sources):
         expected = apply_network_explicit_d1(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if sources.get(layout_path(path)) != expected or "- " + layout_path(path) not in workflow:
             raise SystemExit("Infrastructure c3 logging caller changed beyond reviewed import or trigger: " + path)
     print("Infrastructure logging callers c3 verified: seven exact import-only changes")
 
@@ -5528,6 +5528,8 @@ def verify_dialog_extension_layout(sources):
         "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.extensions\n", 1).replace(
         "import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.Logs\n", 1)
     expected = apply_logging_infra_c3(expected, "extensions/Dialogs.kt")
+    expected = apply_parent_moves(expected, new)
+    new = layout_path(new)
     if (ROOT / old).exists() or sources.get(new) != expected:
         raise SystemExit("Dialog extensions changed beyond package and import")
     callers = ("ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/MainActivity.kt")
@@ -5637,9 +5639,10 @@ def verify_small_ui_helper_layout(sources):
         expected = original.replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub." + package + "\n", 1)
         if old == "ktx/Browsers.kt":
             expected = expected.replace("import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.getColorAttr\n", 1)
-        if (ROOT / (SOURCE + old)).exists() or sources.get(SOURCE + new) != apply_utils_caller(expected, SOURCE + new):
+        destination = layout_path(SOURCE + new)
+        if (ROOT / (SOURCE + old)).exists() or sources.get(destination) != apply_utils_caller(expected, SOURCE + new):
             raise SystemExit("Small UI helper changed beyond relocation: " + new)
-        allowed = {SOURCE + new}
+        allowed = {destination}
         for relative in callers:
             path = SOURCE + relative
             allowed.add(path)
@@ -5677,6 +5680,8 @@ def verify_parcelable_extension_layout(sources):
     old = "app/src/main/java/com/niefigger/hub/ktx/ParcelableCompat.kt"
     new = "app/src/main/java/com/niefigger/hub/extensions/ParcelableCompat.kt"
     expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.extensions\n", 1)
+    expected = apply_parent_moves(expected, new)
+    new = layout_path(new)
     if (ROOT / old).exists() or sources.get(new) != expected:
         raise SystemExit("Parcelable compatibility helper changed beyond relocation")
     callers = (

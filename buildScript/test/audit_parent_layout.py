@@ -16,6 +16,14 @@ MOVES = {
         MAIN + "util/diagnostics/CrashRebirthPolicy.kt", ("CrashRebirthPolicy",),
     ),
     TEST + "utils/CrashRebirthPolicyTest.kt": (TEST + "util/diagnostics/CrashRebirthPolicyTest.kt", ()),
+    MAIN + "extensions/Browsers.kt": (MAIN + "ui/navigation/Browsers.kt", ("launchCustomTab", "BrowsersKt")),
+    MAIN + "extensions/Dialogs.kt": (MAIN + "ui/feedback/Dialogs.kt", ("alert", "tryToShow", "DialogsKt")),
+    MAIN + "extensions/DialogPresentation.kt": (
+        MAIN + "ui/feedback/DialogPresentation.kt", ("showAllowingStateLoss", "DialogPresentationKt"),
+    ),
+    MAIN + "extensions/ParcelableCompat.kt": (
+        MAIN + "util/android/ParcelableCompat.kt", ("parcelableCompat", "ParcelableCompatKt"),
+    ),
 }
 IMPLICIT_CALLERS = {
     MAIN + "utils/CrashHandler.kt": ("com.niefigger.hub.util.diagnostics.CrashRebirthPolicy",),
@@ -71,7 +79,8 @@ def reviewed_sources():
 def verify_parent_layout():
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     tracked = set(git("ls-files").splitlines())
-    for path in sorted(reviewed_sources()):
+    reviewed = reviewed_sources()
+    for path in sorted(reviewed):
         destination = current_path(path)
         expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
@@ -80,11 +89,12 @@ def verify_parent_layout():
             raise SystemExit("Missing parent-package regression trigger: " + destination)
         if path in MOVES and (path in tracked or (ROOT / path).exists() or "- " + path + "\n" in workflow):
             raise SystemExit("Retired source path remains: " + path)
+    retired_paths = {path.split("/java/", 1)[1] for path in MOVES}
     for path in sorted(tracked):
         if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
             continue
         value = (ROOT / path).read_text(encoding="utf-8")
-        if QUALIFIED.search(value) or any(old.removeprefix(MAIN).removeprefix(TEST) in value for old in MOVES):
+        if QUALIFIED.search(value) or any(old in value for old in retired_paths):
             raise SystemExit("Unreviewed old parent-package reference: " + path)
     print("Parent-package moves verified:", len(MOVES), "source/test owners and",
-          len(reviewed_sources() - MOVES.keys()), "consumer files")
+          len(reviewed - MOVES.keys()), "consumer files")

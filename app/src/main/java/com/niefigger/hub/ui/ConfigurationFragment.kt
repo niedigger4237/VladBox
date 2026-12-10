@@ -8,7 +8,7 @@ import com.niefigger.hub.ui.profile.testing.LegacyPingResults
 import com.niefigger.hub.ui.profile.testing.UrlTestBatch
 import com.niefigger.hub.ui.profile.testing.UrlTestOutcome
 import com.niefigger.hub.bg.ProcessRuntimeState
-import com.niefigger.hub.extensions.parcelableCompat
+import com.niefigger.hub.util.android.parcelableCompat
 import androidx.compose.runtime.collectAsState
 
 import android.annotation.SuppressLint
@@ -79,7 +79,7 @@ import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.fmt.importing.SubscriptionFoundException
-import com.niefigger.hub.extensions.alert
+import com.niefigger.hub.ui.feedback.alert
 import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.display.dp2px
 import com.niefigger.hub.util.display.getColorAttr
@@ -91,10 +91,10 @@ import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnLifecycleDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.layout.scrollTo
-import com.niefigger.hub.extensions.showAllowingStateLoss
+import com.niefigger.hub.ui.feedback.showAllowingStateLoss
 import com.niefigger.hub.ui.feedback.snackbar
 import com.niefigger.hub.ui.documents.startFilesForResult
-import com.niefigger.hub.extensions.tryToShow
+import com.niefigger.hub.ui.feedback.tryToShow
 import com.niefigger.hub.ui.profile.ChainSettingsActivity
 import com.niefigger.hub.ui.profile.settingIntent
 import com.niefigger.hub.ui.profile.HttpSettingsActivity

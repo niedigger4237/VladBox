@@ -85,7 +85,6 @@ on:
       - app/src/main/java/com/niefigger/hub/group/GroupUpdater.kt
       - app/src/main/java/com/niefigger/hub/util/display/ThemeResources.kt
       - app/src/main/java/com/niefigger/hub/ui/preferences/PreferenceExtensions.kt
-      - app/src/main/java/com/niefigger/hub/extensions/DialogPresentation.kt
       - app/src/main/java/com/niefigger/hub/ui/layout/RecyclerScrolling.kt
       - app/src/main/java/com/niefigger/hub/ui/layout/ViewAnimations.kt
       - app/src/main/java/com/niefigger/hub/ui/feedback/FragmentFeedback.kt
@@ -125,13 +124,11 @@ on:
       - app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt
       - app/src/main/java/com/niefigger/hub/net/LocalResolverImpl.kt
       - app/src/main/java/com/niefigger/hub/util/coroutines/Asyncs.kt
-      - app/src/main/java/com/niefigger/hub/extensions/Dialogs.kt
       - app/src/main/java/com/niefigger/hub/util/documents/ExportDocuments.kt
       - app/src/test/java/com/niefigger/hub/util/documents/ExportDocumentsTest.kt
       - app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt
-      - app/src/main/java/com/niefigger/hub/extensions/Browsers.kt
       - app/src/main/java/com/niefigger/hub/util/display/Dimens.kt
       - app/src/main/java/com/niefigger/hub/ui/layout/Layouts.kt
       - app/src/main/java/com/niefigger/hub/ui/AboutFragment.kt
@@ -171,7 +168,6 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardBrandIcon.kt
       - app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt
       - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
-      - app/src/main/java/com/niefigger/hub/extensions/ParcelableCompat.kt
       - app/src/main/java/com/niefigger/hub/ui/ProfileSelectActivity.kt
       - app/src/main/java/com/github/shadowsocks/plugin/fragment/AlertDialogFragment.kt
       - app/src/main/java/com/niefigger/hub/database/ProfileTestResultPersistence.kt
@@ -518,6 +514,10 @@ on:
       - app/src/main/java/com/niefigger/hub/util/diagnostics/CrashRebirthPolicy.kt
       - app/src/main/java/com/niefigger/hub/util/network/Subnet.kt
       - app/src/test/java/com/niefigger/hub/util/diagnostics/CrashRebirthPolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/ui/navigation/Browsers.kt
+      - app/src/main/java/com/niefigger/hub/ui/feedback/DialogPresentation.kt
+      - app/src/main/java/com/niefigger/hub/ui/feedback/Dialogs.kt
+      - app/src/main/java/com/niefigger/hub/util/android/ParcelableCompat.kt
       - buildScript/test/transport-jvm/**
       - buildScript/test/root_service_handoff.*
       - libcore/**

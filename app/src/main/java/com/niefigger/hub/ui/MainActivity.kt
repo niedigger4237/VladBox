@@ -48,10 +48,10 @@ import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.PluginEntry
 import com.niefigger.hub.group.GroupUpdater
-import com.niefigger.hub.extensions.alert
+import com.niefigger.hub.ui.feedback.alert
 import com.niefigger.hub.util.android.isPlay
 import com.niefigger.hub.util.android.isPreview
-import com.niefigger.hub.extensions.launchCustomTab
+import com.niefigger.hub.ui.navigation.launchCustomTab
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.fmt.importing.parseProxies
 import com.niefigger.hub.util.logging.readableMessage

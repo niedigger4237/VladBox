@@ -1,4 +1,4 @@
-package com.niefigger.hub.extensions
+package com.niefigger.hub.util.android
 
 import android.content.Intent
 import android.os.Build

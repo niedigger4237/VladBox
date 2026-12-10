@@ -1,6 +1,6 @@
 package com.niefigger.hub.ui
 
-import com.niefigger.hub.extensions.parcelableCompat
+import com.niefigger.hub.util.android.parcelableCompat
 import android.content.Intent
 import android.os.Bundle
 import com.niefigger.hub.R
