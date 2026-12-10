@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean

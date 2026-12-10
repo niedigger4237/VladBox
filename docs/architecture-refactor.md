@@ -1556,3 +1556,7 @@ Architecture 48489749953, Transport 48489749956 and NF-Core 48489749896 passed a
 ### 14.13 Group and routing data ownership
 
 Architecture 48490130004, Transport 48490129926 and NF-Core 48490129823 passed at c0d1e134. Move group selection and persistence policies with their tests to data/group. Move the internal routing rule persistence policy and its fixture to data/route. Retain the existing DataStore, GroupManager, ProfileManager and RouteProfiles APIs. DAO calls, ordering, dependency fences, boot lease and transaction counts are verified against the historical snapshots after applying the exact import and path changes. Room entities, stored keys and schemas stay under their established identities.
+
+### 14.14 Verify the relocated parser fixtures' public entry point
+
+Architecture 48490464804, Transport 48490464966 and NF-Core 48490464814 passed at 937597b0. The relocated Clash, JSON and format-dispatch fixtures still call the original public RawUpdater facade. Make their formerly implicit same-package imports explicit before the Android Preview. Exact fixture body checks and the host-suite filters remain active. The source review found no further unresolved former same-package references in the moved classes and fixtures.

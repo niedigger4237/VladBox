@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.PortableChainBundle
 import com.niefigger.hub.fmt.internal.ChainBean

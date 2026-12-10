@@ -264,6 +264,9 @@ IMPLICIT_CALLERS = {
     TEST + "database/RouteBoundRuleMutationTest.kt": (
         "com.niefigger.hub.data.route.RoutingRulePersistence",
     ),
+    TEST + "group/SubscriptionClashParserTest.kt": ("com.niefigger.hub.group.RawUpdater",),
+    TEST + "group/SubscriptionFormatParserTest.kt": ("com.niefigger.hub.group.RawUpdater",),
+    TEST + "group/SubscriptionJsonParserTest.kt": ("com.niefigger.hub.group.RawUpdater",),
 }
 TEXT_SUFFIXES = (".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".gradle", ".properties", ".sh", ".yml", ".yaml")
 

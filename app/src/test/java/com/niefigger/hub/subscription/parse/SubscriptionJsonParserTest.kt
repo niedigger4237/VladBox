@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
