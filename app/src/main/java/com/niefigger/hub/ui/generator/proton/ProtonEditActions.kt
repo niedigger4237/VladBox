@@ -1,6 +1,5 @@
 package com.niefigger.hub.ui.generator.proton
 
-import com.niefigger.hub.generator.proton.ProtonScreenState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

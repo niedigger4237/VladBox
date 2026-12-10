@@ -1,5 +1,8 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.generator.warp.DpiStrategyCatalog
+import com.niefigger.hub.generator.warp.DpiStrategySelector
+import com.niefigger.hub.generator.warp.DpiStrategyArguments
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll

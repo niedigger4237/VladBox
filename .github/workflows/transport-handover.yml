@@ -529,7 +529,7 @@ on:
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt
       - app/src/main/java/com/niefigger/hub/generator/warp/WarpPresets.kt
       - app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt
-      - app/src/main/java/com/niefigger/hub/generator/warp/WarpViewModel.kt
+      - app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt
       - app/src/test/java/com/niefigger/hub/generator/proton/ProtonConfCompatibilityTest.kt
       - app/src/main/java/com/niefigger/hub/service/traffic/DashboardTrafficHistory.kt
       - app/src/main/java/com/niefigger/hub/data/preferences/GlobalSettingsPolicy.kt

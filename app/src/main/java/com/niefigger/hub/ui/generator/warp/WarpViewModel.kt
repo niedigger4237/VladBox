@@ -1,5 +1,10 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.generator.warp.DpiStrategySelector
+import com.niefigger.hub.generator.warp.WarpRegistration
+import com.niefigger.hub.generator.warp.WarpApi
+import com.niefigger.hub.generator.warp.WarpGenerator
+import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

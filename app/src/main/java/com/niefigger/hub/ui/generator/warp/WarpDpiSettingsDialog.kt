@@ -1,5 +1,8 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.generator.warp.AndroidDpiSettings
+import com.niefigger.hub.generator.warp.DpiStrategyCatalog
+import com.niefigger.hub.generator.warp.NativeByeDpi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions

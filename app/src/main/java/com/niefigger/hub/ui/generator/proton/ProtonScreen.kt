@@ -1,7 +1,6 @@
 package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.generator.proton.ProtonPresets
-import com.niefigger.hub.generator.proton.ProtonScreenState
 import com.niefigger.hub.generator.proton.ProtonImport
 import com.niefigger.hub.generator.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter

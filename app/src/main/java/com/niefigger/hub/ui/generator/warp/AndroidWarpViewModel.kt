@@ -1,5 +1,7 @@
-package com.niefigger.hub.generator.warp
+package com.niefigger.hub.ui.generator.warp
 
+import com.niefigger.hub.generator.warp.WarpDpiTransport
+import com.niefigger.hub.generator.warp.WarpApi
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope

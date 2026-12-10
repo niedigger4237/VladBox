@@ -1,5 +1,7 @@
-package com.niefigger.hub.generator.proton
+package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.generator.proton.ProtonParser
+import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.runtime.getValue

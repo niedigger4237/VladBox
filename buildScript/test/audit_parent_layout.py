@@ -342,7 +342,7 @@ def package_for(path):
 
 
 def current_path(path):
-    return GENERATOR_UI_MOVES.get(path, MOVES[path][0] if path in MOVES else path)
+    return GENERATOR_STATE_MOVES.get(path, GENERATOR_UI_MOVES.get(path, MOVES[path][0] if path in MOVES else path))
 
 
 REFERENCES = {
@@ -522,6 +522,7 @@ def verify_generator_ui_layout():
     for path in sorted(set(GENERATOR_UI_MOVES) | GENERATOR_UI_CALLERS):
         destination = GENERATOR_UI_MOVES.get(path, path)
         expected = apply_generator_ui_layout(git("show", GENERATOR_UI_CHECKPOINT + ":" + path), path)
+        expected = apply_generator_state_layout(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -536,7 +537,94 @@ def verify_generator_ui_layout():
     print("Generator UI layout verified: eight sources and three consumers; screen and component bodies unchanged")
 
 
+# Stage 14.29.4: move presentation state and remaining DPI Compose UI.
+GENERATOR_STATE_CHECKPOINT = "c3984c16c02b4a0b2403effef45a921f848e040e"
+GENERATOR_STATE_MOVES = {
+    MAIN + "generator/proton/ProtonScreenState.kt": MAIN + "ui/generator/proton/ProtonScreenState.kt",
+    MAIN + "generator/warp/WarpViewModel.kt": MAIN + "ui/generator/warp/WarpViewModel.kt",
+    MAIN + "generator/warp/AndroidWarpViewModel.kt": MAIN + "ui/generator/warp/AndroidWarpViewModel.kt",
+    MAIN + "generator/warp/DpiStrategyEditor.kt": MAIN + "ui/generator/warp/DpiStrategyEditor.kt",
+    MAIN + "generator/warp/WarpDpiSettingsDialog.kt": MAIN + "ui/generator/warp/WarpDpiSettingsDialog.kt",
+}
+GENERATOR_STATE_ORIGINS = {destination: source for source, destination in GENERATOR_STATE_MOVES.items()}
+GENERATOR_STATE_CALLERS = {
+    MAIN + "ui/NativeProtonFragment.kt",
+    MAIN + "ui/NativeWarpFragment.kt",
+    MAIN + "ui/generator/proton/ProtonScreen.kt",
+    MAIN + "ui/generator/proton/ProtonEditActions.kt",
+    MAIN + "ui/generator/warp/WarpScreen.kt",
+    TEST + "generator/proton/ProtonScreenStateTest.kt",
+    TEST + "generator/warp/WarpViewModelTest.kt",
+}
+GENERATOR_STATE_IMPORTS = {
+    MAIN + "generator/proton/ProtonScreenState.kt": ("com.niefigger.hub.generator.proton.ProtonParser", "com.niefigger.hub.generator.proton.ProtonPresets",),
+    MAIN + "generator/warp/WarpViewModel.kt": ("com.niefigger.hub.generator.warp.DpiStrategySelector", "com.niefigger.hub.generator.warp.WarpRegistration", "com.niefigger.hub.generator.warp.WarpApi", "com.niefigger.hub.generator.warp.WarpGenerator", "com.niefigger.hub.generator.warp.WarpPresets",),
+    MAIN + "generator/warp/AndroidWarpViewModel.kt": ("com.niefigger.hub.generator.warp.WarpDpiTransport", "com.niefigger.hub.generator.warp.WarpApi",),
+    MAIN + "generator/warp/DpiStrategyEditor.kt": ("com.niefigger.hub.generator.warp.DpiStrategyCatalog", "com.niefigger.hub.generator.warp.DpiStrategySelector", "com.niefigger.hub.generator.warp.DpiStrategyArguments",),
+    MAIN + "generator/warp/WarpDpiSettingsDialog.kt": ("com.niefigger.hub.generator.warp.AndroidDpiSettings", "com.niefigger.hub.generator.warp.DpiStrategyCatalog", "com.niefigger.hub.generator.warp.NativeByeDpi",),
+    TEST + "generator/proton/ProtonScreenStateTest.kt": ("com.niefigger.hub.ui.generator.proton.ProtonScreenState",),
+    TEST + "generator/warp/WarpViewModelTest.kt": ("com.niefigger.hub.ui.generator.warp.WarpViewModel",),
+}
+GENERATOR_STATE_REFERENCES = {
+    MAIN + "ui/NativeProtonFragment.kt": (("import com.niefigger.hub.generator.proton.ProtonScreenState\n", "import com.niefigger.hub.ui.generator.proton.ProtonScreenState\n"),),
+    MAIN + "ui/NativeWarpFragment.kt": (("import com.niefigger.hub.generator.warp.AndroidWarpViewModel\n", "import com.niefigger.hub.ui.generator.warp.AndroidWarpViewModel\n"), ("import com.niefigger.hub.generator.warp.WarpDpiSettingsDialog\n", "import com.niefigger.hub.ui.generator.warp.WarpDpiSettingsDialog\n"), ("import com.niefigger.hub.generator.warp.WarpViewModel\n", "import com.niefigger.hub.ui.generator.warp.WarpViewModel\n"),),
+    MAIN + "ui/generator/proton/ProtonScreen.kt": (("import com.niefigger.hub.generator.proton.ProtonScreenState\n", ""),),
+    MAIN + "ui/generator/proton/ProtonEditActions.kt": (("import com.niefigger.hub.generator.proton.ProtonScreenState\n", ""),),
+    MAIN + "ui/generator/warp/WarpScreen.kt": (("import com.niefigger.hub.generator.warp.WarpViewModel\n", ""),),
+}
+
+
+def apply_generator_state_layout(value, path):
+    if path in GENERATOR_STATE_MOVES or path in GENERATOR_STATE_IMPORTS:
+        before = "package " + package_for(path) + "\n\n"
+        after = "package " + package_for(GENERATOR_STATE_MOVES.get(path, path)) + "\n\n"
+        after += "".join("import " + name + "\n" for name in GENERATOR_STATE_IMPORTS.get(path, ()))
+        if value.count(before) != 1:
+            raise SystemExit("Missing generator state package anchor: " + path)
+        value = value.replace(before, after, 1)
+    for before, after in GENERATOR_STATE_REFERENCES.get(path, ()):
+        if value.count(before) != 1:
+            raise SystemExit("Missing generator state import anchor: " + path)
+        value = value.replace(before, after, 1)
+    return value
+
+
+def verify_generator_state_layout():
+    tracked = set(git("ls-files").splitlines())
+    baseline = set(GENERATOR_STATE_MOVES) | GENERATOR_STATE_CALLERS
+    symbols = ("ProtonScreenState", "WarpViewModel", "AndroidWarpViewModel",
+               "DpiStrategyEditor", "WarpDpiSettingsDialog")
+    references = git("grep", "-l", "-w", *[item for name in symbols for item in ("-e", name)],
+                     GENERATOR_STATE_CHECKPOINT, "--", "app/src")
+    actual = {line.split(":", 1)[1] for line in references.splitlines()}
+    if actual != baseline:
+        raise SystemExit("Unexpected baseline generator state consumers: " + str(sorted(actual ^ baseline)))
+    for path in sorted(baseline):
+        destination = GENERATOR_STATE_MOVES.get(path, path)
+        expected = apply_generator_state_layout(git("show", GENERATOR_STATE_CHECKPOINT + ":" + path), path)
+        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+            raise SystemExit("Generator state layout differs from reviewed source: " + destination)
+        if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
+            raise SystemExit("Retired generator state path remains: " + path)
+    retired_names = {package_for(path) + "." + path.rsplit("/", 1)[1].removesuffix(".kt")
+                     for path in GENERATOR_STATE_MOVES}
+    retired = re.compile(r"\b(?:" + "|".join(map(re.escape, sorted(retired_names))) + r")\b")
+    for path in sorted(tracked):
+        if not path.startswith(("app/src/", "buildScript/", ".github/")) or not path.endswith(TEXT_SUFFIXES):
+            continue
+        value = (ROOT / path).read_text(encoding="utf-8")
+        if retired.search(value) or any(old.split("/java/", 1)[1] in value for old in GENERATOR_STATE_MOVES):
+            raise SystemExit("Retired generator state reference remains: " + path)
+    print("Generator state and DPI presentation verified: five sources and seven consumers; lifecycle and UI bodies unchanged")
+
+
 def matches_reviewed_source(path, current, historical):
+    original = GENERATOR_STATE_ORIGINS.get(path, path)
+    if original in GENERATOR_STATE_MOVES or original in GENERATOR_STATE_CALLERS:
+        prior = git("show", GENERATOR_STATE_CHECKPOINT + ":" + original)
+        if current != apply_generator_state_layout(prior, original):
+            return False
+        current, path = prior, original
     original = GENERATOR_UI_ORIGINS.get(path, path)
     if original in GENERATOR_UI_MOVES or original in GENERATOR_UI_CALLERS:
         prior = git("show", GENERATOR_UI_CHECKPOINT + ":" + original)
@@ -566,6 +654,7 @@ def apply_host_layout(value):
 def verify_parent_layout():
     verify_generator_validation_layout()
     verify_generator_ui_layout()
+    verify_generator_state_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
     if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")

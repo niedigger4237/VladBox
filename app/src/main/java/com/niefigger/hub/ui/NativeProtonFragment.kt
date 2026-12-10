@@ -29,7 +29,7 @@ import com.niefigger.hub.generator.proton.ProtonImport
 import com.niefigger.hub.generator.proton.ProtonParser
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.ui.generator.proton.ProtonScreen
-import com.niefigger.hub.generator.proton.ProtonScreenState
+import com.niefigger.hub.ui.generator.proton.ProtonScreenState
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import com.niefigger.hub.util.documents.CreateExportDocument

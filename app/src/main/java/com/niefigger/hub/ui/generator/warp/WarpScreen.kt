@@ -1,6 +1,5 @@
 package com.niefigger.hub.ui.generator.warp
 
-import com.niefigger.hub.generator.warp.WarpViewModel
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.generator.warp.WarpConfigValidation
