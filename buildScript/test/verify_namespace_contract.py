@@ -473,7 +473,11 @@ def verify_serialization_contract():
             relative = path[len(old_root):]
             if relative not in fixed and not (relative.startswith(("fmt/", "proxy/")) and relative.endswith("Bean.java")):
                 continue
-            destination = root + PREFIX.replace(".", "/") + "/" + rename_legacy_bean(relative)
+            relocated_helpers = {
+                "ktx/Kryos.kt": "util/serialization/Kryos.kt",
+                "ktx/ParcelableCompat.kt": "util/android/ParcelableCompat.kt",
+            }
+            destination = root + PREFIX.replace(".", "/") + "/" + relocated_helpers.get(relative, rename_legacy_bean(relative))
             require(destination not in expected, "Serialization path collision: " + destination)
             expected.add(destination)
             previous = git("show", BASELINE + ":" + path)
@@ -482,6 +486,13 @@ def verify_serialization_contract():
             actual = read(destination)
             expected_source = normalize_persistent_storage_source(previous)
             expected_source = apply_reviewed_entity_changes(expected_source, relative)
+            if relative in relocated_helpers:
+                old_package = "package " + PREFIX + ".ktx\n"
+                new_package = "package " + PREFIX + "." + relocated_helpers[relative].rsplit("/", 1)[0].replace("/", ".") + "\n"
+                require(expected_source.count(old_package) == 1, "Historical helper package anchor mismatch: " + relative)
+                expected_source = expected_source.replace(old_package, new_package, 1)
+                require(not (ROOT / (root + PREFIX.replace(".", "/") + "/" + relative)).exists(),
+                        "Retired serialization helper remains: " + relative)
             # These exact Java imports were relocated during utility ownership work.
             # No fields, methods, codecs or other occurrences are normalized.
             for old_import, new_import in (
