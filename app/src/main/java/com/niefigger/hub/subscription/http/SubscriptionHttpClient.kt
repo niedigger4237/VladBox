@@ -8,6 +8,8 @@ import libcore.Libcore
 import com.niefigger.hub.subscription.error.SubscriptionError
 import com.niefigger.hub.subscription.error.subscriptionFailure
 import kotlinx.coroutines.CancellationException
+import com.niefigger.hub.util.logging.Logs
+import android.os.SystemClock
 
 /** Keep response credentials out of generated toString implementations. */
 internal class SubscriptionHttpResponse(
@@ -23,7 +25,10 @@ internal object SubscriptionHttpClient {
         custom.takeIf { it.isNotBlank() } ?: USER_AGENT
 
     @SuppressLint("Recycle")
-    fun fetch(link: String, customUserAgent: String): SubscriptionHttpResponse = try {
+    fun fetch(link: String, customUserAgent: String): SubscriptionHttpResponse {
+        val start = SystemClock.elapsedRealtime()
+        Logs.d(SubscriptionDiagnostics.request(customUserAgent.isNotBlank()))
+        return try {
         val response = Libcore.newHttpClient().apply {
             trySocks5(DataStore.mixedPort)
             tryH3Direct()
@@ -39,12 +44,16 @@ internal object SubscriptionHttpClient {
         }.execute()
         SubscriptionHttpResponse(Util.getStringBox(response.contentString)) { header ->
             Util.getStringBox(response.getHeader(header))
+        }.also {
+            Logs.d(SubscriptionDiagnostics.transportSuccess(SystemClock.elapsedRealtime() - start))
         }
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        // Libcore exposes non-200 status as an exception, not a status field.
-        // Never propagate the original message: it may include response data.
-        throw subscriptionFailure(SubscriptionError.fromTransportMessage(e.message))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Never propagate or log native exception text; it may include credentials.
+            val kind = SubscriptionError.fromTransportMessage(e.message)
+            Logs.w(SubscriptionDiagnostics.transportFailure(kind, SystemClock.elapsedRealtime() - start))
+            throw subscriptionFailure(kind)
+        }
     }
 }

@@ -2,6 +2,9 @@ package com.niefigger.hub.ui.feedback
 
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import java.util.Collections
+import java.util.IdentityHashMap
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -17,10 +20,21 @@ fun Context.alert(text: String): AlertDialog {
 
 fun Fragment.alert(text: String) = requireContext().alert(text)
 
+/** Material dialogs may wrap the owning Activity in multiple themed contexts. */
+internal fun Context.dialogActivity(): Activity? {
+    val visited = Collections.newSetFromMap(IdentityHashMap<Context, Boolean>())
+    var current: Context? = this
+    while (current != null && visited.add(current)) {
+        if (current is Activity) return current
+        current = (current as? ContextWrapper)?.baseContext
+    }
+    return null
+}
+
 fun AlertDialog.tryToShow() {
     try {
-        val activity = context as Activity
-        if (!activity.isFinishing) {
+        val activity = context.dialogActivity() ?: return
+        if (!activity.isFinishing && !activity.isDestroyed && !isShowing) {
             show()
         }
     } catch (e: Exception) {

@@ -34,17 +34,25 @@ internal object SubscriptionAcquisition {
         } else {
 
             val response = SubscriptionHttpClient.fetch(resolvedLink, subscription.customUserAgent)
-            SubscriptionResponseClassifier.problem(response.body)?.let { throw subscriptionFailure(it) }
+            Logs.d(SubscriptionDiagnostics.response(response))
+            SubscriptionResponseClassifier.problem(response.body)?.let {
+                Logs.w(SubscriptionDiagnostics.rejected(it))
+                throw subscriptionFailure(it)
+            }
             proxies = try {
                 SubscriptionFormatParser.parseRaw(response.body)
                     ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: com.niefigger.hub.subscription.error.SubscriptionFailure) {
+                Logs.w(SubscriptionDiagnostics.rejected(e.kind))
                 throw e
             } catch (_: Exception) {
+                Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.INVALID_CONFIG))
                 throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
             }
+            Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
+                SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)))
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
