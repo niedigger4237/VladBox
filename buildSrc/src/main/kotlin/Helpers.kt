@@ -190,10 +190,14 @@ fun Project.setupApp() {
             create("fdroid")
             create("play")
             create("preview") {
+                val previewMetadata = requireMetadata()
+                // The signed Preview can replace the stable app with its data intact.
+                versionCode = providers.gradleProperty("appVersionCode").orNull?.toInt()
+                    ?: previewMetadata.getProperty("PRE_VERSION_CODE").toInt()
                 buildConfigField(
                     "String",
                     "PRE_VERSION_NAME",
-                    "\"${requireMetadata().getProperty("PRE_VERSION_NAME")}\""
+                    "\"${previewMetadata.getProperty("PRE_VERSION_NAME")}\""
                 )
             }
         }
