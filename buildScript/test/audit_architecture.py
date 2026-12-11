@@ -5553,6 +5553,10 @@ def verify_format_profile_layout(sources):
         if actual != expected or "- " + path not in workflow:
             raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
         allowed.add(path)
+    happ_fixture = SOURCE.replace("/main/", "/test/") + "subscription/parse/HappSubscriptionLinkTest.kt"
+    if (ROOT / happ_fixture).read_text(encoding="utf-8") != git("show", "1e28a0a0a6a62f4d8adaa9944d43326ce9255c22:" + happ_fixture) or "- " + happ_fixture not in workflow:
+        raise SystemExit("Happ subscription dispatch regression fixture changed: " + happ_fixture)
+    allowed.add(happ_fixture)
     tokens = re.compile(r"\b(?:parseProxies|SubscriptionFoundException|FormatsKt)\b|ktx/Formats\.kt")
     for path in git("ls-files", "--", "app/src", "buildScript").splitlines():
         if path not in allowed and path.endswith((".kt", ".kts", ".java", ".xml", ".aidl", ".pro", ".sh")):

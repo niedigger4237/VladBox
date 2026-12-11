@@ -9,3 +9,9 @@ Encrypted crypt through crypt5/crypto links are recognized and rejected with a l
 Tests: synthetic plain/encoded URLs, invalid schemes and encrypted variants, raw-import dispatch, exact sentinel vs mixed and ordinary profiles. Historical audit normalizes only the reviewed commit's exact modified sources, preserving old contracts. Existing and new JVM tests and a Preview on a device are still required. Static CI alone does not compile Kotlin or verify device behavior.
 
 Main and NF Core are unchanged. No release publication or APK build is requested by this branch.
+
+## Authorized-key decoder
+
+The Kotlin decoder accepts caller-provided private keys through HappKeyProvider. Legacy RSA block framing and both authenticated crypt5 layouts are implemented using standard JCA and the already-declared Bouncy Castle library. No extracted key, external code, emulator or remote lookup was included. The default provider is deliberately empty: production import has no configured authorized keys and still reports encrypted subscriptions unsupported. The provider is injectable for integration/tests; a provider-provisioning UI is outside this patch. Generated test RSA pairs and synthetic URLs cover legacy versions, both crypt5 layouts, authentication failure, wrong/missing keys and rejection of non-HTTP(S) plaintext. These synthetic fixtures do not demonstrate compatibility with real Happ provider links.
+
+The static audit's exact historical parser-consumer contract now explicitly admits the new regression fixture and requires its original source and workflow trigger. The subscription regression workflow runs compile-only JVM tests on the feature branch, without signing or assembling an APK.

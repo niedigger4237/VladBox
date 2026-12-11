@@ -3,8 +3,11 @@ on:
   push:
     branches:
       - audit/subscriptions-selector
+      - feature/happ-subscription-import
     paths:
       - .github/workflows/subscription-audit-regression.yml
+      - 'app/src/main/java/com/niefigger/hub/subscription/**'
+      - 'app/src/test/java/com/niefigger/hub/subscription/**'
   workflow_dispatch:
 permissions:
   contents: read

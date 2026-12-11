@@ -551,6 +551,13 @@ on:
       - app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionClashParserTest.kt
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParserTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/HappSubscriptionLinkTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/HappDecryptorTest.kt
+      - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionResponsePolicyTest.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/HappSubscriptionLink.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/HappKeyProvider.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/HappDecryptor.kt
+      - app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionResponsePolicy.kt
       - app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt
       - app/src/main/java/com/niefigger/hub/database/ProxyRemovalGuard.kt
       - app/src/main/java/com/niefigger/hub/subscription/refresh/SubscriptionDependencyPolicy.kt
