@@ -7,6 +7,7 @@ import com.niefigger.hub.fmt.AbstractBean;
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.fmt.trojan.TrojanBean;
 import com.niefigger.hub.util.JavaUtil;
+import java.util.Locale;
 
 public abstract class StandardV2RayBean extends AbstractBean {
 
@@ -134,7 +135,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
         if (JavaUtil.isNullOrBlank(type)) type = "tcp";
         else if ("h2".equals(type)) type = "http";
 
-        type = type.toLowerCase();
+        type = type.toLowerCase(Locale.ROOT);
 
         if (JavaUtil.isNullOrBlank(host)) host = "";
         if (JavaUtil.isNullOrBlank(path)) path = "";

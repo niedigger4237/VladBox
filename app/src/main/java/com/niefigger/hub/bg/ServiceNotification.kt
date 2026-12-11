@@ -26,7 +26,6 @@ import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
-import com.niefigger.hub.ui.SwitchActivity
 import com.niefigger.hub.util.display.Theme
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -191,7 +190,7 @@ class ServiceNotification(
 
             val switchAction = NotificationCompat.Action.Builder(
                 0, localized.getString(R.string.action_switch), PendingIntent.getActivity(
-                    service, 0, Intent(service, SwitchActivity::class.java), flags
+                    service, 0, NieFiggerHub.profileSwitchIntent(service), flags
                 )
             ).setShowsUserInterface(false).build()
             it.addAction(switchAction)

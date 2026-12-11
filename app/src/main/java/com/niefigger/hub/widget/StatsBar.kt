@@ -32,7 +32,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.lifecycle.withStarted
 import com.google.android.material.card.MaterialCardView
 import com.niefigger.hub.R
@@ -59,11 +62,12 @@ class StatsBar @JvmOverloads constructor(
     private var composeInitialized = false
     private val countryCode = mutableStateOf<String?>(null)
     private val countryLoading = mutableStateOf(false)
-    private var countryJob: kotlinx.coroutines.Job? = null
-    private var countryProfile: Long? = null
-    private var countryMode: String? = null
-    private var countryGeneration = 0L
-    private var latencyGeneration = 0L
+    private class Probe(val profile: Long, val mode: String, val manual: Boolean = false) {
+        var notifyManualFailure = manual
+    }
+
+    private val countryProbe = MutableStateFlow<Probe?>(null)
+    private val latencyProbe = MutableStateFlow<Probe?>(null)
 
     // Retry quickly while AWG may be negotiating, then back off to save battery.
     private fun retryDelay(failures: Int): Long = when (failures) {
@@ -78,19 +82,31 @@ class StatsBar @JvmOverloads constructor(
     private val latencyLoading = mutableStateOf(false)
     private val latencyFailed = mutableStateOf(false)
 
+    // Install once from Activity.onCreate. A stop cancels both active probes;
+    // a restart resumes only the latest unresolved request.
+    internal fun observeConnectionTests(activity: MainActivity) {
+        activity.lifecycleScope.launch {
+            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch {
+                    countryProbe.collectLatest { probe ->
+                        if (probe != null && countryCode.value == null) checkCountry(probe)
+                    }
+                }
+                launch {
+                    latencyProbe.collectLatest { probe ->
+                        if (probe != null && latencyMs.value == null) checkLatency(activity, probe)
+                    }
+                }
+            }
+        }
+    }
+
     fun refreshConnectionCountry(force: Boolean = false) {
-        val activity = context as MainActivity
         if (!ProcessRuntimeState.serviceState.connected) {
-            countryGeneration++
-            latencyGeneration++
-            countryJob?.cancel()
-            countryJob = null
-            countryProfile = null
-            countryMode = null
+            countryProbe.value = null
             countryCode.value = null
             countryLoading.value = false
-            connectionTestJob?.cancel()
-            connectionTestJob = null
+            latencyProbe.value = null
             latencyMs.value = null
             latencyLoading.value = false
             latencyFailed.value = false
@@ -98,52 +114,48 @@ class StatsBar @JvmOverloads constructor(
         }
         val profile = DataStore.currentProfile
         val mode = DataStore.serviceMode
-        val changed = countryProfile != profile || countryMode != mode
+        val previous = countryProbe.value
+        val changed = previous == null || previous.profile != profile || previous.mode != mode
         if (!force && !changed) return
         if (changed) {
-            latencyGeneration++
-            connectionTestJob?.cancel()
-            connectionTestJob = null
+            latencyProbe.value = null
             latencyMs.value = null
             latencyLoading.value = false
             latencyFailed.value = false
         }
-        if (changed || force) startLatencyTest(manual = false, refresh = true)
+        startLatencyTest(manual = false)
         if (!changed && countryLoading.value) return
-        val generation = ++countryGeneration
-        countryJob?.cancel()
-        countryProfile = profile
-        countryMode = mode
         countryCode.value = null
         countryLoading.value = true
-        countryJob = activity.lifecycleScope.launch {
-            fun current() = generation == countryGeneration && isCurrent(profile, mode)
-            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var failures = 0
-                try {
-                    delay(350L)
-                    while (isActive && current() && countryCode.value == null) {
-                        countryLoading.value = true
-                        val code = try {
-                            ConnectionCountry.lookup()
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (_: Exception) {
-                            null
-                        }
-                        if (!current()) break
-                        countryCode.value = code
-                        countryLoading.value = false
-                        if (code != null) break
-                        failures = (failures + 1).coerceAtMost(4)
-                        delay(retryDelay(failures))
-                    }
-                } finally {
-                    if (current()) countryLoading.value = false
+        countryProbe.value = Probe(profile, mode)
+    }
+
+    private suspend fun checkCountry(probe: Probe) {
+        fun current() = countryProbe.value === probe && isCurrent(probe.profile, probe.mode)
+        var failures = 0
+        try {
+            delay(350L)
+            while (currentCoroutineContext().isActive && current() && countryCode.value == null) {
+                countryLoading.value = true
+                val code = try {
+                    ConnectionCountry.lookup()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
                 }
+                if (!current()) break
+                countryCode.value = code
+                countryLoading.value = false
+                if (code != null) break
+                failures = (failures + 1).coerceAtMost(4)
+                delay(retryDelay(failures))
             }
+        } finally {
+            if (current()) countryLoading.value = false
         }
     }
+
     var allowShow = true
     var onPowerClick: () -> Unit = {}
     private val powerVisible = androidx.compose.runtime.mutableStateOf(true)
@@ -335,83 +347,76 @@ class StatsBar @JvmOverloads constructor(
         model.updateSpeed(tx, rx, txRate, rxRate, sessionId, sampledAtMs, rateValid)
     }
 
-    private var connectionTestJob: kotlinx.coroutines.Job? = null
+    fun testConnection() = startLatencyTest(manual = true)
 
-    fun testConnection() = startLatencyTest(manual = true, refresh = true)
-
-    private fun startLatencyTest(manual: Boolean, refresh: Boolean = false) {
-        val activity = context as MainActivity
+    private fun startLatencyTest(manual: Boolean) {
         if (!ProcessRuntimeState.serviceState.connected || latencyLoading.value) return
-        if (!refresh && connectionTestJob?.isActive == true) return
-        val profile = DataStore.currentProfile
-        val mode = DataStore.serviceMode
-        val rootMode = mode in listOf(
-            com.niefigger.hub.Key.MODE_ROOT_TUN, com.niefigger.hub.Key.MODE_ROOT_TPROXY,
-            com.niefigger.hub.Key.MODE_ROOT_TUN2SOCKS, com.niefigger.hub.Key.MODE_ROOT_BPF2SOCKS)
-        val generation = ++latencyGeneration
-        connectionTestJob?.cancel()
-        if (refresh) latencyMs.value = null
+        latencyMs.value = null
         latencyFailed.value = false
         latencyLoading.value = true
-        connectionTestJob = activity.lifecycleScope.launch {
-            fun current() = generation == latencyGeneration && isCurrent(profile, mode)
-            var notifyManualFailure = manual
-            activity.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                var failures = 0
+        latencyProbe.value = Probe(DataStore.currentProfile, DataStore.serviceMode, manual)
+    }
+
+    private suspend fun checkLatency(activity: MainActivity, probe: Probe) {
+        val profile = probe.profile
+        val manual = probe.manual
+        val rootMode = probe.mode in listOf(
+            com.niefigger.hub.Key.MODE_ROOT_TUN, com.niefigger.hub.Key.MODE_ROOT_TPROXY,
+            com.niefigger.hub.Key.MODE_ROOT_TUN2SOCKS, com.niefigger.hub.Key.MODE_ROOT_BPF2SOCKS)
+        fun current() = latencyProbe.value === probe && isCurrent(profile, probe.mode)
+        var failures = 0
+        try {
+            while (currentCoroutineContext().isActive && current() && latencyMs.value == null) {
+                latencyLoading.value = true
+                val url = DataStore.connectionTestURL
                 try {
-                    while (isActive && current() && latencyMs.value == null) {
-                        latencyLoading.value = true
-                        val url = DataStore.connectionTestURL
-                        try {
-                            val elapsed = kotlinx.coroutines.withTimeout(com.niefigger.hub.bg.proto.LATENCY_REQUEST_TIMEOUT_MS) {
-                                val raw = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                                    com.niefigger.hub.database.HubDatabase.proxyDao.getById(profile)?.isRawCoreConfig() == true
-                                }
-                                if (raw) kotlinx.coroutines.withContext(Dispatchers.IO) { activity.urlTest() }
-                                else {
-                                    if (rootMode && !manual && failures == 0)
-                                        com.niefigger.hub.bg.proto.awaitRootLatencyApi(::current)
-                                    com.niefigger.hub.bg.proto.activeProfileDelay(profile, url, sameSession = { current() })
-                                }
-                            }
-                            check(elapsed > 0) { "No valid latency returned" }
-                            if (!current()) break
-                            latencyMs.value = elapsed
-                            latencyFailed.value = false
-                            if (manual) TooltipCompat.setTooltipText(this@StatsBar, activity.getString(
-                                if (url.startsWith("https://", true)) R.string.connection_test_available
-                                else R.string.connection_test_available_http, elapsed))
-                        } catch (e: Exception) {
-                            if (e is CancellationException && e !is TimeoutCancellationException) throw e
-                            if (!isActive || !current()) break
-                            latencyMs.value = null
-                            latencyFailed.value = true
-                            if (failures == 0) {
-                                // Record error classes and HTTP status only, never URLs, tokens or response bodies.
-                                val causes = generateSequence<Throwable>(e) { it.cause }.take(6).joinToString(" -> ") { cause ->
-                                    if (cause is com.niefigger.hub.bg.proto.ClashHttpException)
-                                        "${cause.javaClass.simpleName}(HTTP ${cause.status})"
-                                    else if (cause is com.niefigger.hub.bg.proto.RootApiProcessException)
-                                        "${cause.javaClass.simpleName}(exit ${cause.exitCode})"
-                                    else cause.javaClass.simpleName
-                                }
-                                Logs.w("Latency test failed: $causes")
-                            }
-                            if (notifyManualFailure) {
-                                activity.snackbar(activity.getString(R.string.connection_test_error, activity.serviceErrorMessage(e.readableMessage))).show()
-                                notifyManualFailure = false
-                            }
-                        } finally {
-                            if (current()) latencyLoading.value = false
+                    val elapsed = kotlinx.coroutines.withTimeout(com.niefigger.hub.bg.proto.LATENCY_REQUEST_TIMEOUT_MS) {
+                        val raw = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                            com.niefigger.hub.database.HubDatabase.proxyDao.getById(profile)?.isRawCoreConfig() == true
                         }
-                        if (latencyMs.value != null) break
-                        failures = (failures + 1).coerceAtMost(4)
-                        delay(retryDelay(failures))
+                        if (raw) kotlinx.coroutines.withContext(Dispatchers.IO) { activity.urlTest() }
+                        else {
+                            if (rootMode && !manual && failures == 0)
+                                com.niefigger.hub.bg.proto.awaitRootLatencyApi(::current)
+                            com.niefigger.hub.bg.proto.activeProfileDelay(profile, url, sameSession = { current() })
+                        }
+                    }
+                    check(elapsed > 0) { "No valid latency returned" }
+                    if (!current()) break
+                    latencyMs.value = elapsed
+                    latencyFailed.value = false
+                    if (manual) TooltipCompat.setTooltipText(this@StatsBar, activity.getString(
+                        if (url.startsWith("https://", true)) R.string.connection_test_available
+                        else R.string.connection_test_available_http, elapsed))
+                } catch (e: Exception) {
+                    if (e is CancellationException && e !is TimeoutCancellationException) throw e
+                    if (!currentCoroutineContext().isActive || !current()) break
+                    latencyMs.value = null
+                    latencyFailed.value = true
+                    if (failures == 0) {
+                        // Record error classes and HTTP status only, never URLs, tokens or response bodies.
+                        val causes = generateSequence<Throwable>(e) { it.cause }.take(6).joinToString(" -> ") { cause ->
+                            if (cause is com.niefigger.hub.bg.proto.ClashHttpException)
+                                "${cause.javaClass.simpleName}(HTTP ${cause.status})"
+                            else if (cause is com.niefigger.hub.bg.proto.RootApiProcessException)
+                                "${cause.javaClass.simpleName}(exit ${cause.exitCode})"
+                            else cause.javaClass.simpleName
+                        }
+                        Logs.w("Latency test failed: $causes")
+                    }
+                    if (probe.notifyManualFailure) {
+                        activity.snackbar(activity.getString(R.string.connection_test_error, activity.serviceErrorMessage(e.readableMessage))).show()
+                        probe.notifyManualFailure = false
                     }
                 } finally {
                     if (current()) latencyLoading.value = false
                 }
+                if (latencyMs.value != null) break
+                failures = (failures + 1).coerceAtMost(4)
+                delay(retryDelay(failures))
             }
+        } finally {
+            if (current()) latencyLoading.value = false
         }
     }
 }

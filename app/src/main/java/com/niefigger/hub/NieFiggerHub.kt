@@ -31,6 +31,8 @@ import com.niefigger.hub.util.android.isOss
 import com.niefigger.hub.util.android.isPreview
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.MainActivity
+import com.niefigger.hub.ui.SwitchActivity
+import com.niefigger.hub.ui.VpnRequestActivity
 import kotlinx.coroutines.DEBUG_PROPERTY_NAME
 import kotlinx.coroutines.DEBUG_PROPERTY_VALUE_ON
 import libcore.Libcore
@@ -288,6 +290,10 @@ class NieFiggerHub : Application(),
                 )
             }
         }
+
+        internal fun profileSwitchIntent(context: Context) = Intent(context, SwitchActivity::class.java)
+
+        internal fun vpnPermissionIntent(context: Context) = Intent(context, VpnRequestActivity::class.java)
 
         fun startService() = ContextCompat.startForegroundService(
             application, Intent(application, HubConnection.serviceClass)
