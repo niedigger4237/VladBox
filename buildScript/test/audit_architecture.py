@@ -1953,10 +1953,12 @@ def verify_recovery_regression_registration():
     print("Recovery regression registration verified: four combined policy test classes")
 
 
-def verify_config_builder_entry(sources):
+def verify_config_builder_entry(sources, historical=None):
     """Freeze the entry generator until a reviewed scoped extraction replaces this guard."""
     path = SOURCE + "fmt/ConfigBuilder.kt"
     expected = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + path)
+    if historical is not None and not source_matches(historical, expected, path + " (pre-extraction namespace baseline)"):
+        raise SystemExit("ConfigBuilder historical input differs from extraction checkpoint")
     # 12.7c1: move only the original selector name allocation into its existing policy.
     begin = expected.index("    fun selectorName(")
     end = expected.index("    fun ProxyEntity.resolveChain(", begin)
