@@ -27,7 +27,7 @@ class HappKeysActivity : ThemedActivity() {
     private var pending: Pair<String, String>? = null
     private var busy by mutableStateOf(false)
     private var enabled by mutableStateOf(false)
-    private var count by mutableStateOf(0)
+    private var identifiers by mutableStateOf(emptyList<String>())
     private var message by mutableStateOf<Int?>(null)
 
     private val picker = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
@@ -64,14 +64,18 @@ class HappKeysActivity : ThemedActivity() {
                                     Checkbox(consent, { consent = it }, enabled = !busy)
                                     Text(stringResource(R.string.happ_local_import_warning))
                                 }
-                                Text(stringResource(R.string.happ_local_count, count))
+                                Text(stringResource(R.string.happ_local_count, identifiers.size))
+                                identifiers.forEach { id ->
+                                    TextButton(enabled = !busy, onClick = { slot = id; origin = "" }) { Text(id) }
+                                }
                                 Row {
                                     Switch(enabled, { value -> update { HappLocalKeys.setEnabled(value) } },
-                                        enabled = !busy && (enabled || (consent && count > 0)))
+                                        enabled = !busy && (enabled || (consent && identifiers.isNotEmpty())))
                                     Text(stringResource(R.string.happ_local_enabled))
                                 }
                                 OutlinedTextField(slot, { slot = it }, enabled = !busy,
-                                    label = { Text(stringResource(R.string.happ_local_slot)) }, singleLine = true)
+                                    label = { Text(stringResource(R.string.happ_local_slot)) },
+                                    placeholder = { Text("crypt / crypt2 / crypt5:…") }, singleLine = true)
                                 OutlinedTextField(origin, { origin = it }, enabled = !busy,
                                     label = { Text(stringResource(R.string.happ_local_origin)) }, singleLine = true)
                                 val validSlot = runCatching { HappAuthorizedKey.slot(slot) }.isSuccess
@@ -115,10 +119,10 @@ class HappKeysActivity : ThemedActivity() {
                     val success = try { action(); true }
                     catch (e: CancellationException) { throw e }
                     catch (_: Exception) { false }
-                    Triple(success, HappLocalKeys.enabled(), HappLocalKeys.count())
+                    Triple(success, HappLocalKeys.enabled(), HappLocalKeys.identifiers())
                 }
                 enabled = state.second
-                count = state.third
+                identifiers = state.third
                 message = if (!state.first) R.string.happ_local_failed else if (notify) R.string.happ_local_success else null
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { message = R.string.happ_local_failed }

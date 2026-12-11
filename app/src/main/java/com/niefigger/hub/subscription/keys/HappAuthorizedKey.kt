@@ -47,6 +47,7 @@ internal object HappAuthorizedKey {
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
+                require(count > 0)
                 require(output.size() + count <= MAX_KEY_BYTES)
                 output.write(buffer, 0, count)
             }

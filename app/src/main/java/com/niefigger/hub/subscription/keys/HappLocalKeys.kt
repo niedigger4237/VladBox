@@ -25,12 +25,22 @@ internal object HappLocalKeys {
     private val directory get() = File(app.noBackupFilesDir, "authorized-happ-v1")
     private val flag get() = File(directory, "enabled")
     private fun file(slot: String) = File(directory, HappAuthorizedKey.slot(slot).replace(':', '_') + ".key")
-    private fun keyFiles() = directory.listFiles().orEmpty().filter {
-        it.name.matches(Regex("crypt(?:[234])?\\.key|crypt5_[A-Za-z0-9_-]{8}\\.key"))
+    private val filePattern = Regex("crypt(?:[234])?\\.key|crypt5_[A-Za-z0-9_-]{8}\\.key")
+    private fun keyFiles() = directory.listFiles().orEmpty().mapNotNull {
+        val name = it.name.removeSuffix(".bak")
+        if (filePattern.matches(name)) File(directory, name) else null
+    }.distinctBy { it.name }
+    private fun residueFiles() = directory.listFiles().orEmpty().filter {
+        filePattern.matches(it.name.removeSuffix(".bak").removeSuffix(".new"))
     }
     private fun supported() = Build.VERSION.SDK_INT >= 23
 
-    @Synchronized fun count(): Int = if (supported()) keyFiles().size else 0
+    @Synchronized fun identifiers(): List<String> = if (supported()) keyFiles().map {
+        it.name.removeSuffix(".key").let { id ->
+            if (id.startsWith("crypt5_")) "crypt5:" + id.substring(7) else id
+        }
+    }.sorted() else emptyList()
+    @Synchronized fun count(): Int = identifiers().size
     @Synchronized fun enabled(): Boolean = supported() && flag.isFile
 
     @Synchronized fun setEnabled(value: Boolean) {
@@ -70,7 +80,8 @@ internal object HappLocalKeys {
         require(supported())
         val target = AtomicFile(file(slot))
         target.delete()
-        check(!target.baseFile.exists())
+        check(!target.baseFile.exists() && !File(target.baseFile.path + ".bak").exists() &&
+            !File(target.baseFile.path + ".new").exists())
         if (count() == 0) setEnabled(false)
     }
 
@@ -79,7 +90,8 @@ internal object HappLocalKeys {
         setEnabled(false)
         keyStore().deleteEntry(ALIAS)
         keyFiles().forEach { AtomicFile(it).delete() }
-        check(count() == 0)
+        residueFiles().forEach { check(!it.exists() || it.delete()) }
+        check(residueFiles().isEmpty())
     }
 
     @Synchronized fun resolve(link: String): HappSubscriptionLink.Result {

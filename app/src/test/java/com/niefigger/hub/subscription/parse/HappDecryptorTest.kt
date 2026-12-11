@@ -88,7 +88,12 @@ class HappDecryptorTest {
         val url = "https://example.org/sub?token=fixture"
         val adapters = listOf(HappLinkAdapter(keys))
         assertEquals(url, SubscriptionResolver.resolve("happ://add/$url", adapters))
-        assertEquals(url, SubscriptionResolver.resolve(legacy(url), adapters))
+        val wrapped = legacy(url)
+        assertEquals(url, SubscriptionResolver.resolve(wrapped, adapters))
+        val source = adapters.single().prepareImport(wrapped)
+        assertEquals(wrapped, source.storedLink)
+        assertTrue(source.experimental)
+        assertFalse(adapters.single().prepareImport("happ://add/$url").experimental)
         assertEquals(url, SubscriptionResolver.resolve(crypt5(url, false), adapters))
         assertEquals(url, SubscriptionResolver.resolve(crypt5(url, true), adapters))
         assertEquals(url, SubscriptionResolver.resolve(url, adapters))
