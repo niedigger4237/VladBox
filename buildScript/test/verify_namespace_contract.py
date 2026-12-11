@@ -432,7 +432,20 @@ def verify_persistent_storage_contract():
             "Persistent preference keys or database filenames changed")
     for name in ("backup_descriptor.xml", "backup_rules.xml", "global_preferences.xml"):
         path = "app/src/main/res/xml/" + name
-        require(normalize(read(path)) == normalize(git("show", BASELINE + ":" + path)),
+        expected = normalize(git("show", BASELINE + ":" + path))
+        if name == "global_preferences.xml":
+            # Nonpersistent language selector and display-only label arrays.
+            category = "    <PreferenceCategory app:title=\"@string/cat_general\">\n"
+            language = "        <com.niefigger.hub.ui.SimpleMenuPreference app:key=\"appLanguage\" app:title=\"@string/app_language\" app:persistent=\"false\" app:entries=\"@array/app_language_entries\" app:entryValues=\"@array/app_language_values\" app:defaultValue=\"\" app:useSimpleSummaryProvider=\"true\" />\n"
+            require(expected.count(category) == 1, "Historical preference category mismatch")
+            expected = expected.replace(category, category + language, 1)
+            for old, new, count in (
+                ('app:entries="@array/dns_network_select"', 'app:entries="@array/dns_network_labels"', 2),
+                ('app:entries="@array/log_level"', 'app:entries="@array/log_level_labels"', 1),
+            ):
+                require(expected.count(old) == count, "Historical display array mismatch: " + old)
+                expected = expected.replace(old, new, count)
+        require(normalize(read(path)) == expected,
                 "Preference/backup XML contract changed: " + name)
 
     # Compare exact historical schema paths (after mapping) and Git blob IDs.
