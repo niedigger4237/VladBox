@@ -33,6 +33,7 @@ COMMITS = (
     "ccf547b28a59050ef139cfedea96fc21e573ee41",  # Known-provider HWID defaults and explicit import notice
     "243090caff7e2d526972c0beff127340233baf44",  # Response-based HWID negotiation and removal of provider allowlist
     "dce4f829a9605bf3dde4ba9fa9bff49045259b94",  # Android local HWID storage path and redacted failure diagnostics
+    "a615a440334656aa4728a9db68a2cebb245e6cf5",  # Bounded subscription format and auto-selection topology diagnostics
 )
 
 
