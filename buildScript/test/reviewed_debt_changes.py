@@ -29,6 +29,7 @@ COMMITS = (
     "dc7b2c5c0abb193f7f69b7f0a147dfb7409e2294",  # Device dialog fix and redacted subscription diagnostics
     "e065e6c8cda4afa7f9ef8aa02bedaea16b819f30",  # Opt-in subscription HTTP options and scoped native headers
     "6f860d8d1891a14ef2fcc11186b0e07f3e336d09",  # Legacy subscription records and request-local redirect policy
+    "6c00b5d9de52b73a525ce58af10b8734decd8477",  # Stable installation pseudonyms and legacy identity migration
 )
 
 
