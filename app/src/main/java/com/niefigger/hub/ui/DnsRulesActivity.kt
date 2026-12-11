@@ -99,7 +99,7 @@ class DnsRulesActivity : ThemedActivity() {
                         .filter { it.isFile && it.length() > 0 && it.name.matches(Regex("geoip-[A-Za-z0-9._!-]+[.]srs")) }
                         .map { "geoip:" + it.name.removePrefix("geoip-").removeSuffix(".srs") } + "geoip:private").distinct().sorted()
                     val sources = routing.rules.filter { it.domains.isNotBlank() }
-                        .map { it.displayName() to it.domains }
+                        .map { it.displayName(this@DnsRulesActivity) to it.domains }
                     withContext(Dispatchers.Main) {
                         if (isFinishing || isDestroyed || !editorState.load(id, json, parsed)) return@withContext
                         bootstrapAvailable = useBootstrap; installedSrs = sets; routingSources = sources

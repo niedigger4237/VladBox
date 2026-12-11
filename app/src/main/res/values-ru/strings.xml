@@ -43,7 +43,12 @@
 <string name="append_http_proxy_sum">HTTP-прокси будет использоваться напрямую из (браузера / некоторых поддерживаемых приложений), без использования виртуального сетевого интерфейса (Android 10+)</string>
 <string name="apply">Применить</string>
 <string name="apps">Приложения</string>
-<string name="apps_message">%d приложений</string>
+    <plurals name="apps_message">
+        <item quantity="one">%d приложение</item>
+        <item quantity="few">%d приложения</item>
+        <item quantity="many">%d приложений</item>
+        <item quantity="other">%d приложения</item>
+    </plurals>
 <string name="auto">Авто</string>
 <string name="auto_connect">Автоматическое подключение</string>
 <string name="auto_connect_summary">Включить прокси при запуске/обновлении приложения, если он был запущен до этого</string>

@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg
 
+import androidx.core.content.ContextCompat
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -137,7 +138,7 @@ class ServiceNotification(
 
     private val builder = NotificationCompat.Builder(service as Context, channel)
         .setWhen(0)
-        .setTicker(service.getString(R.string.forward_success))
+        .setTicker(ContextCompat.getString(service, R.string.forward_success))
         .setContentTitle(title)
         .setOnlyAlertOnce(true)
         .setOngoing(true)
@@ -176,25 +177,26 @@ class ServiceNotification(
 
     private suspend fun updateActions() {
         service as Context
+        val localized = ContextCompat.getContextForLanguage(service)
         useBuilder {
             it.clearActions()
 
             val closeAction = NotificationCompat.Action.Builder(
-                0, service.getText(R.string.stop), PendingIntent.getBroadcast(
+                0, localized.getText(R.string.stop), PendingIntent.getBroadcast(
                     service, 0, Intent(Action.CLOSE).setPackage(service.packageName), flags
                 )
             ).setShowsUserInterface(false).build()
             it.addAction(closeAction)
 
             val switchAction = NotificationCompat.Action.Builder(
-                0, service.getString(R.string.action_switch), PendingIntent.getActivity(
+                0, localized.getString(R.string.action_switch), PendingIntent.getActivity(
                     service, 0, Intent(service, SwitchActivity::class.java), flags
                 )
             ).setShowsUserInterface(false).build()
             it.addAction(switchAction)
 
             val resetUpstreamAction = NotificationCompat.Action.Builder(
-                0, service.getString(R.string.reset_connections),
+                0, localized.getString(R.string.reset_connections),
                 PendingIntent.getBroadcast(
                     service, 0, Intent(Action.RESET_UPSTREAM_CONNECTIONS), flags
                 )

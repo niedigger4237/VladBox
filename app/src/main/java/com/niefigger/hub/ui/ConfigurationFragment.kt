@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import androidx.core.content.ContextCompat
 import com.niefigger.hub.ui.qr.QrFailure
 import com.niefigger.hub.ui.reorder.DragCommitQueue
 import com.niefigger.hub.ui.reorder.DragOrderPolicy
@@ -370,7 +371,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 ?.let { proxies.addAll(it) }
                         }
                         if (proxies.isEmpty()) onMainDispatcher {
-                            showImportMessage(app.getString(R.string.no_proxies_found_in_file))
+                            showImportMessage(ContextCompat.getString(app, R.string.no_proxies_found_in_file))
                         } else import(proxies, xrayProfiles, xrayChains)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -398,8 +399,9 @@ class ConfigurationFragment @JvmOverloads constructor(
         onMainDispatcher {
             DataStore.editingGroup = targetId
             val count = proxies.size + xrayChains.size
-            val added = app.resources.getQuantityString(R.plurals.added, count, count)
-            showImportMessage(if (xrayProfiles) "$added. ${app.getString(R.string.xray_import_profiles_only)}" else added)
+            val localized = ContextCompat.getContextForLanguage(app)
+            val added = localized.resources.getQuantityString(R.plurals.added, count, count)
+            showImportMessage(if (xrayProfiles) "$added. ${localized.getString(R.string.xray_import_profiles_only)}" else added)
         }
     }
 
@@ -436,7 +438,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                         val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
                         val proxies = RawUpdater.parseRaw(text, onXrayChains = { xrayChains.addAll(it) }) { xrayProfiles = true }
                         if (proxies.isNullOrEmpty()) onMainDispatcher {
-                            showImportMessage(app.getString(R.string.no_proxies_found_in_clipboard))
+                            showImportMessage(ContextCompat.getString(app, R.string.no_proxies_found_in_clipboard))
                         } else import(proxies, xrayProfiles, xrayChains)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e

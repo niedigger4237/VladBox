@@ -1,6 +1,7 @@
 package com.niefigger.hub.bg
 
 import com.niefigger.hub.R
+import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -81,7 +82,7 @@ internal fun BaseService.Data.dispatchServiceEvent(service: BaseService.Interfac
             resetCoreConnections()
             runOnMainDispatcher {
                 Util.collapseStatusBar(ctx)
-                Toast.makeText(ctx, R.string.reset_upstream_done, Toast.LENGTH_SHORT)
+                Toast.makeText(ctx, ContextCompat.getString(ctx, R.string.reset_upstream_done), Toast.LENGTH_SHORT)
                     .show()
             }
         }

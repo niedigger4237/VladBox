@@ -1,9 +1,9 @@
 package com.niefigger.hub.database
 
+import android.content.Context
 import android.os.Parcelable
 import androidx.room.*
 import com.niefigger.hub.R
-import com.niefigger.hub.util.android.app
 import kotlinx.parcelize.Parcelize
 
 @Entity(tableName = "rules")
@@ -27,42 +27,19 @@ data class RuleEntity(
     var packages: Set<String> = emptySet(),
 ) : Parcelable {
 
-    fun displayName(): String {
-        return name.takeIf { it.isNotBlank() } ?: "Rule $id"
+    fun displayName(): String = name.ifBlank { "Rule $id" }
+
+    fun displayName(context: Context): String {
+        return name.takeIf { it.isNotBlank() } ?: context.getString(R.string.routing_unnamed_rule, id)
     }
 
-    fun mkSummary(): String {
-        var summary = ""
-        val dnsTarget = com.niefigger.hub.fmt.RouteDnsChoice
-        val target = runCatching { dnsTarget.validatedTarget(config) }
-        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty())
-            summary += "DNS: ${dnsTarget.label(config)}\n"
-        if (runCatching { dnsTarget.clean(config) }.getOrDefault(config).isNotBlank()) summary += "[config]\n"
-        if (domains.isNotBlank()) summary += "$domains\n"
-        if (ip.isNotBlank()) summary += "$ip\n"
-        if (source.isNotBlank()) summary += "src ip: $source\n"
-        if (sourcePort.isNotBlank()) summary += "src port: $sourcePort\n"
-        if (port.isNotBlank()) summary += "dst port: $port\n"
-        if (network.isNotBlank()) summary += "network: $network\n"
-        if (protocol.isNotBlank()) summary += "protocol: $protocol\n"
-        if (packages.isNotEmpty()) summary += app.getString(
-            R.string.apps_message, packages.size
-        ) + "\n"
-        val lines = summary.trim().split("\n")
-        return if (lines.size > 3) {
-            lines.subList(0, 3).joinToString("\n", postfix = "\n...")
-        } else {
-            summary.trim()
-        }
-    }
-
-    fun displayOutbound(): String {
+    fun displayOutbound(context: Context): String {
         return when (outbound) {
-            0L -> app.getString(R.string.route_proxy)
-            -1L -> app.getString(R.string.route_bypass)
-            -2L -> app.getString(R.string.route_block)
+            0L -> context.getString(R.string.route_proxy)
+            -1L -> context.getString(R.string.route_bypass)
+            -2L -> context.getString(R.string.route_block)
             else -> ProfileManager.getProfile(outbound)?.displayName()
-                ?: app.getString(R.string.error_title)
+                ?: context.getString(R.string.error_title)
         }
     }
 

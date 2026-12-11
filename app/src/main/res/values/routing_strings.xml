@@ -136,4 +136,7 @@
     <string name="routing_legacy_srs">Choose installed SRS</string>
     <string name="routing_legacy_srs_note">Select GeoSite and GeoIP rule sets</string>
     <string name="routing_legacy_destination_ip">Destination IP</string>
+    <string name="routing_summary_dns">DNS: %1$s</string>
+    <string name="routing_summary_field">%1$s: %2$s</string>
+    <string name="routing_unnamed_rule">Rule %1$d</string>
 </resources>

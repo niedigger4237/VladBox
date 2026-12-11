@@ -136,4 +136,7 @@
     <string name="routing_legacy_srs">Выбрать установленные наборы SRS</string>
     <string name="routing_legacy_srs_note">Выберите наборы правил Geosite и GeoIP</string>
     <string name="routing_legacy_destination_ip">IP назначения</string>
+    <string name="routing_summary_dns">DNS: %1$s</string>
+    <string name="routing_summary_field">%1$s: %2$s</string>
+    <string name="routing_unnamed_rule">Правило %1$d</string>
 </resources>

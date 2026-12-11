@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import androidx.core.content.ContextCompat
 import androidx.room.*
 import com.esotericsoftware.kryo.io.ByteBufferInput
 import com.esotericsoftware.kryo.io.ByteBufferOutput
@@ -94,7 +95,7 @@ data class ProxyGroup(
     }
 
     fun displayName(): String {
-        return name.takeIf { !it.isNullOrBlank() } ?: app.getString(R.string.group_default)
+        return name.takeIf { !it.isNullOrBlank() } ?: ContextCompat.getString(app, R.string.group_default)
     }
 
     @androidx.room.Dao

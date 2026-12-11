@@ -3,6 +3,7 @@ package com.niefigger.hub.ui.compose
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.stringArrayResource
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -166,7 +167,11 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                         ProfileText(stringResource(R.string.editor_ml_dsa_65_verification_key_optional), "realityMldsa65Verify", read("realityMldsa65Verify"), ::write)
                         if (!isValidRealityMldsa65(read("realityMldsa65Verify"))) Text(stringResource(R.string.editor_invalid_ml_dsa_65_public_key), color = MaterialTheme.colorScheme.error)
                         Text("X25519MLKEM768")
-                        ProfileChoices(listOf("auto" to stringResource(R.string.tun_address_automatic), "enabled" to stringResource(R.string.sc_ui_enabled), "disabled" to stringResource(R.string.sc_ui_disabled)), read("realityHybridMode").ifBlank { "auto" }) { write("realityHybridMode", it) }
+                        val hybridOptions = stringArrayResource(R.array.reality_hybrid_values)
+                            .zip(stringArrayResource(R.array.reality_hybrid_entries))
+                        ProfileChoices(hybridOptions, read("realityHybridMode").ifBlank { "auto" }) {
+                            write("realityHybridMode", it)
+                        }
                         Text(stringResource(R.string.editor_automatic_follows_the_tls_fingerprint_enabled_requires_a_hybrid_key_share_in_clienthello_disabled_removes_the_hybrid_group), style = MaterialTheme.typography.bodySmall)
                     }
                 }

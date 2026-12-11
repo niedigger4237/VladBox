@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui
 
+import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.google.android.material.color.MaterialColors
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
+import androidx.annotation.StringRes
 import androidx.appcompat.widget.Toolbar
 import androidx.core.view.ViewCompat
 import androidx.recyclerview.widget.ItemTouchHelper
@@ -35,6 +37,8 @@ import com.niefigger.hub.data.route.RuleOrderPolicy
 import com.niefigger.hub.data.route.RoutingRulePersistence
 import com.niefigger.hub.databinding.LayoutEmptyRouteBinding
 import com.niefigger.hub.databinding.LayoutRouteItemBinding
+import com.niefigger.hub.fmt.RouteDnsChoice
+import com.niefigger.hub.ui.dns.dnsTargetLabel
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
@@ -523,8 +527,9 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
                 val boundProfile = loadedProfileId
                 host.setContent {
                     com.niefigger.hub.ui.compose.HubTheme {
-                        com.niefigger.hub.ui.compose.RuleTile(ruleEntity.displayName(), ruleEntity.mkSummary().toString(),
-                            ruleEntity.displayOutbound().toString(), ruleEntity.enabled,
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        com.niefigger.hub.ui.compose.RuleTile(ruleEntity.displayName(context), context.routeRuleSummary(ruleEntity),
+                            ruleEntity.displayOutbound(context), ruleEntity.enabled,
                             toggle = { checked ->
                                 editBound(boundProfile) {
                                     RoutingRulePersistence.setEnabledWithinFence(ruleEntity, checked)
@@ -540,4 +545,31 @@ class RouteFragment : ToolbarFragment(R.layout.layout_route), Toolbar.OnMenuItem
             }
         }
     }
+}
+
+private fun Context.routeRuleSummary(rule: RuleEntity): String = with(rule) {
+    val summary = buildString {
+        fun field(@StringRes label: Int, value: String) {
+            if (value.isNotBlank()) appendLine(getString(R.string.routing_summary_field, getString(label), value))
+        }
+
+        val target = runCatching { RouteDnsChoice.validatedTarget(config) }
+        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty()) {
+            val label = target.getOrNull()?.let { dnsTargetLabel(it) } ?: getString(R.string.routing_dns_target_invalid)
+            appendLine(getString(R.string.routing_summary_dns, label))
+        }
+        if (runCatching { RouteDnsChoice.clean(config) }.getOrDefault(config).isNotBlank()) {
+            appendLine(getString(R.string.editor_custom_configuration))
+        }
+        if (domains.isNotBlank()) appendLine(domains)
+        if (ip.isNotBlank()) appendLine(ip)
+        field(R.string.editor_source_ip_addresses, source)
+        field(R.string.editor_source_ports, sourcePort)
+        field(R.string.editor_destination_ports, port)
+        field(R.string.editor_transport_protocol, network)
+        field(R.string.editor_protocol, protocol)
+        if (packages.isNotEmpty()) appendLine(resources.getQuantityString(R.plurals.apps_message, packages.size, packages.size))
+    }.trim()
+    val lines = summary.lineSequence().take(4).toList()
+    if (lines.size > 3) lines.take(3).joinToString("\n", postfix = "\n...") else summary
 }
