@@ -581,6 +581,11 @@ def apply_reviewed_ui_changes(expected, relative):
         return replay_reviewed_commit(expected, SOURCE + relative, "1e9f7cb57526c1ed6895f6a4a67edf307438b764")
     if relative == "ui/DashboardFragment.kt":
         return replay_dashboard_localization(expected, relative)
+    if relative in ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt"):
+        for commit in ("764f414735971d2a597c4e6d3bf0047c1fa5b241",
+                       "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+            expected = replay_reviewed_commit(expected, SOURCE + relative, commit)
+        return expected
     changes = {
         "ui/MainActivity.kt": (
             (".setTitle(\"Preview Build\")", ".setTitle(getString(R.string.preview_build_title))"),
