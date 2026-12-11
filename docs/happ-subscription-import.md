@@ -4,7 +4,7 @@ Scope of the first patch: plain happ://add/ HTTP(S) subscription URLs, including
 
 HTTP subscription responses consisting entirely of VLESS profiles with 0.0.0.0:1 are rejected before metadata and database mutation. Other endpoints and mixed responses are not filtered. No automatic User-Agent change, new external request, key material, or dependency.
 
-Encrypted crypt through crypt5/crypto links are recognized and rejected with a localized message; no decryptor is implemented. The referenced third-party repository has no declared license and embeds extracted private keys. Obtain a regular subscription URL from the provider or an authorized, licensed integration.
+In the first patch, encrypted crypt through crypt5/crypto links were recognized and rejected with a localized message. See the authorized-key decoder below for the subsequent implementation. The referenced third-party repository has no declared license and embeds extracted private keys. Obtain a regular subscription URL from the provider or an authorized, licensed integration.
 
 Tests: synthetic plain/encoded URLs, invalid schemes and encrypted variants, raw-import dispatch, exact sentinel vs mixed and ordinary profiles. Historical audit normalizes only the reviewed commit's exact modified sources, preserving old contracts. Existing and new JVM tests and a Preview on a device are still required. Static CI alone does not compile Kotlin or verify device behavior.
 

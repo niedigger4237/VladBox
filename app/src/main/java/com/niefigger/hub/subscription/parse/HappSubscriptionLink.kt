@@ -20,6 +20,8 @@ internal object HappSubscriptionLink {
         val rest = text.substring(7)
         val action = rest.substringBefore('/')
         if (action.matches(Regex("crypt(?:[2-5]|o)?", RegexOption.IGNORE_CASE))) {
+            // Preserve the existing unsupported-format diagnosis when no key source is configured.
+            if (keys === HappKeyProvider.None) return Result.Encrypted
             return when (val decrypted = HappDecryptor.decrypt(text, keys)) {
                 is HappDecryptor.Result.Plaintext -> validateUrl(decrypted.value)
                 HappDecryptor.Result.Invalid -> Result.Invalid
