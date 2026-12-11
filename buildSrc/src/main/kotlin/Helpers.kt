@@ -143,11 +143,16 @@ fun Project.setupAppCommon() {
 fun Project.setupApp() {
     val pkgName = requireMetadata().getProperty("PACKAGE_NAME")
     val verName = requireMetadata().getProperty("VERSION_NAME")
-    val verCode = (requireMetadata().getProperty("VERSION_CODE").toInt()) * 5
+    val verCode = providers.gradleProperty("appVersionCode").orNull
+        ?: requireMetadata().getProperty("VERSION_CODE")
+    val versionCodeValue = verCode.toIntOrNull()
+    require(versionCodeValue != null && versionCodeValue in 1..2_100_000_000) {
+        "Invalid Android versionCode: $verCode"
+    }
     android.apply {
         defaultConfig {
             applicationId = pkgName
-            versionCode = verCode
+            versionCode = versionCodeValue
             versionName = verName
             buildConfigField("String", "PRE_VERSION_NAME", "\"\"")
         }
@@ -191,9 +196,6 @@ fun Project.setupApp() {
             create("play")
             create("preview") {
                 val previewMetadata = requireMetadata()
-                // The signed Preview can replace the stable app with its data intact.
-                versionCode = providers.gradleProperty("appVersionCode").orNull?.toInt()
-                    ?: previewMetadata.getProperty("PRE_VERSION_CODE").toInt()
                 buildConfigField(
                     "String",
                     "PRE_VERSION_NAME",
