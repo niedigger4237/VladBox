@@ -6,7 +6,7 @@ import org.junit.Test
 class SubscriptionRequestOptionsTest {
     private fun options(url: String, enabled: Boolean = true, insecure: Boolean = false) =
         SubscriptionRequestOptions.build(url, "Accept: application/json", enabled, enabled, insecure,
-            { "fixture-android-id" }, { "16" }, { "Fixture model" })
+            { scope -> SubscriptionDeviceIdentity.pseudonym("fixture-installation", scope) }, { "16" }, { "Fixture model" })
 
     @Test fun optInAndOriginScopedIdentity() {
         val a = options("https://example.org/sub")
@@ -16,7 +16,7 @@ class SubscriptionRequestOptionsTest {
         assertNotNull(a["X-HWID"])
         assertEquals(a["X-HWID"], options("https://EXAMPLE.org:443/other")["X-HWID"])
         assertNotEquals(a["X-HWID"], options("https://elsewhere.org/sub")["X-HWID"])
-        assertFalse(a.values.contains("fixture-android-id"))
+        assertFalse(a.values.contains("fixture-installation"))
         assertEquals(setOf("Accept"), options("https://example.org/sub", false).keys)
     }
 

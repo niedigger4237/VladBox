@@ -23,6 +23,7 @@ internal object SubscriptionRefreshAdmission {
             settings.customUserAgent == subscription.customUserAgent &&
             settings.requestHeaders == subscription.requestHeaders &&
             settings.sendDeviceId == subscription.sendDeviceId &&
+            settings.legacyDeviceId == subscription.legacyDeviceId &&
             settings.sendDeviceInfo == subscription.sendDeviceInfo &&
             settings.updateWhenConnectedOnly == subscription.updateWhenConnectedOnly &&
             (byUser || (settings.autoUpdate == true &&

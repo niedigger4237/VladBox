@@ -780,7 +780,7 @@
     <string name="subscription_headers_hint">Accept or Accept-Language, one header per line. No tokens or credentials.</string>
     <string name="subscription_headers_invalid">Invalid HTTP headers. Only Accept and Accept-Language are supported.</string>
     <string name="subscription_send_device_id">Send device identifier (HWID)</string>
-    <string name="subscription_send_device_id_summary">Optional app-specific identifier scoped to the provider origin. Only with verified HTTPS. May register a device with the provider.</string>
+    <string name="subscription_send_device_id_summary">Optional stable installation pseudonym scoped to the provider origin. Only with verified HTTPS. Previously registered identifiers are retained when possible.</string>
     <string name="subscription_send_device_info">Send device information</string>
     <string name="subscription_send_device_info_summary">Send Android version and device model only with verified HTTPS.</string>
 </resources>

@@ -21,6 +21,8 @@ public class SubscriptionBean extends Serializable {
     public String customUserAgent;
     public String requestHeaders;
     public Boolean sendDeviceId;
+    // True only for pre-pseudonym records whose HWID may already be registered.
+    public Boolean legacyDeviceId;
     public Boolean sendDeviceInfo;
     public Boolean autoUpdate;
     public Integer autoUpdateDelay;
@@ -48,8 +50,9 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
         boolean extended = (requestHeaders != null && !requestHeaders.isEmpty())
-                || Boolean.TRUE.equals(sendDeviceId) || Boolean.TRUE.equals(sendDeviceInfo);
-        output.writeInt(extended ? 2 : 1);
+                || Boolean.TRUE.equals(sendDeviceId) || Boolean.TRUE.equals(sendDeviceInfo)
+                || Boolean.TRUE.equals(legacyDeviceId);
+        output.writeInt(extended ? 3 : 1);
 
         output.writeInt(type);
 
@@ -68,6 +71,7 @@ public class SubscriptionBean extends Serializable {
             output.writeString(requestHeaders);
             output.writeBoolean(Boolean.TRUE.equals(sendDeviceId));
             output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
+            output.writeBoolean(Boolean.TRUE.equals(legacyDeviceId));
         }
     }
 
@@ -87,7 +91,7 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void deserializeFromBuffer(ByteBufferInput input) {
         int version = input.readInt();
-        if (version < 0 || version > 2) throw new IllegalArgumentException("Unsupported subscription version");
+        if (version < 0 || version > 3) throw new IllegalArgumentException("Unsupported subscription version");
 
         type = input.readInt();
         link = input.readString();
@@ -103,10 +107,12 @@ public class SubscriptionBean extends Serializable {
             requestHeaders = input.readString();
             sendDeviceId = input.readBoolean();
             sendDeviceInfo = input.readBoolean();
+            legacyDeviceId = version == 2 ? sendDeviceId : input.readBoolean();
         } else {
             requestHeaders = "";
             sendDeviceId = false;
             sendDeviceInfo = false;
+            legacyDeviceId = false;
         }
     }
 
@@ -133,6 +139,7 @@ public class SubscriptionBean extends Serializable {
         if (customUserAgent == null) customUserAgent = "";
         if (requestHeaders == null) requestHeaders = "";
         if (sendDeviceId == null) sendDeviceId = false;
+        if (legacyDeviceId == null) legacyDeviceId = false;
         if (sendDeviceInfo == null) sendDeviceInfo = false;
         if (autoUpdate == null) autoUpdate = false;
         if (autoUpdateDelay == null) autoUpdateDelay = 1440;

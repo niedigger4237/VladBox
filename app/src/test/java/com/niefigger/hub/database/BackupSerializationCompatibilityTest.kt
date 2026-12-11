@@ -56,6 +56,7 @@ class BackupSerializationCompatibilityTest {
         assertEquals("Accept: application/json", saved.requestHeaders)
         assertTrue(saved.sendDeviceId)
         assertTrue(saved.sendDeviceInfo)
+        assertFalse(saved.legacyDeviceId)
         assertEquals(true, saved.autoUpdate)
         assertEquals(37, saved.autoUpdateDelay.toInt())
         assertEquals(12345, saved.lastUpdated.toInt())
@@ -82,6 +83,22 @@ class BackupSerializationCompatibilityTest {
         assertEquals("", group.subscription!!.requestHeaders)
         assertFalse(group.subscription!!.sendDeviceId)
         assertFalse(group.subscription!!.sendDeviceInfo)
+    }
+
+    @Test fun versionTwoMarksPreviouslyEnabledIdentityForMigration() {
+        fun old(enabled: Boolean) = binary {
+            it.writeInt(2); it.writeInt(0); it.writeString("https://example.org/sub")
+            it.writeBoolean(false); it.writeBoolean(false); it.writeBoolean(false)
+            it.writeString(""); it.writeBoolean(false); it.writeInt(1440)
+            it.writeInt(123); it.writeString(null); it.writeString("")
+            it.writeBoolean(enabled); it.writeBoolean(false)
+        }
+        val previous = KryoConverters.subscriptionDeserialize(old(true))
+        assertTrue(previous.legacyDeviceId)
+        assertTrue(previous.sendDeviceId)
+        val saved = KryoConverters.subscriptionDeserialize(KryoConverters.serialize(previous))
+        assertTrue(saved.legacyDeviceId)
+        assertFalse(KryoConverters.subscriptionDeserialize(old(false)).legacyDeviceId)
     }
 
     @Test fun legacyGroupVersionZeroDefaultsOnlyNewRoutingFields() {

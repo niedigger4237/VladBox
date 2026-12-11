@@ -11,8 +11,6 @@ import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.util.logging.Logs
 import android.os.SystemClock
 import android.os.Build
-import android.provider.Settings
-import com.niefigger.hub.util.android.app
 import com.niefigger.hub.database.SubscriptionBean
 
 /** Keep response credentials out of generated toString implementations. */
@@ -28,7 +26,7 @@ internal object SubscriptionHttpClient {
     fun effectiveUserAgent(custom: String): String =
         custom.takeIf { it.isNotBlank() } ?: USER_AGENT
 
-    @SuppressLint("Recycle", "HardwareIds")
+    @SuppressLint("Recycle")
     fun fetch(link: String, subscription: SubscriptionBean): SubscriptionHttpResponse {
         val customUserAgent = subscription.customUserAgent.orEmpty()
         val start = SystemClock.elapsedRealtime()
@@ -38,7 +36,7 @@ internal object SubscriptionHttpClient {
         val headers = SubscriptionRequestOptions.build(
             link, subscription.requestHeaders.orEmpty(), subscription.sendDeviceId == true,
             subscription.sendDeviceInfo == true, insecure,
-            androidId = { Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID) },
+            deviceId = { scope -> SubscriptionDeviceIds.get(scope, subscription) },
             osVersion = { Build.VERSION.RELEASE.orEmpty() }, model = { Build.MODEL.orEmpty() })
         Logs.d("Subscription request options: additionalHeaders=${headers.size} deviceId=${headers.containsKey("X-HWID")} deviceInfo=${headers.containsKey("X-Device-OS")}")
         val response = Libcore.newHttpClient().apply {
