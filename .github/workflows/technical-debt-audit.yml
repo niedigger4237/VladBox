@@ -18,6 +18,8 @@ jobs:
     if: github.ref == 'refs/heads/audit/technical-debt'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      HUB_AUDIT_DIFF: '1'
     steps:
       - uses: actions/checkout@v5
         with:

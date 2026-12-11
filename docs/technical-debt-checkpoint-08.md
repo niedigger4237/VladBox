@@ -1,0 +1,3 @@
+# Technical debt checkpoint 08
+
+CI #2: 94/106 passed, 12 failures; namespace persistent storage/XML now passes, next failure AbstractBean. All other supplemental checks continue to pass. Exact reviewed label changes in GroupEditor and ProfileSettingsActivity incorporated; AbstractBean retains original fields, serialization and default behavior, with two helper import relocations. Utils caller check now uses the same reviewed transformations. Added opt-in bounded source diffs for failing comparisons and historical anchor mismatches, without changing equality or failure status. Coroutine inventory and parent layout remain unresolved. No application source changed. CI rerun required.

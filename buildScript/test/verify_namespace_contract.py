@@ -5,6 +5,7 @@ import pathlib
 import re
 import subprocess
 import xml.etree.ElementTree as ET
+from architecture_check_runner import source_matches
 from audit_parent_layout import apply_parent_moves, current_path
 from rename_application import rename_application
 from protocol_layout_rebrand import MOVES, PROTOCOLS, ACTIVITIES, relocate_protocol_formats
@@ -481,7 +482,16 @@ def verify_serialization_contract():
             actual = read(destination)
             expected_source = normalize_persistent_storage_source(previous)
             expected_source = apply_reviewed_entity_changes(expected_source, relative)
-            require(actual == expected_source, "Serialization source changed: " + destination)
+            if relative == "fmt/AbstractBean.java":
+                for old_import, new_import in (
+                    ("import com.niefigger.hub.ktx.NetsKt;", "import com.niefigger.hub.util.network.NetsKt;"),
+                    ("import com.niefigger.hub.utils.JavaUtil;", "import com.niefigger.hub.util.JavaUtil;"),
+                ):
+                    require(expected_source.count(old_import) == 1,
+                            "Historical AbstractBean import anchor mismatch: " + old_import)
+                    expected_source = expected_source.replace(old_import, new_import, 1)
+            require(source_matches(actual, expected_source, destination),
+                    "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")

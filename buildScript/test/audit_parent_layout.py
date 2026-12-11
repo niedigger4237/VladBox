@@ -3,6 +3,7 @@
 from hashlib import sha256
 import re
 import subprocess
+from architecture_check_runner import source_matches
 
 from audit_package_structure import PREFIX, ROOT
 
@@ -555,7 +556,7 @@ def verify_generator_ui_layout():
         expected = apply_generator_state_layout(expected, destination)
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or not source_matches((ROOT / destination).read_text(encoding="utf-8"), expected, destination):
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired generator UI path remains: " + path)

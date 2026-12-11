@@ -5,7 +5,7 @@ import pathlib
 import re
 import subprocess
 
-from architecture_check_runner import ArchitectureCheckRunner
+from architecture_check_runner import ArchitectureCheckRunner, source_matches
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract, apply_reviewed_group_locale
@@ -563,6 +563,15 @@ def apply_reviewed_localized_messages(expected, relative):
     return expected
 
 
+def diagnose_reviewed_anchor(original, relative):
+    """Compare the reconstructed input against pre-localization only for diagnostics."""
+    path = SOURCE + relative
+    if relative.endswith("Test.kt"):
+        path = path.replace("/main/", "/test/", 1)
+    baseline = git("show", "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015:" + path)
+    source_matches(original, baseline, path + " (historical input versus pre-localization)")
+
+
 def apply_reviewed_ui_changes(expected, relative):
     """Exact contextual hunks from reviewed localization and Custom Tabs fixes."""
     changes = {
@@ -619,8 +628,10 @@ def apply_reviewed_ui_changes(expected, relative):
             ("  package com.niefigger.hub.ui.navigation\n\nimport android.content.Context\nimport android.net.Uri\nimport androidx.browser.customtabs.CustomTabColorSchemeParams\nimport androidx.browser.customtabs.CustomTabsIntent\nimport com.niefigger.hub.R\nimport com.niefigger.hub.util.display.getColorAttr\n\nfun Context.launchCustomTab(link: String) {\n    CustomTabsIntent.Builder().apply {\n        setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)\n        setColorSchemeParams(\n            CustomTabsIntent.COLOR_SCHEME_LIGHT,\n            CustomTabColorSchemeParams.Builder().apply {\n                setToolbarColor(getColorAttr(R.attr.colorPrimary))\n            }.build()\n        )\n        setColorSchemeParams(\n            CustomTabsIntent.COLOR_SCHEME_DARK,\n            CustomTabColorSchemeParams.Builder().apply {\n                setToolbarColor(getColorAttr(R.attr.colorPrimary))\n            }.build()\n        )\n    }.build().apply {\n        if (intent.resolveActivity(packageManager) != null) {\n            launchUrl(this@launchCustomTab, Uri.parse(link))\n        }\n    }\n}", "package com.niefigger.hub.ui.navigation\n\nimport android.content.Context\nimport android.content.res.Configuration\nimport android.net.Uri\nimport androidx.browser.customtabs.CustomTabColorSchemeParams\nimport androidx.browser.customtabs.CustomTabsIntent\nimport androidx.core.content.ContextCompat\nimport com.google.android.material.color.MaterialColors\nimport com.niefigger.hub.R\n\nfun Context.launchCustomTab(link: String) {\n    // Match the activity's effective theme, including an explicit AppCompat\n    // night-mode override, instead of the system-wide browser theme.\n    val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==\n        Configuration.UI_MODE_NIGHT_YES\n    // Primary is an accent (often light in a dark Material You palette).\n    // Use the themed surface, as on the app's own top bars.\n    val surface = MaterialColors.getColor(\n        this,\n        com.google.android.material.R.attr.colorSurface,\n        ContextCompat.getColor(this, R.color.niefiger_surface)\n    )\n    val scheme = if (dark) CustomTabsIntent.COLOR_SCHEME_DARK\n        else CustomTabsIntent.COLOR_SCHEME_LIGHT\n    val params = CustomTabColorSchemeParams.Builder()\n        .setToolbarColor(surface)\n        .build()\n\n    CustomTabsIntent.Builder()\n        .setColorScheme(scheme)\n        .setDefaultColorSchemeParams(params)\n        .setColorSchemeParams(scheme, params)\n        .build().apply {\n            if (intent.resolveActivity(packageManager) != null) {\n                launchUrl(this@launchCustomTab, Uri.parse(link))\n            }\n        }\n}\n"),
         ),
     }
+    original = expected
     for old, new in changes.get(relative, ()):
         if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
             raise SystemExit("Historical UI change anchor mismatch: " + relative)
         expected = expected.replace(old, new, 1)
     expected = apply_reviewed_dashboard_srs_changes(expected, relative)
@@ -698,8 +709,10 @@ def apply_reviewed_dashboard_srs_changes(expected, relative):
             ("\n}", "\n}\n"),
         ),
     }
+    original = expected
     for old, new in changes.get(relative, ()):
         if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
             raise SystemExit("Historical Dashboard/SRS anchor mismatch: " + relative)
         expected = expected.replace(old, new, 1)
     return expected
@@ -708,6 +721,15 @@ def apply_reviewed_dashboard_srs_changes(expected, relative):
 def apply_reviewed_additional_ui_changes(expected, relative):
     """Exact source changes reviewed in the second technical debt pass."""
     changes = {
+        "ui/compose/GroupEditor.kt": (
+            ("if (link.contains(\"\\n\")) \"Unexpected new line\"", "if (link.contains(\"\\n\")) stringResource(R.string.profile_unexpected_new_line)"),
+            ("}.getOrElse { it.localizedMessage ?: \"Invalid URL\" }", "}.getOrElse { stringResource(R.string.profile_invalid_url) }"),
+        ),
+        "ui/profile/ProfileSettingsActivity.kt": (
+            ("Toast.makeText(this, \"Editor session lost. Reopen the profile.\", Toast.LENGTH_LONG).show()", "Toast.makeText(this, getString(R.string.profile_editor_session_lost), Toast.LENGTH_LONG).show()"),
+            (".setMessage(e.message ?: \"Unable to delete\")", ".setMessage(e.message ?: getString(R.string.profile_delete_failed))"),
+            ("\"Error on createPreferences, please try again.\",", "getString(R.string.profile_preferences_load_failed),"),
+        ),
         "ui/DashboardFragment.kt": (
             ("package com.niefigger.hub.ui\n\nimport com.niefigger.hub.service.traffic.DashboardTrafficHistory\nimport com.niefigger.hub.service.traffic.DashboardTrafficSample", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.ui.compose.serviceModeTitle\nimport com.niefigger.hub.service.traffic.DashboardTrafficHistory\nimport com.niefigger.hub.service.traffic.DashboardTrafficSample"),
             ("                                                style = MaterialTheme.typography.titleMedium\n                                            )\n                                            Text(ui.mode + \" · NF Core\", style = MaterialTheme.typography.bodySmall)\n                                        }\n                                    }", "                                                style = MaterialTheme.typography.titleMedium\n                                            )\n                                            Text(serviceModeTitle(ui.mode) + \" · NF Core\", style = MaterialTheme.typography.bodySmall)\n                                        }\n                                    }"),
@@ -773,8 +795,10 @@ def apply_reviewed_additional_ui_changes(expected, relative):
             ("    }\n}\n", "    }\n}\n\nprivate fun Context.routeRuleSummary(rule: RuleEntity): String = with(rule) {\n    val summary = buildString {\n        fun field(@StringRes label: Int, value: String) {\n            if (value.isNotBlank()) appendLine(getString(R.string.routing_summary_field, getString(label), value))\n        }\n\n        val target = runCatching { RouteDnsChoice.validatedTarget(config) }\n        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty()) {\n            val label = target.getOrNull()?.let { dnsTargetLabel(it) } ?: getString(R.string.routing_dns_target_invalid)\n            appendLine(getString(R.string.routing_summary_dns, label))\n        }\n        if (runCatching { RouteDnsChoice.clean(config) }.getOrDefault(config).isNotBlank()) {\n            appendLine(getString(R.string.editor_custom_configuration))\n        }\n        if (domains.isNotBlank()) appendLine(domains)\n        if (ip.isNotBlank()) appendLine(ip)\n        field(R.string.editor_source_ip_addresses, source)\n        field(R.string.editor_source_ports, sourcePort)\n        field(R.string.editor_destination_ports, port)\n        field(R.string.editor_transport_protocol, network)\n        field(R.string.editor_protocol, protocol)\n        if (packages.isNotEmpty()) appendLine(resources.getQuantityString(R.plurals.apps_message, packages.size, packages.size))\n    }.trim()\n    val lines = summary.lineSequence().take(4).toList()\n    if (lines.size > 3) lines.take(3).joinToString(\"\\n\", postfix = \"\\n...\") else summary\n}\n"),
         ),
     }
+    original = expected
     for old, new in changes.get(relative, ()):
         if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
             raise SystemExit("Historical additional UI anchor mismatch: " + relative)
         expected = expected.replace(old, new, 1)
     return expected
@@ -3979,7 +4003,7 @@ def verify_dashboard_policy_layout():
         if old.endswith("/ChainStatisticsPollingPolicyTest.kt"):
             expected = expected.replace("import com.niefigger.hub.ui.ChainStatisticsPollingPolicy.Outcome", "import com.niefigger.hub.ui.dashboard.ChainStatisticsPollingPolicy.Outcome", 1)
         expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
-        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+        if not (ROOT / new).is_file() or not source_matches((ROOT / new).read_text(encoding="utf-8"), expected, new):
             raise SystemExit("Dashboard policy relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Dashboard policy trigger differs: " + new)
@@ -4028,7 +4052,7 @@ def verify_dashboard_presentation_layout():
             raise SystemExit("Old Dashboard presentation path still exists: " + old)
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
         expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
-        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+        if not (ROOT / new).is_file() or not source_matches((ROOT / new).read_text(encoding="utf-8"), expected, new):
             raise SystemExit("Dashboard presentation relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Dashboard presentation trigger differs: " + new)
@@ -4342,7 +4366,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_format_profile_caller(expected, relative)
         expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         expected = apply_reviewed_ui_changes(expected, relative)
-        if sources.get(path) != expected:
+        if not source_matches(sources.get(path), expected, path):
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
@@ -4789,7 +4813,7 @@ def verify_logging_wildcard_callers_d4(sources):
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         expected = apply_reviewed_ui_changes(expected, relative)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
             raise SystemExit("Wildcard d4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d4 verified: seven direct imports with original wildcard and bodies retained")
 
@@ -5028,7 +5052,7 @@ def verify_network_explicit_d2(sources):
         expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), path.removeprefix(SOURCE))
-        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path) or "- " + path not in workflow:
             raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
     unexpected = []
@@ -5306,7 +5330,7 @@ def verify_format_defaults_layout(sources):
         expected = apply_reviewed_ui_changes(expected, path.removeprefix(SOURCE))
         if relative == "database/ProxyGroup.kt":
             expected = apply_reviewed_group_locale(expected)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
             raise SystemExit("Default-values caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
         raise SystemExit("Missing default-values owner regression trigger")
@@ -5794,7 +5818,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_format_profile_caller(expected, relative)
         expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         expected = apply_reviewed_ui_changes(expected, relative)
-        if sources.get(path) != expected:
+        if not source_matches(sources.get(path), expected, path):
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI coroutine regression trigger: " + path)
@@ -5986,7 +6010,7 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_network_explicit_d2(expected, relative)
             expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
             expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
-            if sources.get(path) != expected:
+            if not source_matches(sources.get(path), expected, path):
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
             if "- " + path not in workflow:

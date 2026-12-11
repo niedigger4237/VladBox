@@ -1,5 +1,7 @@
 """Run architecture checks without weakening their failure conditions."""
 import traceback
+import difflib
+import os
 
 
 class ArchitectureCheckRunner:
@@ -34,3 +36,25 @@ class ArchitectureCheckRunner:
         print(f"TOTAL {len(self.results)} PASS {len(self.results) - len(failed)} FAIL/ERROR {len(failed)}")
         if failed:
             raise SystemExit(1)
+
+def source_matches(actual, expected, path):
+    """Equality is unchanged; opt-in diagnostics make exact fences actionable."""
+    if actual == expected:
+        return True
+    if os.environ.get("HUB_AUDIT_DIFF") == "1":
+        print("SOURCE_DIFF", path)
+        if actual is None or expected is None:
+            print("Missing source or expected content")
+        else:
+            lines = difflib.unified_diff(expected.splitlines(keepends=True),
+                                         actual.splitlines(keepends=True),
+                                         fromfile="expected", tofile="actual", n=3)
+            for index, line in enumerate(lines):
+                if index >= 120:
+                    print("... diff truncated after 120 lines ...")
+                    break
+                print(line.rstrip("\n"))
+            if actual.splitlines() == expected.splitlines():
+                print("Line ending or final newline differs")
+        print("END_SOURCE_DIFF", path)
+    return False
