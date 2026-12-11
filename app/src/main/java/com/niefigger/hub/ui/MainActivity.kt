@@ -260,15 +260,15 @@ class MainActivity : ThemedActivity(),
             if (name.isNullOrBlank()) return null
             group.name = group.name.takeIf { !it.isNullOrBlank() }
                 ?: ("Subscription #" + System.currentTimeMillis())
-            val autoDeviceId = group.subscription?.let { sub ->
-                com.niefigger.hub.subscription.http.SubscriptionDeviceDefaults.recommended(sub.link.orEmpty())
+            val offerDeviceRetry = group.subscription?.let { sub ->
+                !sub.link.orEmpty().startsWith("content://", ignoreCase = true) &&
+                    sub.sendDeviceId != true
             } == true
-            if (autoDeviceId) group.subscription?.sendDeviceId = true
             val message = getString(R.string.subscription_import_message, name) +
                 (if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else "") +
-                (if (autoDeviceId) "\n\n" + getString(R.string.subscription_hwid_auto_notice) else "")
+                (if (offerDeviceRetry) "\n\n" + getString(R.string.subscription_hwid_retry_notice) else "")
             return PreparedImport(R.string.subscription_import, message, subscription = true) {
-                RawUpdater.importNew(group)
+                RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry)
             }
         }
         if (uri.scheme == "sn" && uri.host == "bundle") {

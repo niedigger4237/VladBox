@@ -12,6 +12,9 @@ import androidx.core.net.toUri
 import com.niefigger.hub.R
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
+import com.niefigger.hub.database.DataStore
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.util.android.app
 
@@ -21,10 +24,37 @@ internal object SubscriptionAcquisition {
 
     suspend fun load(
         proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,
+    ): Loaded = loadResolved(proxyGroup, subscription, SubscriptionResolver.resolve(link))
+
+    /** A confirmed first import may negotiate a stable identifier once.
+     * Never change an existing group's settings on refresh. */
+    suspend fun loadForImport(
+        group: ProxyGroup, subscription: SubscriptionBean, allowDeviceRetry: Boolean,
+    ): Loaded {
+        require(group.id == 0L)
+        val resolved = SubscriptionResolver.resolve(subscription.link)
+        val previous = subscription.sendDeviceId == true
+        val result = SubscriptionHwidRetry.load(previous, {
+            allowDeviceRetry && !DataStore.allowInsecureOnRequest &&
+                SubscriptionRequestOptions.origin(resolved) != null
+        }) { enabled ->
+            currentCoroutineContext().ensureActive()
+            subscription.sendDeviceId = enabled
+            try {
+                loadResolved(group, subscription, resolved)
+            } finally {
+                subscription.sendDeviceId = previous
+            }
+        }
+        subscription.sendDeviceId = result.enabled
+        return result.value
+    }
+
+    private suspend fun loadResolved(
+        proxyGroup: ProxyGroup, subscription: SubscriptionBean, resolvedLink: String,
     ): Loaded {
         var proxies: List<AbstractBean>
         var metadata: SubscriptionResponseMetadata.Snapshot? = null
-        val resolvedLink = SubscriptionResolver.resolve(link)
         if (resolvedLink.startsWith("content://")) {
             val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
                 ?.bufferedReader()?.use { it.readText() }

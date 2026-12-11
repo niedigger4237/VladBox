@@ -32,7 +32,7 @@ object RawUpdater : GroupUpdater() {
     /** First import: do not publish a group until a valid response and its
      * initial profiles can be committed together. Manual empty groups remain
      * a separate editor operation. */
-    internal suspend fun importNew(group: ProxyGroup) {
+    internal suspend fun importNew(group: ProxyGroup, allowDeviceRetry: Boolean = false) {
         require(group.id == 0L && group.type == GroupType.SUBSCRIPTION)
         group.initializeDefaultValues()
         val subscription = requireNotNull(group.subscription)
@@ -41,7 +41,7 @@ object RawUpdater : GroupUpdater() {
             !ProcessRuntimeState.serviceState.connected) {
             if (ui == null || !ui.confirm(app.getString(R.string.update_subscription_warning))) return
         }
-        val loaded = SubscriptionAcquisition.load(group, subscription, subscription.link)
+        val loaded = SubscriptionAcquisition.loadForImport(group, subscription, allowDeviceRetry)
         val prepared = SubscriptionPreparation.prepare(loaded.proxies, group, subscription) { profiles, groupId ->
             forceResolve(profiles, groupId)
         }

@@ -86,14 +86,7 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                                 if (link.contains("\n")) stringResource(R.string.profile_unexpected_new_line)
                                 else if (SubscriptionResolver.resolve(link).toHttpUrl().scheme == "http") activity.getString(R.string.cleartext_http_warning) else null
                             }.getOrElse { stringResource(R.string.profile_invalid_url) }
-                            OutlinedTextField(link, {
-                                val suggested = activity.suggestedDeviceId(link, it, sendId)
-                                if (suggested != sendId) {
-                                    sendId = suggested
-                                    DataStore.subscriptionSendDeviceId = suggested
-                                }
-                                link = it; DataStore.subscriptionLink = it
-                            }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.group_subscription_link)) }, isError = warning != null && !encryptedHapp, supportingText = { warning?.let { Text(it) } })
+                            OutlinedTextField(link, { link = it; DataStore.subscriptionLink = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.group_subscription_link)) }, isError = warning != null && !encryptedHapp, supportingText = { warning?.let { Text(it) } })
                             EditorSwitch(R.string.force_resolve, resolve, R.string.force_resolve_sum) { resolve = it; DataStore.subscriptionForceResolve = it }
                             EditorSwitch(R.string.deduplication, dedup, R.string.deduplication_sum) { dedup = it; DataStore.subscriptionDeduplication = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
@@ -103,7 +96,7 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                             OutlinedTextField(headers, { headers = it; DataStore.subscriptionRequestHeaders = it }, Modifier.fillMaxWidth(),
                                 label = { Text(stringResource(R.string.subscription_request_headers)) },
                                 isError = !validHeaders, supportingText = { Text(stringResource(if (validHeaders) R.string.subscription_headers_hint else R.string.subscription_headers_invalid)) })
-                            EditorSwitch(R.string.subscription_send_device_id, sendId, R.string.subscription_send_device_id_summary) { activity.onDeviceIdChoice(); sendId = it; DataStore.subscriptionSendDeviceId = it }
+                            EditorSwitch(R.string.subscription_send_device_id, sendId, R.string.subscription_send_device_id_summary) { sendId = it; DataStore.subscriptionSendDeviceId = it }
                             EditorSwitch(R.string.subscription_send_device_info, sendInfo, R.string.subscription_send_device_info_summary) { sendInfo = it; DataStore.subscriptionSendDeviceInfo = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             EditorSwitch(R.string.auto_update, auto) { auto = it; DataStore.subscriptionAutoUpdate = it }
