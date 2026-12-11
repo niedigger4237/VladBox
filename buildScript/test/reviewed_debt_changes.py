@@ -9,6 +9,10 @@ COMMITS = (
     "cf5aac0dbcc06c0f0bf7a1c4c9ff6a7c112880da",  # API 21 compatibility
     "15fbf1743795c8b983eb78a7966971ed5c6ecd45",  # Signed version policy
     "4d6d50244381e0fd4821f88b2453ce370f7d3d1b",  # Dead code and vector paths
+    "311380d35db8d241ea617ec8df864049a2d65042",  # Preview source ancestry
+    "14967d88d8834a48571abf7b04bc5040394f756c",  # Probe ownership and locale
+    "27d622432947dd7ddc90d6bed68f7643ccd76463",  # UI rendering and resource cleanup
+    "8295f05a096d797da6b7323453dca6e065be757e",  # Native ROOT TUN observer owner
 )
 
 

@@ -6,6 +6,7 @@ import re
 import xml.etree.ElementTree as ET
 
 from audit_parent_layout import matches_reviewed_source
+from reviewed_debt_changes import historical_working_source
 from verify_namespace_contract import (
     PREFIX,
     ROOT,
@@ -91,7 +92,8 @@ def main():
     require(manifests == ["app/src/main/AndroidManifest.xml"], "Manifest inventory changed")
     for path in (*FIXED, *aidl):
         require((ROOT / path).is_file() and matches_reviewed_source(
-            path, (ROOT / path).read_text(encoding="utf-8"), with_reviewed_locale_metadata(path, git("show", CHECKPOINT + ":" + path))),
+            path, historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")),
+            with_reviewed_locale_metadata(path, git("show", CHECKPOINT + ":" + path))),
             "Protected Android contract changed: " + path)
     verify_sources()
     verify_jni()

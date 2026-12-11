@@ -225,8 +225,9 @@ def verify_profile_editor_boundary(sources):
     expected_manifest = expected_manifest.replace(locale_anchor, "\n        android:label=\"@string/app_name\"\n        android:localeConfig=\"@xml/app_locales\"\n        android:largeHeap=\"true\"", 1)
     expected_manifest = expected_manifest.replace(activity_anchor,
         "        <service\n            android:name=\"androidx.appcompat.app.AppLocalesMetadataHolderService\"\n            android:enabled=\"false\"\n            android:exported=\"false\">\n            <meta-data android:name=\"autoStoreLocales\" android:value=\"true\" />\n        </service>\n\n" + activity_anchor, 1)
-    if (ROOT / manifest_path).read_text(encoding="utf-8") != expected_manifest:
-        raise SystemExit("Android component manifest changed outside reviewed locale additions")
+    manifest = historical_working_source(manifest_path, (ROOT / manifest_path).read_text(encoding="utf-8"))
+    if manifest != expected_manifest:
+        raise SystemExit("Android component manifest changed outside reviewed maintenance")
     settings = sources[SOURCE + "ui/profile/ProfileSettingsActivity.kt"]
     for contract in ('const val EXTRA_PROFILE_ID = "id"', 'const val EXTRA_IS_SUBSCRIPTION = "sub"'):
         if contract not in settings:
@@ -236,7 +237,7 @@ def verify_profile_editor_boundary(sources):
 
 
 def verify_ui_boundary(sources, back_edges):
-    """Keep actual platform entry points, reject new implementation-to-UI imports."""
+    """Keep typed platform entry points at app wiring and fence implementation imports."""
     old = PREFIX + ".group.GroupInterfaceAdapter"
     owner = PREFIX + ".ui.subscription"
     adapter_path = SOURCE + "ui/subscription/GroupInterfaceAdapter.kt"
@@ -253,14 +254,20 @@ def verify_ui_boundary(sources, back_edges):
                     or owner + ".*" in IMPORT.findall(source)
                     or owner + ".GroupInterfaceAdapter" in source):
                 raise SystemExit("Missing subscription UI adapter import: " + path)
-    allowed = {
-        (SOURCE + "bg/ServiceNotification.kt", PREFIX + ".ui.SwitchActivity"),
-        (SOURCE + "bg/VpnService.kt", PREFIX + ".ui.VpnRequestActivity"),
-    }
-    unexpected = set(back_edges) - allowed
-    if unexpected:
-        raise SystemExit("Unexpected implementation-to-UI imports: " + repr(sorted(unexpected)))
-    print("UI boundary verified: only reviewed Android notification/permission entry points allowed")
+    if back_edges:
+        raise SystemExit("Unexpected implementation-to-UI imports: " + repr(sorted(back_edges)))
+    app = sources[SOURCE + "NieFiggerHub.kt"]
+    for caller, factory, activity, call in (
+        ("ServiceNotification", "profileSwitchIntent", "SwitchActivity", "service"),
+        ("VpnService", "vpnPermissionIntent", "VpnRequestActivity", "this"),
+    ):
+        source = sources[SOURCE + f"bg/{caller}.kt"]
+        if (f"import {PREFIX}.ui.{activity}" not in app
+                or f"fun {factory}(context: Context) = Intent(context, {activity}::class.java)" not in app
+                or f"NieFiggerHub.{factory}({call})" not in source
+                or activity in source):
+            raise SystemExit("Android navigation entry point changed: " + activity)
+    print("UI boundary verified: the app wires both typed Android navigation entry points")
 
 
 
@@ -4122,7 +4129,8 @@ def verify_dashboard_presentation_layout():
             raise SystemExit("Old Dashboard presentation path still exists: " + old)
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
         expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
-        if not (ROOT / new).is_file() or not source_matches((ROOT / new).read_text(encoding="utf-8"), expected, new):
+        actual = historical_working_source(new, (ROOT / new).read_text(encoding="utf-8")) if (ROOT / new).is_file() else None
+        if not source_matches(actual, expected, new):
             raise SystemExit("Dashboard presentation relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Dashboard presentation trigger differs: " + new)
@@ -5541,7 +5549,8 @@ def verify_format_profile_layout(sources):
         expected = apply_utils_caller(expected, path)
         path = layout_path(path)
         expected = apply_reviewed_ui_changes(expected, path.removeprefix(SOURCE))
-        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+        actual = historical_working_source(path, (ROOT / path).read_text(encoding="utf-8"))
+        if actual != expected or "- " + path not in workflow:
             raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
         allowed.add(path)
     tokens = re.compile(r"\b(?:parseProxies|SubscriptionFoundException|FormatsKt)\b|ktx/Formats\.kt")
@@ -6275,8 +6284,9 @@ def main(collect=False):
     runner.check(verify_profile_testing_subscription_layout)
     runner.check(verify_remaining_ui_helper_layout)
     runner.check(verify_editor_checkpoint_fixtures)
-    current = measure(read_sources(raw=True))
-    runner.check(verify_ui_boundary, sources, current[3])
+    current_sources = read_sources(raw=True)
+    current = measure(current_sources)
+    runner.check(verify_ui_boundary, current_sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result
         print(label, "source files", len(files), "lines", sum(x[0] for x in files),

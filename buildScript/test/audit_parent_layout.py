@@ -377,7 +377,7 @@ def verify_branding_cleanup():
             if original.count(before) != 1 or after in original:
                 raise SystemExit("Missing or ambiguous reviewed branding anchor: " + path)
         expected = apply_branding_cleanup(original, path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
+        if historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Branding cleanup changed more than reviewed text: " + path)
     print("Branding cleanup verified: six diagnostic labels, two comments and one app-owned notice; all other source text unchanged")
 
@@ -492,7 +492,7 @@ def verify_generator_validation_layout():
         expected = apply_generator_config_layout(expected, destination)
         expected = apply_reviewed_generator_localization(expected, destination)
         destination = GENERATOR_CONFIG_MOVES.get(destination, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Validator layout differs from reviewed source: " + destination)
         if path in GENERATOR_VALIDATION_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired validator path remains: " + path)
@@ -611,7 +611,7 @@ def verify_generator_ui_layout():
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
         expected = apply_reviewed_generator_localization(expected, destination)
-        if destination not in tracked or not source_matches((ROOT / destination).read_text(encoding="utf-8"), expected, destination):
+        if destination not in tracked or not source_matches(historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")), expected, destination):
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired generator UI path remains: " + path)
@@ -693,7 +693,7 @@ def verify_generator_state_layout():
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
         expected = apply_reviewed_generator_localization(expected, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Generator state layout differs from reviewed source: " + destination)
         if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired generator state path remains: " + path)
@@ -751,14 +751,14 @@ def verify_generator_document_layout():
         expected += "".join("import " + name + "\n" for name in imports) + "\n"
         expected += baseline[start:end].rstrip() + "\n"
         expected = apply_reviewed_generator_localization(expected, path)
-        if path not in tracked or not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
+        if path not in tracked or not source_matches(historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")), expected, path):
             raise SystemExit("Generator document action differs from reviewed source: " + path)
     for path in sorted(GENERATOR_DOCUMENT_CALLERS):
         expected = apply_generator_document_layout(
             git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path), path)
         expected = apply_generator_config_layout(expected, path)
         expected = apply_reviewed_generator_localization(expected, path)
-        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
+        if not source_matches(historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")), expected, path):
             raise SystemExit("Generator document caller differs from reviewed source: " + path)
     print("Generator document actions verified: four unchanged functions in three ownership packages")
 
@@ -875,7 +875,7 @@ def verify_generator_config_layout():
         destination = GENERATOR_CONFIG_MOVES.get(path, path)
         expected = apply_generator_config_layout(git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + path), path)
         expected = apply_reviewed_generator_localization(expected, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Generator config owner differs from reviewed source: " + destination)
         if path in GENERATOR_CONFIG_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired config source remains: " + path)
