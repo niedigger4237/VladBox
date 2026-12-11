@@ -514,9 +514,12 @@ def verify_serialization_contract():
     main = read(root + PREFIX.replace(".", "/") + "/ui/MainActivity.kt")
     for fragment in ('it.getInt("hub_ui_state_schema", 0) == 1',
                      "val restoredState = compatibleUiState(savedInstanceState)",
-                     "super.onCreate(restoredState)", "if (restoredState == null)",
+                     "super.onCreate(restoredState)",
+                     'val restoredFragment = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment\n        if (restoredFragment == null) {\n            displayFragmentWithId(R.id.nav_configuration)\n        } else {\n            publishNavigation(restoredFragment)\n        }',
                      'outState.putInt("hub_ui_state_schema", 1)',
-                     "compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }"):
+                     "compatibleUiState(savedInstanceState)?.let { super.onRestoreInstanceState(it) }",
+                     'outState.putInt("hub_drawer_selection", destinationId(displayed) ?: drawerSelection.value)',
+                     "(supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment)?.let(::publishNavigation)"):
         require(fragment in main, "Missing transient launcher state fence: " + fragment)
     print("Launcher transient saved-state fence verified")
 
@@ -554,7 +557,7 @@ def verify_backup_contract():
             expected = normalized(before)
             if source_set == "main":
                 expected = apply_reviewed_storage_codec_changes(expected, path)
-            require(expected == after, "Backup implementation/test changed: " + path)
+            require(source_matches(after, expected, root + new + "/" + path), "Backup implementation/test changed: " + path)
 
     root = "app/src/main/java/" + new + "/"
     export = read(root + "ui/BackupFragment.kt")
