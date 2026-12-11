@@ -783,4 +783,5 @@
     <string name="subscription_send_device_id_summary">Optional stable installation pseudonym scoped to the provider origin. Only with verified HTTPS. Previously registered identifiers are retained when possible.</string>
     <string name="subscription_send_device_info">Send device information</string>
     <string name="subscription_send_device_info_summary">Send Android version and device model only with verified HTTPS.</string>
+    <string name="subscription_hwid_auto_notice">HWID is enabled for this provider. Confirming the import sends a stable installation identifier over verified HTTPS. Device information remains off. You can disable HWID in group settings.</string>
 </resources>

@@ -760,4 +760,5 @@
     <string name="subscription_send_device_id_summary">Необязательный стабильный идентификатор установки, привязанный к адресу провайдера. Только при проверенном HTTPS. По возможности сохраняются ранее зарегистрированные идентификаторы.</string>
     <string name="subscription_send_device_info">Передавать сведения об устройстве</string>
     <string name="subscription_send_device_info_summary">Передавать версию Android и модель устройства только при проверенном HTTPS.</string>
+    <string name="subscription_hwid_auto_notice">Для этого провайдера включён HWID. При подтверждении импорта стабильный идентификатор установки передаётся по проверенному HTTPS. Сведения об устройстве не передаются. HWID можно отключить в настройках группы.</string>
 </resources>

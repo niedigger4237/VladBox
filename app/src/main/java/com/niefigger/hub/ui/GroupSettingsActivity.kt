@@ -40,6 +40,15 @@ class GroupSettingsActivity(
 
     val editorRevision = kotlinx.coroutines.flow.MutableStateFlow(0)
     private val nativeEditor get() = !NieFiggerHub.isTv
+    private var manualDeviceChoice = false
+
+    fun onDeviceIdChoice() { manualDeviceChoice = true }
+
+    fun suggestedDeviceId(previousLink: String, newLink: String, current: Boolean): Boolean {
+        if (DataStore.editingId != 0L || manualDeviceChoice) return current
+        return com.niefigger.hub.subscription.http.SubscriptionDeviceDefaults.onSourceChanged(
+            previousLink, newLink, current)
+    }
     fun refreshEditor() { editorRevision.value++ }
     fun editorSave() { runOnDefaultDispatcher { saveAndExit() } }
     fun editorDelete() {
@@ -166,6 +175,17 @@ class GroupSettingsActivity(
             true
         }
 
+        val deviceIdPreference = findPreference<SwitchPreference>(Key.SUBSCRIPTION_SEND_DEVICE_ID)!!
+        deviceIdPreference.setOnPreferenceChangeListener { _, _ ->
+            onDeviceIdChoice()
+            true
+        }
+        findPreference<EditTextPreference>(Key.SUBSCRIPTION_LINK)!!.setOnPreferenceChangeListener { _, value ->
+            val next = suggestedDeviceId(DataStore.subscriptionLink, value.toString(), deviceIdPreference.isChecked)
+            if (next != deviceIdPreference.isChecked) deviceIdPreference.isChecked = next
+            true
+        }
+
         findPreference<EditTextPreference>(Key.SUBSCRIPTION_REQUEST_HEADERS)!!.setOnPreferenceChangeListener { _, value ->
             com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(value.toString())
         }
@@ -237,6 +257,7 @@ class GroupSettingsActivity(
     @SuppressLint("CommitTransaction")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        manualDeviceChoice = savedInstanceState?.getBoolean("subscriptionManualDeviceChoice") ?: false
         installBackGuard({ needSave() }) {
             UnsavedChangesDialogFragment().apply { key() }.show(supportFragmentManager, null)
         }
@@ -328,6 +349,11 @@ class GroupSettingsActivity(
     override fun onSupportNavigateUp(): Boolean {
         if (!super.onSupportNavigateUp()) finish()
         return true
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("subscriptionManualDeviceChoice", manualDeviceChoice)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onDestroy() {
