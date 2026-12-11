@@ -22,6 +22,7 @@ COMMITS = (
     "f2c77d2392468086d14b2e9fddafc4762d76beb9",  # Shared provider adapter registry and Happ integration
     "5556f7473fbef600a679a08630530054e3a7777d",  # Documented INCY provider adapter and import sources
     "b3241133d63348d296d50d60d6560f74ca686aa9",  # Local authorized Happ key storage and settings
+    "fb476b7d1677a4cbbb60533624467f557f73b9ee",  # Local key removal and wrapper regression coverage
 )
 
 
