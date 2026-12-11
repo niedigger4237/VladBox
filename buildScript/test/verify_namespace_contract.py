@@ -1027,6 +1027,8 @@ def verify_top_bar_identity():
         expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))))
         if destination == root + "ui/AboutFragment.kt":
             verify_reviewed_about_fragment(expected)
+        elif destination == root + "ui/LogcatFragment.kt":
+            verify_reviewed_logcat_fragment(expected)
         elif destination in (root + "ui/AssetsActivity.kt", root + "ui/BackupFragment.kt"):
             from audit_architecture import read_sources, verify_ui_entry_checkpoint
             checkpoint = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -1429,6 +1431,11 @@ def verify_protocol_format_layout():
                 continue
             if destination == root + "database/ProxyEntity.kt":
                 expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
+            elif destination in (root + "proxy/anytls/AnyTLSSettingsActivity.kt", root + "proxy/shadowtls/ShadowTLSSettingsActivity.kt"):
+                from audit_architecture import apply_coroutine_editor_imports, apply_format_defaults_caller
+                relative = destination.removeprefix(root)
+                expected = apply_coroutine_editor_imports(rename_utilities(after), relative)
+                expected = apply_utils_caller(apply_format_defaults_caller(expected, relative), destination)
             elif destination == root + "fmt/anytls/AnyTLSFmt.kt":
                 from audit_architecture import apply_network_explicit_d1
                 expected = apply_utils_caller(apply_network_explicit_d1(rename_utilities(after), "fmt/anytls/AnyTLSFmt.kt"), destination)
@@ -1688,8 +1695,33 @@ def verify_utility_identity():
                  "ktx/Kryos.kt", "ktx/ParcelableCompat.kt"):
         source = root + path
         expected = rename_utilities(git("show", previous + ":" + source))
-        require(read(current_path(source)) == apply_parent_moves(expected, source),
-                "Diagnostics or serialization policy changed: " + path)
+        # The three former ktx owners were moved by dedicated, exact layout audits.
+        from audit_architecture import (read_sources, verify_diagnostic_redactor_layout,
+                                        verify_kryo_helper_layout, verify_parcelable_extension_layout,
+                                        apply_logging_util_c4, apply_utils_caller)
+        moves = {
+            "ktx/LogRedactor.kt": ("util/logging/LogRedactor.kt", "33668ee6ad3a645bf810e8431a22843c2e0f5550", verify_diagnostic_redactor_layout),
+            "ktx/Kryos.kt": ("util/serialization/Kryos.kt", "cc492975886511d0437de6978618902d3b4266ad", verify_kryo_helper_layout),
+            "ktx/ParcelableCompat.kt": ("util/android/ParcelableCompat.kt", "9177e048cf42397c9cb9a9cb33c4779371933542", verify_parcelable_extension_layout),
+        }
+        if path in moves:
+            target, checkpoint, check = moves[path]
+            require(source_matches(expected, git("show", checkpoint + ":" + source), source + " (pre-move checkpoint)"),
+                    "Historical diagnostics/serialization owner differs from reviewed relocation input: " + path)
+            package = PREFIX + "." + target.rsplit("/", 1)[0].replace("/", ".")
+            require(expected.count("package " + PREFIX + ".ktx\n") == 1, "Historical helper package mismatch: " + path)
+            expected = expected.replace("package " + PREFIX + ".ktx\n", "package " + package + "\n", 1)
+            require(source_matches(read(root + target), expected, root + target),
+                    "Relocated helper implementation changed: " + path)
+            check(read_sources())
+        else:
+            if path == "utils/CrashHandler.kt":
+                expected = apply_logging_util_c4(expected, path)
+                anchor = "import " + PREFIX + ".ktx.LogRedactor\n"
+                require(expected.count(anchor) == 1, "Historical crash redactor import mismatch")
+                expected = expected.replace(anchor, "import " + PREFIX + ".util.logging.LogRedactor\n", 1)
+            require(source_matches(read(current_path(source)), apply_utils_caller(expected, source), current_path(source)),
+                    "Diagnostics or serialization policy changed: " + path)
     require('"niefigger.log"' in read(root + "util/diagnostics/SendLog.kt"), "Log file path changed")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                     "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
