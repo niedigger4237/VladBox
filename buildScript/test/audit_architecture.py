@@ -577,6 +577,10 @@ def apply_reviewed_ui_changes(expected, relative):
     """Exact contextual hunks from reviewed localization and Custom Tabs fixes."""
     if relative == "ui/AboutFragment.kt":
         return replay_reviewed_commit(expected, SOURCE + relative, "2db5f795054e8cf1f64114d81b53773752e5ecfb")
+    if relative == "ui/GroupFragment.kt":
+        return replay_reviewed_commit(expected, SOURCE + relative, "1e9f7cb57526c1ed6895f6a4a67edf307438b764")
+    if relative == "ui/DashboardFragment.kt":
+        return replay_dashboard_localization(expected, relative)
     changes = {
         "ui/MainActivity.kt": (
             (".setTitle(\"Preview Build\")", ".setTitle(getString(R.string.preview_build_title))"),
@@ -641,8 +645,37 @@ def apply_reviewed_ui_changes(expected, relative):
     return apply_reviewed_additional_ui_changes(expected, relative)
 
 
+def replay_dashboard_localization(expected, relative):
+    """Replay reviewed commits in chronological order, validating each input exactly."""
+    main = SOURCE
+    test = SOURCE.replace("/main/", "/test/", 1)
+    fragment = "ui/DashboardFragment.kt"
+    live = "ui/dashboard/DashboardLiveTab.kt"
+    proxies = "ui/dashboard/DashboardProxiesTab.kt"
+    rules = "ui/dashboard/DashboardRulesTab.kt"
+    chain = "ui/dashboard/DashboardChainStatistics.kt"
+    policy = "ui/dashboard/DashboardRulePolicy.kt"
+    tabs = "ui/dashboard/DashboardTabState.kt"
+    fixture = "ui/dashboard/DashboardRulePolicyTest.kt"
+    steps = (
+        ("a92ae94708c4cc200a145d0c8d2321c3a8119a2e", {fragment, live, proxies, rules, chain}),
+        ("c7ee307f97cf2280f16ea4df1649c6d54d707dcc", {fragment, live, chain}),
+        ("975533e02a2700d9d08431966a10c386dd791f4d", {fragment, live, proxies, rules, policy, tabs}),
+        ("2dd35936f50ff9feccce828ef5777088405e35b4", {fixture}),
+        ("69891f720179e93c58d2f1bc080902e1f2e6869b", {live, proxies}),
+    )
+    for commit, paths in steps:
+        if relative in paths:
+            expected = replay_reviewed_commit(expected, (test if relative == fixture else main) + relative, commit)
+    return expected
+
+
 def apply_reviewed_dashboard_srs_changes(expected, relative):
     """Exact reviewed Dashboard and SRS changes, including the added rule fixture."""
+    if relative in {"ui/dashboard/" + name + ".kt" for name in (
+            "DashboardRulePolicyTest", "DashboardTabState", "DashboardLiveTab",
+            "DashboardProxiesTab", "DashboardRulesTab", "DashboardRulePolicy", "DashboardChainStatistics")}:
+        return replay_dashboard_localization(expected, relative)
     changes = {
         "ui/dashboard/DashboardRulePolicyTest.kt": (
             ("        assertEquals(DashboardRulePolicy.Kind.OTHER, DashboardRulePolicy.action(\"bypass()\").kind)\n    }\n}", "        assertEquals(DashboardRulePolicy.Kind.OTHER, DashboardRulePolicy.action(\"bypass()\").kind)\n    }\n\n    @Test fun translatingDisplayLabelsPreservesRuleTypesAndOutboundTags() {\n        val labels = mapOf(\"Final\" to \"Завершающее правило\", \"DNS Resolve\" to \"Разрешение DNS\")\n        val translate: (String) -> String = { labels[it] ?: it }\n        assertTrue(DashboardRulePolicy.isFinal(\"MATCH\"))\n        assertTrue(DashboardRulePolicy.isFinal(\"final\"))\n        assertFalse(DashboardRulePolicy.isFinal(\"default\"))\n        assertEquals(\"Завершающее правило\", DashboardRulePolicy.label(\"MATCH\", \"\", translate))\n        assertEquals(\"Разрешение DNS\", DashboardRulePolicy.action(\"resolve(remote)\", translate).label)\n        assertEquals(\"DNS Resolve\", DashboardRulePolicy.action(\"route(DNS Resolve)\", translate).label)\n    }\n}"),
@@ -5968,7 +6001,11 @@ def verify_export_document_layout(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
+        expected = apply_utils_caller(expected, path)
+        # Native generator consumers are checked through the exact reverse relocation chain.
+        # Localized output is first reversed through its reviewed commits by matches_reviewed_source.
+        if relative not in ("ui/NativeProtonFragment.kt", "ui/NativeWarpFragment.kt"):
+            expected = apply_reviewed_ui_changes(expected, relative)
         if not matches_reviewed_source(path, sources.get(path), expected):
             raise SystemExit("Export document caller differs from its reviewed source: " + path)
         allowed.add(path)
