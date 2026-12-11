@@ -490,6 +490,15 @@ def verify_serialization_contract():
                     require(expected_source.count(old_import) == 1,
                             "Historical AbstractBean import anchor mismatch: " + old_import)
                     expected_source = expected_source.replace(old_import, new_import, 1)
+            if relative == "fmt/KryoConverters.java":
+                for old_import, new_import in (
+                    ("import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;"),
+                    ("import com.niefigger.hub.ktx.Logs;", "import com.niefigger.hub.util.logging.Logs;"),
+                    ("import com.niefigger.hub.utils.JavaUtil;", "import com.niefigger.hub.util.JavaUtil;"),
+                ):
+                    require(expected_source.count(old_import) == 1,
+                            "Historical KryoConverters import anchor mismatch: " + old_import)
+                    expected_source = expected_source.replace(old_import, new_import, 1)
             require(source_matches(actual, expected_source, destination),
                     "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
