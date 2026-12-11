@@ -54,6 +54,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
         with:
+          ref: ${{ github.sha }}
           fetch-depth: 0
       - name: Resolve Preview version from accepted main
         if: ${{ !inputs.compile_only }}
@@ -166,8 +167,6 @@ jobs:
           ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease -PappVersionCode="$INSTALLABLE_VERSION_CODE"
           APK=app/build/outputs/apk/preview/release
           test -d "$APK"
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          test "$INSTALLABLE_VERSION_CODE" = "$(python3 buildScript/release/version_code.py)"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK" >> "$GITHUB_ENV"
       - name: Verify signed NF-Core APK payloads
@@ -192,6 +191,12 @@ jobs:
           name: Gradle-profile
           path: build/reports/profile/
           if-no-files-found: ignore
+      - name: Recheck Preview source and version before upload
+        if: ${{ !inputs.compile_only }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          test "$INSTALLABLE_VERSION_CODE" = "$(python3 buildScript/release/version_code.py)"
       - uses: actions/upload-artifact@v6
         if: ${{ !inputs.compile_only }}
         with:

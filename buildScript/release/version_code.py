@@ -44,8 +44,17 @@ def distribution_code(accepted_ref, *, release=False, test_code="0"):
     if git("rev-parse", "--is-shallow-repository") != "false":
         raise ValueError("The version check requires main history")
     accepted = git("rev-parse", "--verify", accepted_ref)
-    if release and git("rev-parse", "HEAD") != accepted:
-        raise ValueError("A signed Release must use the current accepted main commit")
+    head = git("rev-parse", "HEAD")
+    if release:
+        if head != accepted:
+            raise ValueError("A signed Release must use the current accepted main commit")
+    else:
+        try:
+            git("merge-base", "--is-ancestor", accepted, head)
+        except subprocess.CalledProcessError as error:
+            if error.returncode != 1:
+                raise
+            raise ValueError("Signed Preview source must include the current accepted main commit") from error
     code = declared_code(git("show", f"{accepted}:hub.properties"), allow_legacy=not release)
     floor = highest_accepted_code(accepted)
     if code < floor:
