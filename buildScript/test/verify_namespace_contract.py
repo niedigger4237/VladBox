@@ -289,6 +289,31 @@ def normalize_persistent_storage_source(content):
     return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))))
 
 
+def apply_reviewed_storage_codec_changes(content, relative):
+    """Exact previously reviewed codec and logging changes, not new snapshots."""
+    changes = {
+        "database/preference/KeyValuePair.kt": ("            intBuffer.rewind()\n            stream.write(intBuffer.putInt(v.length).array())\n            stream.write(v.toByteArray())", "            val bytes = v.toByteArray()\n            intBuffer.rewind()\n            stream.write(intBuffer.putInt(bytes.size).array())\n            stream.write(bytes)"),
+        "database/RouteProfiles.kt": ("com.niefigger.hub.ktx.Logs.i(\"Recovered interrupted routing profile switch\")", "com.niefigger.hub.util.logging.Logs.i(\"Recovered interrupted routing profile switch\")"),
+    }
+    if relative in changes:
+        old, new = changes[relative]
+        require(content.count(old) == 1, "Historical storage anchor mismatch: " + relative)
+        content = content.replace(old, new, 1)
+    return content
+
+
+def apply_reviewed_group_locale(content):
+    """Display-only change from ef4045e8; preserve all storage and codec code."""
+    for old, new in (
+        ("import androidx.room.*\n", "import androidx.core.content.ContextCompat\nimport androidx.room.*\n"),
+        ("?: app.getString(R.string.group_default)", "?: ContextCompat.getString(app, R.string.group_default)"),
+    ):
+        require(content.count(old) == 1, "Historical group locale anchor mismatch")
+        content = content.replace(old, new, 1)
+    require(not content.endswith("\n"), "Historical group locale EOF changed")
+    return content + "\n"
+
+
 def apply_reviewed_entity_changes(content, relative):
     """Replay only reviewed post-rebrand entity changes on historical source.
 
@@ -312,13 +337,10 @@ def apply_reviewed_entity_changes(content, relative):
         replace_once("import com.niefigger.hub.ktx.app\n", "import com.niefigger.hub.util.android.app\n")
         replace_once("        @Update\n        fun updateProxy(proxy: ProxyEntity): Int", "        @Query(\"UPDATE proxy_entities SET userOrder = :order WHERE id = :id AND groupId = :groupId\")\n        fun updateUserOrder(id: Long, groupId: Long, order: Long): Int\n\n        @Update\n        fun updateProxy(proxy: ProxyEntity): Int")
     elif relative == "database/ProxyGroup.kt":
-        replace_once("import androidx.room.*\n", "import androidx.core.content.ContextCompat\nimport androidx.room.*\n")
         replace_once("import com.niefigger.hub.ktx.app\n", "import com.niefigger.hub.util.android.app\n")
         replace_once("import com.niefigger.hub.ktx.applyDefaultValues\n", "import com.niefigger.hub.util.serialization.applyDefaultValues\n")
-        replace_once("?: app.getString(R.string.group_default)", "?: ContextCompat.getString(app, R.string.group_default)")
         replace_once("        @Update\n        fun updateGroup(group: ProxyGroup)", "        @Query(\"UPDATE proxy_groups SET userOrder = :order WHERE id = :id\")\n        fun updateUserOrder(id: Long, order: Long): Int\n\n        @Update\n        fun updateGroup(group: ProxyGroup)")
-        require(not content.endswith("\n"), "Historical entity EOF changed: " + relative)
-        content += "\n"
+        content = apply_reviewed_group_locale(content)
     elif relative == "database/RuleEntity.kt":
         replace_once("import android.os.Parcelable\n", "import android.content.Context\nimport android.os.Parcelable\n")
         replace_once("import com.niefigger.hub.ktx.app\n", "")
@@ -377,6 +399,15 @@ def verify_persistent_storage_contract():
     require(read(new + temporary) == expected_temporary,
             "In-memory database contract changed")
 
+    # Reuse the original exact extraction checks against the namespace
+    # baseline, rather than accepting a newer whole-file snapshot.
+    # Import lazily: audit_architecture imports the Binder fence here.
+    from audit_architecture import (
+        read_sources, reconstruct_persistent_datastore,
+        reconstruct_preference_observers,
+    )
+    sources = read_sources()
+
     for name in ("database/ProxyEntity.kt", "database/ProxyGroup.kt",
                  "database/RuleEntity.kt", "database/preference/KeyValuePair.kt",
                  "database/SubscriptionBean.java", "database/DataStore.kt",
@@ -384,6 +415,11 @@ def verify_persistent_storage_contract():
                  "database/RouteProfiles.kt", "bg/root/RootRuntimeLayout.kt"):
         expected = normalize(git("show", BASELINE + ":" + old + name))
         expected = apply_reviewed_entity_changes(expected, name)
+        expected = apply_reviewed_storage_codec_changes(expected, name)
+        if name == "database/DataStore.kt":
+            expected = reconstruct_persistent_datastore(expected, sources)
+        elif name == "database/preference/RoomPreferenceDataStore.kt":
+            expected = reconstruct_preference_observers(expected, sources)
         require(read(new + name) == expected,
                 "Stored data contract changed: " + name)
 
@@ -477,7 +513,10 @@ def verify_backup_contract():
         for path in sorted(paths):
             before = git("show", BASELINE + ":" + root + old + "/" + path)
             after = read(root + new + "/" + path)
-            require(normalized(before) == after, "Backup implementation/test changed: " + path)
+            expected = normalized(before)
+            if source_set == "main":
+                expected = apply_reviewed_storage_codec_changes(expected, path)
+            require(expected == after, "Backup implementation/test changed: " + path)
 
     root = "app/src/main/java/" + new + "/"
     export = read(root + "ui/BackupFragment.kt")

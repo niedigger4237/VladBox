@@ -8,7 +8,7 @@ import subprocess
 from architecture_check_runner import ArchitectureCheckRunner
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
-from verify_namespace_contract import verify_private_binder_contract
+from verify_namespace_contract import verify_private_binder_contract, apply_reviewed_group_locale
 from audit_parent_layout import (
     apply_parent_moves, current_path as layout_path, matches_reviewed_source, package_for, verify_parent_layout,
 )
@@ -320,10 +320,9 @@ def apply_preference_delegate_imports(value):
     return value
 
 
-def verify_runtime_state_boundary(sources):
-    """DataStore must match the persisted-settings baseline minus runtime fields."""
+def reconstruct_persistent_datastore(before, sources):
+    """Reconstruct the reviewed DataStore extraction from an earlier baseline."""
     path = SOURCE + "database/DataStore.kt"
-    before = git("show", BASELINE + ":" + path)
     removed = (
         "import " + PREFIX + ".bg.BaseService\n",
         "import " + PREFIX + ".bg.VpnService\n",
@@ -338,7 +337,14 @@ def verify_runtime_state_boundary(sources):
     expected = reconstruct_group_selection(expected, sources)
     expected = reconstruct_global_settings(expected, sources)
     expected = apply_preference_delegate_imports(expected)
-    if sources[path] != apply_parent_moves(expected, path):
+    return apply_parent_moves(expected, path)
+
+
+def verify_runtime_state_boundary(sources):
+    """DataStore must match the persisted-settings baseline minus runtime fields."""
+    path = SOURCE + "database/DataStore.kt"
+    before = git("show", BASELINE + ":" + path)
+    if sources[path] != reconstruct_persistent_datastore(before, sources):
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
         raise SystemExit("Runtime dependency in DataStore")
@@ -2318,6 +2324,8 @@ def verify_subscription_storage_entry(sources):
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
+        if relative == "database/ProxyGroup.kt":
+            expected = apply_reviewed_group_locale(expected)
         if sources.get(layout_path(path)) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2453,7 +2461,10 @@ def verify_backup_serialization_boundary(sources):
         expected = apply_logging_java_import(expected, current_path)
         expected = apply_network_java_import(expected, current_path)
         expected = apply_format_defaults_caller(expected, current_path.removeprefix(SOURCE))
-        if sources.get(current_path) != apply_utils_caller(expected, current_path):
+        expected = apply_utils_caller(expected, current_path)
+        if current_path == SOURCE + "database/ProxyGroup.kt":
+            expected = apply_reviewed_group_locale(expected)
+        if sources.get(current_path) != expected:
             raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if (ROOT / old_kryos).exists() or "- " + old_kryos in workflow:
