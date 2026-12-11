@@ -37,6 +37,7 @@ COMMITS = (
     "968b4daf3e9f734536853183fa6c7111ca8091f6",  # Explicit Xray balancer topology analysis
     "aaa1729b4540b0a48a93f20f5e6253a9e16ed42a",  # Self-contained Auto Select definition
     "d3a578f80513bb395d58876e4f0e35f57ecfa37a",  # Auto Select persistence and guarded admission
+    "414c27e5c0417f131047e5892b9800bb2bcd9c58",  # Staged explicit Auto Select import and atomic admission guard
 )
 
 
