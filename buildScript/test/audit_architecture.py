@@ -584,6 +584,7 @@ def apply_reviewed_ui_changes(expected, relative):
     reviewed_sequences = {
         "ui/SimpleMenuPreference.kt": ("833fecc518120c502f6c2d76e8e532b27b5b8abf",),
         "widget/AppListPreference.kt": ("ef4045e845a7ca0f984744f111e8125606372f4d",),
+        "widget/QRCodeDialog.kt": ("1e9f7cb57526c1ed6895f6a4a67edf307438b764",),
         "widget/StatsBar.kt": ("975533e02a2700d9d08431966a10c386dd791f4d", "2dd35936f50ff9feccce828ef5777088405e35b4"),
         "ui/DnsRulesActivity.kt": ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", "ef4045e845a7ca0f984744f111e8125606372f4d"),
     }
@@ -3601,7 +3602,8 @@ def verify_wireguard_compose_bindings(sources, workflow):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical WireGuard Compose binding anchor")
         expected = expected.replace(old, new, 1)
-    expected = replay_reviewed_commit(expected, path, "1e9f7cb57526c1ed6895f6a4a67edf307438b764")
+    for commit in ("7f6367770c19e2e21416d1a60c1e780cbea8a374", "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+        expected = replay_reviewed_commit(expected, path, commit)
     if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
         raise SystemExit("WireGuard Compose binding source or trigger differs")
     if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt") != "package com.niefigger.hub.ui.profile\n\n/** Screen access to the owning editor's observable preference cache. */\ninternal class WireGuardEditorBindings(\n    private val ownsCache: () -> Boolean,\n    private val canEdit: () -> Boolean,\n    private val readText: (String) -> String,\n    private val readFlag: (String) -> Boolean,\n    private val writeText: (String, String) -> Unit,\n    private val writeFlag: (String, Boolean) -> Unit,\n) {\n    fun read(key: String): String = if (ownsCache()) readText(key) else \"\"\n    fun checked(key: String): Boolean = ownsCache() && readFlag(key)\n\n    fun write(key: String, value: String) {\n        if (ownsCache() && canEdit()) writeText(key, value)\n    }\n\n    fun toggle(key: String, value: Boolean) {\n        if (ownsCache() && canEdit()) writeFlag(key, value)\n    }\n}\n":
