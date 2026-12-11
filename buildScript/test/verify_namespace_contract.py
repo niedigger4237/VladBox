@@ -1029,7 +1029,13 @@ def verify_top_bar_identity():
             verify_reviewed_about_fragment(expected)
         elif destination == root + "ui/LogcatFragment.kt":
             verify_reviewed_logcat_fragment(expected)
-        elif destination in (root + "ui/AssetsActivity.kt", root + "ui/BackupFragment.kt"):
+        elif destination in (root + "ui/NativeProtonFragment.kt", root + "ui/NativeWarpFragment.kt"):
+            from audit_architecture import read_sources, verify_export_document_layout
+            checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
+            require(source_matches(expected, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                    "Historical generator top bar caller differs from document baseline: " + destination)
+            verify_export_document_layout(read_sources())
+        elif destination in (root + "ui/AssetsActivity.kt", root + "ui/BackupFragment.kt", root + "ui/RouteFragment.kt"):
             from audit_architecture import read_sources, verify_ui_entry_checkpoint
             checkpoint = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
             require(source_matches(expected, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
@@ -1431,6 +1437,14 @@ def verify_protocol_format_layout():
                 continue
             if destination == root + "database/ProxyEntity.kt":
                 expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
+            elif destination == root + "proxy/config/ConfigSettingActivity.kt":
+                from audit_architecture import read_sources, verify_profile_editor_inventory
+                checkpoint = "923b68eaec66c6b85d4613c2b35cfefe542a633a"
+                require(source_matches(rename_utilities(after), git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                        "Historical config editor differs from profile editor baseline")
+                verify_profile_editor_inventory(read_sources(), read(".github/workflows/transport-handover.yml"))
+                count += 1
+                continue
             elif destination in (root + "proxy/anytls/AnyTLSSettingsActivity.kt", root + "proxy/shadowtls/ShadowTLSSettingsActivity.kt"):
                 from audit_architecture import apply_coroutine_editor_imports, apply_format_defaults_caller
                 relative = destination.removeprefix(root)
