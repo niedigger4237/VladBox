@@ -10,6 +10,7 @@ class SubscriptionImportClassifierTest {
     @Test fun explicitSubscriptionLinksAreRecognizedWithoutResolving() {
         for (link in listOf(
             "clash://install-config?url=https%3A%2F%2Fexample.org",
+            "clash://install-config/?url=https%3A%2F%2Fexample.org",
             "sn://subscription?fixture",
             "happ://add/https://example.org/sub",
             "HAPP://crypt5/fixture",

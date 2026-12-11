@@ -6,6 +6,7 @@ import okhttp3.HttpUrl
 internal object SubscriptionImportClassifier {
     fun isExplicitSubscription(link: String): Boolean =
         link.startsWith("clash://install-config?") ||
+            link.startsWith("clash://install-config/?") ||
             link.startsWith("sn://subscription?") ||
             SubscriptionResolver.isHappLink(link)
 

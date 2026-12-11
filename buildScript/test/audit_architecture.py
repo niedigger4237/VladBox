@@ -5135,7 +5135,8 @@ def verify_network_explicit_d2(sources):
         expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), path.removeprefix(SOURCE))
-        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path) or "- " + path not in workflow:
+        actual = historical_working_source(path, (ROOT / path).read_text(encoding="utf-8"))
+        if not source_matches(actual, expected, path) or "- " + path not in workflow:
             raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
     unexpected = []
