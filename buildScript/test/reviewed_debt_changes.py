@@ -23,6 +23,7 @@ COMMITS = (
     "5556f7473fbef600a679a08630530054e3a7777d",  # Documented INCY provider adapter and import sources
     "b3241133d63348d296d50d60d6560f74ca686aa9",  # Local authorized Happ key storage and settings
     "fb476b7d1677a4cbbb60533624467f557f73b9ee",  # Local key removal and wrapper regression coverage
+    "84a3239c840882c7f83feff028b3d09c0cf89605",  # Provider metadata and group card rendering
 )
 
 
