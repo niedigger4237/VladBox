@@ -1027,11 +1027,11 @@ def verify_top_bar_identity():
         expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))))
         if destination == root + "ui/AboutFragment.kt":
             verify_reviewed_about_fragment(expected)
-        elif destination == root + "ui/AssetsActivity.kt":
+        elif destination in (root + "ui/AssetsActivity.kt", root + "ui/BackupFragment.kt"):
             from audit_architecture import read_sources, verify_ui_entry_checkpoint
             checkpoint = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
             require(source_matches(expected, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
-                    "Historical AssetsActivity differs from UI entry baseline")
+                    "Historical UI caller differs from UI entry baseline: " + destination)
             verify_ui_entry_checkpoint(read_sources())
         else:
             require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
@@ -1115,7 +1115,12 @@ def verify_theme_identity():
                  "app/src/main/java/com/niefigger/hub/database/DataStore.kt",
                  "app/src/main/java/com/niefigger/hub/Constants.kt"):
         expected = rename_utilities(relocate_protocol_formats(rename_themes(git("show", previous_ref + ":" + path))))
-        require(read(current_path(path)) == apply_parent_moves(expected, path),
+        if path.endswith("/database/DataStore.kt"):
+            from audit_architecture import read_sources, reconstruct_persistent_datastore
+            expected = reconstruct_persistent_datastore(expected, read_sources())
+        else:
+            expected = apply_parent_moves(expected, path)
+        require(source_matches(read(current_path(path)), expected, current_path(path)),
                 "Theme application or persisted settings changed: " + path)
     themes = ET.fromstring(read("app/src/main/res/values/themes.xml"))
     names = {style.get("name") for style in themes.findall("style")}
@@ -1240,6 +1245,8 @@ def verify_native_bridge_identity():
                 verify_reviewed_base_service(expected)
             elif destination == "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt":
                 verify_reviewed_root_daemon(expected)
+            elif destination == "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt":
+                verify_reviewed_logcat_fragment(expected)
             elif destination == "app/src/main/java/com/niefigger/hub/ktx/Logs.kt":
                 from audit_architecture import read_sources, verify_logging_owner_layout
                 anchor = "package " + PREFIX + ".ktx\n\n"
@@ -1422,6 +1429,9 @@ def verify_protocol_format_layout():
                 continue
             if destination == root + "database/ProxyEntity.kt":
                 expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
+            elif destination == root + "fmt/anytls/AnyTLSFmt.kt":
+                from audit_architecture import apply_network_explicit_d1
+                expected = apply_utils_caller(apply_network_explicit_d1(rename_utilities(after), "fmt/anytls/AnyTLSFmt.kt"), destination)
             elif destination == root + "fmt/KryoConverters.java":
                 from audit_architecture import apply_logging_java_import
                 expected = rename_utilities(after)
@@ -1587,6 +1597,9 @@ def verify_traffic_layout():
             require(source_matches(read(path), apply_utils_caller(expected, path), path),
                     "ROOT proxy lifecycle changed beyond reviewed recovery extraction")
         else:
+            if path.endswith("/bg/proto/ProxyInstance.kt"):
+                from audit_architecture import apply_logging_service_c2
+                expected = apply_logging_service_c2(expected, "bg/proto/ProxyInstance.kt")
             require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
     for name in ("RootTrafficSamplingPolicy", "VpnTrafficScreenState"):
@@ -1595,6 +1608,15 @@ def verify_traffic_layout():
                 "Missing host traffic regression: " + name)
     print("Traffic layout: three policies and their tests relocated; loops and service lifecycle unchanged; host regression includes two test classes")
 
+
+
+def verify_reviewed_logcat_fragment(historical):
+    from audit_architecture import read_sources, verify_export_document_layout
+    path = "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt"
+    checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
+    require(source_matches(historical, git("show", checkpoint + ":" + path), path + " (pre-extraction checkpoint)"),
+            "Historical log screen differs from export document baseline")
+    verify_export_document_layout(read_sources())
 
 
 def verify_utility_identity():
@@ -1619,11 +1641,7 @@ def verify_utility_identity():
                         "Historical network helper differs from reviewed move")
                 verify_network_helper_layout(read_sources())
             elif destination == root + "ui/LogcatFragment.kt":
-                from audit_architecture import read_sources, verify_export_document_layout
-                checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
-                require(source_matches(after, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
-                        "Historical log screen differs from export document baseline")
-                verify_export_document_layout(read_sources())
+                verify_reviewed_logcat_fragment(after)
             elif destination == root + "ktx/Utils.kt":
                 from audit_architecture import apply_coroutine_editor_imports, read_sources
                 from audit_utils_layout import BASELINE as utils_baseline, verify_utils_layout
@@ -1640,6 +1658,12 @@ def verify_utility_identity():
                 verify_utils_layout(read_sources())
             else:
                 expected = apply_parent_moves(after, destination)
+                if destination == root + "utils/SendLog.kt":
+                    from audit_architecture import apply_logging_util_c4, apply_utils_caller
+                    expected = apply_logging_util_c4(after, "utils/SendLog.kt")
+                    anchor = "import " + PREFIX + ".ktx.LogRedactor\n"
+                    require(expected.count(anchor) == 1, "Historical diagnostic redactor import mismatch")
+                    expected = apply_utils_caller(expected.replace(anchor, "import " + PREFIX + ".util.logging.LogRedactor\n", 1), destination)
                 if destination == root + "utils/V2RayNgCompat.kt":
                     from audit_architecture import apply_logging_util_c4
                     expected = apply_parent_moves(apply_logging_util_c4(after, "utils/V2RayNgCompat.kt"), destination)
