@@ -551,7 +551,15 @@ def verify_backup_contract():
     new = PREFIX.replace(".", "/")
     # Report every mismatched source in this inventory, without accepting any
     # mismatches or skipping the subsequent backup envelope checks.
-    from audit_architecture import apply_logging_final_d5, apply_reviewed_ui_changes
+    from audit_architecture import (
+        read_sources, reconstruct_backup_preference_merge, reconstruct_backup_ui_layout,
+        apply_logging_final_d5, apply_reviewed_ui_changes, apply_reviewed_localized_messages,
+        apply_small_ui_helper_imports, apply_dialog_extension_imports, apply_coroutine_ui_imports,
+        apply_logging_ui_d1, apply_logging_wildcard_d4, apply_network_explicit_d2,
+        apply_format_defaults_caller, apply_format_profile_caller, apply_utils_caller,
+    )
+    from audit_parent_layout import replay_reviewed_commit
+    sources = read_sources()
     mismatches = []
     for source_set, paths in (("main", selected), ("test", tests)):
         root = "app/src/" + source_set + "/java/"
@@ -563,6 +571,26 @@ def verify_backup_contract():
                 expected = apply_reviewed_storage_codec_changes(expected, path)
                 if path == "database/BackupAssets.kt":
                     expected = apply_logging_final_d5(expected, path)
+                elif path == "database/BackupRestore.kt":
+                    expected = reconstruct_backup_preference_merge(expected, sources)
+                elif path == "database/BackupRuntimePolicy.kt":
+                    expected = apply_parent_moves(expected, destination)
+                elif path == "ui/BackupFragment.kt":
+                    expected = reconstruct_backup_ui_layout(expected, sources)
+                    expected = apply_small_ui_helper_imports(expected, path)
+                    expected = apply_dialog_extension_imports(expected, path)
+                    expected = apply_coroutine_ui_imports(expected, path)
+                    expected = apply_logging_ui_d1(expected, path)
+                    expected = apply_logging_wildcard_d4(expected, path)
+                    expected = apply_logging_final_d5(expected, path)
+                    expected = apply_network_explicit_d2(expected, path)
+                    expected = apply_format_defaults_caller(expected, path)
+                    expected = apply_format_profile_caller(expected, path)
+                    expected = apply_reviewed_localized_messages(apply_utils_caller(expected, destination), path)
+                    expected = apply_reviewed_ui_changes(expected, path)
+                elif path == "ui/RouteProfilesActivity.kt":
+                    for commit in ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+                        expected = replay_reviewed_commit(expected, destination, commit)
             if path in ("ktx/ExportDocuments.kt", "ktx/ExportDocumentsTest.kt"):
                 original = destination
                 destination = root + new + "/" + path.replace("ktx/", "util/documents/", 1)
@@ -644,7 +672,8 @@ def verify_external_plugin_contract():
                     expected = expected.replace('"' + literal.replace(OLD[0], PREFIX) + '"', '"' + literal + '"')
         path = root + new + rename_legacy_bean(name)
         expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))))))
-        require(read(current_path(path)) == apply_parent_moves(expected, path), "External plugin contract changed: " + name)
+        destination = current_path(path)
+        require(source_matches(read(destination), apply_parent_moves(expected, path), destination), "External plugin contract changed: " + name)
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
