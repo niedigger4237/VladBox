@@ -1047,7 +1047,7 @@ def verify_top_bar_identity():
             elif destination.startswith(root + "ui/compose/") and destination.rsplit("/", 1)[-1] in (
                 "ChainProfileScreen.kt", "CustomConfigProfileScreen.kt", "WireGuardProfileScreen.kt",
                 "VlessProfileScreen.kt", "TlsProxyScreen.kt", "MieruProfileScreen.kt",
-                "NaiveProfileScreen.kt", "QuicProfileScreen.kt", "SshProfileScreen.kt", "TrojanGoProfileScreen.kt",
+                "NaiveProfileScreen.kt", "QuicProfileScreen.kt", "SshProfileScreen.kt", "TrojanGoProfileScreen.kt", "SimpleProxyScreen.kt",
             ):
                 # Replay only reviewed editor ownership and localization changes;
                 # the complete historical caller remains the input to each step.
