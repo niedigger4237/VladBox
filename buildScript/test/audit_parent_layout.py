@@ -947,10 +947,16 @@ def apply_host_layout(value):
 def reverse_parent_localization(current, path):
     """Undo only reviewed presentation changes before checking the old package move."""
     steps = (
+        ("2db5f795054e8cf1f64114d81b53773752e5ecfb", ("ui/AboutFragment.kt",)),
         ("764f414735971d2a597c4e6d3bf0047c1fa5b241", ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt", "ui/compose/SettingsScreen.kt", "ui/compose/SettingsTree.kt")),
+        ("a92ae94708c4cc200a145d0c8d2321c3a8119a2e", ("ui/DashboardFragment.kt",)),
+        ("c7ee307f97cf2280f16ea4df1649c6d54d707dcc", ("ui/DashboardFragment.kt",)),
+        ("b42659a5f064461a10ad9ee902b1e2e643f9b523", ("ui/ScannerActivity.kt",)),
         ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", ("bg/ServiceEvents.kt", "ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/DnsRulesActivity.kt", "ui/LogcatFragment.kt", "ui/MainActivity.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt")),
-        ("1e9f7cb57526c1ed6895f6a4a67edf307438b764", ("bg/ServiceEvents.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt", "ui/ScannerActivity.kt", "ui/SettingsPreferenceFragment.kt", "widget/QRCodeDialog.kt")),
+        ("1e9f7cb57526c1ed6895f6a4a67edf307438b764", ("bg/ServiceEvents.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt", "ui/ScannerActivity.kt", "ui/SettingsPreferenceFragment.kt", "ui/profile/ConfigEditActivity.kt", "ui/profile/ProfileSettingsActivity.kt", "ui/profile/StandardV2RaySettingsActivity.kt", "ui/profile/WireGuardSettingsActivity.kt", "ui/qr/ProfileQrPayload.kt", "ui/qr/QrImportPayload.kt", "ui/qr/ShareQrCodec.kt", "widget/QRCodeDialog.kt")),
+        ("975533e02a2700d9d08431966a10c386dd791f4d", ("ui/DashboardFragment.kt", "widget/StatsBar.kt")),
         ("2dd35936f50ff9feccce828ef5777088405e35b4", ("bg/ServiceSessionLifecycle.kt", "widget/StatsBar.kt", "ui/compose/SettingsScreen.kt")),
+        ("c048a70e8c37209f64a0702a98d6eeb91ed395b8", ("ui/navigation/Browsers.kt",)),
         ("ef4045e845a7ca0f984744f111e8125606372f4d", ("bg/ServiceEvents.kt", "bg/ServiceNotification.kt", "database/ProxyGroup.kt", "database/RuleEntity.kt", "ui/ConfigurationFragment.kt", "ui/DnsRulesActivity.kt", "ui/RouteFragment.kt", "ui/RouteSettingsActivity.kt", "ui/compose/VlessProfileScreen.kt", "widget/AppListPreference.kt")),
         ("a0c4b92b678dc6d8eda03c8167a6d322556e393c", ("ui/RouteSettingsActivity.kt",)),
     )
