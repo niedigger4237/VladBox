@@ -872,7 +872,7 @@ def verify_reviewed_configuration_fragment(historical):
     for old, new, count in (
         ("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.bg.ProcessRuntimeState\nimport com.niefigger.hub.ktx.parcelableCompat\n", 1),
         ("import com.niefigger.hub.ui.profile.ChainSettingsActivity\n", "import com.niefigger.hub.ui.profile.ChainSettingsActivity\nimport com.niefigger.hub.ui.profile.settingIntent\n", 1),
-        ("DataStore.runningTest", "ProcessRuntimeState.runningTest", 8),
+        ("DataStore.runningTest", "ProcessRuntimeState.runningTest", 9),
         ("DataStore.serviceState", "ProcessRuntimeState.serviceState", 5),
     ):
         require(historical.count(old) == count, "Historical ConfigurationFragment anchor mismatch: " + old)
