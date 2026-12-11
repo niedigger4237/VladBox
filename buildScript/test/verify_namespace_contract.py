@@ -499,6 +499,10 @@ def verify_serialization_contract():
                     require(expected_source.count(old_import) == 1,
                             "Historical KryoConverters import anchor mismatch: " + old_import)
                     expected_source = expected_source.replace(old_import, new_import, 1)
+            if relative == "fmt/hysteria/HysteriaBean.java":
+                old_import = "import com.niefigger.hub.ktx.NetsKt;"
+                require(expected_source.count(old_import) == 1, "Historical HysteriaBean import anchor mismatch")
+                expected_source = expected_source.replace(old_import, "import com.niefigger.hub.util.network.NetsKt;", 1)
             if relative == "fmt/gson/GsonConverters.java":
                 old_import = "import com.niefigger.hub.utils.JavaUtil;"
                 require(expected_source.count(old_import) == 1,
