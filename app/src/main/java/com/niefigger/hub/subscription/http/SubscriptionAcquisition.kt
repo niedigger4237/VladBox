@@ -59,7 +59,7 @@ internal object SubscriptionAcquisition {
             val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
                 ?.bufferedReader()?.use { it.readText() }
 
-            proxies = contentText?.let { SubscriptionFormatParser.parseRaw(contentText) }
+            proxies = contentText?.let { SubscriptionFormatParser.parseRaw(contentText, allowAutoSelectDefinitions = true) }
                 ?: error(app.getString(R.string.no_proxies_found_in_subscription))
         } else {
 
@@ -72,7 +72,7 @@ internal object SubscriptionAcquisition {
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
             proxies = try {
-                SubscriptionFormatParser.parseRaw(response.body)
+                SubscriptionFormatParser.parseRaw(response.body, allowAutoSelectDefinitions = true)
                     ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
             } catch (e: CancellationException) {
                 throw e
@@ -95,6 +95,10 @@ internal object SubscriptionAcquisition {
 
     private fun requireUsable(proxies: List<AbstractBean>) {
         if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)
+        if (proxies.any { it is com.niefigger.hub.fmt.internal.AutoSelectBean }) {
+            Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.AUTO_SELECT_NOT_READY))
+            throw subscriptionFailure(SubscriptionError.AUTO_SELECT_NOT_READY)
+        }
         if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
             Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
             throw subscriptionFailure(SubscriptionError.UNAVAILABLE_PROFILES)

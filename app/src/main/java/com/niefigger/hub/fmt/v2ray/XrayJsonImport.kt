@@ -100,6 +100,7 @@ object XrayJsonImport {
     }
 
     fun parse(value: Any, fileName: String = "", onChains: ((List<ImportedChain>) -> Unit)? = null): List<AbstractBean> {
+        require(!XrayBalancerPlan.hasDefinitions(value)) { "Explicit Xray balancers require Auto Select import" }
         val outbounds = when (value) {
             is JSONObject -> if (value.has("outbounds")) objects(value.getJSONArray("outbounds")) else listOf(value)
             is JSONArray -> {

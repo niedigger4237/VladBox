@@ -15,6 +15,9 @@ import org.json.JSONObject
 /** JSON profile parsing independent of subscription download and persistence. */
 internal object SubscriptionJsonParser {
     fun parseJSON(json: Any, fileName: String = ""): List<AbstractBean> {
+        require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(json)) {
+            com.niefigger.hub.database.ProxyEntity.AUTO_SELECT_NOT_READY
+        }
         if (XrayJsonImport.recognizes(json)) return XrayJsonImport.parse(json, fileName)
         fun named(bean: AbstractBean, source: JSONObject): AbstractBean {
             bean.initializeDefaultValues()

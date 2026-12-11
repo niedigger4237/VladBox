@@ -59,6 +59,19 @@ internal object XrayBalancerPlan {
         }.distinct()
     }
 
+    /** Detect explicit topology, including broken references, before flat import. */
+    fun hasDefinitions(value: Any?): Boolean = when (value) {
+        is JSONObject -> value.optJSONObject("routing")?.let { routing ->
+            val groups = routing.optJSONArray("balancers")
+            (routing.has("balancers") && (groups == null || groups.length() > 0)) ||
+                routing.optJSONArray("rules")?.let { rules ->
+                    (0 until rules.length()).any { rules.optJSONObject(it)?.has("balancerTag") == true }
+                } == true
+        } == true
+        is JSONArray -> (0 until value.length()).any { hasDefinitions(value.opt(it)) }
+        else -> false
+    }
+
     fun parse(config: JSONObject): Plan {
         val routing = optionalObject(config, "routing") ?: return Plan(emptyList(), MonitorKind.NONE, emptyList())
         val definitions = objects(routing, "balancers")

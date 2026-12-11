@@ -10,6 +10,7 @@ internal enum class SubscriptionError(val messageRes: Int) {
     IDENTITY_STORAGE_FAILURE(R.string.subscription_identity_storage_failure),
     ACCESS_DENIED(R.string.subscription_access_denied),
     INVALID_CONFIG(R.string.subscription_invalid_config),
+    AUTO_SELECT_NOT_READY(R.string.subscription_auto_select_not_ready),
     NO_PROFILES(R.string.no_proxies_found),
     UNAVAILABLE_PROFILES(R.string.subscription_unavailable_response),
     HAPP_ENCRYPTED_UNAVAILABLE(R.string.happ_local_missing),

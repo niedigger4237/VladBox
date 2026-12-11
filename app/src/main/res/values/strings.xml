@@ -755,6 +755,7 @@
     <string name="subscription_http_failure">Could not download the subscription. Check the connection and subscription URL.</string>
     <string name="subscription_access_denied">The subscription server denied access. Check your subscription with the provider.</string>
     <string name="subscription_invalid_config">The server returned an invalid or unsupported subscription format.</string>
+    <string name="subscription_auto_select_not_ready">This subscription contains Auto Select profiles that require newer core support. Existing profiles were preserved.</string>
     <string name="incy_invalid_subscription">Invalid or unsupported INCY subscription link.</string>
     <string name="happ_local_keys_title">Authorized Happ keys</string>
     <string name="happ_local_keys_summary">Experimental local key storage. Off by default.</string>

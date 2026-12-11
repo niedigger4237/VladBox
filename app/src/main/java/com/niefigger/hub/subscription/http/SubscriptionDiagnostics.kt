@@ -47,7 +47,8 @@ internal object SubscriptionDiagnostics {
     }.getOrDefault("Subscription structure: unavailable")
 
     fun topology(proxies: List<AbstractBean>): String {
-        val loopback = proxies.count { SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty()) }
+        val loopback = proxies.count { it !is com.niefigger.hub.fmt.internal.AutoSelectBean &&
+            SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty()) }
         val vlessLoopback = proxies.count {
             it is VMessBean && it.alterId == -1 &&
                 SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty())

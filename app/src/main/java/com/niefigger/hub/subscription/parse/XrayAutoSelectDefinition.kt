@@ -7,12 +7,26 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Stage 3a: prepare a self-contained profile definition, without admitting it
+ * Prepare a self-contained profile definition, without admitting it
  * to the database or runtime. Reuse the existing managed outbound importer
  * for validation. Provider routes, DNS and inbounds never enter the definition.
  * The source fallback tag is metadata only; the effective policy is fail closed.
  */
 internal object XrayAutoSelectDefinition {
+    /** Only the staged import path may return these non-runnable definitions. */
+    fun parseExplicit(value: Any, fileName: String = ""): List<com.niefigger.hub.fmt.AbstractBean> {
+        if (!XrayBalancerPlan.hasDefinitions(value)) return XrayJsonImport.parse(value, fileName)
+        return when (value) {
+            is JSONObject -> prepare(value, fileName).also {
+                require(it.isNotEmpty()) { "Missing Xray balancer definitions" }
+            }
+            is JSONArray -> (0 until value.length()).flatMap { index ->
+                parseExplicit(value.get(index), if (value.length() == 1) fileName else "")
+            }
+            else -> error("Invalid Xray balancing configuration")
+        }
+    }
+
     fun prepare(config: JSONObject, fileName: String = ""): List<AutoSelectBean> {
         val plan = XrayBalancerPlan.parse(config)
         if (plan.groups.isEmpty()) return emptyList()

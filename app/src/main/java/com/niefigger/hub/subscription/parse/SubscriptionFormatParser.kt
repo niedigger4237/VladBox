@@ -2,6 +2,8 @@ package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
+import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
+import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
@@ -16,7 +18,7 @@ import com.niefigger.hub.util.logging.Logs
 /** Format dispatch shared by subscription refresh and manual profile import. */
 internal object SubscriptionFormatParser {
     @Suppress("UNCHECKED_CAST")
-    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? {
+    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null, allowAutoSelectDefinitions: Boolean = false): List<AbstractBean>? {
 
         val proxies = mutableListOf<AbstractBean>()
 
@@ -50,6 +52,11 @@ internal object SubscriptionFormatParser {
         // JSONTokener also accepts bare words; only structured JSON is a config.
         val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized) else null
         val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
+        if (XrayBalancerPlan.hasDefinitions(jsonCandidate)) {
+            require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
+            require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
+            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName)
+        }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
@@ -91,7 +98,22 @@ internal object SubscriptionFormatParser {
 
         val decoded = runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
         if (!decoded.isNullOrBlank() && decoded != normalized) {
-            parseProxies(decoded.trim().removePrefix("\uFEFF").trim())
+            val decodedText = decoded.trim().removePrefix("\uFEFF").trim()
+            if (decodedText.startsWith("{") || decodedText.startsWith("[")) {
+                val reader = JSONTokener(decodedText)
+                val candidate = runCatching { reader.nextValue() }.getOrNull()
+                if (XrayBalancerPlan.hasDefinitions(candidate)) {
+                    require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
+                    require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
+                    return XrayAutoSelectDefinition.parseExplicit(requireNotNull(candidate), fileName)
+                }
+                if (XrayJsonImport.recognizes(candidate)) {
+                    require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
+                    return XrayJsonImport.parse(requireNotNull(candidate), fileName, onXrayChains)
+                        .also { onXrayProfiles?.invoke() }
+                }
+            }
+            parseProxies(decodedText)
                 .takeIf { it.isNotEmpty() }?.let { return it }
         }
 
