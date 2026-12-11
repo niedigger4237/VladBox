@@ -5,7 +5,7 @@ package com.niefigger.hub.subscription.resolve
  * performed; ordinary subscription and content sources pass through exactly.
  */
 internal object SubscriptionResolver {
-    private val defaultAdapters: List<SubscriptionLinkAdapter> = listOf(HappLinkAdapter())
+    private val defaultAdapters: List<SubscriptionLinkAdapter> = listOf(HappLinkAdapter(), IncyLinkAdapter())
 
     fun recognizes(link: String): Boolean = defaultAdapters.any { it.recognizes(link) }
 
@@ -15,6 +15,9 @@ internal object SubscriptionResolver {
 
     fun adapterLabel(link: String): String? =
         defaultAdapters.firstOrNull { it.recognizes(link) }?.label
+
+    fun prepareImport(link: String): SubscriptionImportSource? =
+        defaultAdapters.firstOrNull { it.recognizes(link) }?.prepareImport(link)
 
     fun resolve(link: String): String = resolve(link, defaultAdapters)
 

@@ -135,6 +135,15 @@
                 <data android:scheme="happ" android:host="add" />
             </intent-filter>
 
+            <intent-filter android:label="@string/subscription_import">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="incy" android:host="add" />
+                <data android:scheme="incy" android:host="import" />
+                <data android:scheme="incy" android:host="crypt1" />
+            </intent-filter>
+
             <intent-filter android:label="@string/profile_import">
                 <action android:name="android.intent.action.VIEW" />
 

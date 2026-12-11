@@ -12,7 +12,8 @@ internal enum class SubscriptionError(val messageRes: Int) {
     NO_PROFILES(R.string.no_proxies_found),
     UNAVAILABLE_PROFILES(R.string.subscription_unavailable_response),
     HAPP_ENCRYPTED_UNAVAILABLE(R.string.happ_encrypted_subscription),
-    HAPP_INVALID_LINK(R.string.happ_invalid_subscription);
+    HAPP_INVALID_LINK(R.string.happ_invalid_subscription),
+    INCY_INVALID_LINK(R.string.incy_invalid_subscription);
 
     companion object {
         // Only the direct status prefix produced by Libcore is recognized.
