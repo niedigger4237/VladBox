@@ -855,6 +855,17 @@ def verify_binder_identity():
 
 
 
+def verify_reviewed_config_builder(historical):
+    """Connect the older namespace fixture to the exact pre-extraction source.
+
+    The architecture guard compares the complete current generator and the
+    extracted policies; it also requires the normalized historical input to
+    match its pinned pre-extraction checkpoint. No current snapshot is accepted.
+    """
+    from audit_architecture import read_sources, verify_config_builder_entry
+    verify_config_builder_entry(read_sources(), historical=historical)
+
+
 def verify_legacy_plugin_identity():
     previous_ref = "8c5f9bd5e74772f1b2f1328643e03a25a058a026"
     root = "app/src/main/java/com/niefigger/hub/"
@@ -872,7 +883,10 @@ def verify_legacy_plugin_identity():
             require(expected.count(anchor) == 1, "Historical Kryo converter import missing")
             expected = expected.replace(anchor, "import " + PREFIX + ".util.serialization.KryosKt;", 1)
             expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
-        require(source_matches(read(destination), expected, destination), "Legacy plugin compatibility changed: " + old)
+        if old == "fmt/ConfigBuilder.kt":
+            verify_reviewed_config_builder(expected)
+        else:
+            require(source_matches(read(destination), expected, destination), "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
     require("const val TYPE_NEKO = 999" in entity and "var nekoBean: LegacyPluginBean? = null" in entity,
@@ -882,7 +896,8 @@ def verify_legacy_plugin_identity():
             "Legacy plugin sentinel or unsupported classification changed")
     config = read(root + "fmt/ConfigBuilder.kt")
     require("require(proxy.type != ProxyEntity.TYPE_NEKO)" in config and
-            "profileList.none { it.type == ProxyEntity.TYPE_NEKO }" in config and
+            "validateBuildChain(profileList)" in config and
+            "profileList.none { it.type == ProxyEntity.TYPE_NEKO }" in read(root + "fmt/ProxyChainTransportDescription.kt") and
             "hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }" in config,
             "Non-runnable legacy plugin rejection changed")
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
@@ -1313,8 +1328,11 @@ def verify_utility_identity():
         after = rename_utilities(before)
         destination = rename_utilities(path)
         if before != after or path != destination:
-            require(source_matches(read(current_path(destination)), apply_parent_moves(after, destination), current_path(destination)),
-                    "Utility implementation or caller changed beyond reviewed moves: " + path)
+            if destination == root + "fmt/ConfigBuilder.kt":
+                verify_reviewed_config_builder(after)
+            else:
+                require(source_matches(read(current_path(destination)), apply_parent_moves(after, destination), current_path(destination)),
+                        "Utility implementation or caller changed beyond reviewed moves: " + path)
             count += 1
     require(not (ROOT / (root + "utils/NGUtil.kt")).exists(), "Old utility file remains")
     require("// Compatibility helpers adapted from v2rayNG" in read(current_path(root + "utils/V2RayNgCompat.kt")),
