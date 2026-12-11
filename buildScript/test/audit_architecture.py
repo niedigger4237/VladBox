@@ -6,6 +6,7 @@ import re
 import subprocess
 
 from architecture_check_runner import ArchitectureCheckRunner, source_matches
+from reviewed_debt_changes import historical_working_source
 
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract, apply_reviewed_group_locale
@@ -24,13 +25,16 @@ LAYERS = ("bg", "database", "fmt", "group", "ui", "ktx", "utils", "net", "plugin
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args]).decode("utf-8")
 
-def read_sources(ref=None):
+def read_sources(ref=None, *, raw=False):
     if ref:
         paths = git("ls-tree", "-r", "--name-only", ref, "--", SOURCE).splitlines()
     else:
         paths = git("ls-files", "--", SOURCE).splitlines()
-    return {p: git("show", ref + ":" + p) if ref else (ROOT / p).read_text(encoding="utf-8")
-            for p in paths if p.endswith((".kt", ".java"))}
+    sources = {p: git("show", ref + ":" + p) if ref else (ROOT / p).read_text(encoding="utf-8")
+               for p in paths if p.endswith((".kt", ".java"))}
+    if ref or raw:
+        return sources
+    return {path: historical_working_source(path, source) for path, source in sources.items()}
 
 def measure(sources):
     packages = {PACKAGE.search(s).group(1) for s in sources.values() if PACKAGE.search(s)}
@@ -6271,7 +6275,7 @@ def main(collect=False):
     runner.check(verify_profile_testing_subscription_layout)
     runner.check(verify_remaining_ui_helper_layout)
     runner.check(verify_editor_checkpoint_fixtures)
-    current = measure(sources)
+    current = measure(read_sources(raw=True))
     runner.check(verify_ui_boundary, sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result

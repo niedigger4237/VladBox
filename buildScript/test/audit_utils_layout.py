@@ -4,6 +4,7 @@
 import re
 import subprocess
 from architecture_check_runner import source_matches
+from reviewed_debt_changes import historical_working_source
 
 from audit_package_structure import PREFIX, ROOT
 from audit_parent_layout import apply_parent_moves, current_path
@@ -230,7 +231,7 @@ def verify_utils_layout(sources):
         if migrated != original:
             callers += 1
             destination = current_path(path)
-            actual = (ROOT / destination).read_text(encoding="utf-8")
+            actual = historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8"))
             from audit_architecture import apply_reviewed_localized_messages, apply_reviewed_ui_changes
             relative = destination.removeprefix(SOURCE)
             migrated = apply_reviewed_ui_changes(apply_reviewed_localized_messages(migrated, relative), relative)

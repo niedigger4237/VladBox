@@ -4,6 +4,7 @@ from hashlib import sha256
 import re
 import subprocess
 from architecture_check_runner import source_matches
+from reviewed_debt_changes import historical_working_source
 
 from audit_package_structure import PREFIX, ROOT
 
@@ -987,7 +988,9 @@ def verify_parent_layout():
         destination = current_path(path)
         expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
         try:
-            current = reverse_parent_localization((ROOT / destination).read_text(encoding="utf-8"), destination) if destination in tracked else None
+            current = historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) if destination in tracked else None
+            if current is not None:
+                current = reverse_parent_localization(current, destination)
             if not matches_reviewed_source(destination, current, expected):
                 source_matches(current, expected, destination)
                 failures.append(destination)

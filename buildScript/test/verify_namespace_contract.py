@@ -6,6 +6,7 @@ import re
 import subprocess
 import xml.etree.ElementTree as ET
 from architecture_check_runner import source_matches
+from reviewed_debt_changes import historical_working_source
 from audit_parent_layout import apply_parent_moves, current_path
 from rename_application import rename_application
 from protocol_layout_rebrand import MOVES, PROTOCOLS, ACTIVITIES, relocate_protocol_formats
@@ -70,7 +71,7 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
 def read(path):
-    return (ROOT / path).read_text(encoding="utf-8")
+    return historical_working_source(path, (ROOT / path).read_text(encoding="utf-8"))
 
 
 def git(*args):

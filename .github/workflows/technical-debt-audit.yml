@@ -49,6 +49,8 @@ jobs:
             echo "::endgroup::"
           }
           run_check runner-tests buildScript/test/test_architecture_check_runner.py
+          run_check reviewed-debt buildScript/test/reviewed_debt_changes.py
+          run_check version-policy buildScript/test/test_version_code.py
           run_check architecture buildScript/test/audit_architecture.py --collect
           run_check namespace buildScript/test/verify_namespace_contract.py
           run_check legacy-identifiers buildScript/test/verify_legacy_identifiers.py
