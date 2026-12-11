@@ -2,7 +2,7 @@ package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.subscription.http.SubscriptionResponseMetadata
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
-import com.niefigger.hub.subscription.parse.HappSubscriptionLink
+import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.subscription.parse.SubscriptionResponsePolicy
 import com.niefigger.hub.util.logging.Logs
 import android.annotation.SuppressLint
@@ -24,7 +24,7 @@ internal object SubscriptionAcquisition {
         proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,
     ): List<AbstractBean> {
         var proxies: List<AbstractBean>
-        val resolvedLink = if (HappSubscriptionLink.recognizes(link)) HappSubscriptionLink.resolve(link) else link
+        val resolvedLink = SubscriptionResolver.resolve(link)
         if (resolvedLink.startsWith("content://")) {
             val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
                 ?.bufferedReader()?.use { it.readText() }

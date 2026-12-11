@@ -60,7 +60,7 @@ import com.niefigger.hub.util.Util
 import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
 import com.niefigger.hub.ui.importing.MainImportInbox
-import com.niefigger.hub.subscription.parse.HappSubscriptionLink
+import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.ui.importing.MainImportResultPublication
 import com.niefigger.hub.ui.importing.MainImportViewModel
 import com.niefigger.hub.ui.connection.MainServicePublication
@@ -207,7 +207,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun enqueueIntentImport(uri: Uri) {
-        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash" || HappSubscriptionLink.recognizes(uri.toString()))
+        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash" || SubscriptionResolver.isHappLink(uri.toString()))
             MainImportInbox.Kind.SUBSCRIPTION else MainImportInbox.Kind.PROFILE
         enqueueImport(uri, kind)
     }
@@ -243,8 +243,8 @@ class MainActivity : ThemedActivity(),
     private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
         val uri = Uri.parse(request.uri)
         if (request.kind == MainImportInbox.Kind.SUBSCRIPTION) {
-            val happ = HappSubscriptionLink.recognizes(request.uri)
-            val url = if (happ) HappSubscriptionLink.resolve(request.uri) else uri.getQueryParameter("url")
+            val happ = SubscriptionResolver.isHappLink(request.uri)
+            val url = if (happ) SubscriptionResolver.resolve(request.uri) else uri.getQueryParameter("url")
             val group = if (!url.isNullOrBlank()) {
                 ProxyGroup(type = GroupType.SUBSCRIPTION).also {
                     it.subscription = SubscriptionBean().apply { link = url }
