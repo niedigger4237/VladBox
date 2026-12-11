@@ -774,6 +774,11 @@ def verify_application_identity():
             require(source in allowed, "Unexpected retained Application token: " + source)
             historical_source = path + "ui/OnlineSrsPicker.kt" if source == path + "ui/assets/OnlineSrsPicker.kt" else source
             original_lines = git("show", previous_ref + ":" + historical_source).splitlines()
+            if source == path + "ui/AssetsActivity.kt":
+                old_label = '                            .setTitle("Select SRS for " + if (provider == 0) "SagerNet" else "RunetFreedom")'
+                new_label = '                            .setTitle(getString(R.string.srs_select_for_provider, if (provider == 0) "SagerNet" else "RunetFreedom"))'
+                require(original_lines.count(old_label) == 1, "Historical provider label anchor missing")
+                original_lines[original_lines.index(old_label)] = new_label
             expected_lines = [line for line in original_lines if re.search(r"\bSagerNet\b", line)
                               and line in residual]
             require(residual == expected_lines, "Reviewed external label changed: " + source)
@@ -860,6 +865,13 @@ def verify_legacy_plugin_identity():
         expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old)))))
         if old == "proxy/neko/NekoBean.java":
             expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
+        elif old == "database/ProxyEntity.kt":
+            expected = apply_reviewed_entity_changes(expected, old)
+        elif old == "fmt/KryoConverters.java":
+            anchor = "import " + PREFIX + ".ktx.KryosKt;"
+            require(expected.count(anchor) == 1, "Historical Kryo converter import missing")
+            expected = expected.replace(anchor, "import " + PREFIX + ".util.serialization.KryosKt;", 1)
+            expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
         require(source_matches(read(destination), expected, destination), "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
@@ -919,6 +931,10 @@ def verify_build_metadata_identity():
             "Gradle project settings changed beyond name")
     for path in ("buildSrc/src/main/kotlin/Helpers.kt", "app/build.gradle.kts"):
         expected = git("show", previous + ":" + path).replace("nb4a.properties", "hub.properties")
+        commits = ("97504655ecfa73ab744029a43e280982124659b4",) if path.endswith("Helpers.kt") else (
+            "b2eda4b3d3314c7f6b6762a9b42535f382393d4b", "14a5a7c63a2773344ff5e8061b3d3cf51a0f52ff",
+            "764f414735971d2a597c4e6d3bf0047c1fa5b241", "4687b40f2f0b82a88a6e9a9854eaa6b67221cb5e")
+        expected = replay_reviewed_path_changes(expected, path, commits)
         require(source_matches(read(path), expected, path), "Build/version/signing configuration changed: " + path)
     for path in git("ls-files", "-z", "app", "buildSrc", ".github/workflows", "buildScript").split("\0"):
         if not path.endswith((".kt", ".kts", ".gradle", ".yml", ".yaml", ".sh", ".py", ".xml", ".properties")):
@@ -985,6 +1001,39 @@ def verify_theme_identity():
 
 
 
+def replay_reviewed_path_changes(expected, path, commits):
+    """Only pinned reviewed commits; compare the entire input before each changed blob."""
+    from audit_parent_layout import replay_reviewed_commit
+    for commit in commits:
+        before = git("show", commit + "^:" + path)
+        after = git("show", commit + ":" + path)
+        if before != after:
+            expected = replay_reviewed_commit(expected, path, commit)
+    return expected
+
+
+REVIEWED_LOCALE_COMMITS = (
+    "764f414735971d2a597c4e6d3bf0047c1fa5b241",
+    "d8817d7b60cbe4f7eccf2d98cf05983d6221f861",
+    "a92ae94708c4cc200a145d0c8d2321c3a8119a2e",
+    "c7ee307f97cf2280f16ea4df1649c6d54d707dcc",
+    "7f6367770c19e2e21416d1a60c1e780cbea8a374",
+    "e6fa10b247e99c53e84a31dcc63043d8255268fb",
+    "4687b40f2f0b82a88a6e9a9854eaa6b67221cb5e",
+    "833fecc518120c502f6c2d76e8e532b27b5b8abf",
+    "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015",
+    "b42659a5f064461a10ad9ee902b1e2e643f9b523",
+    "4c270bb0201dba30932cc2715c0c8ebfac095a0d",
+    "1e9f7cb57526c1ed6895f6a4a67edf307438b764",
+    "975533e02a2700d9d08431966a10c386dd791f4d",
+    "2dd35936f50ff9feccce828ef5777088405e35b4",
+    "8de13afac099e75071e9814f31e6c35171d413b0",
+    "ef4045e845a7ca0f984744f111e8125606372f4d",
+    "69891f720179e93c58d2f1bc080902e1f2e6869b",
+    "a0c4b92b678dc6d8eda03c8167a6d322556e393c",
+)
+
+
 def verify_string_branding():
     previous = "464fa994aa0c6789f250370c604df115d9563d88"
     edits = {
@@ -1006,7 +1055,9 @@ def verify_string_branding():
             anchor = '<string name="show_bottom_bar">' + old + '</string>'
             require(before.count(anchor) == 1, "Missing historical string: " + path)
             expected = before.replace(anchor, '<string name="show_bottom_bar">' + new + '</string>')
-        require(current == expected, "Unexpected translation/resource change: " + path)
+        require(locale in ("values", "values-ru"), "Unsupported retained locale: " + path)
+        expected = replay_reviewed_path_changes(expected, path, REVIEWED_LOCALE_COMMITS)
+        require(source_matches(current, expected, path), "Unexpected translation/resource change: " + path)
         parsed = ET.fromstring(current)
         for entry in parsed.findall("string"):
             if entry.get("name") in ("app_name", "app_name_long"):
@@ -1014,12 +1065,18 @@ def verify_string_branding():
         require(not re.search(r"\b(?:VladBox|SagerNet|NekoBox|NB4A|Matsuri)\b", current, re.I),
                 "Unexpected historical brand in string resources: " + path)
         count += 1
-    require(count == 17, "Unexpected locale inventory")
+    require(count == 2, "Unexpected locale inventory")
+    removed = git("ls-tree", "-r", "--name-only", previous, "--", "app/src/main/res").splitlines()
+    for path in removed:
+        if re.fullmatch(r"app/src/main/res/values[^/]*/strings\.xml", path) and path.split("/")[-2] not in ("values", "values-ru"):
+            require(not (ROOT / path).exists(), "Retired locale remains: " + path)
     for path in ("app/src/main/res/values/arrays.xml",
                  "app/src/main/res/values/legacy_preference_aliases.xml",
                  "LICENSE", "app/src/main/assets/LICENSE"):
-        require(read(path) == git("show", previous + ":" + path),
-                "Provider labels, resource alias or attribution changed: " + path)
+        expected = git("show", previous + ":" + path)
+        if path.startswith("app/src/main/res/"):
+            expected = replay_reviewed_path_changes(expected, path, REVIEWED_LOCALE_COMMITS)
+        require(source_matches(read(path), expected, path), "Provider labels, resource alias or attribution changed: " + path)
     print(f"String branding: {count} locale files verified; four reviewed labels changed; providers and licenses preserved")
 
 
@@ -1038,6 +1095,11 @@ def verify_native_bridge_identity():
             destination = rename_native_bridge(path)
             expected = rename_utilities(relocate_protocol_formats(after))
             if destination == "app/src/main/java/com/niefigger/hub/NativeInterface.kt":
+                anchor = "package " + PREFIX + "\n\n"
+                require(expected.count(anchor) == 1 and expected.count("DataStore.vpnService") == 5,
+                        "Historical native VPN runtime references changed")
+                expected = expected.replace(anchor, anchor + "import " + PREFIX + ".bg.ProcessRuntimeState\n", 1)
+                expected = expected.replace("DataStore.vpnService", "ProcessRuntimeState.vpnService")
                 expected = apply_utils_caller(apply_logging_service_c1(expected, "NativeInterface.kt"), destination)
             require(source_matches(read(destination), expected, destination), "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
@@ -1073,8 +1135,13 @@ def verify_build_branding():
     # This is the alias in the existing signing keystore, not app branding.
     for path, count in ((".github/workflows/preview.yml", 1),
                         (".github/workflows/release.yml", 2)):
-        require(source_matches(read(path), git("show", previous + ":" + path), path),
-                "Preview/release signing or build behavior changed: " + path)
+        expected = git("show", previous + ":" + path)
+        if path.endswith("/release.yml"):
+            expected = replay_reviewed_path_changes(expected, path, (
+                "90b400be2925f8a1d7e5fc156770bf8974760be2", "2db5f795054e8cf1f64114d81b53773752e5ecfb",
+                "4857f990593564b5e12de5eab826ce884ca4d76a", "896ab84717b152a1550cf7f14a0880a45dc96332",
+                "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015"))
+        require(source_matches(read(path), expected, path), "Preview/release signing or build behavior changed: " + path)
         require(len(re.findall(r"(?m)^\s*ALIAS_NAME: vladbox\s*$", read(path))) == count,
                 "Historical signing alias changed: " + path)
     root = "app/src/main/java/com/niefigger/hub/bg/root/"
@@ -1119,6 +1186,13 @@ def verify_legacy_package_identity():
         expected = rename_legacy_bean(git("show", previous + ":" + root + relative))
         if relative == "proxy/neko/LegacyPluginBean.java":
             expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
+        elif relative == "database/ProxyEntity.kt":
+            expected = apply_reviewed_entity_changes(expected, relative)
+        elif relative == "fmt/KryoConverters.java":
+            anchor = "import " + PREFIX + ".ktx.KryosKt;"
+            require(expected.count(anchor) == 1, "Historical Kryo converter import missing")
+            expected = expected.replace(anchor, "import " + PREFIX + ".util.serialization.KryosKt;", 1)
+            expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
         require(source_matches(read(destination), expected, destination), "Legacy decoder move changed implementation or consumer: " + relative)
     require(not (ROOT / (root + "proxy/neko")).exists(),
             "Old internal plugin package remains")
@@ -1144,7 +1218,9 @@ def verify_protocol_format_layout():
         after = relocate_protocol_formats(before)
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
-            require(source_matches(read(destination), rename_utilities(after), destination), "Protocol model/format consumer changed beyond relocation: " + path)
+            from audit_architecture import apply_utils_caller
+            expected = apply_utils_caller(rename_utilities(after), destination)
+            require(source_matches(read(current_path(destination)), expected, current_path(destination)), "Protocol model/format consumer changed beyond relocation: " + path)
             count += 1
     for old, new in MOVES.items():
         require(not (ROOT / (root + old)).exists() and (ROOT / (root + new)).is_file(),
