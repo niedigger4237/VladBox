@@ -1027,6 +1027,12 @@ def verify_top_bar_identity():
         expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))))
         if destination == root + "ui/AboutFragment.kt":
             verify_reviewed_about_fragment(expected)
+        elif destination == root + "ui/AssetsActivity.kt":
+            from audit_architecture import read_sources, verify_ui_entry_checkpoint
+            checkpoint = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
+            require(source_matches(expected, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                    "Historical AssetsActivity differs from UI entry baseline")
+            verify_ui_entry_checkpoint(read_sources())
         else:
             require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
@@ -1096,6 +1102,10 @@ def verify_theme_identity():
                 expected = apply_reviewed_manifest_locale(expected)
             if path == "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt":
                 verify_reviewed_main_activity(expected)
+            elif path == "app/src/main/java/com/niefigger/hub/utils/Theme.kt":
+                from audit_architecture import apply_utils_caller
+                require(source_matches(read(current_path(path)), apply_utils_caller(expected, path), current_path(path)),
+                        "Theme mapping changed beyond reviewed utility and package moves")
             else:
                 require(source_matches(read(current_path(path)), apply_parent_moves(expected, path), current_path(path)),
                         "Theme consumer changed beyond resource rename and reviewed move: " + path)
@@ -1370,6 +1380,20 @@ def verify_protocol_format_layout():
                     verify_config_builder_entry(read_sources())
                 else:
                     verify_reviewed_config_builder(historical)
+                count += 1
+                continue
+            if destination == root + "ktx/Formats.kt":
+                from audit_architecture import (read_sources, apply_logging_final_d5,
+                                                verify_format_base64_layout, verify_format_defaults_layout,
+                                                verify_format_json_layout, verify_format_profile_layout)
+                historical = apply_logging_final_d5(rename_utilities(after), "ktx/Formats.kt")
+                checkpoint = "eccb45c8a44ce15ede52be704b97b1dac244f2f2"
+                require(source_matches(historical, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                        "Historical Formats differs from helper extraction baseline")
+                sources = read_sources()
+                for check in (verify_format_base64_layout, verify_format_defaults_layout,
+                              verify_format_json_layout, verify_format_profile_layout):
+                    check(sources)
                 count += 1
                 continue
             if destination == root + "group/RawUpdater.kt":
