@@ -985,6 +985,35 @@ def verify_legacy_plugin_identity():
 
 
 
+def verify_reviewed_about_fragment(historical):
+    from audit_architecture import (apply_small_ui_helper_imports, apply_coroutine_ui_imports,
+                                    apply_logging_wildcard_d4, apply_utils_caller, apply_reviewed_ui_changes)
+    relative = "ui/AboutFragment.kt"
+    path = "app/src/main/java/com/niefigger/hub/" + relative
+    expected = apply_small_ui_helper_imports(historical, relative)
+    expected = apply_coroutine_ui_imports(expected, relative)
+    expected = apply_logging_wildcard_d4(expected, relative)
+    expected = apply_utils_caller(expected, path)
+    expected = apply_reviewed_ui_changes(expected, relative)
+    require(source_matches(read(path), expected, path), "About UI changed beyond reviewed imports and simplification")
+
+
+def verify_reviewed_main_activity(historical):
+    from audit_architecture import read_sources, verify_ui_entry_checkpoint
+    path = "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt"
+    for old, new, count in (
+        ("package " + PREFIX + ".ui\n\n", "package " + PREFIX + ".ui\n\nimport " + PREFIX + ".bg.ProcessRuntimeState\n", 1),
+        ("import " + PREFIX + ".group.GroupInterfaceAdapter\n", "", 1),
+        ("DataStore.serviceState", "ProcessRuntimeState.serviceState", 10),
+    ):
+        require(historical.count(old) == count, "Historical MainActivity anchor mismatch: " + old)
+        historical = historical.replace(old, new)
+    checkpoint = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
+    require(source_matches(historical, git("show", checkpoint + ":" + path), path + " (pre-extraction checkpoint)"),
+            "Historical MainActivity differs from UI entry baseline")
+    verify_ui_entry_checkpoint(read_sources())
+
+
 def verify_top_bar_identity():
     previous_ref = "7dde98906d4375369e3993cc9168a195c608117f"
     root = "app/src/main/java/com/niefigger/hub/"
@@ -996,7 +1025,10 @@ def verify_top_bar_identity():
         path = entry.split(":", 1)[1]
         destination = rename_top_bar(path)
         expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))))
-        require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
+        if destination == root + "ui/AboutFragment.kt":
+            verify_reviewed_about_fragment(expected)
+        else:
+            require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
         if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
@@ -1062,8 +1094,11 @@ def verify_theme_identity():
             expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(after)))
             if path == "app/src/main/AndroidManifest.xml":
                 expected = apply_reviewed_manifest_locale(expected)
-            require(source_matches(read(current_path(path)), apply_parent_moves(expected, path), current_path(path)),
-                    "Theme consumer changed beyond resource rename and reviewed move: " + path)
+            if path == "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt":
+                verify_reviewed_main_activity(expected)
+            else:
+                require(source_matches(read(current_path(path)), apply_parent_moves(expected, path), current_path(path)),
+                        "Theme consumer changed beyond resource rename and reviewed move: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
                  "app/src/main/java/com/niefigger/hub/ui/compose/HubTheme.kt",
@@ -1333,6 +1368,21 @@ def verify_protocol_format_layout():
                     verify_config_builder_entry(read_sources())
                 else:
                     verify_reviewed_config_builder(historical)
+                count += 1
+                continue
+            if destination == root + "group/RawUpdater.kt":
+                from audit_architecture import read_sources, verify_subscription_storage_entry
+                historical = rename_utilities(after)
+                for old, new in (
+                    ("package " + PREFIX + ".group\n\n", "package " + PREFIX + ".group\n\nimport " + PREFIX + ".bg.ProcessRuntimeState\n"),
+                    ("DataStore.serviceState", "ProcessRuntimeState.serviceState"),
+                ):
+                    require(historical.count(old) == 1, "Historical RawUpdater anchor mismatch: " + old)
+                    historical = historical.replace(old, new, 1)
+                checkpoint = "0e0afe281743dca8c74ee35e2450123c1c3f8f29"
+                require(source_matches(historical, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                        "Historical RawUpdater differs from subscription storage baseline")
+                verify_subscription_storage_entry(read_sources())
                 count += 1
                 continue
             if destination == root + "database/ProxyEntity.kt":
