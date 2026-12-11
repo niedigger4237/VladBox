@@ -234,6 +234,9 @@ def verify_utils_layout(sources):
             from audit_architecture import apply_reviewed_localized_messages, apply_reviewed_ui_changes
             relative = destination.removeprefix(SOURCE)
             migrated = apply_reviewed_ui_changes(apply_reviewed_localized_messages(migrated, relative), relative)
+            if relative == "database/ProxyGroup.kt":
+                from verify_namespace_contract import apply_reviewed_group_locale
+                migrated = apply_reviewed_group_locale(migrated)
             if not source_matches(actual, migrated, destination) or "- " + destination not in workflow:
                 raise SystemExit("Utils caller or regression trigger differs: " + path)
     if baseline_wildcards != WILDCARDS.keys():
