@@ -34,6 +34,7 @@ COMMITS = (
     "243090caff7e2d526972c0beff127340233baf44",  # Response-based HWID negotiation and removal of provider allowlist
     "dce4f829a9605bf3dde4ba9fa9bff49045259b94",  # Android local HWID storage path and redacted failure diagnostics
     "a615a440334656aa4728a9db68a2cebb245e6cf5",  # Bounded subscription format and auto-selection topology diagnostics
+    "968b4daf3e9f734536853183fa6c7111ca8091f6",  # Explicit Xray balancer topology analysis
 )
 
 
