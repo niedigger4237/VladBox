@@ -531,6 +531,38 @@ def verify_binder_callback_boundary(sources):
 
 
 
+def apply_reviewed_localized_messages(expected, relative):
+    """Replay exact reviewed presentation changes, preserving every other line."""
+    changes = {
+        "bg/ServiceNotification.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport androidx.core.content.ContextCompat\n"),
+            (".setTicker(service.getString(R.string.forward_success))", ".setTicker(ContextCompat.getString(service, R.string.forward_success))"),
+            ("    private suspend fun updateActions() {\n        service as Context\n", "    private suspend fun updateActions() {\n        service as Context\n        val localized = ContextCompat.getContextForLanguage(service)\n"),
+            ("0, service.getText(R.string.stop), PendingIntent.getBroadcast(", "0, localized.getText(R.string.stop), PendingIntent.getBroadcast("),
+            ("0, service.getString(R.string.action_switch), PendingIntent.getActivity(", "0, localized.getString(R.string.action_switch), PendingIntent.getActivity("),
+            ("0, service.getString(R.string.reset_connections),", "0, localized.getString(R.string.reset_connections),"),
+        ),
+        "bg/ServiceEvents.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.R\nimport androidx.core.content.ContextCompat\n"),
+            ("Toast.makeText(ctx, \"Reset upstream connections done\", Toast.LENGTH_SHORT)", "Toast.makeText(ctx, ContextCompat.getString(ctx, R.string.reset_upstream_done), Toast.LENGTH_SHORT)"),
+        ),
+        "bg/ServiceSessionLifecycle.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.util.android.serviceErrorMessage\nimport androidx.core.content.ContextCompat\n"),
+            ("            stopRunner(\n                false, \"${getString(R.string.service_failed)}: ${exc.readableMessage}\"", "            val localized = ContextCompat.getContextForLanguage(this@startSessionUnlocked as Context)\n            stopRunner(\n                false, localized.getString(R.string.service_failed, localized.serviceErrorMessage(exc.readableMessage))"),
+        ),
+        "ui/BackupFragment.kt": (
+            ("snackbar(\"Backup export expired; export again\")", "snackbar(getString(R.string.backup_export_expired))"),
+            ("alert(\"Cannot verify VPN service state\")", "alert(getString(R.string.backup_service_state_unknown))"),
+            ("error(\"Another restore or service start is in progress\")", "error(getString(R.string.backup_restore_already_busy))"),
+        ),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Historical localized message anchor mismatch: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
 def verify_receiver_boundary(sources):
     """Preserve event dispatch, idle state, and receiver registration and release."""
     path = SOURCE + "bg/BaseService.kt"
@@ -553,7 +585,8 @@ def verify_receiver_boundary(sources):
     expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceEvents.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceEvents.kt")
-    if events != apply_utils_caller(expected, SOURCE + "bg/ServiceEvents.kt"):
+    expected = apply_utils_caller(expected, SOURCE + "bg/ServiceEvents.kt")
+    if events != apply_reviewed_localized_messages(expected, "bg/ServiceEvents.kt"):
         raise SystemExit("Extracted service event protocol changed")
     if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
         raise SystemExit("Service receiver forwarding changed")
@@ -704,7 +737,8 @@ def verify_session_lifecycle_boundary(sources):
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceSessionLifecycle.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceSessionLifecycle.kt")
     lifecycle = SOURCE + "bg/ServiceSessionLifecycle.kt"
-    if sources.get(lifecycle, "") != apply_utils_caller(expected, lifecycle):
+    expected = apply_utils_caller(expected, lifecycle)
+    if sources.get(lifecycle, "") != apply_reviewed_localized_messages(expected, "bg/ServiceSessionLifecycle.kt"):
         raise SystemExit("Session lifecycle differs from reviewed extraction")
     for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
         if forwarding not in service:
@@ -1213,7 +1247,8 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(path, "") != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
 
@@ -1494,7 +1529,8 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(layout_path(path), "") != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(layout_path(path), "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
         "app/src/main/assets/root/tether-crash-watchdog.sh",
@@ -2395,7 +2431,8 @@ def verify_kryo_helper_layout(sources):
     for path in parcel_members:
         expected_member = git("show", checkpoint + ":" + path)
         expected_member = apply_logging_wildcard_d4(expected_member, path.removeprefix(SOURCE))
-        if sources.get(path) != apply_utils_caller(expected_member, path):
+        expected_member = apply_reviewed_localized_messages(apply_utils_caller(expected_member, path), path.removeprefix(SOURCE))
+        if sources.get(path) != expected_member:
             raise SystemExit("Reviewed Parcel member caller changed: " + path)
     token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
@@ -4081,7 +4118,7 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected:
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
@@ -4348,7 +4385,8 @@ def verify_logging_service_callers_c1(sources):
         path = SOURCE + relative
         expected = apply_logging_service_c1(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Service c1 logging caller changed beyond reviewed import or trigger: " + path)
     print("Service logging callers c1 verified: eight exact import-only changes")
 
@@ -4471,7 +4509,7 @@ def verify_logging_wildcard_callers_d2(sources):
     for relative in LOGGING_WILDCARD_D2:
         path = SOURCE + relative
         expected = apply_logging_wildcard_d2(git("show", checkpoint + ":" + path), relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d2 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d2 verified: five direct imports with original wildcard and bodies retained")
@@ -4526,7 +4564,7 @@ def verify_logging_wildcard_callers_d4(sources):
         path = SOURCE + relative
         expected = apply_logging_wildcard_d4(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_defaults_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d4 verified: seven direct imports with original wildcard and bodies retained")
@@ -5395,7 +5433,8 @@ def verify_coroutine_caller_layout_b1(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path) != expected:
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing coroutine caller regression trigger: " + path)
@@ -5430,7 +5469,7 @@ def verify_coroutine_caller_layout_b2(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(layout_path(path)) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + layout_path(path) not in workflow:
@@ -5524,7 +5563,7 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected:
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
@@ -5601,7 +5640,7 @@ def verify_dialog_extension_layout(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
