@@ -6,7 +6,9 @@ on:
       - '.github/workflows/technical-debt-lint.yml'
       - 'app/src/**'
       - 'app/build.gradle.kts'
+      - 'hub.properties'
       - 'buildSrc/**'
+      - 'buildScript/test/verify_nf_build_inputs.sh'
       - 'lint.xml'
   workflow_dispatch:
 permissions:
@@ -87,33 +89,47 @@ jobs:
           rc=0
           bash gradlew --no-daemon -PpreviewArm64Only=true -PnativeNaive=false :app:lintOssDebug 2>&1 | tee "$report/gradle.log" || rc=$?
           printf '%s\n' "$rc" > "$report/exit-code.txt"
-          # Preserve all generated reports, including those from a failing lint task.
-          find app/build -type f \( -name 'lint*.xml' -o -name 'lint*.html' -o -name 'lint*.txt' -o -name 'lint*.sarif' \) -exec cp --parents '{}' "$report/" \;
-          python3 - "$report" <<'PY'
+          # Analyze only the public reports. AGP also writes XML-named binary intermediates.
+          for extension in xml html txt; do
+            file="app/build/reports/lint-results-ossDebug.$extension"
+            test -s "$file" || { echo "Missing lint report: $file" >&2; exit 1; }
+            cp "$file" "$report/"
+          done
+          manifest=app/build/intermediates/merged_manifest/ossDebug/processOssDebugMainManifest/AndroidManifest.xml
+          python3 - "$report" "$manifest" <<'PY'
           import collections
           import pathlib
           import sys
           import xml.etree.ElementTree as ET
+
           root = pathlib.Path(sys.argv[1])
-          reports = []
-          for path in sorted(root.rglob("lint*.xml")):
-              if path.name == "lint-config.xml":
-                  continue
-              doc = ET.parse(path).getroot()
-              if doc.tag == "issues":
-                  reports.append((path, doc))
-          if not reports:
-              raise SystemExit("No lint issue XML generated; analysis is incomplete")
+          manifest = ET.parse(sys.argv[2]).getroot()
+          sdk = manifest.find("uses-sdk")
+          min_sdk = None if sdk is None else sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion")
+          if min_sdk != "21":
+              raise SystemExit(f"Expected OSS Debug minSdk 21, got {min_sdk}")
+          with (root / "variant.txt").open("a", encoding="utf-8") as output:
+              output.write(f"minSdk={min_sdk}\n")
+          path = root / "lint-results-ossDebug.xml"
+          doc = ET.parse(path).getroot()
+          if doc.tag != "issues":
+              raise SystemExit(f"Unexpected root in {path.name}: {doc.tag}")
+          counts = collections.Counter((x.get("severity"), x.get("id")) for x in doc.findall("issue"))
+          print(path.name, "issues:", sum(counts.values()))
           with (root / "issues.tsv").open("w", encoding="utf-8") as output:
-              output.write("Report\tSeverity\tID\tCount\n")
-              for path, doc in reports:
-                  counts = collections.Counter((x.get("severity", ""), x.get("id", "")) for x in doc.findall("issue"))
-                  print(path.relative_to(root), "issues:", sum(counts.values()))
-                  for (severity, issue), count in sorted(counts.items()):
-                      output.write(f"{path.relative_to(root)}\t{severity}\t{issue}\t{count}\n")
-          if not list(root.rglob("lint*.html")):
-              raise SystemExit("No lint HTML report generated")
+              output.write("Severity\tID\tCount\n")
+              for (severity, issue), count in sorted(counts.items()):
+                  output.write(f"{severity}\t{issue}\t{count}\n")
           PY
+          {
+            echo '### OSS Debug Android Lint'
+            echo ''
+            echo '| Severity | ID | Count |'
+            echo '| --- | --- | ---: |'
+            tail -n +2 "$report/issues.tsv" | while IFS=$'\t' read -r severity issue count; do
+              printf '| %s | %s | %s |\n' "$severity" "$issue" "$count"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
           exit "$rc"
       - uses: actions/upload-artifact@v6
         if: always()
