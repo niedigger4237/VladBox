@@ -489,6 +489,7 @@ def verify_generator_validation_layout():
         expected = apply_generator_validation_layout(
             git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path), path)
         expected = apply_generator_config_layout(expected, destination)
+        expected = apply_reviewed_generator_localization(expected, destination)
         destination = GENERATOR_CONFIG_MOVES.get(destination, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Validator layout differs from reviewed source: " + destination)
@@ -548,6 +549,40 @@ def apply_generator_ui_layout(value, path):
     return value
 
 
+
+# Only immutable, individually reviewed commits may advance a reconstructed source.
+# Both the historical input and the final working source must still compare exactly.
+def replay_reviewed_commit(expected, path, commit):
+    before = git("show", commit + "^:" + path)
+    if not source_matches(expected, before, path + " (before " + commit[:8] + ")"):
+        raise SystemExit("Reviewed commit input differs: " + path + " at " + commit[:8])
+    return git("show", commit + ":" + path)
+
+
+def apply_reviewed_generator_localization(expected, path):
+    screen_paths = {
+        MAIN + "ui/generator/" + relative for relative in (
+            "common/AwgEditors.kt", "common/ConfigurationPreview.kt",
+            "common/GeneratorComponents.kt", "common/PaddingHeaderEditor.kt",
+            "proton/ProtonScreen.kt", "warp/DpiStrategyEditor.kt",
+            "warp/WarpDpiSettingsDialog.kt", "warp/WarpScreen.kt",
+        )
+    }
+    action_paths = {
+        MAIN + "ui/" + relative for relative in (
+            "NativeProtonFragment.kt", "NativeWarpFragment.kt",
+            "generator/common/GeneratorTextActions.kt", "generator/proton/ProtonEditActions.kt",
+        )
+    }
+    if path in screen_paths:
+        for commit in ("d8817d7b60cbe4f7eccf2d98cf05983d6221f861",
+                       "e6fa10b247e99c53e84a31dcc63043d8255268fb"):
+            expected = replay_reviewed_commit(expected, path, commit)
+    if path in action_paths:
+        expected = replay_reviewed_commit(expected, path, "a92ae94708c4cc200a145d0c8d2321c3a8119a2e")
+    return expected
+
+
 def verify_generator_ui_layout():
     tracked = set(git("ls-files").splitlines())
     for path in sorted(set(GENERATOR_UI_MOVES) | GENERATOR_UI_CALLERS):
@@ -556,6 +591,7 @@ def verify_generator_ui_layout():
         expected = apply_generator_state_layout(expected, destination)
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
+        expected = apply_reviewed_generator_localization(expected, destination)
         if destination not in tracked or not source_matches((ROOT / destination).read_text(encoding="utf-8"), expected, destination):
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -637,6 +673,7 @@ def verify_generator_state_layout():
         expected = apply_generator_state_layout(git("show", GENERATOR_STATE_CHECKPOINT + ":" + path), path)
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
+        expected = apply_reviewed_generator_localization(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator state layout differs from reviewed source: " + destination)
         if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
@@ -694,13 +731,15 @@ def verify_generator_document_layout():
         expected = "package " + package_for(path) + "\n\n"
         expected += "".join("import " + name + "\n" for name in imports) + "\n"
         expected += baseline[start:end].rstrip() + "\n"
-        if path not in tracked or (ROOT / path).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, path)
+        if path not in tracked or not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
             raise SystemExit("Generator document action differs from reviewed source: " + path)
     for path in sorted(GENERATOR_DOCUMENT_CALLERS):
         expected = apply_generator_document_layout(
             git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path), path)
         expected = apply_generator_config_layout(expected, path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, path)
+        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
             raise SystemExit("Generator document caller differs from reviewed source: " + path)
     print("Generator document actions verified: four unchanged functions in three ownership packages")
 
@@ -816,6 +855,7 @@ def verify_generator_config_layout():
     for path in sorted(baseline):
         destination = GENERATOR_CONFIG_MOVES.get(path, path)
         expected = apply_generator_config_layout(git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + path), path)
+        expected = apply_reviewed_generator_localization(expected, destination)
         if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
             raise SystemExit("Generator config owner differs from reviewed source: " + destination)
         if path in GENERATOR_CONFIG_MOVES and (path in tracked or (ROOT / path).exists()):
