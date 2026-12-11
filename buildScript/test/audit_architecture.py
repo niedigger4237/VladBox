@@ -581,6 +581,15 @@ def apply_reviewed_ui_changes(expected, relative):
         return replay_reviewed_commit(expected, SOURCE + relative, "1e9f7cb57526c1ed6895f6a4a67edf307438b764")
     if relative == "ui/DashboardFragment.kt":
         return replay_dashboard_localization(expected, relative)
+    reviewed_sequences = {
+        "ui/SimpleMenuPreference.kt": ("833fecc518120c502f6c2d76e8e532b27b5b8abf",),
+        "widget/StatsBar.kt": ("975533e02a2700d9d08431966a10c386dd791f4d", "2dd35936f50ff9feccce828ef5777088405e35b4"),
+        "ui/DnsRulesActivity.kt": ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", "ef4045e845a7ca0f984744f111e8125606372f4d"),
+    }
+    if relative in reviewed_sequences:
+        for commit in reviewed_sequences[relative]:
+            expected = replay_reviewed_commit(expected, SOURCE + relative, commit)
+        return expected
     if relative in ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt"):
         for commit in ("764f414735971d2a597c4e6d3bf0047c1fa5b241",
                        "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
