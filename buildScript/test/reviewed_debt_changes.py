@@ -18,6 +18,7 @@ COMMITS = (
     "c67d18ae9474b31744821d5c0376e2112429aae1",  # Shared subscription import admission and editor validation
     "5e84126026a7505bc1c1aa8b605e70851c748db3",  # Canonical Clash wrapper and reviewed editor audit
     "82c0d395c5704aa06d6b1294e81e9ba8dc79ec84",  # Shared HTTP transport extraction
+    "c740486a85984ca726c3dff8c205e759945d0630",  # Typed response diagnostics and transport consumer inventory
 )
 
 
