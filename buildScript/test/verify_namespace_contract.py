@@ -321,8 +321,15 @@ def verify_persistent_storage_contract():
 
     # Temporary profile editor storage is in-memory only.
     temporary = "TempDatabase.kt"
-    require(read(new + temporary) == normalize(git("show", BASELINE + ":" +
-            source + OLD[1].replace(".", "/") + "/" + temporary)),
+    expected_temporary = normalize(git("show", BASELINE + ":" +
+            source + OLD[1].replace(".", "/") + "/" + temporary))
+    # Reviewed coroutine package move; preserve the entire builder and DAO.
+    legacy_import = "import " + PREFIX + ".ktx.processCoroutineScope\n"
+    require(expected_temporary.count(legacy_import) == 1,
+            "Missing historical TempDatabase coroutine import")
+    expected_temporary = expected_temporary.replace(
+        legacy_import, "import " + PREFIX + ".util.coroutines.processCoroutineScope\n", 1)
+    require(read(new + temporary) == expected_temporary,
             "In-memory database contract changed")
 
     for name in ("database/ProxyEntity.kt", "database/ProxyGroup.kt",

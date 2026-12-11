@@ -210,8 +210,18 @@ def verify_profile_editor_boundary(sources):
             raise SystemExit("Missing UI profile editor route import: " + path)
     # Component identities and extra keys are external contracts, not navigation implementation.
     manifest_path = "app/src/main/AndroidManifest.xml"
-    if (ROOT / manifest_path).read_text(encoding="utf-8") != git("show", BASELINE + ":" + manifest_path):
-        raise SystemExit("Android component manifest changed")
+    # Approved application-language additions only. All other manifest
+    # lines, including registered component identities, remain fenced.
+    expected_manifest = git("show", BASELINE + ":" + manifest_path)
+    locale_anchor = "\n        android:label=\"@string/app_name\"\n        android:largeHeap=\"true\""
+    activity_anchor = "        <activity\n            android:name=\"com.niefigger.hub.ui.BlankActivity\""
+    if expected_manifest.count(locale_anchor) != 1 or expected_manifest.count(activity_anchor) != 1:
+        raise SystemExit("Historical locale manifest anchors changed")
+    expected_manifest = expected_manifest.replace(locale_anchor, "\n        android:label=\"@string/app_name\"\n        android:localeConfig=\"@xml/app_locales\"\n        android:largeHeap=\"true\"", 1)
+    expected_manifest = expected_manifest.replace(activity_anchor,
+        "        <service\n            android:name=\"androidx.appcompat.app.AppLocalesMetadataHolderService\"\n            android:enabled=\"false\"\n            android:exported=\"false\">\n            <meta-data android:name=\"autoStoreLocales\" android:value=\"true\" />\n        </service>\n\n" + activity_anchor, 1)
+    if (ROOT / manifest_path).read_text(encoding="utf-8") != expected_manifest:
+        raise SystemExit("Android component manifest changed outside reviewed locale additions")
     settings = sources[SOURCE + "ui/profile/ProfileSettingsActivity.kt"]
     for contract in ('const val EXTRA_PROFILE_ID = "id"', 'const val EXTRA_IS_SUBSCRIPTION = "sub"'):
         if contract not in settings:
