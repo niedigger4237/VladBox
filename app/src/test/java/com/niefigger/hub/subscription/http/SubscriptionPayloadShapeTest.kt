@@ -32,6 +32,17 @@ class SubscriptionPayloadShapeTest {
             SubscriptionPayloadShape.inspect(Base64Codec.encode(json.toByteArray())))
     }
 
+    @Test fun explicitTopologyIsCountedWithoutLoggingTags() {
+        val shape = SubscriptionPayloadShape.inspect("""{"outbounds":[
+            {"tag":"private-a","protocol":"vless"},{"tag":"private-b","protocol":"vless"}],
+            "routing":{"balancers":[{"tag":"private-group","selector":["private-"],"strategy":{"type":"leastPing"}}],
+            "rules":[{"type":"field","network":"tcp,udp","balancerTag":"private-group"}]},
+            "observatory":{"subjectSelector":["private-"]}}""")
+        assertEquals(1, shape.resolvedLeastPing)
+        assertEquals(0, shape.unresolvedBalancerConfigs)
+        assertFalse(shape.summary().contains("private-"))
+    }
+
     @Test fun limitsAndMalformedInputAreDiagnosticOnly() {
         assertEquals("oversize", SubscriptionPayloadShape.inspect("a".repeat(262145)).format)
         assertEquals("json-uninspected", SubscriptionPayloadShape.inspect("[".repeat(49) + "]".repeat(49)).format)

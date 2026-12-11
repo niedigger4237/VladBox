@@ -1,6 +1,7 @@
 package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.util.encoding.Base64Codec
+import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -21,10 +22,13 @@ internal object SubscriptionPayloadShape {
         val observatory: Int = 0,
         val burstObservatory: Int = 0,
         val links: Int = 0,
+        val resolvedLeastPing: Int = 0,
+        val unresolvedBalancerConfigs: Int = 0,
     ) {
         fun summary(): String =
             "format=$format fullXray=$fullXray outbounds=$outbounds balancers=$balancers" +
-                " leastPing=$leastPing observatory=$observatory burstObservatory=$burstObservatory links=$links"
+                " leastPing=$leastPing observatory=$observatory burstObservatory=$burstObservatory links=$links" +
+                " resolvedLeastPing=$resolvedLeastPing unresolvedBalancerConfigs=$unresolvedBalancerConfigs"
     }
 
     fun inspect(body: String): Shape {
@@ -65,6 +69,8 @@ internal object SubscriptionPayloadShape {
             var least = 0
             var obs = 0
             var burst = 0
+            var resolved = 0
+            var unresolved = 0
             for (config in configs) {
                 val outbounds = config.optJSONArray("outbounds")
                 if (outbounds != null && config.optJSONArray("inbounds") != null) full++
@@ -78,8 +84,16 @@ internal object SubscriptionPayloadShape {
                     if (groups.optJSONObject(i)?.optJSONObject("strategy")?.optString("type") == "leastPing")
                         least++
                 }
+                if (groups.length() > 0) {
+                    val plan = runCatching { XrayBalancerPlan.parse(config) }.getOrNull()
+                    if (plan == null) unresolved++ else resolved += plan.groups.count {
+                        it.strategy == "leastPing" && it.memberIndices.isNotEmpty() &&
+                            it.monitorCoverageComplete && it.ruleIndices.isNotEmpty()
+                    }
+                }
             }
-            return Shape(prefix + "json", full, out, bal, least, obs, burst)
+            return Shape(prefix + "json", full, out, bal, least, obs, burst,
+                resolvedLeastPing = resolved, unresolvedBalancerConfigs = unresolved)
         }
         val count = text.lineSequence().filter { linkStart.containsMatchIn(it.trimStart()) }.take(MAX_ENTRIES + 1).count()
         if (count > MAX_ENTRIES) return Shape(prefix + "links-uninspected")
