@@ -14,6 +14,7 @@ COMMITS = (
     "27d622432947dd7ddc90d6bed68f7643ccd76463",  # UI rendering and resource cleanup
     "8295f05a096d797da6b7323453dca6e065be757e",  # Native ROOT TUN observer owner
     "1e28a0a0a6a62f4d8adaa9944d43326ce9255c22",  # Plain Happ URI admission and unavailable response guard
+    "cb9a37451a779542c67d2f9f0d0b2e6afd1a64cc",  # Shared subscription source resolution
 )
 
 
