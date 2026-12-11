@@ -11,6 +11,7 @@ from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
 from verify_namespace_contract import verify_private_binder_contract, apply_reviewed_group_locale
 from audit_parent_layout import (
     apply_parent_moves, current_path as layout_path, matches_reviewed_source, package_for, verify_parent_layout,
+    replay_reviewed_commit,
 )
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
@@ -574,6 +575,8 @@ def diagnose_reviewed_anchor(original, relative):
 
 def apply_reviewed_ui_changes(expected, relative):
     """Exact contextual hunks from reviewed localization and Custom Tabs fixes."""
+    if relative == "ui/AboutFragment.kt":
+        return replay_reviewed_commit(expected, SOURCE + relative, "2db5f795054e8cf1f64114d81b53773752e5ecfb")
     changes = {
         "ui/MainActivity.kt": (
             (".setTitle(\"Preview Build\")", ".setTitle(getString(R.string.preview_build_title))"),
@@ -5866,9 +5869,16 @@ def verify_coroutine_owner_layout(sources):
             unexpected.append(path + ": unreviewed block candidate")
     if unexpected:
         raise SystemExit("Coroutine reference fence: " + ", ".join(sorted(set(unexpected))))
-    if len(callers) != 47:
-        raise SystemExit("Coroutine caller inventory differs from reviewed 47 files: " + str(len(callers)))
-    print("Coroutine owner layout verified: exact implementation, 47 direct callers, no legacy facade")
+    # 2db5f795 removed the About screen updater and license coroutine calls.
+    about = SOURCE + "ui/AboutFragment.kt"
+    reviewed_before = git("show", "2db5f795054e8cf1f64114d81b53773752e5ecfb^:" + about)
+    reviewed_after = git("show", "2db5f795054e8cf1f64114d81b53773752e5ecfb:" + about)
+    caller_pattern = re.compile(r"\b(?:" + "|".join(names) + r")\b")
+    if not caller_pattern.search(reviewed_before) or caller_pattern.search(reviewed_after) or about in callers:
+        raise SystemExit("Reviewed About coroutine caller retirement differs")
+    if len(callers) != 46:
+        raise SystemExit("Coroutine caller inventory differs from reviewed 46 files: " + str(len(callers)))
+    print("Coroutine owner layout verified: exact implementation, 46 direct callers, no legacy facade")
 
 
 def verify_dialog_extension_layout(sources):
