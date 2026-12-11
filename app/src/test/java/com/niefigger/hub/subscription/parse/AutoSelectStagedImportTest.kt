@@ -28,8 +28,10 @@ class AutoSelectStagedImportTest {
 
     @Test fun explicitGroupsSurvivePlainAndEncodedJsonWithoutFlattening() = runBlocking {
         val source = fixture().toString()
-        val encoded = Base64.getEncoder().encodeToString(source.toByteArray())
-        for (text in listOf(source, encoded)) {
+        val encoded = Base64.getEncoder().encodeToString(source.toByteArray(Charsets.UTF_8))
+        val urlSafe = Base64.getUrlEncoder().withoutPadding().encodeToString(source.toByteArray(Charsets.UTF_8))
+        val wrapped = encoded.chunked(76).joinToString("\n")
+        for (text in listOf(source, encoded, urlSafe, wrapped)) {
             val bean = requireNotNull(SubscriptionFormatParser.parseRaw(text,
                 allowAutoSelectDefinitions = true)).single() as AutoSelectBean
             assertEquals("Auto fixture", bean.name)

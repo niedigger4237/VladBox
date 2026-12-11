@@ -12,6 +12,7 @@ import org.json.JSONObject
 import org.json.JSONTokener
 import org.yaml.snakeyaml.error.YAMLException
 import com.niefigger.hub.fmt.importing.parseProxies
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.util.encoding.decodeBase64UrlSafe
 import com.niefigger.hub.util.logging.Logs
 
@@ -96,7 +97,12 @@ internal object SubscriptionFormatParser {
         // decoding when the original text did not contain importable links.
         parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
 
-        val decoded = runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
+        val compact = normalized.filterNot { it.isWhitespace() }
+        val decoded = runCatching { Base64Codec.decode(compact) }
+            .recoverCatching { Base64Codec.decodeUrl(compact) }
+            .getOrNull()?.toString(Charsets.UTF_8)
+            // Preserve historical Android decoder compatibility for unusual inputs.
+            ?: runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
         if (!decoded.isNullOrBlank() && decoded != normalized) {
             val decodedText = decoded.trim().removePrefix("\uFEFF").trim()
             if (decodedText.startsWith("{") || decodedText.startsWith("[")) {
