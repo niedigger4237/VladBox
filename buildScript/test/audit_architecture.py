@@ -2306,6 +2306,29 @@ def verify_config_finalization_regression_registration():
     print("Managed config finalization regression registration verified")
 
 
+def reconstruct_backup_preference_merge(expected, sources):
+    # 12.8f2: move only preference preparation, keeping all snapshots and writes in place.
+    start = "            val newSettings = if (changePreferences) {\n"
+    stop = "\n\n            fun replaceDatabase("
+    suffix = "\n            } else emptyList()"
+    begin = expected.index(start)
+    end = expected.index(stop, begin)
+    original = expected[begin:end]
+    if not original.endswith(suffix):
+        raise SystemExit("Backup preference preparation boundary changed")
+    moved = original[len(start):-len(suffix)]
+    moved = moved.replace("HubDatabase.proxyDao.getAll()", "readProfiles()", 1)
+    moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
+    moved = moved.replace("rows.values.toList()", "return rows.values.toList()", 1)
+    moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
+    preference_merge = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.database.preference.KeyValuePair\n\n/** Prepare replacement preference rows before any destructive restore writes. */\ninternal object BackupPreferenceMerge {\n    fun prepare(\n        plan: BackupImportPlan,\n        oldSettings: List<KeyValuePair>,\n        replaceProfiles: Boolean,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ): List<KeyValuePair> {\n" + moved + "\n    }\n}\n"
+    if sources.get(SOURCE + "database/BackupPreferenceMerge.kt") != preference_merge:
+        raise SystemExit("Backup preference merge differs from reviewed extraction")
+    expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
+    expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
+    return expected
+
+
 def verify_subscription_storage_entry(sources):
     """Freeze the inventory until each subscription/storage extraction is reviewed."""
     ref = "0e0afe281743dca8c74ee35e2450123c1c3f8f29"
@@ -2626,25 +2649,7 @@ def verify_subscription_storage_entry(sources):
                 raise SystemExit("Group persistence differs from reviewed extraction")
             expected = expected.replace("import com.niefigger.hub.ktx.applyDefaultValues\n", "", 1)
         elif relative == "database/BackupRestore.kt":
-            # 12.8f2: move only preference preparation, keeping all snapshots and writes in place.
-            start = "            val newSettings = if (changePreferences) {\n"
-            stop = "\n\n            fun replaceDatabase("
-            suffix = "\n            } else emptyList()"
-            begin = expected.index(start)
-            end = expected.index(stop, begin)
-            original = expected[begin:end]
-            if not original.endswith(suffix):
-                raise SystemExit("Backup preference preparation boundary changed")
-            moved = original[len(start):-len(suffix)]
-            moved = moved.replace("HubDatabase.proxyDao.getAll()", "readProfiles()", 1)
-            moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
-            moved = moved.replace("rows.values.toList()", "return rows.values.toList()", 1)
-            moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
-            preference_merge = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.database.preference.KeyValuePair\n\n/** Prepare replacement preference rows before any destructive restore writes. */\ninternal object BackupPreferenceMerge {\n    fun prepare(\n        plan: BackupImportPlan,\n        oldSettings: List<KeyValuePair>,\n        replaceProfiles: Boolean,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ): List<KeyValuePair> {\n" + moved + "\n    }\n}\n"
-            if sources.get(SOURCE + "database/BackupPreferenceMerge.kt") != preference_merge:
-                raise SystemExit("Backup preference merge differs from reviewed extraction")
-            expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
-            expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
+            expected = reconstruct_backup_preference_merge(expected, sources)
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_editor_imports(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
@@ -4273,6 +4278,16 @@ def verify_remaining_ui_helper_layout():
     print("Remaining UI helper layout verified: two sources and one test file; snapshot and notification unchanged")
 
 
+def reconstruct_backup_ui_layout(expected, sources):
+    expected = reconstruct_backup_export_state(expected, sources)
+    expected = reconstruct_backup_import_state(expected, sources)
+    anchor = "import com.niefigger.hub.ui.compose.HubTopAppBar\n"
+    if expected.count(anchor) != 1:
+        raise SystemExit("Missing Backup Fragment imports anchor")
+    expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.backup.BackupExportState\nimport com.niefigger.hub.ui.backup.BackupImportState\n", 1)
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -4381,12 +4396,7 @@ def verify_ui_entry_checkpoint(sources):
                 raise SystemExit("Missing Service Control Activity imports anchor")
             expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.servicecontrol.ServiceControlPublication\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlFieldEdit\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlSnapshot\n", 1)
         elif relative == "ui/BackupFragment.kt":
-            expected = reconstruct_backup_export_state(expected, sources)
-            expected = reconstruct_backup_import_state(expected, sources)
-            anchor = "import com.niefigger.hub.ui.compose.HubTopAppBar\n"
-            if expected.count(anchor) != 1:
-                raise SystemExit("Missing Backup Fragment imports anchor")
-            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.backup.BackupExportState\nimport com.niefigger.hub.ui.backup.BackupImportState\n", 1)
+            expected = reconstruct_backup_ui_layout(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
