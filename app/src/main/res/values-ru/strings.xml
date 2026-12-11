@@ -176,7 +176,7 @@
 %s</string>
 <string name="group_create">Создать группу</string>
 <string name="group_create_subscription">Создать подписку</string>
-<string name="group_default">Разгруппировано</string>
+<string name="group_default">Без группы</string>
 <string name="group_delete_confirm_prompt">Вы уверены, что хотите удалить эту группу?</string>
 <string name="group_deleted">Удалено: 
 %s</string>
@@ -249,7 +249,7 @@
 <string name="menu_configuration">Конфигурация</string>
 <string name="menu_dashboard">Панель NF Core</string>
 <string name="menu_group">Группы</string>
-<string name="menu_log">Журналы</string>
+<string name="menu_log">Логи</string>
 <string name="menu_route">Маршрутизация</string>
 <string name="menu_tools">Инструменты</string>
 <string name="menu_traffic">Трафик</string>

@@ -88,8 +88,8 @@ fun installRouteSettingsTiles(host: ComposeView, outbound: String, dns: String,
                     RouteSettingTile(Modifier.weight(1f), stringResource(R.string.route_outbound), outbound, R.drawable.ic_hardware_router, onOutbound)
                     RouteSettingTile(Modifier.weight(1f), stringResource(R.string.dns_routing_mode), dns, R.drawable.ic_hardware_router, onDns)
                 }
-                RouteSettingTile(Modifier.fillMaxWidth(), "DNS Rules", "Modern DNS", R.drawable.ic_baseline_layers_24, onDnsRules)
-                RouteSettingTile(Modifier.fillMaxWidth(), "Assets", "", R.drawable.ic_baseline_layers_24, onAssets)
+                RouteSettingTile(Modifier.fillMaxWidth(), stringResource(R.string.editor_dns_rules), "DNS", R.drawable.ic_baseline_layers_24, onDnsRules)
+                RouteSettingTile(Modifier.fillMaxWidth(), stringResource(R.string.route_assets), "", R.drawable.ic_baseline_layers_24, onAssets)
                 FilledTonalButton(onClick = onAddRule, modifier = Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(18.dp)) {
                     Icon(painterResource(R.drawable.ic_preview_add), contentDescription = null, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.width(8.dp))
