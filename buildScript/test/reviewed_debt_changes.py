@@ -16,6 +16,8 @@ COMMITS = (
     "1e28a0a0a6a62f4d8adaa9944d43326ce9255c22",  # Plain Happ URI admission and unavailable response guard
     "cb9a37451a779542c67d2f9f0d0b2e6afd1a64cc",  # Shared subscription source resolution
     "c67d18ae9474b31744821d5c0376e2112429aae1",  # Shared subscription import admission and editor validation
+    "5e84126026a7505bc1c1aa8b605e70851c748db3",  # Canonical Clash wrapper and reviewed editor audit
+    "82c0d395c5704aa06d6b1294e81e9ba8dc79ec84",  # Shared HTTP transport extraction
 )
 
 
