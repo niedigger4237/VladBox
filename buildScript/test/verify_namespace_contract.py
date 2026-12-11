@@ -315,7 +315,7 @@ def apply_reviewed_group_locale(content):
     return content + "\n"
 
 
-def apply_reviewed_entity_changes(content, relative):
+def apply_reviewed_entity_changes(content, relative, rule_app_import="com.niefigger.hub.ktx.app"):
     """Replay only reviewed post-rebrand entity changes on historical source.
 
     Both persistent-storage and serialization checks use this same exact fence.
@@ -344,7 +344,7 @@ def apply_reviewed_entity_changes(content, relative):
         content = apply_reviewed_group_locale(content)
     elif relative == "database/RuleEntity.kt":
         replace_once("import android.os.Parcelable\n", "import android.content.Context\nimport android.os.Parcelable\n")
-        replace_once("import com.niefigger.hub.ktx.app\n", "")
+        replace_once("import " + rule_app_import + "\n", "")
         replace_once("    fun displayName(): String {\n        return name.takeIf { it.isNotBlank() } ?: \"Rule $id\"\n    }\n", "    fun displayName(): String = name.ifBlank { \"Rule $id\" }\n\n    fun displayName(context: Context): String {\n        return name.takeIf { it.isNotBlank() } ?: context.getString(R.string.routing_unnamed_rule, id)\n    }\n")
         replace_once("    fun mkSummary(): String {\n        var summary = \"\"\n        val dnsTarget = com.niefigger.hub.fmt.RouteDnsChoice\n        val target = runCatching { dnsTarget.validatedTarget(config) }\n        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty())\n            summary += \"DNS: ${dnsTarget.label(config)}\\n\"\n        if (runCatching { dnsTarget.clean(config) }.getOrDefault(config).isNotBlank()) summary += \"[config]\\n\"\n        if (domains.isNotBlank()) summary += \"$domains\\n\"\n        if (ip.isNotBlank()) summary += \"$ip\\n\"\n        if (source.isNotBlank()) summary += \"src ip: $source\\n\"\n        if (sourcePort.isNotBlank()) summary += \"src port: $sourcePort\\n\"\n        if (port.isNotBlank()) summary += \"dst port: $port\\n\"\n        if (network.isNotBlank()) summary += \"network: $network\\n\"\n        if (protocol.isNotBlank()) summary += \"protocol: $protocol\\n\"\n        if (packages.isNotEmpty()) summary += app.getString(\n            R.string.apps_message, packages.size\n        ) + \"\\n\"\n        val lines = summary.trim().split(\"\\n\")\n        return if (lines.size > 3) {\n            lines.subList(0, 3).joinToString(\"\\n\", postfix = \"\\n...\")\n        } else {\n            summary.trim()\n        }\n    }\n\n", "")
         replace_once("fun displayOutbound(): String", "fun displayOutbound(context: Context): String")
@@ -499,6 +499,11 @@ def verify_serialization_contract():
                     require(expected_source.count(old_import) == 1,
                             "Historical KryoConverters import anchor mismatch: " + old_import)
                     expected_source = expected_source.replace(old_import, new_import, 1)
+            if relative == "fmt/gson/GsonConverters.java":
+                old_import = "import com.niefigger.hub.utils.JavaUtil;"
+                require(expected_source.count(old_import) == 1,
+                        "Historical GsonConverters import anchor mismatch")
+                expected_source = expected_source.replace(old_import, "import com.niefigger.hub.util.JavaUtil;", 1)
             require(source_matches(actual, expected_source, destination),
                     "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
