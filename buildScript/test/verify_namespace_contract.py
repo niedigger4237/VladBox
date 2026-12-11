@@ -668,7 +668,9 @@ def verify_external_plugin_contract():
         apply_network_explicit_d1, apply_network_explicit_d2, apply_network_wildcard_e1,
         apply_network_wildcard_e2, apply_format_defaults_caller, apply_format_json_caller,
         apply_format_profile_caller, apply_utils_caller,
+        read_sources, reconstruct_root_proxy_recovery, verify_config_builder_entry,
     )
+    sources = read_sources()
     mismatches = []
     for name, namespace in files.items():
         old = git("show", BASELINE + ":" + root + namespace.replace(".", "/") + "/" + name)
@@ -685,6 +687,15 @@ def verify_external_plugin_contract():
         relative = rename_legacy_bean(name)
         try:
             # Reuse the exact, path-scoped relocation rules from the architecture audit.
+            if relative == "fmt/ConfigBuilder.kt":
+                verify_config_builder_entry(sources, historical=expected)
+                continue
+            if relative == "bg/proto/RootProxyInstance.kt":
+                expected = reconstruct_root_proxy_recovery(expected, sources)
+            if relative == "bg/GuardedProcessPool.kt":
+                old_import = "import " + PREFIX + ".ktx.LogRedactor\n"
+                require(expected.count(old_import) == 1, "Historical plugin redactor import mismatch")
+                expected = expected.replace(old_import, "import " + PREFIX + ".util.logging.LogRedactor\n", 1)
             for migration in (
                 apply_coroutine_caller_imports, apply_coroutine_lifecycle_imports,
                 apply_logging_service_c1, apply_logging_service_c2, apply_logging_infra_c3,
@@ -722,7 +733,14 @@ def verify_application_identity():
     require(not (ROOT / (path + "SagerNet.kt")).exists(), "Old Application file remains")
     actual = read(path + "NieFiggerHub.kt")
     previous = git("show", "ddf9a1fe908913c3281f9459446c808b0a09d408:" + path + "SagerNet.kt")
-    require(actual == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))))), "Application behavior changed")
+    from audit_architecture import (apply_coroutine_caller_imports, apply_logging_service_c1,
+                                    apply_logging_hub_qualified_followup, apply_utils_caller)
+    expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous))))))))
+    expected = apply_coroutine_caller_imports(expected, "NieFiggerHub.kt")
+    expected = apply_logging_service_c1(expected, "NieFiggerHub.kt")
+    expected = apply_logging_hub_qualified_followup(expected, "NieFiggerHub.kt")
+    expected = apply_utils_caller(expected, path + "NieFiggerHub.kt")
+    require(source_matches(actual, expected, path + "NieFiggerHub.kt"), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
     require(manifest.find("application").get(ANDROID + "name") == PREFIX + ".NieFiggerHub",
             "Manifest Application identity mismatch")
@@ -766,7 +784,10 @@ def verify_connection_identity():
     path = "app/src/main/java/com/niefigger/hub/bg/"
     require(not (ROOT / (path + "SagerConnection.kt")).exists(), "Old connection source remains")
     previous = git("show", "01e8fe2faf820c3ea9c5f52f8cd061c6670cbfcd:" + path + "SagerConnection.kt")
-    require(read(path + "HubConnection.kt") == rename_binder(rename_connection(previous)),
+    from audit_architecture import apply_coroutine_caller_imports, apply_utils_caller
+    expected = apply_coroutine_caller_imports(rename_binder(rename_connection(previous)), "bg/HubConnection.kt")
+    expected = apply_utils_caller(expected, path + "HubConnection.kt")
+    require(source_matches(read(path + "HubConnection.kt"), expected, path + "HubConnection.kt"),
             "Connection class behavior changed beyond identifier rename")
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -810,7 +831,7 @@ def verify_binder_identity():
             require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
     java = "app/src/main/java/com/niefigger/hub/"
     for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
-        require(read(java + name) == rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))))),
+        require(source_matches(read(java + name), rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))))), java + name),
                 "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -876,7 +897,7 @@ def verify_top_bar_identity():
 def verify_build_metadata_identity():
     previous = "65a40130b1769df2dfa40629d0f4b7b0e953763f"
     require(not (ROOT / "nb4a.properties").exists(), "Old build metadata file remains")
-    require(read("hub.properties") == git("show", previous + ":nb4a.properties"),
+    require(source_matches(read("hub.properties"), git("show", previous + ":nb4a.properties"), "hub.properties"),
             "Build metadata values changed during filename rename")
     require(read("settings.gradle.kts") == git("show", previous + ":settings.gradle.kts").replace(
             'rootProject.name = "NB4A"', 'rootProject.name = "NieFiggerHub"'),
@@ -906,7 +927,7 @@ def verify_theme_identity():
         after = rename_themes(before)
         if before != after:
             expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(after)))
-            require(read(current_path(path)) == apply_parent_moves(expected, path),
+            require(source_matches(read(current_path(path)), apply_parent_moves(expected, path), current_path(path)),
                     "Theme consumer changed beyond resource rename and reviewed move: " + path)
             count += 1
     for path in ("app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt",
@@ -1019,7 +1040,7 @@ def verify_build_branding():
     # This is the alias in the existing signing keystore, not app branding.
     for path, count in ((".github/workflows/preview.yml", 1),
                         (".github/workflows/release.yml", 2)):
-        require(read(path) == git("show", previous + ":" + path),
+        require(source_matches(read(path), git("show", previous + ":" + path), path),
                 "Preview/release signing or build behavior changed: " + path)
         require(len(re.findall(r"(?m)^\s*ALIAS_NAME: vladbox\s*$", read(path))) == count,
                 "Historical signing alias changed: " + path)
@@ -1115,6 +1136,7 @@ def verify_traffic_layout():
     names = ("TrafficLedger", "RootTrafficSamplingPolicy", "VpnTrafficScreenState")
     package = "com.niefigger.hub.bg.proto"
     new_package = "com.niefigger.hub.bg.traffic"
+    current_package = "com.niefigger.hub.service.traffic"
     root = "app/src/"
     for source_set in ("main", "test"):
         for name in names:
@@ -1124,7 +1146,9 @@ def verify_traffic_layout():
             before = git("show", previous + ":" + old)
             expected = before.replace("package " + package, "package " + new_package).replace(
                 "import " + package + ".TrafficLedger.Bytes", "import " + new_package + ".TrafficLedger.Bytes")
-            require(read(new) == expected and not (ROOT / old).exists(),
+            destination = current_path(new)
+            require(source_matches(read(destination), apply_parent_moves(expected, new), destination)
+                    and not (ROOT / old).exists() and not (ROOT / new).exists(),
                     "Traffic policy or tests changed beyond relocation: " + filename)
     for filename in ("TrafficLooper.kt", "RootTrafficLooper.kt"):
         path = root + "main/java/" + package.replace(".", "/") + "/" + filename
@@ -1132,7 +1156,9 @@ def verify_traffic_layout():
         imports = [name for name in names if re.search(r"\b" + name + r"\b", before)]
         expected = before.replace("package " + package + "\n",
             "package " + package + "\n\n" + "\n".join("import " + new_package + "." + name for name in imports) + "\n", 1)
-        require(read(path) == rename_utilities(expected), "Traffic loop behavior changed: " + filename)
+        from audit_architecture import apply_logging_service_c2, apply_utils_caller
+        expected = apply_logging_service_c2(rename_utilities(expected), "bg/proto/" + filename)
+        require(source_matches(read(path), apply_utils_caller(expected, path), path), "Traffic loop behavior changed: " + filename)
     for path in git("ls-files", "-z", "app/src", "buildScript/test/transport-jvm").split("\0"):
         if not path.endswith((".kt", ".java", ".kts")):
             continue
@@ -1141,8 +1167,8 @@ def verify_traffic_layout():
             require(package + "." + name not in code and package.replace(".", "/") + "/" + name not in code,
                     "Stale traffic package reference: " + path)
             if path.endswith((".kt", ".java")) and re.search(r"\b" + name + r"\b", code):
-                require("package " + new_package in code or "import " + new_package + "." + name in code or
-                        new_package + "." + name in code,
+                require("package " + current_package in code or "import " + current_package + "." + name in code or
+                        current_package + "." + name in code,
                         "Missing traffic policy import: " + path)
     for path in ("app/src/main/AndroidManifest.xml",
                  "app/src/main/java/com/niefigger/hub/bg/BaseService.kt",
@@ -1154,8 +1180,8 @@ def verify_traffic_layout():
                 "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
     for name in ("RootTrafficSamplingPolicy", "VpnTrafficScreenState"):
-        require("bg/traffic/" + name + ".kt" in host and "bg/traffic/" + name + "Test.kt" in host and
-                new_package + "." + name + "Test" in host,
+        require("service/traffic/" + name + ".kt" in host and "service/traffic/" + name + "Test.kt" in host and
+                current_package + "." + name + "Test" in host,
                 "Missing host traffic regression: " + name)
     print("Traffic layout: three policies and their tests relocated; loops and service lifecycle unchanged; host regression includes two test classes")
 
