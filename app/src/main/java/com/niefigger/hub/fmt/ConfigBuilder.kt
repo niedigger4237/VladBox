@@ -66,6 +66,7 @@ fun buildConfig(
 ): ConfigBuildResult {
 
     require(proxy.type != ProxyEntity.TYPE_NEKO) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
+    require(proxy.type != ProxyEntity.TYPE_AUTO_SELECT) { ProxyEntity.AUTO_SELECT_NOT_READY }
     if (proxy.type == TYPE_CONFIG) {
         val bean = proxy.requireBean() as ConfigBean
         if (bean.type == 0) {
@@ -284,6 +285,8 @@ fun buildConfig(
             chainId: Long, entity: ProxyEntity,
             profileList: List<ProxyEntity> = entity.resolveBuildChain(dependencyIds, dependencyGroups)
         ): String {
+            require(entity.type != ProxyEntity.TYPE_AUTO_SELECT &&
+                profileList.none { it.type == ProxyEntity.TYPE_AUTO_SELECT }) { ProxyEntity.AUTO_SELECT_NOT_READY }
             validateBuildChain(profileList)
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
                 plusAssign(profileList)
@@ -495,7 +498,10 @@ fun buildConfig(
             val list = group.id.let { HubDatabase.proxyDao.getByGroup(it) }
             list.forEach {
                 val hops = it.resolveBuildChain(dependencyIds, dependencyGroups)
-                if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {
+                if (it.type == ProxyEntity.TYPE_AUTO_SELECT || hops.any { hop -> hop.type == ProxyEntity.TYPE_AUTO_SELECT }) {
+                    require(it.id != proxy.id) { ProxyEntity.AUTO_SELECT_NOT_READY }
+                    Logs.w("Skipping unavailable Auto Select selector profile ${it.id}")
+                } else if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {
                     require(it.id != proxy.id) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
                     Logs.w("Skipping unsupported legacy Neko selector profile ${it.id}")
                 } else {

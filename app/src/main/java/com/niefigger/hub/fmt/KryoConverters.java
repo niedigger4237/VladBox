@@ -13,6 +13,7 @@ import com.niefigger.hub.database.SubscriptionBean;
 import com.niefigger.hub.fmt.http.HttpBean;
 import com.niefigger.hub.fmt.hysteria.HysteriaBean;
 import com.niefigger.hub.fmt.internal.ChainBean;
+import com.niefigger.hub.fmt.internal.AutoSelectBean;
 import com.niefigger.hub.fmt.mieru.MieruBean;
 import com.niefigger.hub.fmt.naive.NaiveBean;
 import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean;
@@ -143,6 +144,13 @@ public class KryoConverters {
     public static ShadowsocksBean shadowsocksDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;
         return deserialize(new ShadowsocksBean(), bytes);
+    }
+
+    @TypeConverter
+    public static AutoSelectBean autoSelectDeserialize(byte[] bytes) {
+        if (JavaUtil.isEmpty(bytes)) return null;
+        // This new type has no legacy payload versions or permissive recovery path.
+        return deserializeBackup(new AutoSelectBean(), bytes);
     }
 
     @TypeConverter

@@ -87,6 +87,7 @@ internal data class BackupImportPlan(
                 validateIds(groups.map { it.id }, false, "groups")
                 require(groups.all { it.type == GroupType.BASIC ||
                     (it.type == GroupType.SUBSCRIPTION && it.subscription != null) }) { "Invalid backup group type" }
+                validateRuntimeAdmission(profiles)
                 BackupProfileGraph.validate(profiles, groups)
             }
             val routing = if (rule && content.has("routingProfilesV1"))
@@ -109,6 +110,12 @@ internal data class BackupImportPlan(
             } else null
             return BackupImportPlan(profiles, groups, legacy, routing, dns, settings,
                 if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null)
+        }
+
+        // The binary codec already supports the new type. Do not publish a
+        // database containing user-visible Auto Select rows before runtime/UI support.
+        internal fun validateRuntimeAdmission(profiles: List<ProxyEntity>) {
+            require(profiles.none { it.type == ProxyEntity.TYPE_AUTO_SELECT }) { ProxyEntity.AUTO_SELECT_NOT_READY }
         }
 
         internal fun validateIds(ids: List<Long>, allowZero: Boolean, section: String) {

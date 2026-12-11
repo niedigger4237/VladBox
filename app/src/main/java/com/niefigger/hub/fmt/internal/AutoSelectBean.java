@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.util.JavaUtil;
 
-/** Self-contained, versioned Auto Select definition. Not yet a runnable entity type. */
+/** Self-contained, versioned Auto Select definition. Storage is supported; runtime admission is disabled. */
 public final class AutoSelectBean extends InternalBean {
     public String definition;
     public static final int MAX_DEFINITION_LENGTH = 4 * 1024 * 1024;

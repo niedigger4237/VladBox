@@ -9,6 +9,7 @@ import com.niefigger.hub.fmt.http.HttpBean
 import com.niefigger.hub.fmt.http.toUri
 import com.niefigger.hub.fmt.hysteria.*
 import com.niefigger.hub.fmt.internal.ChainBean
+import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.fmt.mieru.MieruBean
 import com.niefigger.hub.fmt.mieru.toUri
 import com.niefigger.hub.fmt.naive.NaiveBean
@@ -67,6 +68,7 @@ data class ProxyEntity(
     var chainBean: ChainBean? = null,
     var nekoBean: LegacyPluginBean? = null,
     var configBean: ConfigBean? = null,
+    var autoSelectBean: AutoSelectBean? = null,
 ) : Serializable() {
 
     companion object {
@@ -86,6 +88,8 @@ data class ProxyEntity(
         const val TYPE_TUIC = 20
         const val TYPE_MIERU = 21
         const val TYPE_ANYTLS = 22
+        const val TYPE_AUTO_SELECT = 23
+        const val AUTO_SELECT_NOT_READY = "Auto Select runtime is not available yet"
 
         const val TYPE_CONFIG = 998
         // Reserved for decoding old databases and backups. Not a runnable protocol.
@@ -175,6 +179,7 @@ data class ProxyEntity(
             TYPE_CHAIN -> chainBean = KryoConverters.chainDeserialize(byteArray)
             TYPE_NEKO -> nekoBean = KryoConverters.nekoDeserialize(byteArray)
             TYPE_CONFIG -> configBean = KryoConverters.configDeserialize(byteArray)
+            TYPE_AUTO_SELECT -> autoSelectBean = KryoConverters.autoSelectDeserialize(byteArray)
         }
     }
 
@@ -219,6 +224,7 @@ data class ProxyEntity(
         TYPE_CHAIN -> ProtocolDetails(chainName)
         TYPE_NEKO -> ProtocolDetails("Legacy Neko (unsupported)")
         TYPE_CONFIG -> ProtocolDetails(configBean!!.displayType())
+        TYPE_AUTO_SELECT -> ProtocolDetails("Auto Select")
         else -> ProtocolDetails("Undefined type $type")
     }
 
@@ -246,13 +252,14 @@ data class ProxyEntity(
             TYPE_CHAIN -> chainBean
             TYPE_NEKO -> nekoBean
             TYPE_CONFIG -> configBean
+            TYPE_AUTO_SELECT -> autoSelectBean
             else -> error("Undefined type $type")
         } ?: error("Null ${displayType()} profile")
     }
 
     fun haveLink(): Boolean {
         return when (type) {
-            TYPE_CHAIN, TYPE_NEKO -> false
+            TYPE_CHAIN, TYPE_NEKO, TYPE_AUTO_SELECT -> false
             else -> true
         }
     }
@@ -385,6 +392,7 @@ data class ProxyEntity(
         anyTLSBean = null
         chainBean = null
         configBean = null
+        autoSelectBean = null
         nekoBean = null
 
         when (bean) {
@@ -456,6 +464,11 @@ data class ProxyEntity(
             is AnyTLSBean -> {
                 type = TYPE_ANYTLS
                 anyTLSBean = bean
+            }
+
+            is AutoSelectBean -> {
+                type = TYPE_AUTO_SELECT
+                autoSelectBean = bean
             }
 
             is ChainBean -> {

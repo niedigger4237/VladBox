@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Compare Room schema paths and exact Git blob IDs across the namespace move."""
+import json
 import subprocess
 import sys
 
@@ -35,12 +36,32 @@ def schemas(ref, rename=False):
 def main():
     expected = schemas(BASELINE, rename=True)
     actual = schemas("HEAD")
+    # The namespace baseline remains byte-for-byte immutable. The sole
+    # reviewed extension is an additive, nullable Auto Select column in v7.
+    extension = "com.niefigger.hub.database.HubDatabase/7.json"
+    if extension not in actual:
+        raise SystemExit("Missing Auto Select Room schema v7")
+    actual.pop(extension)
+    old_path = ROOT + extension.replace("/7.json", "/6.json")
+    old = json.loads(subprocess.check_output(["git", "show", "HEAD:" + old_path]))
+    new = json.loads(subprocess.check_output(["git", "show", "HEAD:" + ROOT + extension]))
+    old_db = old["database"]
+    old_hash = old_db["identityHash"]
+    old_db["version"] = 7
+    old_db["identityHash"] = "7ec2cff4ec8bce4b98cda0bc565afbf1"
+    old_db["setupQueries"] = [q.replace(old_hash, old_db["identityHash"]) for q in old_db["setupQueries"]]
+    proxy = next(e for e in old_db["entities"] if e["tableName"] == "proxy_entities")
+    proxy["createSql"] = proxy["createSql"][:-1] + ", `autoSelectBean` BLOB)"
+    proxy["fields"].append({"fieldPath": "autoSelectBean", "columnName": "autoSelectBean",
+                            "affinity": "BLOB", "notNull": False})
+    if old != new:
+        raise SystemExit("Unexpected Room schema v7 changes")
     if expected != actual:
         for path in sorted(expected.keys() | actual.keys()):
             if expected.get(path) != actual.get(path):
                 print(f"{path}: expected {expected.get(path)}, got {actual.get(path)}", file=sys.stderr)
         raise SystemExit("Room schema baseline mismatch")
-    print(f"Room baseline verified: {len(actual)} unchanged schema blobs")
+    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and one additive schema v7")
 
 
 if __name__ == "__main__":
