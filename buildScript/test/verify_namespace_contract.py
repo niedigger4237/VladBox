@@ -1238,9 +1238,13 @@ def verify_build_branding():
             "val BASE get() = RootRuntimeLayout.base.absolutePath" in read(root + "RootCore.kt") and
             'File(app.filesDir.canonicalFile, "niefiggerhub")' in read(root + "RootRuntimeLayout.kt"),
             "Documented boot/runtime path changed")
-    require("/data/adb/nekobox/bin" not in read("README.md") and
-            "files/niefiggerhub/bin" in read("README.md"),
-            "README must describe the current private ROOT staging path")
+    # ad3218b5 intentionally converted the README to a feature overview.
+    # Keep the executable path assertions above, and reject obsolete path
+    # documentation if detailed ROOT staging instructions are reintroduced.
+    readme = read("README.md")
+    require("/data/adb/nekobox/bin" not in readme and
+            ("files/" not in readme or "files/niefiggerhub/bin" in readme),
+            "README contains obsolete or inconsistent private ROOT staging paths")
     print("Build branding: existing keystore alias and workflows preserved; asset comment and ROOT documentation updated")
 
 
@@ -1307,8 +1311,16 @@ def verify_protocol_format_layout():
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
             from audit_architecture import apply_utils_caller
-            if destination == root + "fmt/ConfigBuilder.kt":
-                verify_reviewed_config_builder(rename_utilities(after))
+            if destination in (root + "fmt/ConfigBuilder.kt", root + "fmt/ProxyChainTransportDescription.kt"):
+                historical = rename_utilities(after)
+                if destination.endswith("/ProxyChainTransportDescription.kt"):
+                    checkpoint = "2612d068d15231db42d8996ceeb087f5293ac78b"
+                    require(source_matches(historical, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                            "Historical chain transport description differs from reviewed extraction input")
+                    from audit_architecture import read_sources, verify_config_builder_entry
+                    verify_config_builder_entry(read_sources())
+                else:
+                    verify_reviewed_config_builder(historical)
                 count += 1
                 continue
             if destination == root + "database/ProxyEntity.kt":
@@ -1427,6 +1439,20 @@ def verify_utility_identity():
                 require(source_matches(after, git("show", checkpoint + ":" + destination), destination + " (pre-move checkpoint)"),
                         "Historical network helper differs from reviewed move")
                 verify_network_helper_layout(read_sources())
+            elif destination == root + "ktx/Utils.kt":
+                from audit_architecture import apply_coroutine_editor_imports, read_sources
+                from audit_utils_layout import BASELINE as utils_baseline, verify_utils_layout
+                historical = after
+                for old, new in (
+                    ("package " + PREFIX + ".ktx\n\n", "package " + PREFIX + ".ktx\n\nimport " + PREFIX + ".bg.ProcessRuntimeState\n"),
+                    ("DataStore.serviceState", "ProcessRuntimeState.serviceState"),
+                ):
+                    require(historical.count(old) == 1, "Historical Utils anchor mismatch: " + old)
+                    historical = historical.replace(old, new, 1)
+                historical = apply_coroutine_editor_imports(historical, "ktx/Utils.kt")
+                require(source_matches(historical, git("show", utils_baseline + ":" + destination), destination + " (pre-partition checkpoint)"),
+                        "Historical Utils differs from reviewed partition input")
+                verify_utils_layout(read_sources())
             else:
                 expected = apply_parent_moves(after, destination)
                 if destination == root + "fmt/socks/SOCKSFmt.kt":
