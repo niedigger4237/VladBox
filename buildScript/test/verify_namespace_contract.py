@@ -1044,6 +1044,24 @@ def verify_top_bar_identity():
         else:
             if destination == root + "ui/SettingsFragment.kt":
                 expected = apply_parent_moves(expected, destination)
+            elif destination.startswith(root + "ui/compose/") and destination.rsplit("/", 1)[-1] in (
+                "ChainProfileScreen.kt", "CustomConfigProfileScreen.kt", "WireGuardProfileScreen.kt",
+                "VlessProfileScreen.kt", "TlsProxyScreen.kt", "MieruProfileScreen.kt",
+                "NaiveProfileScreen.kt", "QuicProfileScreen.kt", "SshProfileScreen.kt", "TrojanGoProfileScreen.kt",
+            ):
+                # Replay only reviewed editor ownership and localization changes;
+                # the complete historical caller remains the input to each step.
+                name = destination.rsplit("/", 1)[-1]
+                commits = {
+                    "CustomConfigProfileScreen.kt": ("3e0fe97ba6e6474dee432e5a775bb4c469b37e9a",),
+                    "WireGuardProfileScreen.kt": ("2aa3e0a5b2620d05728801ec62b281845083d25a",),
+                }.get(name, ())
+                if name in ("ChainProfileScreen.kt", "CustomConfigProfileScreen.kt", "WireGuardProfileScreen.kt", "VlessProfileScreen.kt"):
+                    commits += ("7f6367770c19e2e21416d1a60c1e780cbea8a374",)
+                commits += ("1e9f7cb57526c1ed6895f6a4a67edf307438b764",)
+                if name == "VlessProfileScreen.kt":
+                    commits += ("ef4045e845a7ca0f984744f111e8125606372f4d",)
+                expected = replay_reviewed_path_changes(expected, destination, commits)
             elif destination == root + "ui/compose/HubTopAppBar.kt":
                 # Accessibility labels now use the selected application locale.
                 for old, new in (
