@@ -25,6 +25,7 @@ COMMITS = (
     "fb476b7d1677a4cbbb60533624467f557f73b9ee",  # Local key removal and wrapper regression coverage
     "84a3239c840882c7f83feff028b3d09c0cf89605",  # Provider metadata and group card rendering
     "7ed1da8b7b21a140014aaaafa7d33c83ed569173",  # Atomic first import and staged refresh metadata
+    "09a56be8193f687012da652c4333814d589dae1a",  # Final subscription transport and key-store audit fixes
 )
 
 
