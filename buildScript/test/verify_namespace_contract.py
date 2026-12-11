@@ -892,7 +892,14 @@ def verify_binder_identity():
         if name == "bg/BaseService.kt":
             verify_reviewed_base_service(historical)
         else:
-            require(source_matches(read(java + name), rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(historical)))), java + name),
+            expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(historical))))
+            if name == "bg/HubConnection.kt":
+                from audit_architecture import apply_coroutine_caller_imports, apply_utils_caller
+                expected = apply_coroutine_caller_imports(expected, name)
+                require(expected.count("DataStore.serviceState = s") == 1, "Historical Binder state publication changed")
+                expected = expected.replace("DataStore.serviceState = s", "ProcessRuntimeState.serviceState = s", 1)
+                expected = apply_utils_caller(expected, java + name)
+            require(source_matches(read(java + name), expected, java + name),
                     "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
@@ -1187,6 +1194,11 @@ def verify_native_bridge_identity():
             if destination == "app/src/main/java/com/niefigger/hub/bg/BaseService.kt":
                 verify_reviewed_base_service(expected)
             else:
+                if destination == "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt":
+                    expected = apply_logging_service_c1(expected, "bg/GuardedProcessPool.kt")
+                    anchor = "import " + PREFIX + ".ktx.LogRedactor\n"
+                    require(expected.count(anchor) == 1, "Historical native process redactor import mismatch")
+                    expected = expected.replace(anchor, "import " + PREFIX + ".util.logging.LogRedactor\n", 1)
                 require(source_matches(read(destination), expected, destination), "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
     require(count >= 4, "Incomplete native bridge inventory")
@@ -1357,6 +1369,67 @@ def verify_protocol_format_layout():
 
 
 
+def verify_reviewed_root_daemon(historical):
+    """Bridge the traffic-era daemon to the audited ownership decomposition."""
+    path = "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt"
+    baseline = "8366b3fdad2e22bdbe7e73852d12d9e433efde6a"
+    require(source_matches(historical, git("show", baseline + ":" + path), path + " (pre-extraction checkpoint)"),
+            "Historical ROOT daemon differs from architecture baseline")
+    expected = replay_reviewed_path_changes(historical, path, (
+        "9a0d4ecdb830ebec82d3d740cb4c78d53c942624",
+        "6bceae1bb1e86dada35e308fc6792dd85c2c268f",
+        "066ca8f82d8addb71a514c1bf11e2bc0250909ae",
+        "db60694c2375453a3de03b1d83f1ad27fb493141",
+        "6a4a675256658264161ed3da9d55a6faace1a557",
+        "f51914580201d444ff43c47ca0116f78c3377a38",
+        "f09e5c04ca02a502ed2951072e71498d71a95ea9",
+        "ce34a2e5898602a869481ae4fc28feb1464c9f23",
+        "784ad968c030cc3c21e17b27c5b2b3760319622a",
+        "4106deacf76fce791f071935a0b297a44f944120",
+        "99cf9dbce0cbdafde729af041fcb9699218bef45",
+        "c293e735fe2af38dd2fb993ceb681f969f479a73",
+        "9a1848a5996b70be65e19bbf0ac73b8b97312f37",
+        "6529e1f4b1255529f6a90a8976fa6869a1b9e70d",
+        "51ea9231f96562f3401020fcde1f30d9806182a9",
+        "a999cbe6c9abc8989bdb6f10c5e7cb6344c0a70c",
+        "c74a7b1e727a192299ca348398a4ddcfdb0d8414",
+        "5709af31e801a17b18492864f28cc7cde211fbd7",
+        "ccd7848434ef7a9fdbdd9212ff2db9a148cc6758",
+        "f163c07356844f59a35015e6965b0922a3de5ec7",
+        "a7c7239e07653ec7ba2ebd6f1624a8614dad6935",
+        "af3e498a0ded54c80195244618ad3d787242c056",
+        "a3cae8edb4be683c71a7dc406945fb378830398a",
+        "726ef0d8b4b9cea8385d59fcbd6ad3144a4091a5",
+    ))
+    require(source_matches(expected, git("show", "99fe32600f0ea5c895e259b9b300c5b33d02d256:" + path), path + " (post-extraction checkpoint)"),
+            "ROOT daemon extraction history is incomplete")
+    for old, new in (("import " + PREFIX + ".ktx.Logs\n", "import " + PREFIX + ".util.logging.Logs\n"),
+                     (PREFIX + ".ktx.LogRedactor.text(", PREFIX + ".util.logging.LogRedactor.text(")):
+        require(expected.count(old) == 1, "Historical ROOT logging anchor mismatch: " + old)
+        expected = expected.replace(old, new, 1)
+    require(source_matches(read(path), expected, path), "ROOT daemon changed beyond reviewed lifecycle and logging moves")
+    from audit_architecture import (
+        read_sources, verify_root_daemon_contract, verify_root_interface_policy,
+        verify_root_selection_inputs, verify_root_config_json, verify_root_config_transforms,
+        verify_root_supervisor_config, verify_root_native_control, verify_root_native_queries,
+        verify_root_diagnostic_workers, verify_root_diagnostics_checkpoint,
+        verify_root_downstream_discovery, verify_root_tether_mailbox,
+        verify_root_tether_reconciliation, verify_root_boot_read_boundary,
+        verify_root_boot_lifecycle_checkpoint, verify_root_daemon_lifecycle_checkpoint,
+        verify_root_lifecycle_call_ownership, verify_root_daemon_facade,
+    )
+    sources = read_sources()
+    for check in (verify_root_daemon_contract, verify_root_interface_policy,
+                  verify_root_selection_inputs, verify_root_config_json, verify_root_config_transforms,
+                  verify_root_supervisor_config, verify_root_native_control, verify_root_native_queries,
+                  verify_root_diagnostic_workers, verify_root_diagnostics_checkpoint,
+                  verify_root_downstream_discovery, verify_root_tether_mailbox,
+                  verify_root_tether_reconciliation, verify_root_boot_read_boundary,
+                  verify_root_boot_lifecycle_checkpoint, verify_root_daemon_lifecycle_checkpoint,
+                  verify_root_lifecycle_call_ownership, verify_root_daemon_facade):
+        check(sources)
+
+
 def verify_traffic_layout():
     previous = "7e0302c9bd95ccce3c24bb11ef2cd19fada203f6"
     names = ("TrafficLedger", "RootTrafficSamplingPolicy", "VpnTrafficScreenState")
@@ -1407,6 +1480,8 @@ def verify_traffic_layout():
             expected = apply_reviewed_manifest_locale(expected)
         if path == "app/src/main/java/com/niefigger/hub/bg/BaseService.kt":
             verify_reviewed_base_service(expected)
+        elif path == "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt":
+            verify_reviewed_root_daemon(expected)
         else:
             require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
