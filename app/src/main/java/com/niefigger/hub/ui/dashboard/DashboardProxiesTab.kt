@@ -26,6 +26,8 @@ internal data class DashboardProxyGroup(val name: String, val type: String, val 
     val label: String get() = if (synthetic) "All outbounds" else name
 }
 
+internal data class DashboardDelayFailure(val group: String, val count: Int)
+
 @Composable
 internal fun DashboardProxiesTab(
     connected: Boolean,
@@ -33,7 +35,8 @@ internal fun DashboardProxiesTab(
     groups: List<DashboardProxyGroup> = emptyList(),
     onSelect: ((String, String) -> Unit)? = null,
     onTest: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    delayFailure: DashboardDelayFailure? = null,
 ) {
     val selectedGroup = tabs.selectedGroup
     var expanded by remember { mutableStateOf(false) }
@@ -75,6 +78,10 @@ internal fun DashboardProxiesTab(
                 IconButton(onClick = { group?.let { onTest?.invoke(it.name) } }, enabled = connected && group != null && group.nodes.isNotEmpty() && onTest != null) {
                     Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_refresh), contentDescription = stringResource(R.string.ui_test_server_latency))
                 }
+            }
+            delayFailure?.takeIf { it.group == group?.name }?.let { failure ->
+                Text(pluralStringResource(R.plurals.dashboard_delay_test_failed, failure.count, failure.count),
+                    color = colors.error)
             }
             if (group == null || group.nodes.isEmpty()) {
                 Text(stringResource(R.string.ui_no_servers_available), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -143,7 +150,7 @@ private fun proxyFlag(countryCode: String?): String {
 internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.IHubService?) {
     var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }
     var error by remember(connected) { mutableStateOf<Int?>(null) }
-    var failedDelays by remember(connected) { mutableIntStateOf(0) }
+    var delayFailure by remember(connected, expectedSession) { mutableStateOf<DashboardDelayFailure?>(null) }
     var busy by remember(connected) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val refreshLock = remember { kotlinx.coroutines.sync.Mutex() }
@@ -195,6 +202,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
                 cache.invalidateTypes(expectedSession)
                 outcomes = emptyMap()
                 groups = emptyList()
+                delayFailure = null
                 error = R.string.dashboard_proxy_refresh_failed
                 retryMs = (retryMs * 2).coerceAtMost(30000L)
             }
@@ -204,7 +212,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
     fun action(refreshAfter: Boolean = true, block: suspend () -> Unit) {
         if (busy || !connected) return
         busy = true
-        failedDelays = 0
+        delayFailure = null
         scope.launch {
             try { block(); if (refreshAfter) refresh(); error = null }
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -213,7 +221,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
         }
     }
     Column(Modifier.fillMaxSize()) {
-    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f),
+    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f), delayFailure = delayFailure,
         onSelect = if (busy || displayedSessionId == 0L) null else { group, node ->
             val sessionId = displayedSessionId
             action(refreshAfter = false) {
@@ -274,14 +282,11 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
                 verifySession()
                 outcomes = updated.outcomes
                 groups = updated.groups
-                failedDelays = tags.count { it !in results }
+                val failed = tags.count { it !in results }
+                if (failed > 0) delayFailure = DashboardDelayFailure(group, failed)
             }
         })
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-    if (error == null && failedDelays > 0) {
-        Text(pluralStringResource(R.plurals.dashboard_delay_test_failed, failedDelays, failedDelays),
-            color = MaterialTheme.colorScheme.error)
-    }
     }
 }

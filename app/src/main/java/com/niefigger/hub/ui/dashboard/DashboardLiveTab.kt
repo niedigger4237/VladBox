@@ -56,7 +56,9 @@ private data class DashboardEntry(
     val upload: Long
 ) {
     val detail get() = chains.asReversed().joinToString(" → ").ifBlank { rule }
-    val searchText get() = listOf(title, address, source, network, process, detail, rule).joinToString(" ")
+    fun displayTitle(unknownDestination: String) = title.ifBlank { unknownDestination }
+    fun searchText(unknownDestination: String) =
+        listOf(displayTitle(unknownDestination), address, source, network, process, detail, rule).joinToString(" ")
 }
 
 private fun JSONObject.string(key: String): String =
@@ -148,8 +150,9 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
     LaunchedEffect(selectedId, selected) {
         if (selectedId != null && selected == null) selectedId = null
     }
+    val unknownDestination = stringResource(R.string.dashboard_unknown_destination)
     selected?.let { item ->
-        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.title.ifBlank { stringResource(R.string.dashboard_unknown_destination) }) },
+        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.displayTitle(unknownDestination)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 400.dp)
                     .verticalScroll(rememberScrollState())) {
@@ -204,9 +207,10 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                 Text(if (!connected) stringResource(R.string.ui_service_is_not_running) else error ?: if (!loaded) stringResource(R.string.ui_loading) else stringResource(R.string.ui_no_connections),
                     color = colors.onSurfaceVariant)
             }
-            val filtered = remember(entries, routeFilter, query) {
+            val filtered = remember(entries, routeFilter, query, unknownDestination) {
                 entries.filter { item ->
-                    (routeFilter == DashboardTabState.ALL_ROUTES || item.route.label == routeFilter) && item.searchText.contains(query, ignoreCase = true)
+                    (routeFilter == DashboardTabState.ALL_ROUTES || item.route.label == routeFilter) &&
+                        item.searchText(unknownDestination).contains(query, ignoreCase = true)
                 }
             }
             if (entries.isNotEmpty() && filtered.isEmpty()) Text(stringResource(R.string.ui_no_matching_connections), color = colors.onSurfaceVariant)
@@ -226,7 +230,7 @@ internal fun DashboardLiveTab(tab: Int, connected: Boolean, sessionId: Long, cac
                             Box(contentAlignment = androidx.compose.ui.Alignment.Center) { DashboardBrandIcon(item.title) { Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_public), contentDescription = null, modifier = Modifier.size(22.dp), tint = colors.onSecondaryContainer) } }
                         }
                         Column(Modifier.weight(1f)) {
-                            Text(item.title.ifBlank { stringResource(R.string.dashboard_unknown_destination) }, style = MaterialTheme.typography.titleSmall, maxLines = 1,
+                            Text(item.displayTitle(unknownDestination), style = MaterialTheme.typography.titleSmall, maxLines = 1,
                                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                             Text(item.address, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
                                 maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
