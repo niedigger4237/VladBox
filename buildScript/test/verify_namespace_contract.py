@@ -831,6 +831,51 @@ def verify_database_identity():
 
 
 
+def verify_reviewed_base_service(historical):
+    """Preserve the full legacy source through the reviewed service extraction chain."""
+    path = "app/src/main/java/com/niefigger/hub/bg/BaseService.kt"
+    historical = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(historical))))
+    for old, new, count in (
+        ("com.niefigger.hub.bg.core.resetCoreConnections()", "resetCoreConnections()", 3),
+        ("DataStore.serviceState", "ProcessRuntimeState.serviceState", 1),
+        ("DataStore.baseService", "ProcessRuntimeState.baseService", 5),
+        ("DataStore.vpnService", "ProcessRuntimeState.vpnService", 4),
+    ):
+        require(historical.count(old) == count, "Historical BaseService anchor mismatch: " + old)
+        historical = historical.replace(old, new)
+    checkpoint = "649f31d6e92db2b17374af3b8c0fc97f1c3c34cd"
+    require(source_matches(historical, git("show", checkpoint + ":" + path), path + " (pre-extraction checkpoint)"),
+            "Historical BaseService differs from pre-extraction checkpoint")
+    expected = replay_reviewed_path_changes(historical, path, (
+        "488f3a1e0d4ad9964ed29dd9e7f70fd30be70b61",
+        "ca5deb256922b553f0cbdafab150bc9fcf898f1a",
+        "50262f8fd095c3c4213019982408a56704386767",
+        "0bca9ecfe074009f9634a4bf4a831a4de668e7af",
+        "b2591af997037a582f80663481f9a95cbe704934",
+        "49446ebaf5708ff2a743ab01c9819adb956df774",
+        "d94fb5981999aa420e61df6f94bc1a518d31f133",
+        "82930a70c0b5114061d6d1332ad979b8b2e9789c",
+    ))
+    from audit_architecture import (
+        apply_utils_caller, read_sources, verify_service_state_abi,
+        verify_dashboard_query_boundary, verify_selector_boundary,
+        verify_binder_callback_boundary, verify_receiver_boundary,
+        verify_network_observation_boundary, verify_resource_cleanup_boundary,
+        verify_session_lifecycle_boundary, verify_base_service_owner_contract,
+        verify_core_boundary, verify_migrated_runtime_consumers,
+    )
+    require(source_matches(read(path), apply_utils_caller(expected, path), path),
+            "BaseService facade changed beyond reviewed extraction and utility moves")
+    sources = read_sources()
+    for check in (verify_service_state_abi, verify_dashboard_query_boundary,
+                  verify_selector_boundary, verify_binder_callback_boundary,
+                  verify_receiver_boundary, verify_network_observation_boundary,
+                  verify_resource_cleanup_boundary, verify_session_lifecycle_boundary,
+                  verify_base_service_owner_contract, verify_core_boundary,
+                  verify_migrated_runtime_consumers):
+        check(sources)
+
+
 def verify_binder_identity():
     previous_ref = "f34fb8cd7d25bb5cce0ced2ce3517efdd25b5862"
     root = "app/src/main/aidl/com/niefigger/hub/aidl/"
@@ -843,8 +888,12 @@ def verify_binder_identity():
             require(not (ROOT / (root + old)).exists(), "Duplicate old AIDL: " + old)
     java = "app/src/main/java/com/niefigger/hub/"
     for name in ("bg/BaseService.kt", "bg/HubConnection.kt", "aidl/SpeedDisplayData.kt", "aidl/TrafficData.kt"):
-        require(source_matches(read(java + name), rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(git("show", previous_ref + ":" + java + name))))), java + name),
-                "Binder endpoint behavior or parcel format changed: " + name)
+        historical = git("show", previous_ref + ":" + java + name)
+        if name == "bg/BaseService.kt":
+            verify_reviewed_base_service(historical)
+        else:
+            require(source_matches(read(java + name), rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_binder(historical)))), java + name),
+                    "Binder endpoint behavior or parcel format changed: " + name)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
         if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
@@ -1135,7 +1184,10 @@ def verify_native_bridge_identity():
                 expected = expected.replace(anchor, anchor + "import " + PREFIX + ".bg.ProcessRuntimeState\n", 1)
                 expected = expected.replace("DataStore.vpnService", "ProcessRuntimeState.vpnService")
                 expected = apply_utils_caller(apply_logging_service_c1(expected, "NativeInterface.kt"), destination)
-            require(source_matches(read(destination), expected, destination), "Native bridge implementation/caller changed beyond reviewed names: " + path)
+            if destination == "app/src/main/java/com/niefigger/hub/bg/BaseService.kt":
+                verify_reviewed_base_service(expected)
+            else:
+                require(source_matches(read(destination), expected, destination), "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
     require(count >= 4, "Incomplete native bridge inventory")
     for path in git("ls-files", "-z", "app/src", "libcore", "buildSrc", "buildScript/experiments",
@@ -1341,7 +1393,10 @@ def verify_traffic_layout():
         expected = git("show", previous + ":" + path)
         if path == "app/src/main/AndroidManifest.xml":
             expected = apply_reviewed_manifest_locale(expected)
-        require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
+        if path == "app/src/main/java/com/niefigger/hub/bg/BaseService.kt":
+            verify_reviewed_base_service(expected)
+        else:
+            require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
     for name in ("RootTrafficSamplingPolicy", "VpnTrafficScreenState"):
         require("service/traffic/" + name + ".kt" in host and "service/traffic/" + name + "Test.kt" in host and
