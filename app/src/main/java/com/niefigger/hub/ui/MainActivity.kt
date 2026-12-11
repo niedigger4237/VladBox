@@ -60,6 +60,7 @@ import com.niefigger.hub.util.Util
 import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
 import com.niefigger.hub.ui.importing.MainImportInbox
+import com.niefigger.hub.subscription.parse.HappSubscriptionLink
 import com.niefigger.hub.ui.importing.MainImportResultPublication
 import com.niefigger.hub.ui.importing.MainImportViewModel
 import com.niefigger.hub.ui.connection.MainServicePublication
@@ -206,7 +207,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun enqueueIntentImport(uri: Uri) {
-        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash")
+        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash" || HappSubscriptionLink.recognizes(uri.toString()))
             MainImportInbox.Kind.SUBSCRIPTION else MainImportInbox.Kind.PROFILE
         enqueueImport(uri, kind)
     }
@@ -242,17 +243,18 @@ class MainActivity : ThemedActivity(),
     private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
         val uri = Uri.parse(request.uri)
         if (request.kind == MainImportInbox.Kind.SUBSCRIPTION) {
-            val url = uri.getQueryParameter("url")
+            val happ = HappSubscriptionLink.recognizes(request.uri)
+            val url = if (happ) HappSubscriptionLink.resolve(request.uri) else uri.getQueryParameter("url")
             val group = if (!url.isNullOrBlank()) {
                 ProxyGroup(type = GroupType.SUBSCRIPTION).also {
                     it.subscription = SubscriptionBean().apply { link = url }
-                    it.name = uri.getQueryParameter("name")
+                    it.name = if (happ) null else uri.getQueryParameter("name")
                 }
             } else {
                 val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return null
                 com.niefigger.hub.fmt.parseUniversalSubscription(data)
             }
-            val name = group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
+            val name = if (happ) "Happ" else group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
                 ?: group.subscription?.token
             if (name.isNullOrBlank()) return null
             group.name = group.name.takeIf { !it.isNullOrBlank() }

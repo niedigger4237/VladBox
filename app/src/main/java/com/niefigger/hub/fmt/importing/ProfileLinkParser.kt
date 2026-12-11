@@ -16,6 +16,7 @@ import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
 import com.niefigger.hub.fmt.anytls.parseAnytls
 import okhttp3.HttpUrl
+import com.niefigger.hub.subscription.parse.HappSubscriptionLink
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 
@@ -28,7 +29,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
     val entitiesByLine = ArrayList<AbstractBean>()
 
     fun String.parseLink(entities: ArrayList<AbstractBean>) {
-        if (startsWith("clash://install-config?") || startsWith("sn://subscription?")) {
+        if (startsWith("clash://install-config?") || startsWith("sn://subscription?") || HappSubscriptionLink.recognizes(this)) {
             throw SubscriptionFoundException(this)
         }
 

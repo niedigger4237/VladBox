@@ -128,6 +128,13 @@
                     android:scheme="clash" />
             </intent-filter>
 
+            <intent-filter android:label="@string/subscription_import">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="happ" android:host="add" />
+            </intent-filter>
+
             <intent-filter android:label="@string/profile_import">
                 <action android:name="android.intent.action.VIEW" />
 

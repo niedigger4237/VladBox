@@ -2,6 +2,9 @@ package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.subscription.http.SubscriptionResponseMetadata
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
+import com.niefigger.hub.subscription.parse.HappSubscriptionLink
+import com.niefigger.hub.subscription.parse.SubscriptionResponsePolicy
+import com.niefigger.hub.util.logging.Logs
 import android.annotation.SuppressLint
 import androidx.core.net.toUri
 import com.niefigger.hub.R
@@ -21,8 +24,9 @@ internal object SubscriptionAcquisition {
         proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,
     ): List<AbstractBean> {
         var proxies: List<AbstractBean>
-        if (link.startsWith("content://")) {
-            val contentText = app.contentResolver.openInputStream(link.toUri())
+        val resolvedLink = if (HappSubscriptionLink.recognizes(link)) HappSubscriptionLink.resolve(link) else link
+        if (resolvedLink.startsWith("content://")) {
+            val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
                 ?.bufferedReader()?.use { it.readText() }
 
             proxies = contentText?.let { SubscriptionFormatParser.parseRaw(contentText) }
@@ -39,11 +43,16 @@ internal object SubscriptionAcquisition {
                 if (DataStore.allowInsecureOnRequest) {
                     allowInsecure()
                 }
-                setURL(subscription.link)
+                setURL(resolvedLink)
                 setUserAgent(subscription.customUserAgent.takeIf { it.isNotBlank() } ?: USER_AGENT)
             }.execute()
             proxies = SubscriptionFormatParser.parseRaw(Util.getStringBox(response.contentString))
                 ?: error(app.getString(R.string.no_proxies_found))
+
+            if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
+                Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
+                error(app.getString(R.string.subscription_unavailable_response))
+            }
 
             SubscriptionResponseMetadata.apply(proxyGroup, subscription) { header ->
                 Util.getStringBox(response.getHeader(header))

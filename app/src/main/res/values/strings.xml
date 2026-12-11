@@ -747,4 +747,7 @@
     <string name="backup_assets">SRS &amp; Assets (optional)</string>
     <string name="srs_default_provider">Default online provider</string>
     <string name="srs_install_runet_pack">Install missing RunetFreedom RU sets</string>
+    <string name="happ_encrypted_subscription">Encrypted Happ links are not supported. Ask your provider for a regular subscription URL.</string>
+    <string name="happ_invalid_subscription">Invalid or unsupported Happ link.</string>
+    <string name="subscription_unavailable_response">The subscription server returned only unavailable profiles. Existing profiles were preserved.</string>
 </resources>

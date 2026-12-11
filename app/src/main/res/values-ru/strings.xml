@@ -722,4 +722,7 @@
         <item quantity="many">Добавлено %d профилей</item>
         <item quantity="other">Добавлено профилей: %d</item>
     </plurals>
+    <string name="happ_encrypted_subscription">Зашифрованная ссылка Happ не поддерживается. Запросите обычный URL подписки у поставщика.</string>
+    <string name="happ_invalid_subscription">Некорректная или неподдерживаемая ссылка Happ.</string>
+    <string name="subscription_unavailable_response">Сервер подписки вернул только недоступные профили. Существующие профили сохранены.</string>
 </resources>
