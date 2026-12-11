@@ -17,10 +17,13 @@ import com.niefigger.hub.util.android.app
 
 /** Acquire and parse subscription content before refresh preparation or persistence. */
 internal object SubscriptionAcquisition {
+    class Loaded(val proxies: List<AbstractBean>, val metadata: SubscriptionResponseMetadata.Snapshot?)
+
     suspend fun load(
         proxyGroup: ProxyGroup, subscription: SubscriptionBean, link: String,
-    ): List<AbstractBean> {
+    ): Loaded {
         var proxies: List<AbstractBean>
+        var metadata: SubscriptionResponseMetadata.Snapshot? = null
         val resolvedLink = SubscriptionResolver.resolve(link)
         if (resolvedLink.startsWith("content://")) {
             val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
@@ -42,15 +45,18 @@ internal object SubscriptionAcquisition {
             } catch (_: Exception) {
                 throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
             }
-            if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)
-
-            if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
-                Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
-                throw subscriptionFailure(SubscriptionError.UNAVAILABLE_PROFILES)
-            }
-
-            SubscriptionResponseMetadata.apply(proxyGroup, subscription, response::header)
+            requireUsable(proxies)
+            metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
-        return proxies
+        requireUsable(proxies)
+        return Loaded(proxies, metadata)
+    }
+
+    private fun requireUsable(proxies: List<AbstractBean>) {
+        if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)
+        if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
+            Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
+            throw subscriptionFailure(SubscriptionError.UNAVAILABLE_PROFILES)
+        }
     }
 }

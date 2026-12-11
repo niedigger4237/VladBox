@@ -30,22 +30,31 @@ internal object SubscriptionResponseMetadata {
         } catch (_: Exception) { null }
     }
 
-    fun apply(
-        proxyGroup: ProxyGroup,
-        subscription: SubscriptionBean,
+    class Snapshot(val userinfo: String, val remoteName: String?)
+
+    fun read(
+        currentName: String?,
         readHeader: (String) -> String,
-    ) {
+    ): Snapshot {
         val usage = SubscriptionUsage.parse(readHeader("Subscription-Userinfo"))
         val recommendation = SubscriptionUsage.recommendedHours(readHeader("profile-update-interval"))
         // Existing persisted metadata field; never change the user's update interval.
         val metadata = usage.encode(recommendation)
-        val remoteName = if (proxyGroup.name?.startsWith("Subscription #") == true) {
+        val remoteName = if (currentName?.startsWith("Subscription #") == true) {
             titleHeader(readHeader("profile-title"))
                 ?: titleHeader(readHeader("subscription-name"))
                 ?: readHeader("content-disposition").takeIf { it.length <= MAX_HEADER && it.isNotBlank() }
                     ?.let { runCatching { safeTitle(Util.decodeFilename(it)) }.getOrNull() }
         } else null
-        subscription.subscriptionUserinfo = metadata
-        if (remoteName != null) proxyGroup.name = remoteName
+        return Snapshot(metadata, remoteName)
     }
+
+    fun apply(snapshot: Snapshot, proxyGroup: ProxyGroup, subscription: SubscriptionBean) {
+        subscription.subscriptionUserinfo = snapshot.userinfo
+        if (snapshot.remoteName != null) proxyGroup.name = snapshot.remoteName
+    }
+
+    // Retain the existing testable application entry point.
+    fun apply(proxyGroup: ProxyGroup, subscription: SubscriptionBean, readHeader: (String) -> String) =
+        apply(read(proxyGroup.name, readHeader), proxyGroup, subscription)
 }

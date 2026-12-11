@@ -14,7 +14,7 @@ internal object SubscriptionPreparation {
     ): SubscriptionRefreshPolicy.Prepared {
         require(proxies.isNotEmpty()) { "Subscription contains no valid profiles" }
         proxies.forEach { it.initializeDefaultValues() }
-        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id)
+        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id.takeIf { it != 0L })
         return SubscriptionRefreshPolicy.prepare(proxies, subscription.deduplication)
     }
 }

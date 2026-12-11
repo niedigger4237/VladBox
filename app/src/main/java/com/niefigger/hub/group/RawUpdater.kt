@@ -1,6 +1,12 @@
 package com.niefigger.hub.group
 
 import com.niefigger.hub.subscription.http.SubscriptionAcquisition
+import com.niefigger.hub.subscription.http.SubscriptionResponseMetadata
+import com.niefigger.hub.subscription.refresh.SubscriptionInitialPersistence
+import com.niefigger.hub.bg.SubscriptionUpdater
+import com.niefigger.hub.R
+import com.niefigger.hub.GroupType
+import com.niefigger.hub.util.android.app
 import com.niefigger.hub.subscription.parse.SubscriptionClashParser
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
 import com.niefigger.hub.subscription.parse.SubscriptionJsonParser
@@ -22,6 +28,56 @@ import kotlinx.coroutines.ensureActive
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
 
+    /** First import: do not publish a group until a valid response and its
+     * initial profiles can be committed together. Manual empty groups remain
+     * a separate editor operation. */
+    internal suspend fun importNew(group: ProxyGroup) {
+        require(group.id == 0L && group.type == GroupType.SUBSCRIPTION)
+        group.initializeDefaultValues()
+        val subscription = requireNotNull(group.subscription)
+        val ui = GroupManager.userInterface
+        if ((subscription.link.startsWith("http://") || subscription.updateWhenConnectedOnly) &&
+            !ProcessRuntimeState.serviceState.connected) {
+            if (ui == null || !ui.confirm(app.getString(R.string.update_subscription_warning))) return
+        }
+        val loaded = SubscriptionAcquisition.load(group, subscription, subscription.link)
+        val prepared = SubscriptionPreparation.prepare(loaded.proxies, group, subscription) { profiles, groupId ->
+            forceResolve(profiles, groupId)
+        }
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val mutation = SubscriptionRefreshMutation()
+        RouteProfiles.withDependencyFence {
+            context.ensureActive()
+            com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
+                HubDatabase.instance.runInTransaction {
+                    context.ensureActive()
+                    loaded.metadata?.let { SubscriptionResponseMetadata.apply(it, group, subscription) }
+                    subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
+                    SubscriptionInitialPersistence.insert(group, prepared, mutation,
+                        nextOrder = { HubDatabase.groupDao.nextOrder() },
+                        insertGroup = { HubDatabase.groupDao.createGroup(it) },
+                        insertProfile = { HubDatabase.proxyDao.addProxy(it) },
+                        countByGroup = { HubDatabase.proxyDao.countByGroup(it) })
+                }
+            }
+        }
+        // No publication or scheduling until the group and profiles commit.
+        try { GroupManager.iterator { groupAdd(group) } }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { Logs.w(e) }
+        try { SubscriptionUpdater.reconfigureUpdater() }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { Logs.w(e) }
+        try { NieFiggerHub.notifySelectorChanged(listOf(group.id), mutation.changedIds) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { Logs.w(e) }
+        try { ui?.onUpdateSuccess(group, mutation.changed, mutation.added, mutation.updated,
+            mutation.deleted, prepared.duplicates, true) }
+        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) { Logs.w(e) }
+    }
+
     override suspend fun doUpdate(
         proxyGroup: ProxyGroup,
         subscription: SubscriptionBean,
@@ -31,14 +87,15 @@ object RawUpdater : GroupUpdater() {
 
         val previousGroupName = proxyGroup.name
         val link = subscription.link
-        val proxies = SubscriptionAcquisition.load(proxyGroup, subscription, link)
+        val loaded = SubscriptionAcquisition.load(proxyGroup, subscription, link)
 
-        val prepared = SubscriptionPreparation.prepare(proxies, proxyGroup, subscription) { profiles, groupId ->
+        val prepared = SubscriptionPreparation.prepare(loaded.proxies, proxyGroup, subscription) { profiles, groupId ->
             forceResolve(profiles, groupId)
         }
         val duplicate = prepared.duplicates
 
         val mutation = SubscriptionRefreshMutation()
+        var committed: Pair<ProxyGroup, SubscriptionBean>? = null
         // Route profiles and subscription removals share a process-wide file
         // fence before the Room transaction; inactive snapshots are fresh.
         val refreshContext = currentCoroutineContext()
@@ -77,16 +134,21 @@ object RawUpdater : GroupUpdater() {
             )
 
             // Keep user edits to group name and settings made during download.
-            if (current.name == previousGroupName) current.name = proxyGroup.name
-            settings.subscriptionUserinfo = subscription.subscriptionUserinfo
+            loaded.metadata?.let { snapshot ->
+                settings.subscriptionUserinfo = snapshot.userinfo
+                if (current.name == previousGroupName && snapshot.remoteName != null)
+                    current.name = snapshot.remoteName
+            }
             settings.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
             HubDatabase.groupDao.updateGroup(current)
-            proxyGroup.name = current.name
-            proxyGroup.subscription = settings
+            committed = current to settings
         }
         if (DataStore.selectedProxy in mutation.deletedIds) DataStore.selectedProxy = 0L
         }
         }
+        val (updatedGroup, updatedSettings) = checkNotNull(committed)
+        proxyGroup.name = updatedGroup.name
+        proxyGroup.subscription = updatedSettings
         // Only send the event after Room commits and the boot fence is
         // released, so a required restart can capture the new revision.
         if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)

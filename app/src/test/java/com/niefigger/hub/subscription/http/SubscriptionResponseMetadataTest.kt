@@ -6,6 +6,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubscriptionResponseMetadataTest {
+    @Test fun readIsStagedUntilApplied() {
+        val subscription = SubscriptionBean().apply { subscriptionUserinfo = "old" }
+        val group = ProxyGroup(name = "Subscription #1")
+        val snapshot = SubscriptionResponseMetadata.read(group.name) {
+            when (it) {
+                "Subscription-Userinfo" -> "total=100"
+                "profile-title" -> "Provider"
+                else -> ""
+            }
+        }
+        assertEquals("old", subscription.subscriptionUserinfo)
+        assertEquals("Subscription #1", group.name)
+        SubscriptionResponseMetadata.apply(snapshot, group, subscription)
+        assertEquals("total=100", subscription.subscriptionUserinfo)
+        assertEquals("Provider", group.name)
+    }
+
     @Test fun generatedNameUsesEncodedFilenameAsLastFallback() {
         val subscription = SubscriptionBean()
         val group = ProxyGroup(name = "Subscription #1", subscription = subscription)

@@ -47,7 +47,7 @@ import com.niefigger.hub.databinding.LayoutMainBinding
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.PluginEntry
-import com.niefigger.hub.group.GroupUpdater
+import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.feedback.alert
 import com.niefigger.hub.util.android.isPlay
 import com.niefigger.hub.util.android.isPreview
@@ -263,8 +263,7 @@ class MainActivity : ThemedActivity(),
             val message = getString(R.string.subscription_import_message, name) +
                 if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else ""
             return PreparedImport(R.string.subscription_import, message, subscription = true) {
-                GroupManager.createGroup(group)
-                GroupUpdater.startUpdate(group, true)
+                RawUpdater.importNew(group)
             }
         }
         if (uri.scheme == "sn" && uri.host == "bundle") {
