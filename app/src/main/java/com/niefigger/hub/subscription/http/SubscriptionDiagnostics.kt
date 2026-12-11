@@ -1,6 +1,8 @@
 package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.subscription.error.SubscriptionError
+import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.fmt.v2ray.VMessBean
 import java.util.Locale
 
 /** Only fixed labels and numbers; never render arbitrary server or user strings. */
@@ -32,6 +34,25 @@ internal object SubscriptionDiagnostics {
             " titleHeader=${present("profile-title") || present("subscription-name")}" +
             " filenameHeader=${present("content-disposition")}" +
             " intervalHeader=${present("profile-update-interval")}"
+    }
+
+    fun structure(response: SubscriptionHttpResponse): String = runCatching {
+        val shape = SubscriptionPayloadShape.inspect(response.body)
+        fun present(header: String) = response.header(header).isNotBlank()
+        "Subscription structure: " + shape.summary() +
+            " routingHeader=${present("routing")}" +
+            " autoroutingHeader=${present("autorouting")}" +
+            " autoconnectHeader=${present("subscription-autoconnect")}" +
+            " autoconnectTypeHeader=${present("subscription-autoconnect-type")}"
+    }.getOrDefault("Subscription structure: unavailable")
+
+    fun topology(proxies: List<AbstractBean>): String {
+        val loopback = proxies.count { SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty()) }
+        val vlessLoopback = proxies.count {
+            it is VMessBean && it.alterId == -1 &&
+                SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty())
+        }
+        return "Subscription topology: loopbackProfiles=$loopback vlessLoopbackProfiles=$vlessLoopback"
     }
 
     fun parsed(count: Int, unavailableOnly: Boolean): String =

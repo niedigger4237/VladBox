@@ -69,6 +69,8 @@ internal object SubscriptionAcquisition {
                 Logs.w(SubscriptionDiagnostics.rejected(it))
                 throw subscriptionFailure(it)
             }
+            // Diagnostics must never affect the result of a valid import.
+            Logs.d(SubscriptionDiagnostics.structure(response))
             proxies = try {
                 SubscriptionFormatParser.parseRaw(response.body)
                     ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
@@ -83,6 +85,7 @@ internal object SubscriptionAcquisition {
             }
             Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
                 SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)))
+            Logs.d(SubscriptionDiagnostics.topology(proxies))
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }

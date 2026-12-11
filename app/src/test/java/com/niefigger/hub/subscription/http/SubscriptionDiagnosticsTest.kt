@@ -26,6 +26,19 @@ class SubscriptionDiagnosticsTest {
         assertFalse(log.contains("secret"))
     }
 
+    @Test fun structureReportsOnlyFixedLabelsAndHeaderPresence() {
+        val secret = "fixture-private-value"
+        val body = """{"inbounds":[],"outbounds":[{"protocol":"vless","tag":"$secret"}],
+            "routing":{"balancers":[{"tag":"$secret","strategy":{"type":"leastPing"}}]},"observatory":{}}"""
+        val log = SubscriptionDiagnostics.structure(SubscriptionHttpResponse(body) { secret })
+        assertTrue(log.contains("format=json"))
+        assertTrue(log.contains("fullXray=1"))
+        assertTrue(log.contains("balancers=1"))
+        assertTrue(log.contains("leastPing=1"))
+        assertTrue(log.contains("routingHeader=true"))
+        assertFalse(log.contains(secret))
+    }
+
     @Test fun fixedDiagnosticLabels() {
         assertEquals("Subscription request: userAgent=custom", SubscriptionDiagnostics.request(true))
         assertEquals("Subscription parsed: profiles=3 unavailableOnly=true", SubscriptionDiagnostics.parsed(3, true))

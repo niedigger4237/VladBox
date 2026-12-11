@@ -1,0 +1,118 @@
+package com.niefigger.hub.subscription.http
+
+import com.niefigger.hub.util.encoding.Base64Codec
+import org.json.JSONArray
+import org.json.JSONObject
+import org.json.JSONTokener
+
+/** Bounded, observation-only report. It is not an import-format decision. */
+internal object SubscriptionPayloadShape {
+    private const val MAX_CHARS = 262144
+    private const val MAX_ENTRIES = 1024
+    private val linkStart = Regex("(?i)^(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|socks5?|wireguard|awg|naive\\+https|ssh|anytls|sn)://")
+    private val base64Chars = Regex("[A-Za-z0-9+/_=\\-]+")
+
+    data class Shape(
+        val format: String,
+        val fullXray: Int = 0,
+        val outbounds: Int = 0,
+        val balancers: Int = 0,
+        val leastPing: Int = 0,
+        val observatory: Int = 0,
+        val burstObservatory: Int = 0,
+        val links: Int = 0,
+    ) {
+        fun summary(): String =
+            "format=$format fullXray=$fullXray outbounds=$outbounds balancers=$balancers" +
+                " leastPing=$leastPing observatory=$observatory burstObservatory=$burstObservatory links=$links"
+    }
+
+    fun inspect(body: String): Shape {
+        if (body.length > MAX_CHARS) return Shape("oversize")
+        val text = body.trim().removePrefix("\uFEFF").trim()
+        inspectText(text, "")?.let { return it }
+        val compact = text.filterNot { it.isWhitespace() }
+        if (compact.isNotEmpty() && base64Chars.matches(compact)) {
+            val decoded = runCatching { Base64Codec.decode(compact) }.getOrElse {
+                runCatching { Base64Codec.decodeUrl(compact) }.getOrNull() ?: return Shape("unknown")
+            }.toString(Charsets.UTF_8).trim().removePrefix("\uFEFF").trim()
+            inspectText(decoded, "base64-")?.let { return it }
+        }
+        return Shape("unknown")
+    }
+
+    private fun inspectText(text: String, prefix: String): Shape? {
+        if (text.startsWith("[Interface]", ignoreCase = true)) return Shape(prefix + "wireguard")
+        if (text.startsWith("{") || text.startsWith("[")) {
+            // Only inspect a shallow top-level document/array, never arbitrary nested trees.
+            // Guard parser recursion on hostile input before calling JSONTokener.
+            if (!boundedJson(text)) return Shape(prefix + "json-uninspected")
+            val root = runCatching {
+                val reader = JSONTokener(text)
+                reader.nextValue().also { require(reader.nextClean() == '\u0000') }
+            }.getOrNull() ?: return Shape(prefix + "invalid-json")
+            val configs = when (root) {
+                is JSONObject -> listOf(root)
+                is JSONArray -> {
+                    if (root.length() > MAX_ENTRIES) return Shape(prefix + "json-uninspected")
+                    (0 until root.length()).mapNotNull { root.optJSONObject(it) }
+                }
+                else -> emptyList()
+            }
+            var full = 0
+            var out = 0
+            var bal = 0
+            var least = 0
+            var obs = 0
+            var burst = 0
+            for (config in configs) {
+                val outbounds = config.optJSONArray("outbounds")
+                if (outbounds != null && config.optJSONArray("inbounds") != null) full++
+                out += outbounds?.length() ?: 0
+                if (config.optJSONObject("observatory") != null) obs++
+                if (config.optJSONObject("burstObservatory") != null) burst++
+                val groups = config.optJSONObject("routing")?.optJSONArray("balancers") ?: continue
+                if (groups.length() > MAX_ENTRIES) return Shape(prefix + "json-uninspected")
+                bal += groups.length()
+                for (i in 0 until groups.length()) {
+                    if (groups.optJSONObject(i)?.optJSONObject("strategy")?.optString("type") == "leastPing")
+                        least++
+                }
+            }
+            return Shape(prefix + "json", full, out, bal, least, obs, burst)
+        }
+        val count = text.lineSequence().filter { linkStart.containsMatchIn(it.trimStart()) }.take(MAX_ENTRIES + 1).count()
+        if (count > MAX_ENTRIES) return Shape(prefix + "links-uninspected")
+        if (count > 0) return Shape(prefix + "links", links = count)
+        if (text.contains("proxies:")) return Shape(prefix + "yaml")
+        return null
+    }
+
+    private fun boundedJson(text: String): Boolean {
+        var depth = 0
+        var quoted = false
+        var escaped = false
+        for (c in text) {
+            if (quoted) {
+                if (escaped) escaped = false
+                else if (c == '\\') escaped = true
+                else if (c == '"') quoted = false
+            } else when (c) {
+                '"' -> quoted = true
+                '\'', '/', '#' -> return false // reject lenient JSON comments/single quotes
+                '{', '[' -> if (++depth > 48) return false
+                '}', ']' -> if (--depth < 0) return false
+            }
+        }
+        return !quoted && depth == 0
+    }
+
+    fun isLoopback(address: String): Boolean {
+        val host = address.trim().removeSurrounding("[", "]")
+        if (host.equals("localhost", true) || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+        val parts = host.split('.')
+        return parts.size == 4 && parts[0] == "127" && parts.all {
+            it.isNotEmpty() && it.all { c -> c in '0'..'9' } && (it.toIntOrNull() ?: -1) in 0..255
+        }
+    }
+}
