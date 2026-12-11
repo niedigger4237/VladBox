@@ -1173,7 +1173,9 @@ def verify_build_branding():
         if path.endswith("/release.yml"):
             expected = replay_reviewed_path_changes(expected, path, (
                 "90b400be2925f8a1d7e5fc156770bf8974760be2", "2db5f795054e8cf1f64114d81b53773752e5ecfb",
+                "4687b40f2f0b82a88a6e9a9854eaa6b67221cb5e",
                 "4857f990593564b5e12de5eab826ce884ca4d76a", "896ab84717b152a1550cf7f14a0880a45dc96332",
+                "833fecc518120c502f6c2d76e8e532b27b5b8abf",
                 "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015"))
         require(source_matches(read(path), expected, path), "Preview/release signing or build behavior changed: " + path)
         require(len(re.findall(r"(?m)^\s*ALIAS_NAME: vladbox\s*$", read(path))) == count,
@@ -1259,6 +1261,13 @@ def verify_protocol_format_layout():
                 continue
             if destination == root + "database/ProxyEntity.kt":
                 expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
+            elif destination == root + "fmt/KryoConverters.java":
+                from audit_architecture import apply_logging_java_import
+                expected = rename_utilities(after)
+                anchor = "import " + PREFIX + ".ktx.KryosKt;"
+                require(expected.count(anchor) == 1, "Historical Kryo converter import missing")
+                expected = expected.replace(anchor, "import " + PREFIX + ".util.serialization.KryosKt;", 1)
+                expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
             else:
                 expected = apply_utils_caller(rename_utilities(after), destination)
             require(source_matches(read(current_path(destination)), expected, current_path(destination)), "Protocol model/format consumer changed beyond relocation: " + path)
@@ -1356,6 +1365,13 @@ def verify_utility_identity():
         if before != after or path != destination:
             if destination == root + "fmt/ConfigBuilder.kt":
                 verify_reviewed_config_builder(after)
+            elif destination == root + "ktx/Nets.kt":
+                # The historical rename must match the exact network move input.
+                from audit_architecture import read_sources, verify_network_helper_layout
+                checkpoint = "dab6c9b0a28329d13dbb6840ba88a3f79fba6ef8"
+                require(source_matches(after, git("show", checkpoint + ":" + destination), destination + " (pre-move checkpoint)"),
+                        "Historical network helper differs from reviewed move")
+                verify_network_helper_layout(read_sources())
             else:
                 expected = apply_parent_moves(after, destination)
                 if destination == root + "fmt/socks/SOCKSFmt.kt":
