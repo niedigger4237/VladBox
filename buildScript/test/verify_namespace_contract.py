@@ -866,6 +866,23 @@ def verify_reviewed_config_builder(historical):
     verify_config_builder_entry(read_sources(), historical=historical)
 
 
+def verify_reviewed_configuration_fragment(historical):
+    """Connect the legacy caller to the exact UI-entry extraction checkpoint."""
+    path = "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt"
+    for old, new, count in (
+        ("import com.niefigger.hub.ktx.parcelableCompat\n", "import com.niefigger.hub.bg.ProcessRuntimeState\nimport com.niefigger.hub.ktx.parcelableCompat\n", 1),
+        ("import com.niefigger.hub.ui.profile.ChainSettingsActivity\n", "import com.niefigger.hub.ui.profile.ChainSettingsActivity\nimport com.niefigger.hub.ui.profile.settingIntent\n", 1),
+        ("DataStore.runningTest", "ProcessRuntimeState.runningTest", 8),
+        ("DataStore.serviceState", "ProcessRuntimeState.serviceState", 5),
+    ):
+        require(historical.count(old) == count, "Historical ConfigurationFragment anchor mismatch: " + old)
+        historical = historical.replace(old, new)
+    require(source_matches(historical, git("show", "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a:" + path), path + " (pre-extraction checkpoint)"),
+            "Historical ConfigurationFragment differs from UI entry checkpoint")
+    from audit_architecture import read_sources, verify_ui_entry_checkpoint
+    verify_ui_entry_checkpoint(read_sources())
+
+
 def verify_legacy_plugin_identity():
     previous_ref = "8c5f9bd5e74772f1b2f1328643e03a25a058a026"
     root = "app/src/main/java/com/niefigger/hub/"
@@ -885,6 +902,8 @@ def verify_legacy_plugin_identity():
             expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
         if old == "fmt/ConfigBuilder.kt":
             verify_reviewed_config_builder(expected)
+        elif old == "ui/ConfigurationFragment.kt":
+            verify_reviewed_configuration_fragment(expected)
         else:
             require(source_matches(read(destination), expected, destination), "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
@@ -1234,7 +1253,10 @@ def verify_protocol_format_layout():
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
             from audit_architecture import apply_utils_caller
-            expected = apply_utils_caller(rename_utilities(after), destination)
+            if destination == root + "database/ProxyEntity.kt":
+                expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
+            else:
+                expected = apply_utils_caller(rename_utilities(after), destination)
             require(source_matches(read(current_path(destination)), expected, current_path(destination)), "Protocol model/format consumer changed beyond relocation: " + path)
             count += 1
     for old, new in MOVES.items():
@@ -1331,7 +1353,11 @@ def verify_utility_identity():
             if destination == root + "fmt/ConfigBuilder.kt":
                 verify_reviewed_config_builder(after)
             else:
-                require(source_matches(read(current_path(destination)), apply_parent_moves(after, destination), current_path(destination)),
+                expected = apply_parent_moves(after, destination)
+                if destination == root + "fmt/socks/SOCKSFmt.kt":
+                    from audit_architecture import apply_network_explicit_d1, apply_utils_caller
+                    expected = apply_utils_caller(apply_network_explicit_d1(after, "fmt/socks/SOCKSFmt.kt"), destination)
+                require(source_matches(read(current_path(destination)), expected, current_path(destination)),
                         "Utility implementation or caller changed beyond reviewed moves: " + path)
             count += 1
     require(not (ROOT / (root + "utils/NGUtil.kt")).exists(), "Old utility file remains")
