@@ -95,3 +95,111 @@
 2. VPN и четыре ROOT-режима, Start on Boot, Service Control, Persistent DNS Cache, Wi-Fi ↔ мобильная сеть, tethering, восстановление после падения, журнал ROOT и ограничение зависших дочерних процессов.
 3. API 24+ SystemUI tile, API 33+ события сервиса и уведомления, отклонение команды от приложения с другой подписью. API 35 с жестовой и кнопочной навигацией для inset, экранного диктора и двух векторов.
 4. Обновление с подписанной 1.0 до Preview принятого ряда, затем до подписанного стабильного APK с тем же или большим кодом. Сверить профили, правила, подписки, базу и настройки после каждой установки. Отдельно пройти восстановление из копии при работающем сервисе.
+
+## Повторный аудит 66 замечаний
+
+Базовая ветка для этого этапа `audit/technical-debt` на `8dc81dc0`. Подтверждение установки и работоспособности Preview получено от пользователя до правок этого этапа. Строки ниже перечисляют все 66 ошибок из выгрузки `lint-work-branch` коммита `655f9331` в исходном порядке XML. Номера строк относятся к этому снимку. [Исходный XML/HTML и группировка](https://github.com/niedigger4237/VladBox/actions/runs/48771895171/artifacts/16517720854)
+
+| № | ID | Место в исходном снимке | Разбор и решение |
+| ---: | --- | --- | --- |
+| 1 | `DefaultLocale` | `VladBox/app/src/main/java/com/niefigger/hub/util/KotlinUtil.kt:41` | Формат GiB получает локаль интерфейса из текущей конфигурации, включая выбор языка приложения. |
+| 2 | `DefaultLocale` | `VladBox/app/src/main/java/com/niefigger/hub/util/KotlinUtil.kt:42` | Формат MiB получает ту же локаль. Знаки после запятой и единица измерения сохранены. |
+| 3 | `DefaultLocale` | `VladBox/app/src/main/java/com/niefigger/hub/util/KotlinUtil.kt:43` | Формат KiB получает ту же локаль. JVM-фикстура проверяет точку в EN и запятую в RU. |
+| 4 | `DefaultLocale` | `VladBox/app/src/main/java/com/niefigger/hub/fmt/v2ray/StandardV2RayBean.java:137` | Идентификатор транспорта приводится к нижнему регистру через Locale.ROOT. JVM-фикстура воспроизводит QUIC в турецкой системной локали. |
+| 5 | `Registered` | `VladBox/app/src/main/java/com/niefigger/hub/bg/ProxyService.kt:9` | Базовый ProxyService сделан абстрактным. Манифест по-прежнему использует прежний конкретный класс io.nekohasekai.sagernet.bg.ProxyService. |
+| 6 | `Registered` | `VladBox/app/src/main/java/com/niefigger/hub/bg/RootService.kt:22` | Базовый RootService сделан абстрактным. Прежний конкретный класс, процесс, режимы и маршруты запуска сохранены. |
+| 7 | `Registered` | `VladBox/app/src/main/java/com/niefigger/hub/bg/TileService.kt:13` | Базовый TileService сделан абстрактным. Существующий конкретный сервис SystemUI и его разрешение сохранены. |
+| 8 | `Registered` | `VladBox/app/src/main/java/com/niefigger/hub/bg/VpnService.kt:22` | Базовый VpnService сделан абстрактным. Прежний зарегистрированный VPN-сервис остаётся конкретным. |
+| 9 | `SuspiciousIndentation` | `VladBox/app/src/main/java/com/niefigger/hub/fmt/tuic/TuicFmt.kt:96` | Выравнен отступ applyClientDialer. Вызов и его порядок при построении исходящего TUIC сохранены. |
+| 10 | `RepeatOnLifecycleWrongUsage` | `VladBox/app/src/main/java/com/niefigger/hub/widget/StatsBar.kt:121` | Запрос страны обслуживается одним наблюдением, установленным в MainActivity.onCreate. Старые запросы отменяются при смене профиля и остановке Activity. |
+| 11 | `RepeatOnLifecycleWrongUsage` | `VladBox/app/src/main/java/com/niefigger/hub/widget/StatsBar.kt:359` | Запрос задержки использует то же наблюдение жизненного цикла и собственный поток запросов. Сохраняются интервалы, ручной режим, проверка текущего профиля и единичная подсказка об ошибке. |
+| 12 | `GradleDependency` | `VladBox/app/build.gradle.kts:74` | `androidx.compose:compose-bom`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 13 | `GradleDependency` | `VladBox/app/build.gradle.kts:85` | `androidx.core:core-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 14 | `GradleDependency` | `VladBox/app/build.gradle.kts:86` | `androidx.recyclerview:recyclerview`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 15 | `GradleDependency` | `VladBox/app/build.gradle.kts:87` | `androidx.activity:activity-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 16 | `GradleDependency` | `VladBox/app/build.gradle.kts:88` | `androidx.activity:activity-compose`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 17 | `GradleDependency` | `VladBox/app/build.gradle.kts:89` | `androidx.fragment:fragment-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 18 | `GradleDependency` | `VladBox/app/build.gradle.kts:90` | `androidx.browser:browser`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 19 | `GradleDependency` | `VladBox/app/build.gradle.kts:91` | `androidx.swiperefreshlayout:swiperefreshlayout`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 20 | `GradleDependency` | `VladBox/app/build.gradle.kts:92` | `androidx.constraintlayout:constraintlayout`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 21 | `GradleDependency` | `VladBox/app/build.gradle.kts:93` | `androidx.preference:preference-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 22 | `GradleDependency` | `VladBox/app/build.gradle.kts:94` | `androidx.appcompat:appcompat`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 23 | `GradleDependency` | `VladBox/app/build.gradle.kts:95` | `androidx.work:work-runtime-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 24 | `GradleDependency` | `VladBox/app/build.gradle.kts:96` | `androidx.work:work-multiprocess`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 25 | `GradleDependency` | `VladBox/app/build.gradle.kts:98` | `com.google.android.material:material`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 26 | `GradleDependency` | `VladBox/app/build.gradle.kts:99` | `com.google.code.gson:gson`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 27 | `GradleDependency` | `VladBox/app/build.gradle.kts:112` | `androidx.documentfile:documentfile`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 28 | `GradleDependency` | `VladBox/app/build.gradle.kts:123` | `androidx.room:room-runtime`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 29 | `GradleDependency` | `VladBox/app/build.gradle.kts:124` | `androidx.room:room-compiler`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 30 | `GradleDependency` | `VladBox/app/build.gradle.kts:125` | `androidx.room:room-ktx`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 31 | `GradleDependency` | `VladBox/app/build.gradle.kts:129` | `com.android.tools:desugar_jdk_libs`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 32 | `NewerVersionAvailable` | `VladBox/app/build.gradle.kts:84` | `org.jetbrains.kotlinx:kotlinx-coroutines-android`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 33 | `NewerVersionAvailable` | `VladBox/app/build.gradle.kts:105` | `com.blacksquircle.ui:editorkit`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 34 | `NewerVersionAvailable` | `VladBox/app/build.gradle.kts:106` | `com.blacksquircle.ui:language-base`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 35 | `NewerVersionAvailable` | `VladBox/app/build.gradle.kts:115` | `com.jakewharton:process-phoenix`. Доступная версия из метаданных CI. Дефект применённой версии этим замечанием не подтверждён; зависимость сохранена. |
+| 36 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/generator/common/AwgEditors.kt:40` | Слот действий редактора подписей назван content, тело и вызывающие действия сохранены. |
+| 37 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/generator/common/AwgEditors.kt:63` | Слот WireSock назван content, порядок полей и обработчики сохранены. |
+| 38 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/generator/common/AwgEditors.kt:85` | Слот параметров AWG 3.1 назван content, условия отображения сохранены. |
+| 39 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardBrandIcon.kt:171` | Слот запасной иконки назван content. Загрузка и кеш логотипа сохранены. |
+| 40 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/generator/warp/DpiStrategyEditor.kt:123` | Слот действий карточки DPI назван content. Вызовы и порядок действий сохранены. |
+| 41 | `ComposableLambdaParameterNaming` | `VladBox/app/src/main/java/com/niefigger/hub/ui/compose/HubTopAppBar.kt:24` | Слот верхней панели назван content. Обновлены именованные вызовы во всех активных экранах. |
+| 42 | `ComposableLambdaParameterPosition` | `VladBox/app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt:50` | Слот настроек DPI перемещён последним. Вызовы WARP используют именованные аргументы. |
+| 43 | `ModifierParameter` | `VladBox/app/src/main/java/com/niefigger/hub/ui/dashboard/DashboardProxiesTab.kt:38` | Modifier стал первым необязательным параметром. Вес контейнера и выбор группы сохранены. |
+| 44 | `Deprecated` | `VladBox/app/src/main/AndroidManifest.xml:54` | Удалён атрибут autoRevokePermissions из предварительной версии Android 11. Декларации разрешений не изменены. |
+| 45 | `GetInstance` | `VladBox/app/src/main/java/com/niefigger/hub/protocol/quic/QuicI1Generator.kt:61` | AES-ECB шифрует один блок для маски заголовка QUIC по RFC 9001. AES-GCM применяется к полезной нагрузке. Алгоритм сохранён. |
+| 46 | `PermissionNamingConvention` | `VladBox/app/src/main/AndroidManifest.xml:9` | Имя signature-разрешения .SERVICE используется сервисами и историческими вызывающими компонентами. Имя и защита сохранены. |
+| 47 | `QueryAllPackagesPermission` | `VladBox/app/src/main/AndroidManifest.xml:25` | Доступ к списку пакетов используется для настроек per-app VPN и правил по пакетам. Разрешение сохранено. |
+| 48 | `StaticFieldLeak` | `VladBox/app/src/main/java/com/niefigger/hub/bg/root/TetherVpn.kt:40` | TetherNetworkMonitor получает Application и ConnectivityManager при регистрации и снятии регистрации. Оба владельца, включая ROOT TUN, передают тот же контекст. Долгоживущего поля Context больше нет. |
+| 49 | `VectorPath` | `VladBox/app/src/main/res/drawable/ic_action_copyright.xml:10` | Вектор COPYRIGHT используется в legacy-редакторе. Предупреждение о длине пути, профиль времени отрисовки на устройстве отсутствует. Геометрия и tint сохранены. |
+| 50 | `VectorPath` | `VladBox/app/src/main/res/drawable/ic_action_settings.xml:9` | Вектор настроек используется в Compose и XML. Сохранены масштабирование и tint; требуется замер нагрузки для решения о замене. |
+| 51 | `VectorPath` | `VladBox/app/src/main/res/drawable/ic_baseline_fingerprint_24.xml:9` | Вектор отпечатка используется в редакторе старых профилей. Замена формы по одной длине строки не обоснована. |
+| 52 | `VectorPath` | `VladBox/app/src/main/res/drawable/ic_service_active.xml:7` | Вектор используется как малый значок уведомлений. Сохранена точная маска; требуется замер на устройстве для выбора формата. |
+| 53 | `Overdraw` | `VladBox/app/src/main/res/layout/item_keyboard_key.xml:22` | Селектор item_keyboard_key даёт обратную связь на нажатие. В покое это не второй непрозрачный фон окна; клавиатурный ресурс сохранён. |
+| 54 | `Overdraw` | `VladBox/app/src/main/res/layout/layout_appbar.xml:7` | У MaterialToolbar убрана повторная заливка цветом, который рисует AppBarLayout. Фон контейнера и граница экрана сохранены. |
+| 55 | `Overdraw` | `VladBox/app/src/main/res/layout/layout_group_compose.xml:8` | У заголовка Compose-групп убрана заливка, уже нанесённая корневым контейнером. Корневой фон экрана сохранён. |
+| 56 | `Overdraw` | `VladBox/app/src/main/res/layout/layout_group_list.xml:8` | У AppBarLayout и MaterialToolbar legacy-групп убраны повторные заливки. Цвет поверхности рисует родительская группа. |
+| 57 | `TypographyDashes` | `VladBox/app/src/main/res/values-ru/strings.xml:589` | Символ 1-5 является корректным диапазоном cron. Замену дефиса в копируемом примере отклонили. |
+| 58 | `TypographyDashes` | `VladBox/app/src/main/res/values/strings.xml:688` | В английском примере cron сохранён тот же технический диапазон ASCII. |
+| 59 | `IconLauncherShape` | `VladBox/app/src/main/res/mipmap-hdpi/ic_launcher.png` | Плотность hdpi. Для roundIcon выделен круглый слой API 25 и адаптивный вариант API 26+. Обычный растровый значок и foreground сохранены. |
+| 60 | `IconLauncherShape` | `VladBox/app/src/main/res/mipmap-mdpi/ic_launcher.png` | Плотность mdpi. Для roundIcon выделен круглый слой API 25 и адаптивный вариант API 26+. Обычный растровый значок и foreground сохранены. |
+| 61 | `IconLauncherShape` | `VladBox/app/src/main/res/mipmap-xhdpi/ic_launcher.png` | Плотность xhdpi. Для roundIcon выделен круглый слой API 25 и адаптивный вариант API 26+. Обычный растровый значок и foreground сохранены. |
+| 62 | `IconLauncherShape` | `VladBox/app/src/main/res/mipmap-xxhdpi/ic_launcher.png` | Плотность xxhdpi. Для roundIcon выделен круглый слой API 25 и адаптивный вариант API 26+. Обычный растровый значок и foreground сохранены. |
+| 63 | `IconLauncherShape` | `VladBox/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png` | Плотность xxxhdpi. Для roundIcon выделен круглый слой API 25 и адаптивный вариант API 26+. Обычный растровый значок и foreground сохранены. |
+| 64 | `MonochromeLauncherIcon` | `VladBox/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml:2` | Добавлен вариант адаптивной иконки API 33 с монохромной маской из альфа-канала существующего foreground. Обычный значок сохранён. |
+| 65 | `AlwaysShowAction` | `VladBox/app/src/main/res/menu/add_group_menu.xml:8` | Команда обновления подписок может уйти в переполнение при недостатке места. ID, обработчик и возможность запустить команду сохранены. |
+| 66 | `AlwaysShowAction` | `VladBox/app/src/main/res/menu/import_asset_menu.xml:9` | Импорт файла доступен через кнопку или меню переполнения. ID и обработчик импорта сохранены. |
+
+### Защита от устаревшего Preview
+
+Раньше подписанный Preview вычислял код по `origin/main` независимо от истории выбранной темы. Если принятая ветка ушла вперёд, старая тема могла получить её актуальный код даже при неизменном `versionCode`. Теперь checkout подписанного Preview использует SHA события. Проверка требует, чтобы SHA принятого `main` был предком фактического `HEAD`. Перед выгрузкой подписанного APK workflow повторно получает `main` и проверяет происхождение исходников и ранее выбранный код. Проверка применяется к подписанным сборкам. Компиляционные прогоны по-прежнему доступны без APK.
+
+В отдельной тестовой истории принятая ветка получила новый коммит с тем же кодом 1016. Прежний скрипт выдавал 1016 для старой темы. Новый проверил происхождение SHA, отклонил отстающую и расходящуюся историю и допустил тему после включения актуальной базы. Отдельные проверки отклоняют ошибку Git, прежний код подписанного теста и устаревший SHA Release. Старые подписанные артефакты с тем же `versionCode` могут по-прежнему устанавливаться средствами Android. Проверка ограничивает новые выдаваемые сборки и не отзывает существующие APK или прежние версии workflow.
+
+### Архитектура и очистка
+
+- Два прямых обращения `bg → ui` перенесены в точку сборки приложения. `NieFiggerHub` создаёт типизированные Intent тех же `SwitchActivity` и `VpnRequestActivity`. Флаги запуска, действия и зарегистрированные классы сохранены. В графе явных импортов 93 пакета и 504 связи вместо 505. Крупнейшая SCC остаётся из 71 пакета. Прямых импортов реализации в UI стало 0 вместо 2. Обратная проверка отклоняет восстановленный импорт, замену целевого класса и неподключённый вызов.
+- Монитор tethering больше не хранит `Context` и не разрешает зависимости через глобальное приложение. Обе точки владения передают тот же процессный Application и ConnectivityManager на регистрации и закрытии. Входящие широковещательные события по-прежнему лишь инициируют свежую проверку сетевого состояния.
+- Удалён приватный помощник `RootDaemon.strings`, у которого отсутствовали вызовы. Удалены шесть неиспользуемых векторов `baseline_flight_takeoff_24`, `ic_baseline_card_giftcard_24`, `ic_baseline_emoji_emotions_24`, `ic_baseline_fiber_manual_record_24`, `ic_baseline_multiline_chart_24` и `ic_baseline_transgender_24`. Проверены ссылки из приложения, сценариев и таблиц ресурсов 106 AAR из кеша зависимостей. Объединение ресурсов Android прошло после удаления.
+- Точечные изменения композиции устраняют повторные непрозрачные заливки. Таймер Dashboard, выбранная вкладка и идентификатор сессии переключены на примитивные Compose state holders. Локальный и CI Lint сверены с исходным отчётом. Замеры времени кадра и внешний вид на устройстве остаются самостоятельной проверкой.
+
+### Регрессии повторного аудита
+
+- JVM OSS Debug прошёл 1238 тестов без пропусков и ошибок, включая два новых теста локали и обязательные проверки Xray Modern/Legacy.
+- Прошли 311 транспортных JVM-тестов без пропусков и ошибок при принудительном повторном запуске. Для NF Core прошли 290 хостовых Go-тестов с детектором гонок, проверка Java ABI по закреплённому AAR, семь ROOT-фикстур, самопроверки NF payload и SRS.
+- Architecture 106/106, Namespace 26/26, структурные контракты и `git diff --check` прошли. На актуальном коде также выполнены отрицательные проверки двух типизированных маршрутов и возврата прямого импорта. Ревьюемые полные источники сверяются на 81 точном пути. [Статический CI](https://github.com/niedigger4237/VladBox/actions/runs/48785059296)
+- Ресурсы HTTP, Room, AIDL/JNI, версия зависимостей, пользовательские настройки, исторические компоненты, разрешения и криптографические алгоритмы сохранены. Семантическое сравнение манифеста показало только смену ресурса roundIcon и удаление атрибута Android 11 Preview.
+
+### Окончательное сравнение Android Lint
+
+| Отчёт OSS Debug | До | После | Информационные после |
+| --- | ---: | ---: | ---: |
+| Локальный XML | 58 | 35 | 16 |
+| XML в сравнительном CI | 66 | 45 | 16 |
+
+Окончательный локальный Lint имеет 0 `DefaultLocale`, 0 `RepeatOnLifecycleWrongUsage`, 0 `StaticFieldLeak`, 0 `Registered`, 0 `NewApi` и 0 `InlinedApi`. В CI число замечаний к коду и ресурсам снизилось с 42 до 19, а число рекомендаций об обновлении зависимостей изменилось с 24 до 26. Принятая main в последней паре CI показала 148 ошибок. Обе задачи завершились с кодом 1 и выгрузили XML, HTML и TSV. Настройки строгости сохранены. [Отчёт ветки](https://github.com/niedigger4237/VladBox/actions/runs/48785059246/artifacts/16523947821) · [Отчёт main](https://github.com/niedigger4237/VladBox/actions/runs/48785059246/artifacts/16522921728)
+
+`aapt2` подтвердил, что `roundIcon` использует круглый слой на API 25 и ссылается на общий адаптивный ресурс на API 26+. Адаптивный значок на API 33+ использует монохромный слой. Детектор по-прежнему сообщает о монохромном слое в исходном файле v26. Для пяти прежних непрозрачных PNG Lint теперь формулирует предупреждение о заполнении обычного квадратного значка. PNG сохранены побайтно. Четыре `Overdraw` остаются связаны с интерактивным фоном клавиши и корневыми фонами, даже после удаления повторных заливок дочерних панелей. В отчётах остались также рекомендации обновить зависимости, длина четырёх векторных контуров, примеры cron и защищённые протокольные/платформенные контракты. [Сравнительный CI](https://github.com/niedigger4237/VladBox/actions/runs/48785059246)
+
+[Проверенные коммиты этапа](https://github.com/niedigger4237/VladBox/compare/8dc81dc0...c707fe8c)
+
+Для изменений этого этапа требуется проверка на устройстве. В неё входят проверка многократного START/STOP Activity и смены профиля во время теста задержки, ROOT TUN и VPN tethering, открытие окна разрешения VPN и переключателя из уведомления, отрисовка панелей, круглого значка на API 25 и тематической иконки на API 33+. Прежнее подтверждение Preview получено до этих правок. Preview и Release на этом этапе не запускались.
