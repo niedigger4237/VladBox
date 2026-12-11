@@ -1,0 +1,28 @@
+package com.niefigger.hub.subscription.error
+
+import com.niefigger.hub.R
+import com.niefigger.hub.util.android.app
+
+internal enum class SubscriptionError(val messageRes: Int) {
+    HTML_RESPONSE(R.string.subscription_html_response),
+    EMPTY_RESPONSE(R.string.subscription_empty_response),
+    HTTP_FAILURE(R.string.subscription_http_failure),
+    ACCESS_DENIED(R.string.subscription_access_denied),
+    INVALID_CONFIG(R.string.subscription_invalid_config),
+    NO_PROFILES(R.string.no_proxies_found),
+    UNAVAILABLE_PROFILES(R.string.subscription_unavailable_response);
+
+    companion object {
+        // Only the direct status prefix produced by Libcore is recognized.
+        // Combined H3 errors or arbitrary response content are not interpreted.
+        fun fromTransportMessage(message: String?): SubscriptionError =
+            if (message?.let { Regex("^HTTP (401|403)(?: |:|$)").containsMatchIn(it) } == true)
+                ACCESS_DENIED else HTTP_FAILURE
+    }
+}
+
+internal class SubscriptionFailure(val kind: SubscriptionError, message: String) :
+    IllegalStateException(message)
+
+internal fun subscriptionFailure(kind: SubscriptionError): SubscriptionFailure =
+    SubscriptionFailure(kind, app.getString(kind.messageRes))

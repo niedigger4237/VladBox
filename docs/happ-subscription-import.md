@@ -27,3 +27,7 @@ The static audit's exact historical parser-consumer contract now explicitly admi
 ## HTTP transport extraction — stage 3
 
 `SubscriptionHttpClient` owns the existing Libcore request setup and returns a response with the decoded body and lazy header lookup. Acquisition resolves the source, parses content, rejects unavailable sentinel profiles, and only then applies metadata. SOCKS5, H3, TLS policy, insecure-request setting and custom/default User-Agent behavior are retained. No automatic alternate client identity, redirect policy change, or retry is introduced. Response classification and typed errors remain a separate follow-up. The canonical Clash wrapper with a slash before its query is also recognized by stage 2 admission.
+
+## Response diagnostics — stage 4
+
+Remote response bodies are classified before configuration parsing: blank and obvious HTML documents receive distinct localized errors. Invalid configurations and empty profile lists are rejected before metadata mutation. Download failures use safe messages without the original exception or response body; only an unambiguous direct Libcore HTTP 401/403 prefix is classified as access denied. The existing Go API exposes no structured status, so other transport errors (including combined direct-transport failures) remain generic. No client restriction is inferred from HTML or sentinel profiles. Existing local-file parsing and network policy are unchanged.

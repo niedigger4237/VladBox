@@ -3,6 +3,10 @@ package com.niefigger.hub.subscription.http
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
 import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.subscription.parse.SubscriptionResponsePolicy
+import com.niefigger.hub.subscription.parse.SubscriptionResponseClassifier
+import com.niefigger.hub.subscription.error.SubscriptionError
+import com.niefigger.hub.subscription.error.subscriptionFailure
+import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.util.logging.Logs
 import androidx.core.net.toUri
 import com.niefigger.hub.R
@@ -27,12 +31,22 @@ internal object SubscriptionAcquisition {
         } else {
 
             val response = SubscriptionHttpClient.fetch(resolvedLink, subscription.customUserAgent)
-            proxies = SubscriptionFormatParser.parseRaw(response.body)
-                ?: error(app.getString(R.string.no_proxies_found))
+            SubscriptionResponseClassifier.problem(response.body)?.let { throw subscriptionFailure(it) }
+            proxies = try {
+                SubscriptionFormatParser.parseRaw(response.body)
+                    ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: com.niefigger.hub.subscription.error.SubscriptionFailure) {
+                throw e
+            } catch (_: Exception) {
+                throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
+            }
+            if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)
 
             if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
                 Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
-                error(app.getString(R.string.subscription_unavailable_response))
+                throw subscriptionFailure(SubscriptionError.UNAVAILABLE_PROFILES)
             }
 
             SubscriptionResponseMetadata.apply(proxyGroup, subscription, response::header)

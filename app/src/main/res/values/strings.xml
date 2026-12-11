@@ -750,4 +750,9 @@
     <string name="happ_encrypted_subscription">Encrypted Happ links are not supported. Ask your provider for a regular subscription URL.</string>
     <string name="happ_invalid_subscription">Invalid or unsupported Happ link.</string>
     <string name="subscription_unavailable_response">The subscription server returned only unavailable profiles. Existing profiles were preserved.</string>
+    <string name="subscription_html_response">The server returned a web page instead of a subscription.</string>
+    <string name="subscription_empty_response">The server returned an empty subscription.</string>
+    <string name="subscription_http_failure">Could not download the subscription. Check the connection and subscription URL.</string>
+    <string name="subscription_access_denied">The subscription server denied access. Check your subscription with the provider.</string>
+    <string name="subscription_invalid_config">The server returned an invalid or unsupported subscription format.</string>
 </resources>

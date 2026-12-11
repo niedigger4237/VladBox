@@ -5247,6 +5247,10 @@ def report_network_helper_consumers():
                 for group in (NETWORK_EXPLICIT_D1, NETWORK_WILDCARD_E1, NETWORK_WILDCARD_E2)
                 for relative, names in group.items()}
     reviewed.update({path: set(names) for path, names in NETWORK_EXPLICIT_D2.items()})
+    # Transport extraction moved the live User-Agent consumer and added its JVM fixture.
+    del reviewed[SOURCE + "subscription/http/SubscriptionAcquisition.kt"]
+    reviewed[SOURCE + "subscription/http/SubscriptionHttpClient.kt"] = {"USER_AGENT"}
+    reviewed[SOURCE.replace("/main/", "/test/") + "subscription/http/SubscriptionHttpClientTest.kt"] = {"USER_AGENT"}
     java = {SOURCE + "fmt/AbstractBean.java": {"NetsKt", "wrapIPV6Host", "unwrapIPV6Host"},
             SOURCE + "fmt/hysteria/HysteriaBean.java": {"NetsKt", "wrapIPV6Host"}}
     unrelated = SOURCE + "utils/V2RayNgCompat.kt"
@@ -5298,10 +5302,10 @@ def report_network_helper_consumers():
     print("NETWORK_INVENTORY_LIMITS: lexical names can include unrelated members, comments and strings; "
           "review receivers, aliases, qualified calls, JVM facade and constant usage; no semantic or external binary resolution")
     if set(refs) != set(reviewed) | set(java) | {layout_path(unrelated)}:
-        unexpected.append("consumer file inventory differs from reviewed 21 consumers plus unrelated member")
+        unexpected.append("consumer file inventory differs from reviewed 22 consumers plus unrelated member")
     if unexpected:
         raise SystemExit("Network helper closure fence: " + "; ".join(unexpected))
-    print("Network helper closure verified: 21 reviewed consumers, one unrelated member, zero legacy references")
+    print("Network helper closure verified: 22 reviewed consumers, one unrelated member, zero legacy references")
 
 
 def apply_format_base64_caller(value, relative):
