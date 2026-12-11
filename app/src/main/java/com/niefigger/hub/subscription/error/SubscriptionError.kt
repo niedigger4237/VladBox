@@ -7,6 +7,7 @@ internal enum class SubscriptionError(val messageRes: Int) {
     HTML_RESPONSE(R.string.subscription_html_response),
     EMPTY_RESPONSE(R.string.subscription_empty_response),
     HTTP_FAILURE(R.string.subscription_http_failure),
+    IDENTITY_STORAGE_FAILURE(R.string.subscription_identity_storage_failure),
     ACCESS_DENIED(R.string.subscription_access_denied),
     INVALID_CONFIG(R.string.subscription_invalid_config),
     NO_PROFILES(R.string.no_proxies_found),

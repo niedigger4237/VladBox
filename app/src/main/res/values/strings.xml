@@ -784,4 +784,5 @@
     <string name="subscription_send_device_info">Send device information</string>
     <string name="subscription_send_device_info_summary">Send Android version and device model only with verified HTTPS.</string>
     <string name="subscription_hwid_retry_notice">If the provider returns only unavailable placeholder profiles, confirming this import allows one retry using a stable installation identifier (HWID) over verified HTTPS. The setting is saved only if loading succeeds. Device information remains off by default.</string>
+    <string name="subscription_identity_storage_failure">Could not prepare the local HWID. The request was not sent.</string>
 </resources>

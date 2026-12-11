@@ -14,10 +14,11 @@ import java.util.UUID
 
 /** Installation-local assignments, excluded from app and Android backups. */
 internal object SubscriptionDeviceIds {
-    private val directory get() = File(app.noBackupFilesDir, "subscription-identity-v1")
-    private val fence by lazy {
-        RouteProfileFence(File(app.noBackupFilesDir, "subscription-identity-v1.lock"))
-    }
+    // Android may expose the same private storage through /data/user/0
+    // and /data/data. Resolve the trusted parent before constructing the fence.
+    private val storage by lazy { SubscriptionIdentityPaths(app.noBackupFilesDir) }
+    private val directory get() = storage.directory
+    private val fence by lazy { RouteProfileFence(storage.lockFile) }
 
     private fun read(file: File): String? {
         if (!file.exists() && !File(file.path + ".bak").exists()) return null
@@ -60,7 +61,7 @@ internal object SubscriptionDeviceIds {
         Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID)
 
     fun get(scope: String, current: SubscriptionBean): String = fence.withLock {
-        check(directory.isDirectory || directory.mkdirs())
+        check(directory.isDirectory || directory.mkdirs()) { "Identity directory unavailable" }
         val target = scopeFile(scope)
         val existing = read(target)
         if (existing != null) return@withLock existing

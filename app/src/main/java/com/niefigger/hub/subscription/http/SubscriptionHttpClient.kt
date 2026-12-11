@@ -6,6 +6,8 @@ import com.niefigger.hub.util.Util
 import com.niefigger.hub.util.network.USER_AGENT
 import libcore.Libcore
 import com.niefigger.hub.subscription.error.SubscriptionError
+import com.niefigger.hub.subscription.error.SubscriptionFailure
+import java.io.IOException
 import com.niefigger.hub.subscription.error.subscriptionFailure
 import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.util.logging.Logs
@@ -36,7 +38,24 @@ internal object SubscriptionHttpClient {
         val headers = SubscriptionRequestOptions.build(
             link, subscription.requestHeaders.orEmpty(), subscription.sendDeviceId == true,
             subscription.sendDeviceInfo == true, insecure,
-            deviceId = { scope -> SubscriptionDeviceIds.get(scope, subscription) },
+            deviceId = { scope ->
+                try {
+                    SubscriptionDeviceIds.get(scope, subscription)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Never log path names, identifiers, exception text or stack traces.
+                    val category = when (e) {
+                        is IOException -> "io"
+                        is SecurityException -> "permission"
+                        is IllegalStateException -> "state"
+                        is IllegalArgumentException -> "invalid"
+                        else -> "other"
+                    }
+                    Logs.w("Subscription identity preparation failed: category=$category")
+                    throw subscriptionFailure(SubscriptionError.IDENTITY_STORAGE_FAILURE)
+                }
+            },
             osVersion = { Build.VERSION.RELEASE.orEmpty() }, model = { Build.MODEL.orEmpty() })
         Logs.d("Subscription request options: additionalHeaders=${headers.size} deviceId=${headers.containsKey("X-HWID")} deviceInfo=${headers.containsKey("X-Device-OS")}")
         val response = Libcore.newHttpClient().apply {
@@ -59,6 +78,8 @@ internal object SubscriptionHttpClient {
             Logs.d(SubscriptionDiagnostics.transportSuccess(SystemClock.elapsedRealtime() - start))
         }
         } catch (e: CancellationException) {
+            throw e
+        } catch (e: SubscriptionFailure) {
             throw e
         } catch (e: Exception) {
             // Never propagate or log native exception text; it may include credentials.
