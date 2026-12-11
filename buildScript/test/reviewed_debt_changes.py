@@ -38,6 +38,7 @@ COMMITS = (
     "aaa1729b4540b0a48a93f20f5e6253a9e16ed42a",  # Self-contained Auto Select definition
     "d3a578f80513bb395d58876e4f0e35f57ecfa37a",  # Auto Select persistence and guarded admission
     "414c27e5c0417f131047e5892b9800bb2bcd9c58",  # Staged explicit Auto Select import and atomic admission guard
+    "e745b560683773cc030098f262cd5f6d60015e78",  # Portable Base64 decoding for structured subscriptions
 )
 
 
