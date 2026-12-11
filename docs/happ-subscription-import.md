@@ -23,3 +23,7 @@ The static audit's exact historical parser-consumer contract now explicitly admi
 ## Shared subscription admission — stage 2
 
 `SubscriptionImportClassifier` owns explicit subscription recognition and the existing HTTP candidate wrapper. Android intent admission and profile-list dispatch share the policy while preserving their historical Clash/SN handling and HTTP-proxy precedence. The group editor validates plain Happ sources through the shared resolver without rewriting the stored link. Failed HTTP proxy detection no longer logs its potentially credential-bearing exception. Clipboard, file and QR already converge on `RawUpdater.parseRaw`; their confirmation and chain-import behavior is unchanged. No new network requests, keys, or database changes.
+
+## HTTP transport extraction — stage 3
+
+`SubscriptionHttpClient` owns the existing Libcore request setup and returns a response with the decoded body and lazy header lookup. Acquisition resolves the source, parses content, rejects unavailable sentinel profiles, and only then applies metadata. SOCKS5, H3, TLS policy, insecure-request setting and custom/default User-Agent behavior are retained. No automatic alternate client identity, redirect policy change, or retry is introduced. Response classification and typed errors remain a separate follow-up. The canonical Clash wrapper with a slash before its query is also recognized by stage 2 admission.
