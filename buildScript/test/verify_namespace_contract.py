@@ -549,15 +549,34 @@ def verify_backup_contract():
         return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(code))))))))
     old = OLD[0].replace(".", "/")
     new = PREFIX.replace(".", "/")
+    # Report every mismatched source in this inventory, without accepting any
+    # mismatches or skipping the subsequent backup envelope checks.
+    from audit_architecture import apply_logging_final_d5, apply_reviewed_ui_changes
+    mismatches = []
     for source_set, paths in (("main", selected), ("test", tests)):
         root = "app/src/" + source_set + "/java/"
         for path in sorted(paths):
             before = git("show", BASELINE + ":" + root + old + "/" + path)
-            after = read(root + new + "/" + path)
             expected = normalized(before)
+            destination = root + new + "/" + path
             if source_set == "main":
                 expected = apply_reviewed_storage_codec_changes(expected, path)
-            require(source_matches(after, expected, root + new + "/" + path), "Backup implementation/test changed: " + path)
+                if path == "database/BackupAssets.kt":
+                    expected = apply_logging_final_d5(expected, path)
+            if path in ("ktx/ExportDocuments.kt", "ktx/ExportDocumentsTest.kt"):
+                original = destination
+                destination = root + new + "/" + path.replace("ktx/", "util/documents/", 1)
+                require(not (ROOT / original).exists(), "Retired export document source remains: " + original)
+                old_package = "package " + PREFIX + ".ktx\n"
+                require(expected.count(old_package) == 1, "Historical export document package anchor mismatch: " + path)
+                expected = expected.replace(old_package, "package " + PREFIX + ".util.documents\n", 1)
+                if source_set == "main":
+                    expected = apply_reviewed_ui_changes(expected, "util/documents/ExportDocuments.kt")
+            if not (ROOT / destination).is_file():
+                mismatches.append("Missing source: " + destination)
+            elif not source_matches(read(destination), expected, destination):
+                mismatches.append(path)
+    require(not mismatches, "Backup implementation/test changed: " + ", ".join(mismatches))
 
     root = "app/src/main/java/" + new + "/"
     export = read(root + "ui/BackupFragment.kt")
