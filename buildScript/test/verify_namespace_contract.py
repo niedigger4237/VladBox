@@ -1253,6 +1253,10 @@ def verify_protocol_format_layout():
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
             from audit_architecture import apply_utils_caller
+            if destination == root + "fmt/ConfigBuilder.kt":
+                verify_reviewed_config_builder(rename_utilities(after))
+                count += 1
+                continue
             if destination == root + "database/ProxyEntity.kt":
                 expected = apply_reviewed_entity_changes(rename_utilities(after), "database/ProxyEntity.kt")
             else:
@@ -1357,6 +1361,14 @@ def verify_utility_identity():
                 if destination == root + "fmt/socks/SOCKSFmt.kt":
                     from audit_architecture import apply_network_explicit_d1, apply_utils_caller
                     expected = apply_utils_caller(apply_network_explicit_d1(after, "fmt/socks/SOCKSFmt.kt"), destination)
+                if destination == root + "fmt/v2ray/V2RayFmt.kt":
+                    from audit_architecture import (apply_logging_wildcard_d3, apply_network_wildcard_e1,
+                                                    apply_format_json_caller, apply_utils_caller)
+                    relative = "fmt/v2ray/V2RayFmt.kt"
+                    expected = apply_logging_wildcard_d3(after, relative)
+                    expected = apply_network_wildcard_e1(expected, relative)
+                    expected = apply_format_json_caller(expected, relative)
+                    expected = apply_utils_caller(expected, destination)
                 require(source_matches(read(current_path(destination)), expected, current_path(destination)),
                         "Utility implementation or caller changed beyond reviewed moves: " + path)
             count += 1
