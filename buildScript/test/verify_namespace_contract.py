@@ -661,6 +661,15 @@ def verify_external_plugin_contract():
         "proxy/neko/NekoBean.java": OLD[1],
         "proxy/config/ConfigBean.java": OLD[1],
     }
+    from audit_architecture import (
+        apply_logging_service_c1, apply_logging_service_c2, apply_logging_infra_c3,
+        apply_logging_wildcard_d2, apply_logging_java_import,
+        apply_coroutine_caller_imports, apply_coroutine_lifecycle_imports,
+        apply_network_explicit_d1, apply_network_explicit_d2, apply_network_wildcard_e1,
+        apply_network_wildcard_e2, apply_format_defaults_caller, apply_format_json_caller,
+        apply_format_profile_caller, apply_utils_caller,
+    )
+    mismatches = []
     for name, namespace in files.items():
         old = git("show", BASELINE + ":" + root + namespace.replace(".", "/") + "/" + name)
         expected = old
@@ -673,7 +682,25 @@ def verify_external_plugin_contract():
         path = root + new + rename_legacy_bean(name)
         expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(expected))))))))
         destination = current_path(path)
-        require(source_matches(read(destination), apply_parent_moves(expected, path), destination), "External plugin contract changed: " + name)
+        relative = rename_legacy_bean(name)
+        try:
+            # Reuse the exact, path-scoped relocation rules from the architecture audit.
+            for migration in (
+                apply_coroutine_caller_imports, apply_coroutine_lifecycle_imports,
+                apply_logging_service_c1, apply_logging_service_c2, apply_logging_infra_c3,
+                apply_logging_wildcard_d2, apply_network_explicit_d1, apply_network_explicit_d2,
+                apply_network_wildcard_e1, apply_network_wildcard_e2,
+                apply_format_defaults_caller, apply_format_json_caller, apply_format_profile_caller,
+            ):
+                expected = migration(expected, relative)
+            expected = apply_logging_java_import(expected, path)
+            expected = apply_utils_caller(expected, path)
+            if not source_matches(read(destination), expected, destination):
+                mismatches.append(name)
+        except (SystemExit, FileNotFoundError) as exc:
+            print("External plugin source mismatch:", name, exc)
+            mismatches.append(name)
+    require(not mismatches, "External plugin contract changed: " + ", ".join(mismatches))
 
     manifest_path = "app/src/main/AndroidManifest.xml"
     previous = ET.fromstring(git("show", BASELINE + ":" + manifest_path))
@@ -1167,29 +1194,47 @@ def verify_utility_identity():
 
 
 if __name__ == "__main__":
-    verify_jni()
-    verify_sources()
-    inventory_components()
-    verify_upgrade_bridges()
-    verify_launcher_and_service_routes()
-    verify_private_binder_contract()
-    verify_persistent_storage_contract()
-    verify_serialization_contract()
-    verify_backup_contract()
-    verify_external_plugin_contract()
-    verify_application_identity()
-    verify_connection_identity()
-    verify_database_identity()
-    verify_binder_identity()
-    verify_legacy_plugin_identity()
-    verify_top_bar_identity()
-    verify_build_metadata_identity()
-    verify_theme_identity()
-    verify_string_branding()
-    verify_native_bridge_identity()
-    verify_build_branding()
-    verify_private_native_registry_names()
-    verify_legacy_package_identity()
-    verify_protocol_format_layout()
-    verify_traffic_layout()
-    verify_utility_identity()
+    # The namespace fences are independent. Report all failures, while
+    # preserving the nonzero exit status if any check fails.
+    import traceback
+    failures = []
+    checks = (
+        verify_jni,
+        verify_sources,
+        inventory_components,
+        verify_upgrade_bridges,
+        verify_launcher_and_service_routes,
+        verify_private_binder_contract,
+        verify_persistent_storage_contract,
+        verify_serialization_contract,
+        verify_backup_contract,
+        verify_external_plugin_contract,
+        verify_application_identity,
+        verify_connection_identity,
+        verify_database_identity,
+        verify_binder_identity,
+        verify_legacy_plugin_identity,
+        verify_top_bar_identity,
+        verify_build_metadata_identity,
+        verify_theme_identity,
+        verify_string_branding,
+        verify_native_bridge_identity,
+        verify_build_branding,
+        verify_private_native_registry_names,
+        verify_legacy_package_identity,
+        verify_protocol_format_layout,
+        verify_traffic_layout,
+        verify_utility_identity,
+    )
+    for check in checks:
+        try:
+            check()
+        except SystemExit as exc:
+            print("NAMESPACE_FAIL", check.__name__ + ":", exc, flush=True)
+            failures.append(check.__name__)
+        except Exception:
+            traceback.print_exc()
+            print("NAMESPACE_ERROR", check.__name__, flush=True)
+            failures.append(check.__name__)
+    print("NAMESPACE_TOTAL", len(checks), "PASS", len(checks) - len(failures), "FAIL/ERROR", len(failures))
+    require(not failures, "Namespace checks failed: " + ", ".join(failures))
