@@ -559,7 +559,7 @@ def replay_reviewed_commit(expected, path, commit):
     return git("show", commit + ":" + path)
 
 
-def apply_reviewed_generator_localization(expected, path):
+def reviewed_generator_commits(path):
     screen_paths = {
         MAIN + "ui/generator/" + relative for relative in (
             "common/AwgEditors.kt", "common/ConfigurationPreview.kt",
@@ -574,13 +574,31 @@ def apply_reviewed_generator_localization(expected, path):
             "generator/common/GeneratorTextActions.kt", "generator/proton/ProtonEditActions.kt",
         )
     }
+    commits = []
     if path in screen_paths:
-        for commit in ("d8817d7b60cbe4f7eccf2d98cf05983d6221f861",
-                       "e6fa10b247e99c53e84a31dcc63043d8255268fb"):
-            expected = replay_reviewed_commit(expected, path, commit)
+        commits.extend(("d8817d7b60cbe4f7eccf2d98cf05983d6221f861",
+                        "e6fa10b247e99c53e84a31dcc63043d8255268fb"))
     if path in action_paths:
-        expected = replay_reviewed_commit(expected, path, "a92ae94708c4cc200a145d0c8d2321c3a8119a2e")
+        commits.append("a92ae94708c4cc200a145d0c8d2321c3a8119a2e")
+    if path in {MAIN + "ui/NativeProtonFragment.kt", MAIN + "ui/NativeWarpFragment.kt"}:
+        commits.append("1e9f7cb57526c1ed6895f6a4a67edf307438b764")
+    if path in {MAIN + "ui/generator/proton/ProtonScreen.kt", MAIN + "ui/generator/warp/DpiStrategyEditor.kt"}:
+        commits.append("2dd35936f50ff9feccce828ef5777088405e35b4")
+    return commits
+
+
+def apply_reviewed_generator_localization(expected, path):
+    for commit in reviewed_generator_commits(path):
+        expected = replay_reviewed_commit(expected, path, commit)
     return expected
+
+
+def reverse_reviewed_generator_localization(current, path):
+    for commit in reversed(reviewed_generator_commits(path)):
+        if not source_matches(current, git("show", commit + ":" + path), path + " (after " + commit[:8] + ")"):
+            raise SystemExit("Reviewed generator output differs: " + path)
+        current = git("show", commit + "^:" + path)
+    return current
 
 
 def verify_generator_ui_layout():
@@ -882,6 +900,7 @@ def verify_generator_config_layout():
 
 
 def matches_reviewed_source(path, current, historical):
+    current = reverse_reviewed_generator_localization(current, path)
     original = GENERATOR_CONFIG_ORIGINS.get(path, path)
     if original in GENERATOR_CONFIG_MOVES or original in GENERATOR_CONFIG_CALLERS:
         prior = git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + original)
