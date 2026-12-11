@@ -139,4 +139,8 @@
     <string name="routing_summary_dns">DNS: %1$s</string>
     <string name="routing_summary_field">%1$s: %2$s</string>
     <string name="routing_unnamed_rule">Правило %1$d</string>
+    <string name="routing_logical_condition_required">В логическом правиле должно быть хотя бы одно условие.</string>
+    <string name="routing_invalid_logical_rule">Недопустимое логическое правило</string>
+    <string name="routing_invalid_custom_rule">Недопустимое пользовательское правило маршрутизации</string>
+    <string name="routing_srs_install_or_save">Установите наборы в базе геоданных или сохраните правило без них.</string>
 </resources>

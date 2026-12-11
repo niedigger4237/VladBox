@@ -43,7 +43,6 @@ import com.niefigger.hub.database.RouteProfiles
 import com.niefigger.hub.database.HubDatabase
 import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.android.PackageCache
@@ -550,7 +549,11 @@ class RouteSettingsActivity(
         if (validation.isFailure) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage(validation.exceptionOrNull()?.message ?: "Invalid logical rule")
+                    .setMessage(when (val detail = validation.exceptionOrNull()?.message) {
+                        "Logical rule requires at least one condition" -> getString(R.string.routing_logical_condition_required)
+                        "Invalid logical match mode", null -> getString(R.string.routing_invalid_logical_rule)
+                        else -> detail
+                    })
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -563,7 +566,7 @@ class RouteSettingsActivity(
         if (localTags.isFailure) {
             onMainDispatcher {
                 MaterialAlertDialogBuilder(this@RouteSettingsActivity)
-                    .setMessage(localTags.exceptionOrNull()?.message ?: "Invalid custom routing rule")
+                    .setMessage(localTags.exceptionOrNull()?.message ?: getString(R.string.routing_invalid_custom_rule))
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -577,7 +580,7 @@ class RouteSettingsActivity(
                         .setTitle(getString(R.string.srs_missing_rule_sets))
                         .setMessage(getString(R.string.srs_missing_not_installed) + "\n\n" +
                             missing.joinToString("\n") +
-                            "\n\nInstall them in Assets or save the rule anyway.")
+                            "\n\n" + getString(R.string.routing_srs_install_or_save))
                         .setPositiveButton(getString(R.string.srs_open_assets)) { _, _ ->
                             startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))
                         }

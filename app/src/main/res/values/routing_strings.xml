@@ -139,4 +139,8 @@
     <string name="routing_summary_dns">DNS: %1$s</string>
     <string name="routing_summary_field">%1$s: %2$s</string>
     <string name="routing_unnamed_rule">Rule %1$d</string>
+    <string name="routing_logical_condition_required">A logical rule requires at least one condition.</string>
+    <string name="routing_invalid_logical_rule">Invalid logical rule</string>
+    <string name="routing_invalid_custom_rule">Invalid custom routing rule</string>
+    <string name="routing_srs_install_or_save">Install them in Assets or save the rule anyway.</string>
 </resources>
