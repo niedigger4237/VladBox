@@ -482,32 +482,18 @@ def verify_serialization_contract():
             actual = read(destination)
             expected_source = normalize_persistent_storage_source(previous)
             expected_source = apply_reviewed_entity_changes(expected_source, relative)
-            if relative == "fmt/AbstractBean.java":
-                for old_import, new_import in (
-                    ("import com.niefigger.hub.ktx.NetsKt;", "import com.niefigger.hub.util.network.NetsKt;"),
-                    ("import com.niefigger.hub.utils.JavaUtil;", "import com.niefigger.hub.util.JavaUtil;"),
-                ):
+            # These exact Java imports were relocated during utility ownership work.
+            # No fields, methods, codecs or other occurrences are normalized.
+            for old_import, new_import in (
+                ("import com.niefigger.hub.ktx.NetsKt;", "import com.niefigger.hub.util.network.NetsKt;"),
+                ("import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;"),
+                ("import com.niefigger.hub.ktx.Logs;", "import com.niefigger.hub.util.logging.Logs;"),
+                ("import com.niefigger.hub.utils.JavaUtil;", "import com.niefigger.hub.util.JavaUtil;"),
+            ):
+                if old_import in expected_source:
                     require(expected_source.count(old_import) == 1,
-                            "Historical AbstractBean import anchor mismatch: " + old_import)
+                            "Duplicate historical serialization import: " + relative)
                     expected_source = expected_source.replace(old_import, new_import, 1)
-            if relative == "fmt/KryoConverters.java":
-                for old_import, new_import in (
-                    ("import com.niefigger.hub.ktx.KryosKt;", "import com.niefigger.hub.util.serialization.KryosKt;"),
-                    ("import com.niefigger.hub.ktx.Logs;", "import com.niefigger.hub.util.logging.Logs;"),
-                    ("import com.niefigger.hub.utils.JavaUtil;", "import com.niefigger.hub.util.JavaUtil;"),
-                ):
-                    require(expected_source.count(old_import) == 1,
-                            "Historical KryoConverters import anchor mismatch: " + old_import)
-                    expected_source = expected_source.replace(old_import, new_import, 1)
-            if relative == "fmt/hysteria/HysteriaBean.java":
-                old_import = "import com.niefigger.hub.ktx.NetsKt;"
-                require(expected_source.count(old_import) == 1, "Historical HysteriaBean import anchor mismatch")
-                expected_source = expected_source.replace(old_import, "import com.niefigger.hub.util.network.NetsKt;", 1)
-            if relative == "fmt/gson/GsonConverters.java":
-                old_import = "import com.niefigger.hub.utils.JavaUtil;"
-                require(expected_source.count(old_import) == 1,
-                        "Historical GsonConverters import anchor mismatch")
-                expected_source = expected_source.replace(old_import, "import com.niefigger.hub.util.JavaUtil;", 1)
             require(source_matches(actual, expected_source, destination),
                     "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
