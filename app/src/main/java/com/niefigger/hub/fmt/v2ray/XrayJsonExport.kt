@@ -7,7 +7,7 @@ import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean
 import com.niefigger.hub.fmt.trojan.TrojanBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -287,7 +287,7 @@ internal object XrayJsonExport {
                     val raw = bean.reserved.trim()
                     val nums = values(raw.removePrefix("[").removeSuffix("]")).map { it.toIntOrNull() }
                     val bytes = if (nums.size == 3 && nums.all { it != null && it in 0..255 })
-                        nums.map { it!! } else Base64.getDecoder().decode(raw).map { it.toInt() and 255 }
+                        nums.map { it!! } else Base64Codec.decode(raw).map { it.toInt() and 255 }
                     require(bytes.size == 3) { "WireGuard reserved must contain three bytes" }
                     settings.put("reserved", JSONArray(bytes))
                 }

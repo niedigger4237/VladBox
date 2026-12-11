@@ -18,7 +18,7 @@ import com.niefigger.hub.fmt.anytls.validateAnyTlsShareExtras
 import com.niefigger.hub.fmt.trojan_go.validTrojanGoEncryption
 import com.niefigger.hub.fmt.socks.decodeLegacySocksBase64
 import org.json.JSONObject
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 
 /** Conservative capability check for the current URI serializers.
  * A standard URI must not silently discard active client options.
@@ -35,7 +35,7 @@ internal object StandardLinkPolicy {
         val pins = obj.optJSONArray("certificate_public_key_sha256") ?: return@runCatching false
         pins.length() > 0 && (multi || pins.length() == 1) && (0 until pins.length()).all {
             val pin = pins.opt(it) as? String ?: return@all false
-            runCatching { Base64.getDecoder().decode(pin).size == 32 }.getOrDefault(false)
+            runCatching { Base64Codec.decode(pin).size == 32 }.getOrDefault(false)
         }
     }.getOrDefault(false)
 

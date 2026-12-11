@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt.v2ray
 
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.google.gson.Gson
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.http.HttpBean
@@ -58,7 +58,7 @@ fun StandardV2RayBean.setTLS(boolean: Boolean) {
 }
 
 private fun decodeVmessPayload(link: String): String =
-    Base64.getDecoder().decode(link.substringAfter("://").replace('-', '+').replace('_', '/')
+    Base64Codec.decode(link.substringAfter("://").replace('-', '+').replace('_', '/')
         .filterNot { it.isWhitespace() }).toString(Charsets.UTF_8)
 
 private class MissingRealityKey : IllegalArgumentException("Missing REALITY public key")
@@ -577,7 +577,7 @@ fun VMessBean.toV2rayN(): String {
         network = bean.vlessNetwork
         packetEncoding = when (bean.packetEncoding) { 1 -> "packetaddr"; 2 -> "xudp"; else -> "" }
     }.let {
-        Base64.getEncoder().encodeToString(Gson().toJson(it).toByteArray(Charsets.UTF_8))
+        Base64Codec.encode(Gson().toJson(it).toByteArray(Charsets.UTF_8))
     }
 }
 

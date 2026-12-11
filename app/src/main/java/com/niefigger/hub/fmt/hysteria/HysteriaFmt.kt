@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt.hysteria
 
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.LOCALHOST
 import com.niefigger.hub.protocol.link.requireSingleShareParameters
@@ -133,7 +134,7 @@ fun parseHysteria2(url: String): HysteriaBean {
         val publicKeyPins = link.queryParameterValues("certificate_public_key_sha256").filterNotNull()
         if (publicKeyPins.isNotEmpty()) {
             require(publicKeyPins.all { pin ->
-                runCatching { java.util.Base64.getDecoder().decode(pin).size == 32 }.getOrDefault(false)
+                runCatching { Base64Codec.decode(pin).size == 32 }.getOrDefault(false)
             }) { "Invalid Hysteria2 public-key SHA-256 pin" }
             quicTlsOptions = org.json.JSONObject().put("certificate_public_key_sha256", org.json.JSONArray(publicKeyPins)).toString()
         }

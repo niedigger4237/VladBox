@@ -65,7 +65,9 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
         }
         val capabilities = network?.let { NieFiggerHub.connectivity.getNetworkCapabilities(it) }
         val physical = VpnDnsCacheNetwork.accepts(capabilities)
-        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } else null
         main.post {
             if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop) return@post
             // A VPN, vanished network or incomplete link is not a

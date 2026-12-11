@@ -9,7 +9,7 @@ import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -299,11 +299,11 @@ object XrayJsonImport {
     }
 
     internal fun wireguardKey(value: String): String {
-        val bytes = runCatching { Base64.getDecoder().decode(value) }.getOrNull()
-            ?: runCatching { Base64.getUrlDecoder().decode(value) }.getOrNull()
+        val bytes = runCatching { Base64Codec.decode(value) }.getOrNull()
+            ?: runCatching { Base64Codec.decodeUrl(value) }.getOrNull()
             ?: throw IllegalArgumentException("Invalid Xray WireGuard key encoding")
         require(bytes.size == 32) { "Xray WireGuard keys must contain 32 bytes" }
-        return Base64.getEncoder().encodeToString(bytes)
+        return Base64Codec.encode(bytes)
     }
 
     private fun boundedInt(value: JSONObject, key: String, fallback: Int, min: Int, max: Int): Int {
@@ -368,7 +368,7 @@ object XrayJsonImport {
                     raw.opt(it)?.toString()?.toIntOrNull()
                         ?: throw IllegalArgumentException("Invalid Xray WireGuard reserved byte")
                 }
-                is String -> Base64.getDecoder().decode(raw).map { it.toInt() and 255 }
+                is String -> Base64Codec.decode(raw).map { it.toInt() and 255 }
                 else -> throw IllegalArgumentException("Invalid Xray WireGuard reserved")
             }
             require((reservedBytes.isEmpty() || reservedBytes.size == 3) && reservedBytes.all { it in 0..255 }) {

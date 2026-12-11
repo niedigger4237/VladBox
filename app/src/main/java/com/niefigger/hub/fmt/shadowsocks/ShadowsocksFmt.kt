@@ -7,12 +7,12 @@ import com.niefigger.hub.util.json.getStr
 import com.niefigger.hub.util.network.linkBuilder
 import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.SingBoxOptions
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 
 private fun String.decodeSsPayload(): String =
-    Base64.getDecoder().decode(replace('-', '+').replace('_', '/')
+    Base64Codec.decode(replace('-', '+').replace('_', '/')
         .filterNot { it.isWhitespace() }).toString(Charsets.UTF_8)
 
 fun ShadowsocksBean.fixPluginName() {
@@ -112,7 +112,7 @@ fun ShadowsocksBean.toUri(): String {
         .port(serverPort)
 
     if (method.startsWith("2022-")) builder.username(method).password(password)
-    else builder.username(Base64.getUrlEncoder().withoutPadding().encodeToString("$method:$password".toByteArray(Charsets.UTF_8)))
+    else builder.username(Base64Codec.encodeUrlWithoutPadding("$method:$password".toByteArray(Charsets.UTF_8)))
 
     if (plugin.isNotBlank()) {
         builder.addQueryParameter("plugin", plugin)

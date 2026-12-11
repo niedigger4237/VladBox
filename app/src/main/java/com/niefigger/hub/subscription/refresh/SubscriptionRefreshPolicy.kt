@@ -9,7 +9,7 @@ import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.tuic.TuicBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 
 /** Subscription matching is one-to-one. Prefer exact connection identity,
  * then unambiguous same-name/same-protocol updates. Never use endpoint alone.
@@ -38,7 +38,7 @@ internal object SubscriptionRefreshPolicy {
             copy.customConfigJson = ""
             if (copy is NaiveBean) copy.memoryProfile = "automatic"
         }
-        return kind(bean) + ":" + Base64.getEncoder().encodeToString(KryoConverters.serialize(copy))
+        return kind(bean) + ":" + Base64Codec.encode(KryoConverters.serialize(copy))
     }
 
     fun preserveLocalOptions(old: AbstractBean, incoming: AbstractBean) {

@@ -7,7 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import java.security.MessageDigest
 
 /** Optional local assets section. Only managed SRS files and their two
@@ -282,7 +282,7 @@ internal object BackupAssets {
             put("files", JSONArray().apply {
                 for (entry in snapshot.entries) put(JSONObject().apply {
                     put("name", entry.name)
-                    put("data", Base64.getEncoder().encodeToString(entry.bytes))
+                    put("data", Base64Codec.encode(entry.bytes))
                     put("sha256", digest(entry.bytes))
                     entry.source?.let { put("source", it) }
                     entry.version?.let { put("version", it) }
@@ -304,7 +304,7 @@ internal object BackupAssets {
         for (entry in snapshot.entries) {
             writer.beginObject()
             writer.name("name").value(entry.name)
-            writer.name("data").value(Base64.getEncoder().encodeToString(entry.bytes))
+            writer.name("data").value(Base64Codec.encode(entry.bytes))
             writer.name("sha256").value(digest(entry.bytes))
             entry.source?.let { writer.name("source").value(it) }
             entry.version?.let { writer.name("version").value(it) }
@@ -325,7 +325,7 @@ internal object BackupAssets {
             require(validName(name))
             val encoded = row.getString("data")
             require(encoded.length.toLong() <= ((remaining.toLong() + 2) / 3) * 4)
-            val bytes = Base64.getDecoder().decode(encoded)
+            val bytes = Base64Codec.decode(encoded)
             require(bytes.size <= remaining && validSrs(bytes) && digest(bytes) == row.getString("sha256")) {
                 "Damaged SRS backup entry"
             }

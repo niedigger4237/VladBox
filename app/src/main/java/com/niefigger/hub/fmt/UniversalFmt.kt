@@ -20,7 +20,7 @@ import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.proxy.legacy.LegacyPluginBean
 import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import java.io.ByteArrayOutputStream
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import java.util.zip.Deflater
 import java.util.zip.Inflater
 
@@ -32,7 +32,7 @@ internal object SnPayload {
 
     fun decode(text: String, compressed: Boolean): ByteArray {
         require(text.length in 1..MAX_ENCODED_CHARS) { "SN payload too large or empty" }
-        val bytes = Base64.getDecoder().decode(text.replace('-', '+').replace('_', '/')
+        val bytes = Base64Codec.decode(text.replace('-', '+').replace('_', '/')
             .filterNot { it.isWhitespace() })
         require(bytes.isNotEmpty() && bytes.size <= MAX_COMPRESSED_BYTES) { "Invalid SN payload size" }
         if (!compressed) {
@@ -73,7 +73,7 @@ internal object SnPayload {
                 require(out.size() <= MAX_COMPRESSED_BYTES - count) { "SN compressed profile too large" }
                 out.write(buffer, 0, count)
             }
-            return Base64.getUrlEncoder().withoutPadding().encodeToString(out.toByteArray())
+            return Base64Codec.encodeUrlWithoutPadding(out.toByteArray())
         } finally {
             deflater.end()
         }

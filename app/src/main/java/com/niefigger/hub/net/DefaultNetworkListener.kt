@@ -65,7 +65,10 @@ object DefaultNetworkListener {
                             message.response.completeExceptionally(IllegalStateException("Getting network without any listeners is not supported"))
                         } else if (fallback) {
                             try {
-                                val current = NieFiggerHub.connectivity.activeNetwork ?: throw UnknownHostException()
+                                val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                                    NieFiggerHub.connectivity.activeNetwork
+                                } else null
+                                if (current == null) throw UnknownHostException()
                                 message.response.complete(current)
                             } catch (e: Exception) { message.response.completeExceptionally(e) }
                         } else {

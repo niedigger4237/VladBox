@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg
 
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import android.app.PendingIntent
 import android.app.Service
@@ -259,7 +260,7 @@ class ServiceNotification(
             destroyed = true
             listenPostSpeed = false
             try {
-                (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                ServiceCompat.stopForeground(service as Service, ServiceCompat.STOP_FOREGROUND_REMOVE)
             } finally {
                 try {
                     NotificationManagerCompat.from(service as Service).cancel(notificationId)
