@@ -5,6 +5,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import androidx.annotation.RequiresApi
+import com.niefigger.hub.database.RouteProfileFence
 import com.niefigger.hub.subscription.parse.HappKeyProvider
 import com.niefigger.hub.subscription.parse.HappSubscriptionLink
 import com.niefigger.hub.util.android.app
@@ -23,6 +24,8 @@ import org.json.JSONObject
 internal object HappLocalKeys {
     private const val ALIAS = "niefigger.happ.authorized.v1"
     private val directory get() = File(app.noBackupFilesDir, "authorized-happ-v1")
+    // Stable lock outside the key directory: clearing keys must never remove it.
+    private val fence by lazy { RouteProfileFence(File(app.noBackupFilesDir, "authorized-happ-v1.lock")) }
     private val flag get() = File(directory, "enabled")
     private fun file(slot: String) = File(directory, HappAuthorizedKey.slot(slot).replace(':', '_') + ".key")
     private val filePattern = Regex("crypt(?:[234])?\\.key|crypt5_[A-Za-z0-9_-]{8}\\.key")
@@ -35,15 +38,17 @@ internal object HappLocalKeys {
     }
     private fun supported() = Build.VERSION.SDK_INT >= 23
 
-    @Synchronized fun identifiers(): List<String> = if (supported()) keyFiles().map {
-        it.name.removeSuffix(".key").let { id ->
-            if (id.startsWith("crypt5_")) "crypt5:" + id.substring(7) else id
-        }
-    }.sorted() else emptyList()
-    @Synchronized fun count(): Int = identifiers().size
-    @Synchronized fun enabled(): Boolean = supported() && flag.isFile
+    fun identifiers(): List<String> = if (supported()) fence.withLock {
+        keyFiles().map {
+            it.name.removeSuffix(".key").let { id ->
+                if (id.startsWith("crypt5_")) "crypt5:" + id.substring(7) else id
+            }
+        }.sorted()
+    } else emptyList()
+    fun count(): Int = identifiers().size
+    fun enabled(): Boolean = supported() && fence.withLock { flag.isFile }
 
-    @Synchronized fun setEnabled(value: Boolean) {
+    fun setEnabled(value: Boolean) = fence.withLock {
         require(supported())
         if (value) {
             require(count() > 0)
@@ -52,7 +57,7 @@ internal object HappLocalKeys {
         } else check(!flag.exists() || flag.delete())
     }
 
-    @Synchronized fun install(slot: String, origin: String, input: InputStream) {
+    fun install(slot: String, origin: String, input: InputStream) = fence.withLock {
         require(supported())
         val id = HappAuthorizedKey.slot(slot)
         val scope = HappAuthorizedKey.origin(origin)
@@ -76,7 +81,7 @@ internal object HappLocalKeys {
         } finally { der.fill(0) }
     }
 
-    @Synchronized fun remove(slot: String) {
+    fun remove(slot: String) = fence.withLock {
         require(supported())
         val target = AtomicFile(file(slot))
         target.delete()
@@ -85,7 +90,7 @@ internal object HappLocalKeys {
         if (count() == 0) setEnabled(false)
     }
 
-    @Synchronized fun clear() {
+    fun clear() = fence.withLock {
         require(supported())
         setEnabled(false)
         keyStore().deleteEntry(ALIAS)
@@ -94,8 +99,8 @@ internal object HappLocalKeys {
         check(residueFiles().isEmpty())
     }
 
-    @Synchronized fun resolve(link: String): HappSubscriptionLink.Result {
-        if (!enabled()) return HappSubscriptionLink.parse(link)
+    fun resolve(link: String): HappSubscriptionLink.Result = fence.withLock {
+        if (!enabled()) return@withLock HappSubscriptionLink.parse(link)
         var allowed: String? = null
         fun lookup(id: String): PrivateKey? = try {
             val record = readRecord(id)
@@ -108,7 +113,7 @@ internal object HappLocalKeys {
             override fun crypt5Key(marker: String): PrivateKey? = lookup("crypt5:" + marker)
         }
         val result = HappSubscriptionLink.parse(link, keys)
-        return if (result is HappSubscriptionLink.Result.Url &&
+        if (result is HappSubscriptionLink.Result.Url &&
             allowed?.let { HappAuthorizedKey.matchesOrigin(result.value, it) } != true)
             HappSubscriptionLink.Result.Invalid else result
     }

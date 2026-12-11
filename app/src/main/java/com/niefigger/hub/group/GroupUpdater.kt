@@ -1,6 +1,7 @@
 package com.niefigger.hub.group
 
 import com.niefigger.hub.subscription.refresh.SubscriptionRefreshLease
+import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.subscription.schedule.SubscriptionSchedulePolicy
 import com.niefigger.hub.bg.ProcessRuntimeState
 import com.niefigger.hub.*
@@ -172,7 +173,7 @@ abstract class GroupUpdater {
                             ))) return@coroutineScope false
 
                     GroupManager.postReload(current.id)
-                    if (byUser && (subscription.link?.startsWith("http://") == true || subscription.updateWhenConnectedOnly) && !connected) {
+                    if (byUser && (subscription.updateWhenConnectedOnly || SubscriptionResolver.isCleartext(subscription.link)) && !connected) {
                         if (userInterface == null || !userInterface.confirm(app.getString(R.string.update_subscription_warning)))
                             return@coroutineScope false
                     }

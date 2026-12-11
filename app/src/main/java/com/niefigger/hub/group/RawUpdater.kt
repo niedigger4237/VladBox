@@ -1,6 +1,7 @@
 package com.niefigger.hub.group
 
 import com.niefigger.hub.subscription.http.SubscriptionAcquisition
+import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.subscription.http.SubscriptionResponseMetadata
 import com.niefigger.hub.subscription.refresh.SubscriptionInitialPersistence
 import com.niefigger.hub.bg.SubscriptionUpdater
@@ -36,7 +37,7 @@ object RawUpdater : GroupUpdater() {
         group.initializeDefaultValues()
         val subscription = requireNotNull(group.subscription)
         val ui = GroupManager.userInterface
-        if ((subscription.link.startsWith("http://") || subscription.updateWhenConnectedOnly) &&
+        if ((subscription.updateWhenConnectedOnly || SubscriptionResolver.isCleartext(subscription.link)) &&
             !ProcessRuntimeState.serviceState.connected) {
             if (ui == null || !ui.confirm(app.getString(R.string.update_subscription_warning))) return
         }

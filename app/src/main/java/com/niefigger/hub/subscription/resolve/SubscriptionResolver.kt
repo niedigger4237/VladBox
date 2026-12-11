@@ -19,6 +19,10 @@ internal object SubscriptionResolver {
     fun prepareImport(link: String): SubscriptionImportSource? =
         defaultAdapters.firstOrNull { it.recognizes(link) }?.prepareImport(link)
 
+    /** Evaluate the actual transport, including recognized provider wrappers. */
+    fun isCleartext(link: String): Boolean =
+        resolve(link).startsWith("http://", ignoreCase = true)
+
     fun resolve(link: String): String = resolve(link, defaultAdapters)
 
     // Explicit injection for authorized integrations and independent JVM tests.

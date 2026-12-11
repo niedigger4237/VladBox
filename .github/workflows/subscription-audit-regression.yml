@@ -8,6 +8,18 @@ on:
       - .github/workflows/subscription-audit-regression.yml
       - 'app/src/main/java/com/niefigger/hub/subscription/**'
       - 'app/src/test/java/com/niefigger/hub/subscription/**'
+      - 'app/src/main/java/com/niefigger/hub/group/**'
+      - 'app/src/main/java/com/niefigger/hub/fmt/importing/**'
+      - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt
+      - app/src/main/java/com/niefigger/hub/ui/GroupFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt
+      - 'app/src/main/java/com/niefigger/hub/ui/compose/GroupEditor.kt'
+      - 'app/src/main/java/com/niefigger/hub/ui/compose/SettingsTree.kt'
+      - app/src/main/AndroidManifest.xml
+      - app/src/main/res/xml/global_preferences.xml
+      - app/src/main/res/values/strings.xml
+      - app/src/main/res/values-ru/strings.xml
   workflow_dispatch:
 permissions:
   contents: read

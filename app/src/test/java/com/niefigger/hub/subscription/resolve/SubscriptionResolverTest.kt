@@ -6,6 +6,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubscriptionResolverTest {
+    @org.junit.Test fun cleartextUsesResolvedTransport() {
+        org.junit.Assert.assertTrue(SubscriptionResolver.isCleartext("HTTP://example.org/sub"))
+        org.junit.Assert.assertTrue(SubscriptionResolver.isCleartext("happ://add/http://example.org/sub"))
+        org.junit.Assert.assertTrue(SubscriptionResolver.isCleartext("incy://add/http://example.org/sub"))
+        org.junit.Assert.assertFalse(SubscriptionResolver.isCleartext("https://example.org/sub"))
+        org.junit.Assert.assertFalse(SubscriptionResolver.isCleartext("happ://add/https://example.org/sub"))
+        org.junit.Assert.assertFalse(SubscriptionResolver.isCleartext("content://fixture/sub"))
+    }
+
     @Test fun ordinarySourcesArePreservedExactly() {
         for (source in listOf(
             "https://example.org/sub?token=a%2Bb+c&v=1",
