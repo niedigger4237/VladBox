@@ -1228,6 +1228,8 @@ def verify_native_bridge_identity():
                 expected = apply_utils_caller(apply_logging_service_c1(expected, "NativeInterface.kt"), destination)
             if destination == "app/src/main/java/com/niefigger/hub/bg/BaseService.kt":
                 verify_reviewed_base_service(expected)
+            elif destination == "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt":
+                verify_reviewed_root_daemon(expected)
             else:
                 if destination == "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt":
                     expected = apply_logging_service_c1(expected, "bg/GuardedProcessPool.kt")
@@ -1532,6 +1534,16 @@ def verify_traffic_layout():
             verify_reviewed_base_service(expected)
         elif path == "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt":
             verify_reviewed_root_daemon(expected)
+        elif path == "app/src/main/java/com/niefigger/hub/bg/root/ServiceControl.kt":
+            from audit_architecture import read_sources, verify_recovery_architecture_checkpoint, verify_service_control_ownership
+            expected = replay_reviewed_path_changes(expected, path, ("287a74b0f03fb399c9dcfe559d6e1756ab8b7094",))
+            anchor = "import " + PREFIX + ".ktx.Logs\n"
+            require(expected.count(anchor) == 1, "Historical Service Control logging import mismatch")
+            expected = expected.replace(anchor, "import " + PREFIX + ".util.logging.Logs\n", 1)
+            require(source_matches(read(path), expected, path), "Service Control facade changed beyond reviewed extraction")
+            sources = read_sources()
+            verify_recovery_architecture_checkpoint(sources)
+            verify_service_control_ownership(sources)
         else:
             require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
@@ -1564,6 +1576,12 @@ def verify_utility_identity():
                 require(source_matches(after, git("show", checkpoint + ":" + destination), destination + " (pre-move checkpoint)"),
                         "Historical network helper differs from reviewed move")
                 verify_network_helper_layout(read_sources())
+            elif destination == root + "ui/LogcatFragment.kt":
+                from audit_architecture import read_sources, verify_export_document_layout
+                checkpoint = "2b7647c78f28b382263dd9d8b687f04e0af78049"
+                require(source_matches(after, git("show", checkpoint + ":" + destination), destination + " (pre-extraction checkpoint)"),
+                        "Historical log screen differs from export document baseline")
+                verify_export_document_layout(read_sources())
             elif destination == root + "ktx/Utils.kt":
                 from audit_architecture import apply_coroutine_editor_imports, read_sources
                 from audit_utils_layout import BASELINE as utils_baseline, verify_utils_layout
