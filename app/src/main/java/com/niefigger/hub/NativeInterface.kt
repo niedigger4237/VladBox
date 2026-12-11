@@ -30,10 +30,10 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
     override fun bindAndroidWireGuardSocket(fd: Int) {
         val vpn = ProcessRuntimeState.vpnService ?: return
         val network = NieFiggerHub.underlyingNetwork
-        if (network == null) {
+        if (network == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
             // Initial startup may precede the first physical network callback.
             if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
-            Logs.w("VPN WireGuard socket: physical network not known; protected only")
+            Logs.w("VPN WireGuard socket: physical network binding unavailable; protected only")
             return
         }
         val caps = NieFiggerHub.connectivity.getNetworkCapabilities(network)

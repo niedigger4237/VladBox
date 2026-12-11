@@ -22,9 +22,9 @@ internal object VpnDnsCacheNetwork {
         val tracked = NieFiggerHub.underlyingNetwork
         if (tracked != null) {
             tracked.takeIf { accepts(connectivity.getNetworkCapabilities(it)) }
-        } else {
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             connectivity.activeNetwork?.takeIf { accepts(connectivity.getNetworkCapabilities(it)) }
-        }
+        } else null
     }.getOrNull()
 
     fun capture(): PersistentDnsPolicy.NetworkScope? = runCatching {

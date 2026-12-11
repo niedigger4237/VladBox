@@ -31,13 +31,10 @@ object RootShell {
             val dir = com.niefigger.hub.NieFiggerHub.application.cacheDir
             val outFile = File.createTempFile("root-command-", ".out", dir).also { stdout = it }
             val errFile = File.createTempFile("root-command-", ".err", dir).also { stderr = it }
-            val p = ProcessBuilder("su", "-c", script.joinToString("\n"))
-                .redirectOutput(outFile)
-                .redirectError(errFile)
-                .start()
+            val p = RootProcess.start(script.joinToString("\n"), stdout = outFile, stderr = errFile)
             process = p
             p.outputStream.close()
-            if (!p.waitFor(remainingMs(), java.util.concurrent.TimeUnit.MILLISECONDS))
+            if (!RootProcess.awaitExit(p, remainingMs()))
                 return Result(-1, "", "timeout")
             fun read(file: File): String? {
                 if (file.length() > MAX_OUTPUT_BYTES) return null
@@ -69,7 +66,7 @@ object RootShell {
             Result(-1, "", e.message ?: e.javaClass.simpleName)
         } finally {
             process?.let { p ->
-                runCatching { if (p.isAlive) p.destroyForcibly() }
+                runCatching { RootProcess.destroy(p) }
                 runCatching { p.outputStream.close() }
                 runCatching { p.inputStream.close() }
                 runCatching { p.errorStream.close() }

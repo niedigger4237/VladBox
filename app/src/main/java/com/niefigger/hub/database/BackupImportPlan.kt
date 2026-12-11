@@ -8,7 +8,7 @@ import com.niefigger.hub.fmt.ManagedDnsRules
 import org.json.JSONObject
 import java.io.Reader
 import java.nio.ByteBuffer
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 
 /** Decode all selected sections before stopping the service or touching DBs.
  * A null section means preserve it; an empty list means explicitly replace it.
@@ -54,7 +54,7 @@ internal data class BackupImportPlan(
                 try {
                     val encoded = array.get(index) as? String ?: error("Invalid record")
                     require(encoded.isNotBlank() && encoded.length <= MAX_RECORD_CHARS)
-                    val bytes = Base64.getUrlDecoder().decode(encoded)
+                    val bytes = Base64Codec.decodeUrl(encoded)
                     require(bytes.isNotEmpty())
                     val parcel = Parcel.obtain()
                     try {

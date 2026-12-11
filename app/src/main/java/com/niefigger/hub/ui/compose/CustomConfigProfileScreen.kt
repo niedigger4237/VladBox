@@ -51,7 +51,7 @@ internal fun CustomConfigProfileScreen(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = stringResource(R.string.editor_custom_config),onNavigation = onClose,onBack = onClose,extraActions = {
+        HubTopAppBar(title = stringResource(R.string.editor_custom_config),onNavigation = onClose,onBack = onClose,content = {
             TextButton(onClick = onSave,enabled = error == null) { Text(stringResource(R.string.editor_save)) }
             var expanded by remember { mutableStateOf(false) }
             Box {

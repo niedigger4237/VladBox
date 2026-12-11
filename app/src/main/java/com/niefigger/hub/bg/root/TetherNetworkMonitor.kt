@@ -10,7 +10,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.os.Build
-import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.util.logging.Logs
 
 /**
@@ -18,8 +17,6 @@ import com.niefigger.hub.util.logging.Logs
  * routing decisions always use a fresh, verified root snapshot, never broadcast extras.
  */
 internal class TetherNetworkMonitor(private val changed: (String) -> Unit) {
-    private val context = NieFiggerHub.application.applicationContext
-    private val cm = NieFiggerHub.connectivity
     private var callbackRegistered = false
     private var receiverRegistered = false
     @Volatile private var closed = false
@@ -59,7 +56,7 @@ internal class TetherNetworkMonitor(private val changed: (String) -> Unit) {
 
     /** Register without requesting a new network or changing the system upstream. */
     @Suppress("DEPRECATION")
-    fun start() {
+    fun start(context: Context, cm: ConnectivityManager) {
         if (closed) return
         try {
             val request = NetworkRequest.Builder()
@@ -89,7 +86,7 @@ internal class TetherNetworkMonitor(private val changed: (String) -> Unit) {
         Logs.i("VPN tether monitor: callback=$callbackRegistered broadcast=$receiverRegistered")
     }
 
-    fun close() {
+    fun close(context: Context, cm: ConnectivityManager) {
         closed = true
         synchronized(lastLinks) { lastLinks.clear() }
         if (callbackRegistered) {

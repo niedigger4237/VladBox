@@ -47,8 +47,8 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                         onSave: (WarpConfExporter.Output) -> Unit,
                         onImport: (String) -> Unit,
                         onShare: (String) -> Unit,
-                        dpiSettings: (@Composable (() -> Unit) -> Unit)? = null,
-                        externalEditActions: Boolean = false) {
+                        externalEditActions: Boolean = false,
+                        dpiSettings: (@Composable (() -> Unit) -> Unit)? = null) {
     val state by model.state.collectAsState()
     val s = state.settings
     val enabled = !state.busy

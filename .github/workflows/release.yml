@@ -41,10 +41,11 @@ concurrency:
   cancel-in-progress: false
 env:
   GO_VERSION: "1.26.4"
-  TEST_VERSION_CODE: ${{ !inputs.publish && inputs.test_version_code || 0 }}
 jobs:
   preflight:
     name: Validate release inputs
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
     runs-on: ubuntu-latest
     env:
       TAG: ${{ inputs.tag }}
@@ -52,10 +53,18 @@ jobs:
       REPLACE_EXISTING: ${{ inputs.replace_existing }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Validate branch, version and release tag
+        id: version
+        env:
+          TEST_VERSION_CODE: ${{ inputs.test_version_code || 0 }}
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = refs/heads/main
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          code="$(python3 buildScript/release/version_code.py --release --test-code "$TEST_VERSION_CODE")"
+          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
           [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]]
           git check-ref-format "refs/tags/$TAG"
           # The user-supplied tag is the release version; hub.properties is a local-build fallback.
@@ -163,7 +172,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
+            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
       - name: Upload unit test reports
         if: always()
         uses: actions/upload-artifact@v6
@@ -187,7 +196,7 @@ jobs:
           ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true app:assembleOssRelease \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
+            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
           APK_DIR=app/build/outputs/apk/oss/release
           test -d "$APK_DIR"
           test "$(find "$APK_DIR" -type f -name '*.apk' | wc -l)" -gt 0
@@ -197,9 +206,9 @@ jobs:
       - name: Verify release identity and prepare named APKs
         env:
           TAG: ${{ inputs.tag }}
-          VERSION_CODE: ${{ github.run_number }}
+          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
         run: |
-          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + VERSION_CODE ))" --output release-apks
+          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$VERSION_CODE" --output release-apks
       - uses: actions/upload-artifact@v6
         with:
           name: APKs
@@ -211,12 +220,14 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-    needs: [build, play]
+    needs: [preflight, build, play]
     env:
       TAG: ${{ inputs.tag }}
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Fix permissions
         run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
       - name: Download APK artifacts
@@ -230,6 +241,9 @@ jobs:
           REPLACE_EXISTING: ${{ inputs.replace_existing }}
         run: |
           set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          code="$(python3 buildScript/release/version_code.py --release)"
+          test "$code" = '${{ needs.preflight.outputs.version_code }}'
           mapfile -t apks < <(find artifacts -type f -name '*.apk' | sort)
           test "${#apks[@]}" -gt 0 || { echo "No APK artifacts" >&2; exit 1; }
           mapfile -t sums < <(find artifacts -type f -name SHA256SUMS.txt)
@@ -322,7 +336,7 @@ jobs:
           ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true -PnativeBundle=true app:bundlePlayRelease \
             -PappVersionName="${TAG#v}" \
-            -PappVersionCode="$(( TEST_VERSION_CODE > 0 ? TEST_VERSION_CODE : 1000 + ${{ github.run_number }} ))"
+            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
       - name: Verify signed NF-Core AAB payload
         run: python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
       - uses: actions/upload-artifact@v6

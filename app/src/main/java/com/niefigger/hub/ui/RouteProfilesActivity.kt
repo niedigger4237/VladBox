@@ -10,6 +10,9 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.card.MaterialCardView
@@ -29,7 +32,7 @@ class RouteProfilesActivity : ThemedActivity() {
         fun dp(n: Int) = (n * density).toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(20) + resources.getDimensionPixelSize(resources.getIdentifier("status_bar_height", "dimen", "android")).coerceAtLeast(0), dp(16), dp(12))
+            setPadding(dp(16), dp(20), dp(16), dp(12))
         }
         val header = TextView(this).apply {
             text = getString(R.string.routing_profiles_title)
@@ -48,6 +51,14 @@ class RouteProfilesActivity : ThemedActivity() {
         root.addView(ScrollView(this).apply { addView(cards) },
             LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
+        if (Build.VERSION.SDK_INT >= 35) {
+            ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+                val safe = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+                view.updatePadding(dp(16) + safe.left, dp(20) + safe.top, dp(16) + safe.right, dp(12) + safe.bottom)
+                insets
+            }
+            ViewCompat.requestApplyInsets(root)
+        }
         refresh()
     }
 

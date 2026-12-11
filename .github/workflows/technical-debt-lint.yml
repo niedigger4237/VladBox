@@ -1,0 +1,140 @@
+name: Technical debt Android lint
+on:
+  push:
+    branches: [audit/technical-debt]
+    paths:
+      - '.github/workflows/technical-debt-lint.yml'
+      - 'app/src/**'
+      - 'app/build.gradle.kts'
+      - 'hub.properties'
+      - 'buildSrc/**'
+      - 'buildScript/test/verify_nf_build_inputs.sh'
+      - 'lint.xml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-inputs:
+    if: github.ref == 'refs/heads/audit/technical-debt'
+    uses: ./.github/workflows/native-build.yml
+    with:
+      ref: ${{ github.sha }}
+      fast: true
+      native_naive: false
+  lint:
+    name: Lint (${{ matrix.revision }})
+    needs: native-inputs
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - revision: accepted-main
+            ref: fa00972ccf731afbb81447aa53628c29a6e7dddc
+          - revision: work-branch
+            ref: ${{ github.sha }}
+    env:
+      BUILD_PLUGIN: none
+      AUDIT_BASE: fa00972ccf731afbb81447aa53628c29a6e7dddc
+      AUDIT_HEAD: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify shared native inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Both revisions must use the same native source and toolchain inputs.
+          # If they diverge, compare separately built native artifacts instead.
+          git diff --exit-code "$AUDIT_BASE" "$AUDIT_HEAD" -- libcore buildScript/init buildScript/lib/core buildScript/lib/core.sh app/src/main/cpp app/src/main/jniLibs app/libs run .github/workflows/native-build.yml
+          git rev-parse HEAD
+      - uses: actions/download-artifact@v7
+        with:
+          name: go-core
+          path: app
+      - uses: actions/download-artifact@v7
+        with:
+          name: native-helpers
+          path: app/src/main/jniLibs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install pinned Android toolchain
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Validate native ABI and prepare Gradle
+        run: |
+          bash buildScript/test/verify_nf_build_inputs.sh
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+      - name: Run full OSS Debug lint
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/lint-audit"
+          mkdir -p "$report"
+          git rev-parse HEAD > "$report/revision.txt"
+          java -version > "$report/java.txt" 2>&1
+          printf 'variant=ossDebug\nnativeNaive=false\ncompileSdk=35\n' > "$report/variant.txt"
+          cp lint.xml "$report/lint-config.xml"
+          rc=0
+          bash gradlew --no-daemon -PpreviewArm64Only=true -PnativeNaive=false :app:lintOssDebug 2>&1 | tee "$report/gradle.log" || rc=$?
+          printf '%s\n' "$rc" > "$report/exit-code.txt"
+          # Analyze only the public reports. AGP also writes XML-named binary intermediates.
+          for extension in xml html txt; do
+            file="app/build/reports/lint-results-ossDebug.$extension"
+            test -s "$file" || { echo "Missing lint report: $file" >&2; exit 1; }
+            cp "$file" "$report/"
+          done
+          manifest=app/build/intermediates/merged_manifest/ossDebug/processOssDebugMainManifest/AndroidManifest.xml
+          python3 - "$report" "$manifest" <<'PY'
+          import collections
+          import pathlib
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = pathlib.Path(sys.argv[1])
+          manifest = ET.parse(sys.argv[2]).getroot()
+          sdk = manifest.find("uses-sdk")
+          min_sdk = None if sdk is None else sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion")
+          if min_sdk != "21":
+              raise SystemExit(f"Expected OSS Debug minSdk 21, got {min_sdk}")
+          with (root / "variant.txt").open("a", encoding="utf-8") as output:
+              output.write(f"minSdk={min_sdk}\n")
+          path = root / "lint-results-ossDebug.xml"
+          doc = ET.parse(path).getroot()
+          if doc.tag != "issues":
+              raise SystemExit(f"Unexpected root in {path.name}: {doc.tag}")
+          counts = collections.Counter((x.get("severity"), x.get("id")) for x in doc.findall("issue"))
+          print(path.name, "issues:", sum(counts.values()))
+          with (root / "issues.tsv").open("w", encoding="utf-8") as output:
+              output.write("Severity\tID\tCount\n")
+              for (severity, issue), count in sorted(counts.items()):
+                  output.write(f"{severity}\t{issue}\t{count}\n")
+          PY
+          {
+            echo '### OSS Debug Android Lint'
+            echo ''
+            echo '| Severity | ID | Count |'
+            echo '| --- | --- | ---: |'
+            tail -n +2 "$report/issues.tsv" | while IFS=$'\t' read -r severity issue count; do
+              printf '| %s | %s | %s |\n' "$severity" "$issue" "$count"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: lint-${{ matrix.revision }}
+          path: ${{ runner.temp }}/lint-audit/
+          if-no-files-found: warn
+          retention-days: 14

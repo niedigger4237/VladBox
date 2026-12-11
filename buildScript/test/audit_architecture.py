@@ -5,10 +5,14 @@ import pathlib
 import re
 import subprocess
 
+from architecture_check_runner import ArchitectureCheckRunner, source_matches
+from reviewed_debt_changes import historical_working_source
+
 from audit_package_structure import ROOT, PREFIX, PACKAGE, IMPORT, cycles
-from verify_namespace_contract import verify_private_binder_contract
+from verify_namespace_contract import verify_private_binder_contract, apply_reviewed_group_locale
 from audit_parent_layout import (
     apply_parent_moves, current_path as layout_path, matches_reviewed_source, package_for, verify_parent_layout,
+    replay_reviewed_commit,
 )
 from audit_utils_layout import ORIGINAL as LEGACY_UTILS, apply_utils_caller, verify_utils_layout, verify_utils_partition
 
@@ -21,13 +25,16 @@ LAYERS = ("bg", "database", "fmt", "group", "ui", "ktx", "utils", "net", "plugin
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args]).decode("utf-8")
 
-def read_sources(ref=None):
+def read_sources(ref=None, *, raw=False):
     if ref:
         paths = git("ls-tree", "-r", "--name-only", ref, "--", SOURCE).splitlines()
     else:
         paths = git("ls-files", "--", SOURCE).splitlines()
-    return {p: git("show", ref + ":" + p) if ref else (ROOT / p).read_text(encoding="utf-8")
-            for p in paths if p.endswith((".kt", ".java"))}
+    sources = {p: git("show", ref + ":" + p) if ref else (ROOT / p).read_text(encoding="utf-8")
+               for p in paths if p.endswith((".kt", ".java"))}
+    if ref or raw:
+        return sources
+    return {path: historical_working_source(path, source) for path, source in sources.items()}
 
 def measure(sources):
     packages = {PACKAGE.search(s).group(1) for s in sources.values() if PACKAGE.search(s)}
@@ -208,8 +215,19 @@ def verify_profile_editor_boundary(sources):
             raise SystemExit("Missing UI profile editor route import: " + path)
     # Component identities and extra keys are external contracts, not navigation implementation.
     manifest_path = "app/src/main/AndroidManifest.xml"
-    if (ROOT / manifest_path).read_text(encoding="utf-8") != git("show", BASELINE + ":" + manifest_path):
-        raise SystemExit("Android component manifest changed")
+    # Approved application-language additions only. All other manifest
+    # lines, including registered component identities, remain fenced.
+    expected_manifest = git("show", BASELINE + ":" + manifest_path)
+    locale_anchor = "\n        android:label=\"@string/app_name\"\n        android:largeHeap=\"true\""
+    activity_anchor = "        <activity\n            android:name=\"com.niefigger.hub.ui.BlankActivity\""
+    if expected_manifest.count(locale_anchor) != 1 or expected_manifest.count(activity_anchor) != 1:
+        raise SystemExit("Historical locale manifest anchors changed")
+    expected_manifest = expected_manifest.replace(locale_anchor, "\n        android:label=\"@string/app_name\"\n        android:localeConfig=\"@xml/app_locales\"\n        android:largeHeap=\"true\"", 1)
+    expected_manifest = expected_manifest.replace(activity_anchor,
+        "        <service\n            android:name=\"androidx.appcompat.app.AppLocalesMetadataHolderService\"\n            android:enabled=\"false\"\n            android:exported=\"false\">\n            <meta-data android:name=\"autoStoreLocales\" android:value=\"true\" />\n        </service>\n\n" + activity_anchor, 1)
+    manifest = historical_working_source(manifest_path, (ROOT / manifest_path).read_text(encoding="utf-8"))
+    if manifest != expected_manifest:
+        raise SystemExit("Android component manifest changed outside reviewed maintenance")
     settings = sources[SOURCE + "ui/profile/ProfileSettingsActivity.kt"]
     for contract in ('const val EXTRA_PROFILE_ID = "id"', 'const val EXTRA_IS_SUBSCRIPTION = "sub"'):
         if contract not in settings:
@@ -219,7 +237,7 @@ def verify_profile_editor_boundary(sources):
 
 
 def verify_ui_boundary(sources, back_edges):
-    """Keep actual platform entry points, reject new implementation-to-UI imports."""
+    """Keep typed platform entry points at app wiring and fence implementation imports."""
     old = PREFIX + ".group.GroupInterfaceAdapter"
     owner = PREFIX + ".ui.subscription"
     adapter_path = SOURCE + "ui/subscription/GroupInterfaceAdapter.kt"
@@ -236,14 +254,20 @@ def verify_ui_boundary(sources, back_edges):
                     or owner + ".*" in IMPORT.findall(source)
                     or owner + ".GroupInterfaceAdapter" in source):
                 raise SystemExit("Missing subscription UI adapter import: " + path)
-    allowed = {
-        (SOURCE + "bg/ServiceNotification.kt", PREFIX + ".ui.SwitchActivity"),
-        (SOURCE + "bg/VpnService.kt", PREFIX + ".ui.VpnRequestActivity"),
-    }
-    unexpected = set(back_edges) - allowed
-    if unexpected:
-        raise SystemExit("Unexpected implementation-to-UI imports: " + repr(sorted(unexpected)))
-    print("UI boundary verified: only reviewed Android notification/permission entry points allowed")
+    if back_edges:
+        raise SystemExit("Unexpected implementation-to-UI imports: " + repr(sorted(back_edges)))
+    app = sources[SOURCE + "NieFiggerHub.kt"]
+    for caller, factory, activity, call in (
+        ("ServiceNotification", "profileSwitchIntent", "SwitchActivity", "service"),
+        ("VpnService", "vpnPermissionIntent", "VpnRequestActivity", "this"),
+    ):
+        source = sources[SOURCE + f"bg/{caller}.kt"]
+        if (f"import {PREFIX}.ui.{activity}" not in app
+                or f"fun {factory}(context: Context) = Intent(context, {activity}::class.java)" not in app
+                or f"NieFiggerHub.{factory}({call})" not in source
+                or activity in source):
+            raise SystemExit("Android navigation entry point changed: " + activity)
+    print("UI boundary verified: the app wires both typed Android navigation entry points")
 
 
 
@@ -308,10 +332,9 @@ def apply_preference_delegate_imports(value):
     return value
 
 
-def verify_runtime_state_boundary(sources):
-    """DataStore must match the persisted-settings baseline minus runtime fields."""
+def reconstruct_persistent_datastore(before, sources):
+    """Reconstruct the reviewed DataStore extraction from an earlier baseline."""
     path = SOURCE + "database/DataStore.kt"
-    before = git("show", BASELINE + ":" + path)
     removed = (
         "import " + PREFIX + ".bg.BaseService\n",
         "import " + PREFIX + ".bg.VpnService\n",
@@ -326,7 +349,14 @@ def verify_runtime_state_boundary(sources):
     expected = reconstruct_group_selection(expected, sources)
     expected = reconstruct_global_settings(expected, sources)
     expected = apply_preference_delegate_imports(expected)
-    if sources[path] != apply_parent_moves(expected, path):
+    return apply_parent_moves(expected, path)
+
+
+def verify_runtime_state_boundary(sources):
+    """DataStore must match the persisted-settings baseline minus runtime fields."""
+    path = SOURCE + "database/DataStore.kt"
+    before = git("show", BASELINE + ":" + path)
+    if sources[path] != reconstruct_persistent_datastore(before, sources):
         raise SystemExit("DataStore differs from the persistent baseline minus runtime fields")
     if re.search(r"\b(?:BaseService|VpnService|ProcessRuntimeState|serviceState|vpnService|baseService|runningTest)\b", sources[path]):
         raise SystemExit("Runtime dependency in DataStore")
@@ -513,6 +543,330 @@ def verify_binder_callback_boundary(sources):
 
 
 
+def apply_reviewed_localized_messages(expected, relative):
+    """Replay exact reviewed presentation changes, preserving every other line."""
+    changes = {
+        "bg/ServiceNotification.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport androidx.core.content.ContextCompat\n"),
+            (".setTicker(service.getString(R.string.forward_success))", ".setTicker(ContextCompat.getString(service, R.string.forward_success))"),
+            ("    private suspend fun updateActions() {\n        service as Context\n", "    private suspend fun updateActions() {\n        service as Context\n        val localized = ContextCompat.getContextForLanguage(service)\n"),
+            ("0, service.getText(R.string.stop), PendingIntent.getBroadcast(", "0, localized.getText(R.string.stop), PendingIntent.getBroadcast("),
+            ("0, service.getString(R.string.action_switch), PendingIntent.getActivity(", "0, localized.getString(R.string.action_switch), PendingIntent.getActivity("),
+            ("0, service.getString(R.string.reset_connections),", "0, localized.getString(R.string.reset_connections),"),
+        ),
+        "bg/ServiceEvents.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.R\nimport androidx.core.content.ContextCompat\n"),
+            ("Toast.makeText(ctx, \"Reset upstream connections done\", Toast.LENGTH_SHORT)", "Toast.makeText(ctx, ContextCompat.getString(ctx, R.string.reset_upstream_done), Toast.LENGTH_SHORT)"),
+        ),
+        "bg/ServiceSessionLifecycle.kt": (
+            ("package com.niefigger.hub.bg\n\n", "package com.niefigger.hub.bg\n\nimport com.niefigger.hub.util.android.serviceErrorMessage\nimport androidx.core.content.ContextCompat\n"),
+            ("            stopRunner(\n                false, \"${getString(R.string.service_failed)}: ${exc.readableMessage}\"", "            val localized = ContextCompat.getContextForLanguage(this@startSessionUnlocked as Context)\n            stopRunner(\n                false, localized.getString(R.string.service_failed, localized.serviceErrorMessage(exc.readableMessage))"),
+        ),
+        "ui/BackupFragment.kt": (
+            ("snackbar(\"Backup export expired; export again\")", "snackbar(getString(R.string.backup_export_expired))"),
+            ("alert(\"Cannot verify VPN service state\")", "alert(getString(R.string.backup_service_state_unknown))"),
+            ("error(\"Another restore or service start is in progress\")", "error(getString(R.string.backup_restore_already_busy))"),
+        ),
+    }
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            raise SystemExit("Historical localized message anchor mismatch: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def diagnose_reviewed_anchor(original, relative):
+    """Compare the reconstructed input against pre-localization only for diagnostics."""
+    path = SOURCE + relative
+    if relative.endswith("Test.kt"):
+        path = path.replace("/main/", "/test/", 1)
+    baseline = git("show", "36d8b2170c51a14eccd06c4a4a0dff9bf1fb7015:" + path)
+    source_matches(original, baseline, path + " (historical input versus pre-localization)")
+
+
+def apply_reviewed_ui_changes(expected, relative):
+    """Exact contextual hunks from reviewed localization and Custom Tabs fixes."""
+    if relative == "ui/AboutFragment.kt":
+        return replay_reviewed_commit(expected, SOURCE + relative, "2db5f795054e8cf1f64114d81b53773752e5ecfb")
+    if relative == "ui/GroupFragment.kt":
+        return replay_reviewed_commit(expected, SOURCE + relative, "1e9f7cb57526c1ed6895f6a4a67edf307438b764")
+    if relative == "ui/DashboardFragment.kt":
+        return replay_dashboard_localization(expected, relative)
+    reviewed_sequences = {
+        "ui/SimpleMenuPreference.kt": ("833fecc518120c502f6c2d76e8e532b27b5b8abf",),
+        "widget/AppListPreference.kt": ("ef4045e845a7ca0f984744f111e8125606372f4d",),
+        "widget/QRCodeDialog.kt": ("1e9f7cb57526c1ed6895f6a4a67edf307438b764",),
+        "widget/StatsBar.kt": ("975533e02a2700d9d08431966a10c386dd791f4d", "2dd35936f50ff9feccce828ef5777088405e35b4"),
+        "ui/DnsRulesActivity.kt": ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", "ef4045e845a7ca0f984744f111e8125606372f4d"),
+    }
+    if relative in reviewed_sequences:
+        for commit in reviewed_sequences[relative]:
+            expected = replay_reviewed_commit(expected, SOURCE + relative, commit)
+        return expected
+    if relative in ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt"):
+        for commit in ("764f414735971d2a597c4e6d3bf0047c1fa5b241",
+                       "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+            expected = replay_reviewed_commit(expected, SOURCE + relative, commit)
+        return expected
+    changes = {
+        "ui/MainActivity.kt": (
+            (".setTitle(\"Preview Build\")", ".setTitle(getString(R.string.preview_build_title))"),
+        ),
+        "ui/profile/ConfigEditActivity.kt": (
+            ("android.widget.Toast.makeText(this, \"Editor session lost. Reopen the profile.\", android.widget.Toast.LENGTH_LONG).show()", "android.widget.Toast.makeText(this, getString(R.string.profile_editor_session_lost), android.widget.Toast.LENGTH_LONG).show()"),
+        ),
+        "ui/ConfigurationFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport com.niefigger.hub.ui.reorder.DragCommitQueue\nimport com.niefigger.hub.ui.reorder.DragOrderPolicy", "package com.niefigger.hub.ui\n\nimport androidx.core.content.ContextCompat\nimport com.niefigger.hub.ui.qr.QrFailure\nimport com.niefigger.hub.ui.reorder.DragCommitQueue\nimport com.niefigger.hub.ui.reorder.DragOrderPolicy"),
+            ("                        }\n                        if (proxies.isEmpty()) onMainDispatcher {\n                            showImportMessage(app.getString(R.string.no_proxies_found_in_file))\n                        } else import(proxies, xrayProfiles, xrayChains)\n                    } catch (e: kotlinx.coroutines.CancellationException) {", "                        }\n                        if (proxies.isEmpty()) onMainDispatcher {\n                            showImportMessage(ContextCompat.getString(app, R.string.no_proxies_found_in_file))\n                        } else import(proxies, xrayProfiles, xrayChains)\n                    } catch (e: kotlinx.coroutines.CancellationException) {"),
+            ("            DataStore.editingGroup = targetId\n            val count = proxies.size + xrayChains.size\n            val added = app.resources.getQuantityString(R.plurals.added, count, count)\n            showImportMessage(if (xrayProfiles) \"$added. ${app.getString(R.string.xray_import_profiles_only)}\" else added)\n        }\n    }", "            DataStore.editingGroup = targetId\n            val count = proxies.size + xrayChains.size\n            val localized = ContextCompat.getContextForLanguage(app)\n            val added = localized.resources.getQuantityString(R.plurals.added, count, count)\n            showImportMessage(if (xrayProfiles) \"$added. ${localized.getString(R.string.xray_import_profiles_only)}\" else added)\n        }\n    }"),
+            ("                        val proxies = RawUpdater.parseRaw(text, onXrayChains = { xrayChains.addAll(it) }) { xrayProfiles = true }\n                        if (proxies.isNullOrEmpty()) onMainDispatcher {\n                            showImportMessage(app.getString(R.string.no_proxies_found_in_clipboard))\n                        } else import(proxies, xrayProfiles, xrayChains)\n                    } catch (e: kotlinx.coroutines.CancellationException) {", "                        val proxies = RawUpdater.parseRaw(text, onXrayChains = { xrayChains.addAll(it) }) { xrayProfiles = true }\n                        if (proxies.isNullOrEmpty()) onMainDispatcher {\n                            showImportMessage(ContextCompat.getString(app, R.string.no_proxies_found_in_clipboard))\n                        } else import(proxies, xrayProfiles, xrayChains)\n                    } catch (e: kotlinx.coroutines.CancellationException) {"),
+            ("                                .setMessage(R.string.delete_confirm_prompt)\n                                .setPositiveButton(R.string.yes) { _, _ ->\n                                    runOnDefaultDispatcher {\n                                        try {\n                                            ProfileManager.deleteProfiles(toClear.map { it.id })\n                                        } catch (e: Exception) {\n                                            onMainDispatcher {\n                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                                    .setMessage(e.message ?: \"Unable to delete profiles\")\n                                                    .setPositiveButton(android.R.string.ok, null).show()\n                                            }\n                                        }\n                                    }\n                                }\n                                .setNegativeButton(R.string.no, null)\n                                .show()\n                        }", "                                .setMessage(R.string.delete_confirm_prompt)\n                                .setPositiveButton(R.string.yes) { _, _ ->\n                                    runOnDefaultDispatcher {\n                                        try {\n                                            ProfileManager.deleteProfiles(toClear.map { it.id })\n                                        } catch (e: Exception) {\n                                            onMainDispatcher {\n                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                                    .setMessage(e.message ?: getString(R.string.profile_delete_multiple_failed))\n                                                    .setPositiveButton(android.R.string.ok, null).show()\n                                            }\n                                        }\n                                    }\n                                }\n                                .setNegativeButton(R.string.no, null)\n                                .show()\n                        }"),
+            ("                                )\n                                .setPositiveButton(R.string.yes) { _, _ ->\n                                    runOnDefaultDispatcher {\n                                        try {\n                                            ProfileManager.deleteProfiles(toClear.map { it.id })\n                                        } catch (e: Exception) {\n                                            onMainDispatcher {\n                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                                    .setMessage(e.message ?: \"Unable to delete profiles\")\n                                                    .setPositiveButton(android.R.string.ok, null).show()\n                                            }\n                                        }\n                                    }\n                                }\n                                .setNegativeButton(R.string.no, null)\n                                .show()\n                        }", "                                )\n                                .setPositiveButton(R.string.yes) { _, _ ->\n                                    runOnDefaultDispatcher {\n                                        try {\n                                            ProfileManager.deleteProfiles(toClear.map { it.id })\n                                        } catch (e: Exception) {\n                                            onMainDispatcher {\n                                                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                                    .setMessage(e.message ?: getString(R.string.profile_delete_multiple_failed))\n                                                    .setPositiveButton(android.R.string.ok, null).show()\n                                            }\n                                        }\n                                    }\n                                }\n                                .setNegativeButton(R.string.no, null)\n                                .show()\n                        }"),
+            ("                        onMainDispatcher {\n                            if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                .setMessage(e.message ?: \"Unable to save order\")\n                                .setPositiveButton(android.R.string.ok, null).show()\n                        }", "                        onMainDispatcher {\n                            if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                .setMessage(e.message ?: getString(R.string.ui_order_save_failed))\n                                .setPositiveButton(android.R.string.ok, null).show()\n                        }"),
+            ("                                onMainDispatcher {\n                                    if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                        .setMessage(e.message ?: \"Unable to delete profile\")\n                                        .setPositiveButton(android.R.string.ok, null).show()\n                                }", "                                onMainDispatcher {\n                                    if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                                        .setMessage(e.message ?: getString(R.string.profile_delete_single_failed))\n                                        .setPositiveButton(android.R.string.ok, null).show()\n                                }"),
+            ("                                        val group = HubDatabase.groupDao.getById(selected.groupId)\n                                        require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {\n                                            \"Group front/landing proxies cannot be represented by portable chain export\"\n                                        }\n                                        val link = ProfileQrPayload.build(selected, ProfileQrPayload.Format.SN) {", "                                        val group = HubDatabase.groupDao.getById(selected.groupId)\n                                        require(group == null || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {\n                                            getString(R.string.portable_chain_group_proxies)\n                                        }\n                                        val link = ProfileQrPayload.build(selected, ProfileQrPayload.Format.SN) {"),
+            ("                            )\n                        }\n                    }\n                } catch (e: Exception) {\n                    Logs.w(e)\n                    (activity as MainActivity).snackbar(e.readableMessage).show()", "                            )\n                        }\n                    }\n                } catch (e: QrFailure) {\n                    (activity as MainActivity).snackbar(e.messageRes).show()\n                    return true\n                } catch (e: Exception) {\n                    Logs.w(e)\n                    (activity as MainActivity).snackbar(e.readableMessage).show()"),
+        ),
+        "ui/ScannerActivity.kt": (
+            ("package com.niefigger.hub.ui\n\nimport android.Manifest\nimport android.content.Intent", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.ui.qr.QrFailure\nimport android.Manifest\nimport android.content.Intent"),
+            ("                    throw e\n                } catch (e: Exception) {\n                    showImportError()\n                }\n            }", "                    throw e\n                } catch (e: Exception) {\n                    showImportError(e)\n                }\n            }"),
+            ("                } catch (e: Exception) {\n                    if (session.cancelPicker()) resumeAnalysis()\n                    showImportError()\n                }\n            }", "                } catch (e: Exception) {\n                    if (session.cancelPicker()) resumeAnalysis()\n                    showImportError(e)\n                }\n            }"),
+            ("        lifecycleScope.launch {\n            cameraScan.setAnalyzeImage(false)\n            try {\n                importResult(result)", "        lifecycleScope.launch {\n            cameraScan.setAnalyzeImage(false)\n            var error = R.string.action_import_err\n            try {\n                importResult(result)"),
+            ("                // Retry requires explicit user action; do not keep importing\n                // the same invalid QR in every camera frame.\n            }\n            completeImport()\n        }\n        return true", "                // Retry requires explicit user action; do not keep importing\n                // the same invalid QR in every camera frame.\n                error = (e as? QrFailure)?.messageRes ?: R.string.action_import_err\n            }\n            completeImport(error)\n        }\n        return true"),
+            ("    }\n\n    private fun showImportError() {\n        // Some parser exceptions contain credentials. Do not show or log the QR payload.\n        Toast.makeText(this, getString(R.string.action_import_err), Toast.LENGTH_SHORT).show()\n    }\n", "    }\n\n    private fun showImportError(error: Exception? = null) {\n        // Some parser exceptions contain credentials. Do not show or log the QR payload.\n        Toast.makeText(this, (error as? QrFailure)?.messageRes ?: R.string.action_import_err, Toast.LENGTH_SHORT).show()\n    }\n"),
+            ("    }\n\n    private fun completeImport() {\n        if (importedN.get() > 0 || forwardedSubscription) {\n            finishImport()", "    }\n\n    private fun completeImport(@androidx.annotation.StringRes error: Int = R.string.action_import_err) {\n        if (importedN.get() > 0 || forwardedSubscription) {\n            finishImport()"),
+            ("        if (!session.fail() || isFinishing || isDestroyed) return\n        MaterialAlertDialogBuilder(this)\n            .setMessage(R.string.action_import_err)\n            .setPositiveButton(android.R.string.ok) { _, _ ->\n                if (session.retry()) resumeAnalysis()", "        if (!session.fail() || isFinishing || isDestroyed) return\n        MaterialAlertDialogBuilder(this)\n            .setMessage(error)\n            .setPositiveButton(android.R.string.ok) { _, _ ->\n                if (session.retry()) resumeAnalysis()"),
+            ("    private fun finishImport() {\n        session.close()\n        if (importedN.get() > 0) {\n            Toast.makeText(this, getString(R.string.action_import_msg) + \"\\n\" +\n                importedN.get() + \" profile(s)\", Toast.LENGTH_LONG).show()\n        }\n        finish()", "    private fun finishImport() {\n        session.close()\n        val count = importedN.get()\n        if (count > 0) {\n            Toast.makeText(this, resources.getQuantityString(R.plurals.added, count, count), Toast.LENGTH_LONG).show()\n        }\n        finish()"),
+        ),
+        "ui/LogcatFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport android.os.Bundle\nimport android.view.View", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.util.documents.exportDocumentError\nimport android.os.Bundle\nimport android.view.View"),
+            ("                        } finally { file.delete() }\n                    }\n                    if (isAdded) snackbar(\"Logs saved\").show()\n                } catch (e: Exception) {\n                    if (e is kotlinx.coroutines.CancellationException) throw e\n                    if (isAdded) snackbar(e.readableMessage).show()\n                } finally { busy.value = false }\n            }", "                        } finally { file.delete() }\n                    }\n                    if (isAdded) snackbar(getString(R.string.logs_saved)).show()\n                } catch (e: Exception) {\n                    if (e is kotlinx.coroutines.CancellationException) throw e\n                    if (isAdded) snackbar(requireContext().exportDocumentError(e)).show()\n                } finally { busy.value = false }\n            }"),
+            ("                                }\n                                DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {\n                                    DropdownMenuItem(text = { Text(\"Share logs\") }, onClick = { exportMenu = false; shareLogs() })\n                                    DropdownMenuItem(text = { Text(\"Save to device\") }, onClick = {\n                                        exportMenu = false\n                                        saveLog.launch(\"niefigger_hub_${java.text.SimpleDateFormat(\"yyyyMMdd_HHmmss\", java.util.Locale.US).format(java.util.Date())}.log\")", "                                }\n                                DropdownMenu(expanded = exportMenu, onDismissRequest = { exportMenu = false }) {\n                                    DropdownMenuItem(text = { Text(getString(R.string.logs_share)) }, onClick = { exportMenu = false; shareLogs() })\n                                    DropdownMenuItem(text = { Text(getString(R.string.logs_save_to_device)) }, onClick = {\n                                        exportMenu = false\n                                        saveLog.launch(\"niefigger_hub_${java.text.SimpleDateFormat(\"yyyyMMdd_HHmmss\", java.util.Locale.US).format(java.util.Date())}.log\")"),
+            ("                            IconButton(onClick = { confirmClear = true }, enabled = !busy.value) { Icon(painterResource(R.drawable.baseline_delete_sweep_24), getString(R.string.clear_logcat)) }\n                        })\n                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(\"Search logs\") }, singleLine = true,\n                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))\n                    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                        FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text(\"All\") })\n                        FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text(\"Warnings & errors\") })\n                    }\n                    if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())", "                            IconButton(onClick = { confirmClear = true }, enabled = !busy.value) { Icon(painterResource(R.drawable.baseline_delete_sweep_24), getString(R.string.clear_logcat)) }\n                        })\n                    OutlinedTextField(value = query, onValueChange = { query = it }, label = { Text(getString(R.string.logs_search)) }, singleLine = true,\n                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp))\n                    Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                        FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text(getString(R.string.ui_all)) })\n                        FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text(getString(R.string.logs_warnings_errors)) })\n                    }\n                    if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())"),
+            ("                        SelectionContainer {\n                            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(12.dp)) {\n                                if (annotated.isEmpty()) Text(\"No logs\", color = colors.onSurfaceVariant)\n                                else Text(annotated, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)\n                            }", "                        SelectionContainer {\n                            Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(12.dp)) {\n                                if (annotated.isEmpty()) Text(getString(R.string.logs_empty), color = colors.onSurfaceVariant)\n                                else Text(annotated, fontFamily = FontFamily.Monospace, fontSize = 12.sp, lineHeight = 18.sp)\n                            }"),
+        ),
+        "ui/NativeProtonFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration\nimport com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.util.documents.ExportDocumentException\nimport com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration\nimport com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration"),
+            ("            lifecycleScope.launch {\n                try {\n                    val ok = withContext(Dispatchers.IO) {\n                        runCatching {\n                            val destination = resolver.ensureExportExtension(uri, output.fileName)\n                            resolver.writeGeneratedConfiguration(destination, output.text)\n                        }.isSuccess\n                    }\n                    notify(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration))\n                } finally {\n                    model.saving = false", "            lifecycleScope.launch {\n                try {\n                    val result = withContext(Dispatchers.IO) {\n                        runCatching {\n                            val destination = resolver.ensureExportExtension(uri, output.fileName)\n                            resolver.writeGeneratedConfiguration(destination, output.text)\n                        }\n                    }\n                    val message = when {\n                        result.isSuccess -> R.string.ui_configuration_saved\n                        else -> (result.exceptionOrNull() as? ExportDocumentException)?.messageRes\n                            ?: R.string.ui_unable_to_save_configuration\n                    }\n                    notify(context, getString(message))\n                } finally {\n                    model.saving = false"),
+        ),
+        "ui/NativeWarpFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport androidx.compose.ui.res.stringResource\n", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.util.documents.ExportDocumentException\nimport androidx.compose.ui.res.stringResource\n"),
+            ("        model.pendingOutput = null\n        if (uri != null && output != null) {\n            val context = requireContext().applicationContext\n            val resolver = context.contentResolver\n            model.saving = true\n            lifecycleScope.launch {\n                try {\n                    val ok = withContext(Dispatchers.IO) {\n                        runCatching {\n                            val destination = resolver.ensureExportExtension(uri, output.fileName)\n                            resolver.writeGeneratedConfiguration(destination, output.text)\n                        }.isSuccess\n                    }\n                    Toast.makeText(context, if (ok) requireContext().getString(R.string.ui_configuration_saved) else requireContext().getString(R.string.ui_unable_to_save_configuration),\n                        Toast.LENGTH_SHORT).show()\n                } finally {", "        model.pendingOutput = null\n        if (uri != null && output != null) {\n            val context = requireContext()\n            val resolver = context.contentResolver\n            model.saving = true\n            lifecycleScope.launch {\n                try {\n                    val result = withContext(Dispatchers.IO) {\n                        runCatching {\n                            val destination = resolver.ensureExportExtension(uri, output.fileName)\n                            resolver.writeGeneratedConfiguration(destination, output.text)\n                        }\n                    }\n                    val message = when {\n                        result.isSuccess -> R.string.ui_configuration_saved\n                        else -> (result.exceptionOrNull() as? ExportDocumentException)?.messageRes\n                            ?: R.string.ui_unable_to_save_configuration\n                    }\n                    Toast.makeText(context, context.getString(message),\n                        Toast.LENGTH_SHORT).show()\n                } finally {"),
+        ),
+        "util/documents/ExportDocuments.kt": (
+            ("import android.provider.OpenableColumns\nimport androidx.activity.result.contract.ActivityResultContract\nimport java.io.IOException\nimport java.util.Locale\n\n/** Do not advertise arbitrary text-based formats as text/plain: SAF providers\n * may otherwise append .txt to the explicitly requested filename. */", "import android.provider.OpenableColumns\nimport androidx.activity.result.contract.ActivityResultContract\nimport androidx.annotation.StringRes\nimport com.niefigger.hub.R\nimport com.niefigger.hub.util.logging.readableMessage\nimport java.io.IOException\nimport java.util.Locale\n\ninternal class ExportDocumentException(@StringRes val messageRes: Int, message: String) : IOException(message)\n\ninternal fun Context.exportDocumentError(error: Exception): String =\n    (error as? ExportDocumentException)?.let { getString(it.messageRes) } ?: error.readableMessage\n\n/** Do not advertise arbitrary text-based formats as text/plain: SAF providers\n * may otherwise append .txt to the explicitly requested filename. */"),
+            ("    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {\n        if (it.moveToFirst()) it.getString(0) else null\n    } ?: throw IOException(\"Cannot verify exported filename\")\n\n/** Providers can ignore the suggested MIME/name. Correct an added suffix,", "    query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {\n        if (it.moveToFirst()) it.getString(0) else null\n    } ?: throw ExportDocumentException(R.string.export_filename_unverified, \"Cannot verify exported filename\")\n\n/** Providers can ignore the suggested MIME/name. Correct an added suffix,"),
+            ("    if (actual == corrected) return uri\n    val renamed = DocumentsContract.renameDocument(this, uri, corrected)\n        ?: throw IOException(\"Document provider cannot preserve the requested file extension\")\n    val finalName = exportDisplayName(renamed)\n    val extension = requested.substringAfterLast('.', \"\")\n    if (!finalName.endsWith(\".$extension\", ignoreCase = true))\n        throw IOException(\"Document provider changed the requested file extension\")\n    return renamed\n}", "    if (actual == corrected) return uri\n    val renamed = DocumentsContract.renameDocument(this, uri, corrected)\n        ?: throw ExportDocumentException(R.string.export_extension_unavailable, \"Document provider cannot preserve the requested file extension\")\n    val finalName = exportDisplayName(renamed)\n    val extension = requested.substringAfterLast('.', \"\")\n    if (!finalName.endsWith(\".$extension\", ignoreCase = true))\n        throw ExportDocumentException(R.string.export_extension_changed, \"Document provider changed the requested file extension\")\n    return renamed\n}"),
+        ),
+        "ui/navigation/Browsers.kt": (
+            ("  package com.niefigger.hub.ui.navigation\n\nimport android.content.Context\nimport android.net.Uri\nimport androidx.browser.customtabs.CustomTabColorSchemeParams\nimport androidx.browser.customtabs.CustomTabsIntent\nimport com.niefigger.hub.R\nimport com.niefigger.hub.util.display.getColorAttr\n\nfun Context.launchCustomTab(link: String) {\n    CustomTabsIntent.Builder().apply {\n        setColorScheme(CustomTabsIntent.COLOR_SCHEME_SYSTEM)\n        setColorSchemeParams(\n            CustomTabsIntent.COLOR_SCHEME_LIGHT,\n            CustomTabColorSchemeParams.Builder().apply {\n                setToolbarColor(getColorAttr(R.attr.colorPrimary))\n            }.build()\n        )\n        setColorSchemeParams(\n            CustomTabsIntent.COLOR_SCHEME_DARK,\n            CustomTabColorSchemeParams.Builder().apply {\n                setToolbarColor(getColorAttr(R.attr.colorPrimary))\n            }.build()\n        )\n    }.build().apply {\n        if (intent.resolveActivity(packageManager) != null) {\n            launchUrl(this@launchCustomTab, Uri.parse(link))\n        }\n    }\n}", "package com.niefigger.hub.ui.navigation\n\nimport android.content.Context\nimport android.content.res.Configuration\nimport android.net.Uri\nimport androidx.browser.customtabs.CustomTabColorSchemeParams\nimport androidx.browser.customtabs.CustomTabsIntent\nimport androidx.core.content.ContextCompat\nimport com.google.android.material.color.MaterialColors\nimport com.niefigger.hub.R\n\nfun Context.launchCustomTab(link: String) {\n    // Match the activity's effective theme, including an explicit AppCompat\n    // night-mode override, instead of the system-wide browser theme.\n    val dark = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==\n        Configuration.UI_MODE_NIGHT_YES\n    // Primary is an accent (often light in a dark Material You palette).\n    // Use the themed surface, as on the app's own top bars.\n    val surface = MaterialColors.getColor(\n        this,\n        com.google.android.material.R.attr.colorSurface,\n        ContextCompat.getColor(this, R.color.niefiger_surface)\n    )\n    val scheme = if (dark) CustomTabsIntent.COLOR_SCHEME_DARK\n        else CustomTabsIntent.COLOR_SCHEME_LIGHT\n    val params = CustomTabColorSchemeParams.Builder()\n        .setToolbarColor(surface)\n        .build()\n\n    CustomTabsIntent.Builder()\n        .setColorScheme(scheme)\n        .setDefaultColorSchemeParams(params)\n        .setColorSchemeParams(scheme, params)\n        .build().apply {\n            if (intent.resolveActivity(packageManager) != null) {\n                launchUrl(this@launchCustomTab, Uri.parse(link))\n            }\n        }\n}\n"),
+        ),
+    }
+    original = expected
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
+            raise SystemExit("Historical UI change anchor mismatch: " + relative)
+        expected = expected.replace(old, new, 1)
+    expected = apply_reviewed_dashboard_srs_changes(expected, relative)
+    return apply_reviewed_additional_ui_changes(expected, relative)
+
+
+def replay_dashboard_localization(expected, relative):
+    """Replay reviewed commits in chronological order, validating each input exactly."""
+    main = SOURCE
+    test = SOURCE.replace("/main/", "/test/", 1)
+    fragment = "ui/DashboardFragment.kt"
+    live = "ui/dashboard/DashboardLiveTab.kt"
+    proxies = "ui/dashboard/DashboardProxiesTab.kt"
+    rules = "ui/dashboard/DashboardRulesTab.kt"
+    chain = "ui/dashboard/DashboardChainStatistics.kt"
+    policy = "ui/dashboard/DashboardRulePolicy.kt"
+    tabs = "ui/dashboard/DashboardTabState.kt"
+    fixture = "ui/dashboard/DashboardRulePolicyTest.kt"
+    steps = (
+        ("a92ae94708c4cc200a145d0c8d2321c3a8119a2e", {fragment, live, proxies, rules, chain}),
+        ("c7ee307f97cf2280f16ea4df1649c6d54d707dcc", {fragment, live, chain}),
+        ("975533e02a2700d9d08431966a10c386dd791f4d", {fragment, live, proxies, rules, policy, tabs}),
+        ("2dd35936f50ff9feccce828ef5777088405e35b4", {fixture}),
+        ("69891f720179e93c58d2f1bc080902e1f2e6869b", {live, proxies}),
+    )
+    for commit, paths in steps:
+        if relative in paths:
+            expected = replay_reviewed_commit(expected, (test if relative == fixture else main) + relative, commit)
+    return expected
+
+
+def apply_reviewed_dashboard_srs_changes(expected, relative):
+    """Exact reviewed Dashboard and SRS changes, including the added rule fixture."""
+    if relative in {"ui/dashboard/" + name + ".kt" for name in (
+            "DashboardRulePolicyTest", "DashboardTabState", "DashboardLiveTab",
+            "DashboardProxiesTab", "DashboardRulesTab", "DashboardRulePolicy", "DashboardChainStatistics")}:
+        return replay_dashboard_localization(expected, relative)
+    changes = {
+        "ui/dashboard/DashboardRulePolicyTest.kt": (
+            ("        assertEquals(DashboardRulePolicy.Kind.OTHER, DashboardRulePolicy.action(\"bypass()\").kind)\n    }\n}", "        assertEquals(DashboardRulePolicy.Kind.OTHER, DashboardRulePolicy.action(\"bypass()\").kind)\n    }\n\n    @Test fun translatingDisplayLabelsPreservesRuleTypesAndOutboundTags() {\n        val labels = mapOf(\"Final\" to \"Завершающее правило\", \"DNS Resolve\" to \"Разрешение DNS\")\n        val translate: (String) -> String = { labels[it] ?: it }\n        assertTrue(DashboardRulePolicy.isFinal(\"MATCH\"))\n        assertTrue(DashboardRulePolicy.isFinal(\"final\"))\n        assertFalse(DashboardRulePolicy.isFinal(\"default\"))\n        assertEquals(\"Завершающее правило\", DashboardRulePolicy.label(\"MATCH\", \"\", translate))\n        assertEquals(\"Разрешение DNS\", DashboardRulePolicy.action(\"resolve(remote)\", translate).label)\n        assertEquals(\"DNS Resolve\", DashboardRulePolicy.action(\"route(DNS Resolve)\", translate).label)\n    }\n}"),
+        ),
+        "ui/dashboard/DashboardTabState.kt": (
+            ("    val connections = Search()\n    val rules = Search()\n    var routeFilter by mutableStateOf(\"All\")\n        private set\n    var selectedGroup by mutableStateOf<String?>(null)", "    val connections = Search()\n    val rules = Search()\n    companion object {\n        const val ALL_ROUTES = \"All\"\n    }\n\n    var routeFilter by mutableStateOf(ALL_ROUTES)\n        private set\n    var selectedGroup by mutableStateOf<String?>(null)"),
+        ),
+        "ui/dashboard/DashboardLiveTab.kt": (
+            (") {\n    val detail get() = chains.asReversed().joinToString(\" → \").ifBlank { rule }\n    val searchText get() = listOf(title, address, source, network, process, detail, rule).joinToString(\" \")\n}\n", ") {\n    val detail get() = chains.asReversed().joinToString(\" → \").ifBlank { rule }\n    fun displayTitle(unknownDestination: String) = title.ifBlank { unknownDestination }\n    fun searchText(unknownDestination: String) =\n        listOf(displayTitle(unknownDestination), address, source, network, process, detail, rule).joinToString(\" \")\n}\n"),
+            ("        val start = item.string(\"start\")\n        val id = item.string(\"id\").ifBlank { \"legacy:$i:$source:$address:$start\" }\n        entries.add(DashboardEntry(id, host.ifBlank { \"Unknown destination\" }, address, source,\n            metadata.string(\"network\"), metadata.string(\"processPath\"), start, chains, item.string(\"rule\"),\n            DashboardConnectionPolicy.route(chains, types), item.optLong(\"download\").coerceAtLeast(0),", "        val start = item.string(\"start\")\n        val id = item.string(\"id\").ifBlank { \"legacy:$i:$source:$address:$start\" }\n        entries.add(DashboardEntry(id, host, address, source,\n            metadata.string(\"network\"), metadata.string(\"processPath\"), start, chains, item.string(\"rule\"),\n            DashboardConnectionPolicy.route(chains, types), item.optLong(\"download\").coerceAtLeast(0),"),
+            ("        if (selectedId != null && selected == null) selectedId = null\n    }\n    selected?.let { item ->\n        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.title) },\n            text = {\n                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 400.dp)", "        if (selectedId != null && selected == null) selectedId = null\n    }\n    val unknownDestination = stringResource(R.string.dashboard_unknown_destination)\n    selected?.let { item ->\n        AlertDialog(onDismissRequest = { selectedId = null }, title = { Text(item.displayTitle(unknownDestination)) },\n            text = {\n                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.heightIn(max = 400.dp)"),
+            ("                Box {\n                    IconButton(onClick = { filterMenu = true }) {\n                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = stringResource(R.string.ui_filter_connections), tint = if (routeFilter == \"All\") colors.onSurface else colors.primary)\n                    }\n                    DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {\n                        listOf(\"All\", \"Proxy\", \"Direct\", \"Other\").forEach { option ->\n                            DropdownMenuItem(text = { val label = when (option) { \"All\" -> stringResource(R.string.ui_all); \"Proxy\" -> stringResource(R.string.ui_proxy); \"Direct\" -> stringResource(R.string.ui_direct); else -> stringResource(R.string.ui_other) }; Text(if (routeFilter == option) \"✓  $label\" else label) }, onClick = { tabs.changeRouteFilter(option); filterMenu = false })\n                        }\n                        DropdownMenuItem(text = { Text(stringResource(R.string.ui_search)) }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })", "                Box {\n                    IconButton(onClick = { filterMenu = true }) {\n                        Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_filter_alt), contentDescription = stringResource(R.string.ui_filter_connections), tint = if (routeFilter == DashboardTabState.ALL_ROUTES) colors.onSurface else colors.primary)\n                    }\n                    DropdownMenu(expanded = filterMenu, onDismissRequest = { filterMenu = false }) {\n                        val options = listOf(\n                            DashboardTabState.ALL_ROUTES to R.string.ui_all,\n                            DashboardConnectionPolicy.Route.PROXY.label to R.string.ui_proxy,\n                            DashboardConnectionPolicy.Route.DIRECT.label to R.string.ui_direct,\n                            DashboardConnectionPolicy.Route.OTHER.label to R.string.ui_other,\n                        )\n                        options.forEach { (option, labelRes) ->\n                            DropdownMenuItem(\n                                text = {\n                                    val label = stringResource(labelRes)\n                                    Text(if (routeFilter == option) \"✓  $label\" else label)\n                                },\n                                onClick = { tabs.changeRouteFilter(option); filterMenu = false },\n                            )\n                        }\n                        DropdownMenuItem(text = { Text(stringResource(R.string.ui_search)) }, onClick = { tabs.connections.changeOpen(!searching); filterMenu = false })"),
+            ("                    color = colors.onSurfaceVariant)\n            }\n            val filtered = remember(entries, routeFilter, query) {\n                entries.filter { item ->\n                    (routeFilter == \"All\" || item.route.label == routeFilter) && item.searchText.contains(query, ignoreCase = true)\n                }\n            }", "                    color = colors.onSurfaceVariant)\n            }\n            val filtered = remember(entries, routeFilter, query, unknownDestination) {\n                entries.filter { item ->\n                    (routeFilter == DashboardTabState.ALL_ROUTES || item.route.label == routeFilter) &&\n                        item.searchText(unknownDestination).contains(query, ignoreCase = true)\n                }\n            }"),
+            ("                        }\n                        Column(Modifier.weight(1f)) {\n                            Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1,\n                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)\n                            Text(item.address, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,", "                        }\n                        Column(Modifier.weight(1f)) {\n                            Text(item.displayTitle(unknownDestination), style = MaterialTheme.typography.titleSmall, maxLines = 1,\n                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)\n                            Text(item.address, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,"),
+        ),
+        "ui/dashboard/DashboardProxiesTab.kt": (
+            ("package com.niefigger.hub.ui.dashboard\n\nimport com.niefigger.hub.R\n", "package com.niefigger.hub.ui.dashboard\n\nimport androidx.compose.ui.res.pluralStringResource\nimport com.niefigger.hub.R\n"),
+            ("}\n\n@Composable\ninternal fun DashboardProxiesTab(", "}\n\ninternal data class DashboardDelayFailure(val group: String, val count: Int)\n\n@Composable\ninternal fun DashboardProxiesTab("),
+            ("    onSelect: ((String, String) -> Unit)? = null,\n    onTest: ((String) -> Unit)? = null,\n    modifier: Modifier = Modifier\n) {\n    val selectedGroup = tabs.selectedGroup", "    onSelect: ((String, String) -> Unit)? = null,\n    onTest: ((String) -> Unit)? = null,\n    modifier: Modifier = Modifier,\n    delayFailure: DashboardDelayFailure? = null,\n) {\n    val selectedGroup = tabs.selectedGroup"),
+            ("                }\n            }\n            if (group == null || group.nodes.isEmpty()) {\n                Text(stringResource(R.string.ui_no_servers_available), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)", "                }\n            }\n            delayFailure?.takeIf { it.group == group?.name }?.let { failure ->\n                Text(pluralStringResource(R.plurals.dashboard_delay_test_failed, failure.count, failure.count),\n                    color = colors.error)\n            }\n            if (group == null || group.nodes.isEmpty()) {\n                Text(stringResource(R.string.ui_no_servers_available), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)"),
+            ("internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.IHubService?) {\n    var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }\n    var error by remember(connected) { mutableStateOf<String?>(null) }\n    var busy by remember(connected) { mutableStateOf(false) }\n    val scope = rememberCoroutineScope()", "internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cache: DashboardSessionCache, tabs: DashboardTabState, service: () -> com.niefigger.hub.aidl.IHubService?) {\n    var groups by remember(connected) { mutableStateOf(emptyList<DashboardProxyGroup>()) }\n    var error by remember(connected) { mutableStateOf<Int?>(null) }\n    var delayFailure by remember(connected, expectedSession) { mutableStateOf<DashboardDelayFailure?>(null) }\n    var busy by remember(connected) { mutableStateOf(false) }\n    val scope = rememberCoroutineScope()"),
+            ("                outcomes = emptyMap()\n                groups = emptyList()\n                error = \"Local API unavailable; refresh failed\"\n                retryMs = (retryMs * 2).coerceAtMost(30000L)\n            }", "                outcomes = emptyMap()\n                groups = emptyList()\n                delayFailure = null\n                error = R.string.dashboard_proxy_refresh_failed\n                retryMs = (retryMs * 2).coerceAtMost(30000L)\n            }"),
+            ("        if (busy || !connected) return\n        busy = true\n        scope.launch {\n            try { block(); if (refreshAfter) refresh(); error = null }\n            catch (e: kotlinx.coroutines.CancellationException) { throw e }\n            catch (e: Exception) { error = e.message?.takeIf { it.startsWith(\"Delay test failed for \") } ?: \"Proxy operation failed\" }\n            finally { busy = false }\n        }\n    }\n    Column(Modifier.fillMaxSize()) {\n    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f),\n        onSelect = if (busy || displayedSessionId == 0L) null else { group, node ->\n            val sessionId = displayedSessionId", "        if (busy || !connected) return\n        busy = true\n        delayFailure = null\n        scope.launch {\n            try { block(); if (refreshAfter) refresh(); error = null }\n            catch (e: kotlinx.coroutines.CancellationException) { throw e }\n            catch (e: Exception) { error = R.string.dashboard_proxy_operation_failed }\n            finally { busy = false }\n        }\n    }\n    Column(Modifier.fillMaxSize()) {\n    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f), delayFailure = delayFailure,\n        onSelect = if (busy || displayedSessionId == 0L) null else { group, node ->\n            val sessionId = displayedSessionId"),
+            ("                groups = updated.groups\n                val failed = tags.count { it !in results }\n                if (failed > 0) error(\"Delay test failed for $failed server(s)\")\n            }\n        })\n    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())\n    error?.let { Text(it, color = MaterialTheme.colorScheme.error) }\n    }\n}", "                groups = updated.groups\n                val failed = tags.count { it !in results }\n                if (failed > 0) delayFailure = DashboardDelayFailure(group, failed)\n            }\n        })\n    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())\n    error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }\n    }\n}"),
+        ),
+        "ui/dashboard/DashboardRulesTab.kt": (
+            ("package com.niefigger.hub.ui.dashboard\n\nimport com.niefigger.hub.R\n", "package com.niefigger.hub.ui.dashboard\n\nimport android.content.Context\nimport androidx.compose.ui.platform.LocalContext\nimport com.niefigger.hub.R\n"),
+            ("@Composable\ninternal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = emptyList(), status: String? = null, search: DashboardTabState.Search) {\n    val query = search.query\n    val searchOpen = search.open", "@Composable\ninternal fun DashboardRulesTab(connected: Boolean, rules: List<DashboardRule> = emptyList(), status: String? = null, search: DashboardTabState.Search) {\n    val context = LocalContext.current\n    val query = search.query\n    val searchOpen = search.open"),
+            ("    detail?.let { rule ->\n        AlertDialog(onDismissRequest = { detail = null },\n            title = { Text(\"#${rule.order} · ${ruleLabel(rule)}\") },\n            text = {\n                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),", "    detail?.let { rule ->\n        AlertDialog(onDismissRequest = { detail = null },\n            title = { Text(\"#${rule.order} · ${ruleLabel(rule, context)}\") },\n            text = {\n                Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()),"),
+            ("                    Text(stringResource(R.string.ui_type) + rule.type)\n                    Text(stringResource(R.string.ui_conditions) + rule.payload.ifBlank { stringResource(R.string.ui_no_conditions_reported) })\n                    Text(stringResource(R.string.ui_action) + ruleAction(rule.target))\n                    Text(stringResource(R.string.ui_core_action) + rule.target.ifBlank { \"—\" })\n                }\n            }, confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.ui_close)) } })\n    }\n    val filtered = remember(rules, query) {\n        rules.filter { \"${it.order} ${ruleLabel(it)} ${it.type} ${it.payload} ${ruleAction(it.target)} ${it.target}\".contains(query, ignoreCase = true) }\n    }\n    Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp),", "                    Text(stringResource(R.string.ui_type) + rule.type)\n                    Text(stringResource(R.string.ui_conditions) + rule.payload.ifBlank { stringResource(R.string.ui_no_conditions_reported) })\n                    Text(stringResource(R.string.ui_action) + ruleAction(rule.target, context))\n                    Text(stringResource(R.string.ui_core_action) + rule.target.ifBlank { \"—\" })\n                }\n            }, confirmButton = { TextButton(onClick = { detail = null }) { Text(stringResource(R.string.ui_close)) } })\n    }\n    val filtered = remember(rules, query, context) {\n        rules.filter { \"${it.order} ${ruleLabel(it, context)} ${DashboardRulePolicy.label(it.type, it.payload)} ${it.type} ${it.payload} ${ruleAction(it.target, context)} ${DashboardRulePolicy.action(it.target).label} ${it.target}\".contains(query, ignoreCase = true) }\n    }\n    Card(Modifier.fillMaxSize(), shape = RoundedCornerShape(12.dp),"),
+            ("                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),\n                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                        RuleTypeIcon(ruleLabel(rule))\n                        Column(Modifier.weight(1f)) {\n                            Text((if (rule.order > 0) \"#${rule.order} · \" else \"\") + ruleLabel(rule), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                            Text(rule.payload.ifBlank { if (ruleLabel(rule) == \"Final\") stringResource(R.string.ui_all_remaining_traffic) else \"—\" }, style = MaterialTheme.typography.bodySmall,\n                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                        }", "                    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(horizontal = 8.dp, vertical = 4.dp),\n                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {\n                        RuleTypeIcon(DashboardRulePolicy.label(rule.type, rule.payload))\n                        Column(Modifier.weight(1f)) {\n                            Text((if (rule.order > 0) \"#${rule.order} · \" else \"\") + ruleLabel(rule, context), style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                            Text(rule.payload.ifBlank { if (DashboardRulePolicy.isFinal(rule.type)) stringResource(R.string.ui_all_remaining_traffic) else \"—\" }, style = MaterialTheme.typography.bodySmall,\n                                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                        }"),
+            ("                        }\n                        Surface(shape = RoundedCornerShape(20.dp), color = targetColor.copy(alpha = .15f)) {\n                            Text(ruleAction(rule.target), Modifier.padding(horizontal = 7.dp, vertical = 3.dp).widthIn(max = 100.dp), color = targetColor,\n                                style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                        }", "                        }\n                        Surface(shape = RoundedCornerShape(20.dp), color = targetColor.copy(alpha = .15f)) {\n                            Text(ruleAction(rule.target, context), Modifier.padding(horizontal = 7.dp, vertical = 3.dp).widthIn(max = 100.dp), color = targetColor,\n                                style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)\n                        }"),
+            ("}\n\nprivate fun ruleLabel(rule: DashboardRule): String = DashboardRulePolicy.label(rule.type, rule.payload)\n\nprivate fun ruleAction(target: String): String = DashboardRulePolicy.action(target).label\n", "}\n\nprivate fun ruleLabel(rule: DashboardRule, context: Context): String =\n    DashboardRulePolicy.label(rule.type, rule.payload, context::dashboardRuleLabel)\n\nprivate fun ruleAction(target: String, context: Context): String =\n    DashboardRulePolicy.action(target, context::dashboardRuleLabel).label\n\nprivate fun Context.dashboardRuleLabel(label: String): String {\n    val resource = when (label) {\n        \"Network\" -> R.string.network\n        \"Protocol\" -> R.string.protocol\n        \"Destination port\" -> R.string.dashboard_rule_destination_port\n        \"Destination port range\" -> R.string.dashboard_rule_destination_port_range\n        \"Source port\" -> R.string.dashboard_rule_source_port\n        \"Source port range\" -> R.string.dashboard_rule_source_port_range\n        \"Private destination IP\" -> R.string.dashboard_rule_private_destination_ip\n        \"Private source IP\" -> R.string.dashboard_rule_private_source_ip\n        \"Source IP CIDR\" -> R.string.dashboard_rule_source_ip_cidr\n        \"Destination IP CIDR\" -> R.string.dashboard_rule_destination_ip_cidr\n        \"IP version\" -> R.string.editor_ip_version\n        \"Rule set (SRS)\" -> R.string.dashboard_rule_rule_set_srs\n        \"Domain suffix\" -> R.string.dashboard_rule_domain_suffix\n        \"Domain keyword\" -> R.string.dashboard_rule_domain_keyword\n        \"Domain regex\" -> R.string.dashboard_rule_domain_regex\n        \"Domain\" -> R.string.generator_domain\n        \"Application\" -> R.string.dashboard_rule_application\n        \"Clash mode\" -> R.string.dashboard_rule_clash_mode\n        \"Network type\" -> R.string.dashboard_rule_network_type\n        \"Authenticated user\" -> R.string.dashboard_rule_authenticated_user\n        \"Inverted logical rule\" -> R.string.dashboard_rule_inverted_logical_rule\n        \"Logical rule\" -> R.string.dashboard_rule_logical_rule\n        \"Inverted rule\" -> R.string.dashboard_rule_inverted_rule\n        \"Unconditional rule\" -> R.string.dashboard_rule_unconditional_rule\n        \"Routing rule\" -> R.string.dashboard_rule_routing_rule\n        \"Final\" -> R.string.dashboard_rule_final\n        \"Bypass action\" -> R.string.dashboard_rule_bypass_action\n        \"Reject\" -> R.string.dashboard_rule_reject\n        \"DNS Hijack\" -> R.string.dashboard_rule_dns_hijack\n        \"DNS Resolve\" -> R.string.dashboard_rule_dns_resolve\n        \"Sniff\" -> R.string.dashboard_rule_sniff\n        \"Route options\" -> R.string.dashboard_rule_route_options\n        else -> return label\n    }\n    return getString(resource)\n}\n"),
+        ),
+        "ui/dashboard/DashboardRulePolicy.kt": (
+            ("    )\n\n    fun label(type: String, payload: String): String {\n        val normalized = type.lowercase(Locale.ROOT).replace(\"-\", \"\").replace(\"_\", \"\")\n        val text = payload.trim()\n        if (normalized == \"logical\") return if (text.startsWith(\"!(\")) \"Inverted logical rule\" else \"Logical rule\"\n        if (normalized == \"default\") {\n            if (text.startsWith(\"!(\")) return \"Inverted rule\"\n            if (text.isBlank()) return \"Unconditional rule\"\n            // The API exposes a human-readable expression, not a structured rule.\n            // Do not split arbitrary regex/list values or reconstruct match semantics.\n            val field = text.substringBefore('=').substringBefore(':').trim().lowercase(Locale.ROOT)\n            return fields[field] ?: \"Routing rule\"\n        }\n        return when (normalized) {\n            \"match\", \"final\" -> \"Final\"\n            \"domain\" -> \"Domain\"", "    )\n\n    private fun normalizedType(type: String) = type.lowercase(Locale.ROOT).replace(\"-\", \"\").replace(\"_\", \"\")\n\n    fun isFinal(type: String): Boolean = normalizedType(type) in setOf(\"match\", \"final\")\n\n    fun label(type: String, payload: String, translate: (String) -> String = { it }): String {\n        val normalized = normalizedType(type)\n        val text = payload.trim()\n        if (normalized == \"logical\") return translate(if (text.startsWith(\"!(\")) \"Inverted logical rule\" else \"Logical rule\")\n        if (normalized == \"default\") {\n            if (text.startsWith(\"!(\")) return translate(\"Inverted rule\")\n            if (text.isBlank()) return translate(\"Unconditional rule\")\n            // The API exposes a human-readable expression, not a structured rule.\n            // Do not split arbitrary regex/list values or reconstruct match semantics.\n            val field = text.substringBefore('=').substringBefore(':').trim().lowercase(Locale.ROOT)\n            return translate(fields[field] ?: \"Routing rule\")\n        }\n        return translate(when (normalized) {\n            \"match\", \"final\" -> \"Final\"\n            \"domain\" -> \"Domain\""),
+            ("            \"geosite\" -> \"Geosite\"\n            \"ruleset\" -> \"Rule set (SRS)\"\n            else -> type.ifBlank { \"Routing rule\" }\n        }\n    }\n\n    fun action(raw: String): Action {\n        val text = raw.trim()\n        val name = text.substringBefore('(').lowercase(Locale.ROOT)", "            \"geosite\" -> \"Geosite\"\n            \"ruleset\" -> \"Rule set (SRS)\"\n            else -> return type.ifBlank { translate(\"Routing rule\") }\n        })\n    }\n\n    fun action(raw: String, translate: (String) -> String = { it }): Action {\n        val text = raw.trim()\n        val name = text.substringBefore('(').lowercase(Locale.ROOT)"),
+            ("        return when (name) {\n            \"route\" -> route(argument)\n            \"bypass\" -> if (text.contains('(')) Action(\"Bypass action\" + if (argument.isNotBlank()) \" → $argument\" else \"\", Kind.OTHER) else route(\"bypass\")\n            \"direct\", \"proxy\", \"block\" -> route(name)\n            \"reject\" -> Action(if (argument.isBlank()) \"Block\" else \"Reject ($argument)\", Kind.BLOCK)\n            \"hijack-dns\" -> Action(\"DNS Hijack\", Kind.DNS)\n            \"resolve\" -> Action(\"DNS Resolve\", Kind.DNS)\n            \"sniff\" -> Action(\"Sniff\", Kind.OTHER)\n            \"route-options\" -> Action(\"Route options\", Kind.OTHER)\n            else -> Action(text.ifBlank { \"—\" }, Kind.OTHER)\n        }", "        return when (name) {\n            \"route\" -> route(argument)\n            \"bypass\" -> if (text.contains('(')) Action(translate(\"Bypass action\") + if (argument.isNotBlank()) \" → $argument\" else \"\", Kind.OTHER) else route(\"bypass\")\n            \"direct\", \"proxy\", \"block\" -> route(name)\n            \"reject\" -> Action(if (argument.isBlank()) \"Block\" else translate(\"Reject\") + \" ($argument)\", Kind.BLOCK)\n            \"hijack-dns\" -> Action(translate(\"DNS Hijack\"), Kind.DNS)\n            \"resolve\" -> Action(translate(\"DNS Resolve\"), Kind.DNS)\n            \"sniff\" -> Action(translate(\"Sniff\"), Kind.OTHER)\n            \"route-options\" -> Action(translate(\"Route options\"), Kind.OTHER)\n            else -> Action(text.ifBlank { \"—\" }, Kind.OTHER)\n        }"),
+        ),
+        "ui/assets/OnlineSrsPicker.kt": (
+            ("package com.niefigger.hub.ui.assets\n\nimport android.text.Editable\nimport android.text.TextWatcher", "package com.niefigger.hub.ui.assets\n\nimport com.niefigger.hub.R\nimport android.text.Editable\nimport android.text.TextWatcher"),
+            ("            setSelection(if (DataStore.rulesProvider == 5) 1 else 0)\n        }\n        val search = EditText(activity).apply { hint = \"Search online SRS\"; setSingleLine(true) }\n        val list = ListView(activity)\n        container.addView(provider)\n        container.addView(search)\n        container.addView(list, LinearLayout.LayoutParams(-1, (300 * activity.resources.displayMetrics.density).toInt()))\n        val dialog = MaterialAlertDialogBuilder(activity).setTitle(\"Online SRS repository\")\n            .setView(container).setNegativeButton(android.R.string.cancel, null).create()\n        var catalog: List<Item>? = null", "            setSelection(if (DataStore.rulesProvider == 5) 1 else 0)\n        }\n        val search = EditText(activity).apply { hint = activity.getString(R.string.srs_search_online); setSingleLine(true) }\n        val list = ListView(activity)\n        container.addView(provider)\n        container.addView(search)\n        container.addView(list, LinearLayout.LayoutParams(-1, (300 * activity.resources.displayMetrics.density).toInt()))\n        val dialog = MaterialAlertDialogBuilder(activity).setTitle(activity.getString(R.string.srs_online_catalog))\n            .setView(container).setNegativeButton(android.R.string.cancel, null).create()\n        var catalog: List<Item>? = null"),
+            ("            val query = search.text.toString().trim()\n            val visible = loaded.filter { it.name.contains(query, ignoreCase = true) }\n            if (visible.isEmpty()) { status(\"No matching SRS\"); return }\n            list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1,\n                visible.map { it.name.removeSuffix(\".srs\") + if (it.name in installed) \"  · Installed\" else \"\" })\n            list.setOnItemClickListener { _, _, position, _ ->\n                if (loadedProvider != provider.selectedItemPosition) return@setOnItemClickListener", "            val query = search.text.toString().trim()\n            val visible = loaded.filter { it.name.contains(query, ignoreCase = true) }\n            if (visible.isEmpty()) { status(activity.getString(R.string.srs_no_matches)); return }\n            list.adapter = ArrayAdapter(activity, android.R.layout.simple_list_item_1,\n                visible.map {\n                    val name = it.name.removeSuffix(\".srs\")\n                    if (it.name in installed) activity.getString(R.string.srs_installed_label, name) else name\n                })\n            list.setOnItemClickListener { _, _, position, _ ->\n                if (loadedProvider != provider.selectedItemPosition) return@setOnItemClickListener"),
+            ("            catalog = null\n            loadedProvider = -1\n            status(\"Loading repository catalog…\")\n            request = activity.lifecycleScope.launch {\n                try {", "            catalog = null\n            loadedProvider = -1\n            status(activity.getString(R.string.srs_catalog_loading))\n            request = activity.lifecycleScope.launch {\n                try {"),
+            ("                    if (id != requestId || !dialog.isShowing) return@launch\n                    requestedProvider = -1\n                    status(\"Catalog error: ${e.message} — tap to retry\")\n                    list.setOnItemClickListener { _, _, _, _ -> load() }\n                }", "                    if (id != requestId || !dialog.isShowing) return@launch\n                    requestedProvider = -1\n                    status(activity.getString(R.string.srs_catalog_failed, e.message ?: e.javaClass.simpleName))\n                    list.setOnItemClickListener { _, _, _, _ -> load() }\n                }"),
+        ),
+        "ui/RouteSettingsActivity.kt": (
+            ("import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener\nimport com.niefigger.hub.util.logging.Logs\nimport com.niefigger.hub.util.android.app\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher", "import com.niefigger.hub.database.preference.OnPreferenceDataStoreChangeListener\nimport com.niefigger.hub.util.logging.Logs\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),
+            ("            if (!packageName.isNullOrBlank()) {\n                packages = setOf(packageName)\n                name = app.getString(R.string.route_for, PackageCache.loadLabel(packageName))\n            }\n        }.init()", "            if (!packageName.isNullOrBlank()) {\n                packages = setOf(packageName)\n                name = getString(R.string.route_for, PackageCache.loadLabel(packageName))\n            }\n        }.init()"),
+            ("                DataStore.dirty = true\n                refreshEditor()\n                Toast.makeText(this@RouteSettingsActivity, \"Installed and selected: $selector\", Toast.LENGTH_LONG).show()\n            } catch (e: kotlinx.coroutines.CancellationException) {\n                throw e\n            } catch (e: Exception) {\n                if (!isFinishing && !isDestroyed) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(\"SRS download failed\").setMessage(e.message ?: \"Unknown error\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            } finally {", "                DataStore.dirty = true\n                refreshEditor()\n                Toast.makeText(this@RouteSettingsActivity, getString(R.string.srs_installed_selected, selector), Toast.LENGTH_LONG).show()\n            } catch (e: kotlinx.coroutines.CancellationException) {\n                throw e\n            } catch (e: Exception) {\n                if (!isFinishing && !isDestroyed) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(getString(R.string.srs_download_failed)).setMessage(e.message ?: getString(R.string.ui_unknown_error))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            } finally {"),
+            ("            if (files.isEmpty()) {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(\"No installed SRS files\")\n                    .setMessage(\"Download rule sets from Route → Assets first.\")\n                    .setPositiveButton(\"Open Assets\") { _, _ ->\n                        startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))\n                    }.setNeutralButton(\"Online\") { _, _ -> showOnlineSrsPicker() }", "            if (files.isEmpty()) {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(getString(R.string.srs_installed_empty))\n                    .setMessage(getString(R.string.srs_install_first))\n                    .setPositiveButton(getString(R.string.srs_open_assets)) { _, _ ->\n                        startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))\n                    }.setNeutralButton(\"Online\") { _, _ -> showOnlineSrsPicker() }"),
+            ("                }\n                val search = EditText(this@RouteSettingsActivity).apply {\n                    hint = \"Search SRS\"\n                    setSingleLine(true)\n                }", "                }\n                val search = EditText(this@RouteSettingsActivity).apply {\n                    hint = getString(R.string.editor_search_srs)\n                    setSingleLine(true)\n                }"),
+            ("                })\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(\"Installed SRS rule sets\")\n                    .setView(container)\n                    .setPositiveButton(android.R.string.ok) { _, _ ->", "                })\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setTitle(getString(R.string.srs_installed_rule_sets))\n                    .setView(container)\n                    .setPositiveButton(android.R.string.ok) { _, _ ->"),
+            ("        runOnDefaultDispatcher {\n            try {\n                val profile = requireNotNull(editorProfileId) { \"Reopen the rule editor\" }\n                val original = requireNotNull(originalRule) { \"Reopen the rule editor\" }\n                check(id == original.id) { \"Rule editor changed\" }\n                ProfileManager.deleteRule(id, profile, original)", "        runOnDefaultDispatcher {\n            try {\n                val profile = requireNotNull(editorProfileId) { getString(R.string.routing_profile_reopen_rules) }\n                val original = requireNotNull(originalRule) { getString(R.string.routing_profile_reopen_rules) }\n                check(id == original.id) { \"Rule editor changed\" }\n                ProfileManager.deleteRule(id, profile, original)"),
+            ("                onMainDispatcher {\n                    if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                        .setMessage(e.message ?: \"Unable to delete rule\")\n                        .setPositiveButton(android.R.string.ok, null).show()\n                }", "                onMainDispatcher {\n                    if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                        .setMessage(e.message ?: getString(R.string.routing_delete_failed))\n                        .setPositiveButton(android.R.string.ok, null).show()\n                }"),
+            ("            onMainDispatcher {\n                if (!isFinishing && !isDestroyed) Toast.makeText(this@RouteSettingsActivity,\n                    \"SRS download in progress\", Toast.LENGTH_SHORT).show()\n            }\n            return", "            onMainDispatcher {\n                if (!isFinishing && !isDestroyed) Toast.makeText(this@RouteSettingsActivity,\n                    getString(R.string.srs_download_running), Toast.LENGTH_SHORT).show()\n            }\n            return"),
+            ("            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(\"ICMP rules currently support only Bypass or Block. Choose one of these actions.\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(getString(R.string.routing_icmp_actions))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(\"Invalid routing DNS target\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(getString(R.string.routing_dns_target_invalid))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(\"Choose Automatic DNS for traffic-only or custom conditions, or use a domain/application-only rule. Advanced DNS matching is available in DNS Rules.\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(getString(R.string.routing_dns_automatic_conditions))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(validation.exceptionOrNull()?.message ?: \"Invalid logical rule\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(when (val detail = validation.exceptionOrNull()?.message) {\n                        \"Logical rule requires at least one condition\" -> getString(R.string.routing_logical_condition_required)\n                        \"Invalid logical match mode\", null -> getString(R.string.routing_invalid_logical_rule)\n                        else -> detail\n                    })\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(localTags.exceptionOrNull()?.message ?: \"Invalid custom routing rule\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(localTags.exceptionOrNull()?.message ?: getString(R.string.routing_invalid_custom_rule))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("                onMainDispatcher {\n                    MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                        .setTitle(\"Missing SRS rule sets\")\n                        .setMessage(\"These rule sets are not installed:\\n\\n\" +\n                            missing.joinToString(\"\\n\") +\n                            \"\\n\\nInstall them in Assets or save the rule anyway.\")\n                        .setPositiveButton(\"Open Assets\") { _, _ ->\n                            startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))\n                        }\n                        .setNeutralButton(\"Save anyway\") { _, _ ->\n                            runOnDefaultDispatcher { saveAndExit(skipSrsWarning = true) }\n                        }", "                onMainDispatcher {\n                    MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                        .setTitle(getString(R.string.srs_missing_rule_sets))\n                        .setMessage(getString(R.string.srs_missing_not_installed) + \"\\n\\n\" +\n                            missing.joinToString(\"\\n\") +\n                            \"\\n\\n\" + getString(R.string.routing_srs_install_or_save))\n                        .setPositiveButton(getString(R.string.srs_open_assets)) { _, _ ->\n                            startActivity(Intent(this@RouteSettingsActivity, AssetsActivity::class.java))\n                        }\n                        .setNeutralButton(getString(R.string.routing_save_anyway)) { _, _ ->\n                            runOnDefaultDispatcher { saveAndExit(skipSrsWarning = true) }\n                        }"),
+            ("\n        try {\n            val profile = requireNotNull(editorProfileId) { \"Reopen the rule editor\" }\n            val editingId = DataStore.editingId\n            if (editingId == 0L) {", "\n        try {\n            val profile = requireNotNull(editorProfileId) { getString(R.string.routing_profile_reopen_rules) }\n            val editingId = DataStore.editingId\n            if (editingId == 0L) {"),
+            ("                if (intent.hasExtra(EXTRA_PACKAGE_NAME)) setResult(RESULT_OK, Intent())\n            } else {\n                val original = requireNotNull(originalRule) { \"Reopen the rule editor\" }\n                check(original.id == editingId) { \"Rule editor changed. Reopen rules.\" }\n                ProfileManager.updateRule(original.copy().apply { serialize() }, profile, original)", "                if (intent.hasExtra(EXTRA_PACKAGE_NAME)) setResult(RESULT_OK, Intent())\n            } else {\n                val original = requireNotNull(originalRule) { getString(R.string.routing_profile_reopen_rules) }\n                check(original.id == editingId) { \"Rule editor changed. Reopen rules.\" }\n                ProfileManager.updateRule(original.copy().apply { serialize() }, profile, original)"),
+            ("            onMainDispatcher {\n                if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(e.message ?: \"Unable to save rule\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            onMainDispatcher {\n                if (!isFinishing) MaterialAlertDialogBuilder(this@RouteSettingsActivity)\n                    .setMessage(e.message ?: getString(R.string.routing_save_failed))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("                Toast.makeText(\n                    NieFiggerHub.application,\n                    \"Error on createPreferences, please try again.\",\n                    Toast.LENGTH_SHORT\n                ).show()", "                Toast.makeText(\n                    NieFiggerHub.application,\n                    R.string.profile_preferences_load_failed,\n                    Toast.LENGTH_SHORT\n                ).show()"),
+            ("\n}", "\n}\n"),
+        ),
+    }
+    original = expected
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
+            raise SystemExit("Historical Dashboard/SRS anchor mismatch: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
+def apply_reviewed_additional_ui_changes(expected, relative):
+    """Exact source changes reviewed in the second technical debt pass."""
+    changes = {
+        "ui/compose/GroupEditor.kt": (
+            ("if (link.contains(\"\\n\")) \"Unexpected new line\"", "if (link.contains(\"\\n\")) stringResource(R.string.profile_unexpected_new_line)"),
+            ("}.getOrElse { it.localizedMessage ?: \"Invalid URL\" }", "}.getOrElse { stringResource(R.string.profile_invalid_url) }"),
+        ),
+        "ui/profile/ProfileSettingsActivity.kt": (
+            ("Toast.makeText(this, \"Editor session lost. Reopen the profile.\", Toast.LENGTH_LONG).show()", "Toast.makeText(this, getString(R.string.profile_editor_session_lost), Toast.LENGTH_LONG).show()"),
+            (".setMessage(e.message ?: \"Unable to delete\")", ".setMessage(e.message ?: getString(R.string.profile_delete_failed))"),
+            ("\"Error on createPreferences, please try again.\",", "getString(R.string.profile_preferences_load_failed),"),
+        ),
+        "ui/DashboardFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport com.niefigger.hub.service.traffic.DashboardTrafficHistory\nimport com.niefigger.hub.service.traffic.DashboardTrafficSample", "package com.niefigger.hub.ui\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.ui.compose.serviceModeTitle\nimport com.niefigger.hub.service.traffic.DashboardTrafficHistory\nimport com.niefigger.hub.service.traffic.DashboardTrafficSample"),
+            ("                                                style = MaterialTheme.typography.titleMedium\n                                            )\n                                            Text(ui.mode + \" · NF Core\", style = MaterialTheme.typography.bodySmall)\n                                        }\n                                    }", "                                                style = MaterialTheme.typography.titleMedium\n                                            )\n                                            Text(serviceModeTitle(ui.mode) + \" · NF Core\", style = MaterialTheme.typography.bodySmall)\n                                        }\n                                    }"),
+            ("private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState, sessionId: Long,\n    service: () -> com.niefigger.hub.aidl.IHubService?) {\n    val rootMode = mode.contains(\"root\", ignoreCase = true) || mode.contains(\"tproxy\", ignoreCase = true)\n    var sample by remember(connected, mode, sessionId) { mutableStateOf<DashboardMemorySample?>(null) }\n    val rootSampler = remember(mode, sessionId) { com.niefigger.hub.bg.root.RootMemorySampler() }", "private fun DashboardMemory(visible: Boolean, connected: Boolean, mode: String, tabs: DashboardTabState, sessionId: Long,\n    service: () -> com.niefigger.hub.aidl.IHubService?) {\n    val rootMode = mode in setOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY, Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)\n    var sample by remember(connected, mode, sessionId) { mutableStateOf<DashboardMemorySample?>(null) }\n    val rootSampler = remember(mode, sessionId) { com.niefigger.hub.bg.root.RootMemorySampler() }"),
+        ),
+        "ui/profile/StandardV2RaySettingsActivity.kt": (
+            ("        val category = PreferenceCategory(requireContext()).apply {\n            key = \"xhttpStructured\"\n            title = \"XHTTP advanced settings\"\n        }\n        preferenceScreen.addPreference(category)\n        val fields = linkedMapOf(\n            \"headers\" to \"Headers (JSON)\",\n            \"x_padding_bytes\" to \"Padding bytes\",\n            \"no_grpc_header\" to \"Disable gRPC header\",\n            \"no_sse_header\" to \"Disable SSE header\",\n            \"sc_max_each_post_bytes\" to \"Max POST bytes\",\n            \"sc_min_posts_interval_ms\" to \"Min POST interval (ms)\",\n            \"sc_max_buffered_posts\" to \"Max buffered POSTs\",\n            \"sc_stream_up_server_secs\" to \"Stream up server seconds\",\n            \"x_padding_obfs_mode\" to \"Padding obfuscation\",\n            \"x_padding_key\" to \"Padding key\",\n            \"x_padding_header\" to \"Padding header\",\n            \"x_padding_placement\" to \"Padding placement\",\n            \"x_padding_method\" to \"Padding method\",\n            \"uplink_http_method\" to \"Uplink HTTP method\",\n            \"session_placement\" to \"Session placement\",\n            \"session_key\" to \"Session key\",\n            \"session_id_table\" to \"Session ID table\",\n            \"session_id_length\" to \"Session ID length\",\n            \"seq_placement\" to \"Sequence placement\",\n            \"seq_key\" to \"Sequence key\",\n            \"uplink_data_placement\" to \"Uplink data placement\",\n            \"uplink_data_key\" to \"Uplink data key\",\n            \"uplink_chunk_size\" to \"Uplink chunk size\",\n            \"server_max_header_bytes\" to \"Max header bytes\",\n            \"domain_strategy\" to \"Domain strategy\",\n            \"congestion_controller\" to \"Congestion controller\",\n            \"cwnd\" to \"CWND\",\n            \"trusted_x_forwarded_for\" to \"Trusted X-Forwarded-For\",\n            \"xmux\" to \"XMUX (JSON)\",\n            \"download\" to \"Download settings (JSON)\"\n        )\n        val booleans = setOf(\"no_grpc_header\", \"no_sse_header\", \"x_padding_obfs_mode\")", "        val category = PreferenceCategory(requireContext()).apply {\n            key = \"xhttpStructured\"\n            title = getString(R.string.xhttp_advanced_settings)\n        }\n        preferenceScreen.addPreference(category)\n        val fields = linkedMapOf(\n            \"headers\" to getString(R.string.xhttp_field_headers),\n            \"x_padding_bytes\" to getString(R.string.xhttp_field_x_padding_bytes),\n            \"no_grpc_header\" to getString(R.string.xhttp_field_no_grpc_header),\n            \"no_sse_header\" to getString(R.string.xhttp_field_no_sse_header),\n            \"sc_max_each_post_bytes\" to getString(R.string.xhttp_field_sc_max_each_post_bytes),\n            \"sc_min_posts_interval_ms\" to getString(R.string.xhttp_field_sc_min_posts_interval_ms),\n            \"sc_max_buffered_posts\" to getString(R.string.xhttp_field_sc_max_buffered_posts),\n            \"sc_stream_up_server_secs\" to getString(R.string.xhttp_field_sc_stream_up_server_secs),\n            \"x_padding_obfs_mode\" to getString(R.string.xhttp_field_x_padding_obfs_mode),\n            \"x_padding_key\" to getString(R.string.xhttp_field_x_padding_key),\n            \"x_padding_header\" to getString(R.string.xhttp_field_x_padding_header),\n            \"x_padding_placement\" to getString(R.string.xhttp_field_x_padding_placement),\n            \"x_padding_method\" to getString(R.string.xhttp_field_x_padding_method),\n            \"uplink_http_method\" to getString(R.string.xhttp_field_uplink_http_method),\n            \"session_placement\" to getString(R.string.xhttp_field_session_placement),\n            \"session_key\" to getString(R.string.xhttp_field_session_key),\n            \"session_id_table\" to getString(R.string.xhttp_field_session_id_table),\n            \"session_id_length\" to getString(R.string.xhttp_field_session_id_length),\n            \"seq_placement\" to getString(R.string.xhttp_field_seq_placement),\n            \"seq_key\" to getString(R.string.xhttp_field_seq_key),\n            \"uplink_data_placement\" to getString(R.string.xhttp_field_uplink_data_placement),\n            \"uplink_data_key\" to getString(R.string.xhttp_field_uplink_data_key),\n            \"uplink_chunk_size\" to getString(R.string.xhttp_field_uplink_chunk_size),\n            \"server_max_header_bytes\" to getString(R.string.xhttp_field_server_max_header_bytes),\n            \"domain_strategy\" to getString(R.string.xhttp_field_domain_strategy),\n            \"congestion_controller\" to getString(R.string.xhttp_field_congestion_controller),\n            \"cwnd\" to getString(R.string.xhttp_field_cwnd),\n            \"trusted_x_forwarded_for\" to getString(R.string.xhttp_field_trusted_x_forwarded_for),\n            \"xmux\" to getString(R.string.xhttp_field_xmux),\n            \"download\" to getString(R.string.xhttp_field_download)\n        )\n        val booleans = setOf(\"no_grpc_header\", \"no_sse_header\", \"x_padding_obfs_mode\")"),
+            ("                true\n            } catch (e: Exception) {\n                android.widget.Toast.makeText(requireContext(), \"Invalid XHTTP value\", android.widget.Toast.LENGTH_SHORT).show()\n                false\n            }", "                true\n            } catch (e: Exception) {\n                android.widget.Toast.makeText(requireContext(), R.string.xhttp_invalid_value, android.widget.Toast.LENGTH_SHORT).show()\n                false\n            }"),
+            ("        }.getOrNull()\n        val xmuxFields = linkedMapOf(\n            \"xmux.max_concurrency\" to \"XMUX Max concurrency\",\n            \"xmux.max_connections\" to \"XMUX Max connections\",\n            \"xmux.c_max_reuse_times\" to \"XMUX Connection reuse times\",\n            \"xmux.h_max_request_times\" to \"XMUX HTTP request times\",\n            \"xmux.h_max_reusable_secs\" to \"XMUX Reusable seconds\",\n            \"xmux.h_keep_alive_period\" to \"XMUX Keep alive period\"\n        )\n        val downloadFields = linkedMapOf(\n            \"download.server\" to \"Download server address\",\n            \"download.server_port\" to \"Download server port\",\n            \"download.host\" to \"Download host\",\n            \"download.path\" to \"Download path\",\n            \"download.x_padding_bytes\" to \"Download padding bytes\",\n            \"download.headers\" to \"Download headers (JSON)\",\n            \"download.detour\" to \"Download detour\",\n            \"download.tls.enabled\" to \"Download TLS\",\n            \"download.tls.server_name\" to \"Download SNI\",\n            \"download.tls.insecure\" to \"Download allow insecure\",\n            \"download.tls.alpn\" to \"Download ALPN (JSON array)\",\n            \"download.tls.utls.enabled\" to \"Download uTLS\",\n            \"download.tls.utls.fingerprint\" to \"Download fingerprint\",\n            \"download.tls.reality.enabled\" to \"Download Reality\",\n            \"download.tls.reality.public_key\" to \"Download Reality public key\",\n            \"download.tls.reality.short_id\" to \"Download Reality short ID\"\n        )\n        val downloadSwitches = setOf(\"download.tls.enabled\", \"download.tls.insecure\", \"download.tls.utls.enabled\", \"download.tls.reality.enabled\")\n        category.addPreference(androidx.preference.SwitchPreferenceCompat(requireContext()).apply {\n            key = \"xhttp_download_enabled\"\n            title = \"Separate download connection\"\n            isPersistent = false\n            isChecked = read(\"download\") != null", "        }.getOrNull()\n        val xmuxFields = linkedMapOf(\n            \"xmux.max_concurrency\" to getString(R.string.xhttp_field_xmux_max_concurrency),\n            \"xmux.max_connections\" to getString(R.string.xhttp_field_xmux_max_connections),\n            \"xmux.c_max_reuse_times\" to getString(R.string.xhttp_field_xmux_c_max_reuse_times),\n            \"xmux.h_max_request_times\" to getString(R.string.xhttp_field_xmux_h_max_request_times),\n            \"xmux.h_max_reusable_secs\" to getString(R.string.xhttp_field_xmux_h_max_reusable_secs),\n            \"xmux.h_keep_alive_period\" to getString(R.string.xhttp_field_xmux_h_keep_alive_period)\n        )\n        val downloadFields = linkedMapOf(\n            \"download.server\" to getString(R.string.xhttp_field_download_server),\n            \"download.server_port\" to getString(R.string.xhttp_field_download_server_port),\n            \"download.host\" to getString(R.string.xhttp_field_download_host),\n            \"download.path\" to getString(R.string.xhttp_field_download_path),\n            \"download.x_padding_bytes\" to getString(R.string.xhttp_field_download_x_padding_bytes),\n            \"download.headers\" to getString(R.string.xhttp_field_download_headers),\n            \"download.detour\" to getString(R.string.xhttp_field_download_detour),\n            \"download.tls.enabled\" to getString(R.string.xhttp_field_download_tls_enabled),\n            \"download.tls.server_name\" to getString(R.string.xhttp_field_download_tls_server_name),\n            \"download.tls.insecure\" to getString(R.string.xhttp_field_download_tls_insecure),\n            \"download.tls.alpn\" to getString(R.string.xhttp_field_download_tls_alpn),\n            \"download.tls.utls.enabled\" to getString(R.string.xhttp_field_download_tls_utls_enabled),\n            \"download.tls.utls.fingerprint\" to getString(R.string.xhttp_field_download_tls_utls_fingerprint),\n            \"download.tls.reality.enabled\" to getString(R.string.xhttp_field_download_tls_reality_enabled),\n            \"download.tls.reality.public_key\" to getString(R.string.xhttp_field_download_tls_reality_public_key),\n            \"download.tls.reality.short_id\" to getString(R.string.xhttp_field_download_tls_reality_short_id)\n        )\n        val downloadSwitches = setOf(\"download.tls.enabled\", \"download.tls.insecure\", \"download.tls.utls.enabled\", \"download.tls.reality.enabled\")\n        category.addPreference(androidx.preference.SwitchPreferenceCompat(requireContext()).apply {\n            key = \"xhttp_download_enabled\"\n            title = getString(R.string.xhttp_separate_download)\n            isPersistent = false\n            isChecked = read(\"download\") != null"),
+            ("                    })\n                } catch (e: Exception) {\n                    android.widget.Toast.makeText(requireContext(), \"Invalid XHTTP value\", android.widget.Toast.LENGTH_SHORT).show()\n                    false\n                }", "                    })\n                } catch (e: Exception) {\n                    android.widget.Toast.makeText(requireContext(), R.string.xhttp_invalid_value, android.widget.Toast.LENGTH_SHORT).show()\n                    false\n                }"),
+        ),
+        "ui/profile/WireGuardSettingsActivity.kt": (
+            ("                    onImport = {\n                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)\n                            .setMessage(\"Replace current connection settings?\")\n                            .setPositiveButton(\"Import\") { _, _ -> launchImport() }\n                            .setNegativeButton(android.R.string.cancel, null).show()\n                    },\n                    onExport = {\n                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)\n                            .setMessage(\"The exported file contains private keys. Keep it secure.\")\n                            .setPositiveButton(\"Export\") { _, _ -> launchExport() }\n                            .setNegativeButton(android.R.string.cancel, null).show()\n                    },", "                    onImport = {\n                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)\n                            .setMessage(R.string.wg_replace_settings)\n                            .setPositiveButton(R.string.backup_import) { _, _ -> launchImport() }\n                            .setNegativeButton(android.R.string.cancel, null).show()\n                    },\n                    onExport = {\n                        com.google.android.material.dialog.MaterialAlertDialogBuilder(this@WireGuardSettingsActivity)\n                            .setMessage(R.string.wg_private_export_warning)\n                            .setPositiveButton(R.string.action_export) { _, _ -> launchExport() }\n                            .setNegativeButton(android.R.string.cancel, null).show()\n                    },"),
+            ("            importConf.launch(arrayOf(\"*/*\"))\n        } catch (e: Exception) {\n            wireGuardFileState.consume(request)\n            fileError(\"import\", e)\n        }\n    }\n", "            importConf.launch(arrayOf(\"*/*\"))\n        } catch (e: Exception) {\n            wireGuardFileState.consume(request)\n            fileError(R.string.wg_import_failed, e)\n        }\n    }\n"),
+            ("            }\n        } catch (e: Exception) {\n            fileError(\"export\", e)\n        }\n    }\n\n    private fun fileError(operation: String, e: Exception) {\n        android.widget.Toast.makeText(this, \"WireGuard \" + operation + \" failed: \" + e.message, android.widget.Toast.LENGTH_LONG).show()\n    }\n\n    private fun showPendingImport() {\n        if (!canEditDraft() || importDialog?.isShowing == true || supportFragmentManager.isStateSaved) return", "            }\n        } catch (e: Exception) {\n            fileError(R.string.wg_export_failed, e)\n        }\n    }\n\n    private fun fileError(@androidx.annotation.StringRes operation: Int, e: Exception) {\n        // Parser and document-provider exceptions can contain configuration data.\n        val detail = when (e) {\n            is java.io.IOException, is SecurityException ->\n                if (operation == R.string.wg_import_failed) R.string.file_read_failed else R.string.file_write_failed\n            else -> when (e.message) {\n                \"At least one peer is required\" -> R.string.wg_peer_required\n                \"Conflicting WireGuard Reserved values\" -> R.string.wg_reserved_conflict\n                \"Required WireGuard fields are missing\" -> R.string.wg_required_fields_missing\n                else -> R.string.wg_invalid_config\n            }\n        }\n        android.widget.Toast.makeText(this, getString(operation, getString(detail)), android.widget.Toast.LENGTH_LONG).show()\n    }\n\n    private fun warningMessage(warning: String): String = when {\n        warning == \"DNS from file was not applied; global DNS is unchanged.\" -> getString(R.string.wg_dns_ignored)\n        warning == \"Reserved ignored: it is not an AmneziaWG parameter.\" -> getString(R.string.wg_reserved_ignored)\n        else -> {\n            val option = warning.removePrefix(\"Ignored unsupported option: \")\n            if (option != warning && option.matches(Regex(\"[a-z0-9_-]{1,48}\"))) {\n                getString(R.string.wg_option_ignored, option)\n            } else getString(R.string.wg_unknown_option_ignored)\n        }\n    }\n\n    private fun showPendingImport() {\n        if (!canEditDraft() || importDialog?.isShowing == true || supportFragmentManager.isStateSaved) return"),
+            ("        val protocol = if (bean.isAmnezia) \"AmneziaWG\" else \"WireGuard\"\n        importDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)\n            .setTitle(\"Detected protocol: \" + protocol)\n            .setMessage((listOf(\"Replace current connection settings?\") + request.warnings).joinToString(\"\\n\\n\"))\n            .setPositiveButton(\"Import\") { _, _ ->\n                if (canEditDraft() && wireGuardFileState.consume(request)) {\n                    try {", "        val protocol = if (bean.isAmnezia) \"AmneziaWG\" else \"WireGuard\"\n        importDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)\n            .setTitle(getString(R.string.wg_detected_protocol, protocol))\n            .setMessage((listOf(getString(R.string.wg_replace_settings)) + request.warnings.map(::warningMessage)).joinToString(\"\\n\\n\"))\n            .setPositiveButton(R.string.backup_import) { _, _ ->\n                if (canEditDraft() && wireGuardFileState.consume(request)) {\n                    try {"),
+            ("                        DataStore.dirty = true\n                    } catch (e: Exception) {\n                        fileError(\"import\", e)\n                    }\n                }", "                        DataStore.dirty = true\n                    } catch (e: Exception) {\n                        fileError(R.string.wg_import_failed, e)\n                    }\n                }"),
+            ("        }\n        try {\n            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: error(\"Cannot read file\")\n            val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(text)\n            val bean = result.bean", "        }\n        try {\n            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: throw java.io.IOException(\"Cannot read file\")\n            val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(text)\n            val bean = result.bean"),
+            ("            showPendingImport()\n        } catch (e: Exception) {\n            wireGuardFileState.consume(request)\n            fileError(\"import\", e)\n        }\n    }\n    private val exportConf = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(\"text/plain\")) { uri ->", "            showPendingImport()\n        } catch (e: Exception) {\n            wireGuardFileState.consume(request)\n            fileError(R.string.wg_import_failed, e)\n        }\n    }\n    private val exportConf = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument(\"text/plain\")) { uri ->"),
+            ("        if (!wireGuardFileState.consume(request) || uri == null || !canEditDraft()) return@registerForActivityResult\n        try {\n            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(request.text) } ?: error(\"Cannot write file\")\n        } catch (e: Exception) {\n            fileError(\"export\", e)\n        }\n    }", "        if (!wireGuardFileState.consume(request) || uri == null || !canEditDraft()) return@registerForActivityResult\n        try {\n            contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(request.text) } ?: throw java.io.IOException(\"Cannot write file\")\n        } catch (e: Exception) {\n            fileError(R.string.wg_export_failed, e)\n        }\n    }"),
+        ),
+        "ui/AssetsActivity.kt": (
+            ("                            Box {\n                                IconButton(onClick = { expanded = true }) {\n                                    Icon(painterResource(R.drawable.ic_baseline_more_vert_24), \"More options\")\n                                }\n                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {", "                            Box {\n                                IconButton(onClick = { expanded = true }) {\n                                    Icon(painterResource(R.drawable.ic_baseline_more_vert_24), getString(R.string.ui_more_options))\n                                }\n                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {"),
+            ("                                    DropdownMenuItem(text = { Text(getString(R.string.srs_install_runet_pack)) },\n                                        onClick = { expanded = false; installMissingRunetSets() })\n                                    DropdownMenuItem(text = { Text(\"Detect missing sources\") },\n                                        onClick = { expanded = false; detectSources() })\n                                    DropdownMenuItem(text = { Text(\"Assign missing sources\") },\n                                        onClick = { expanded = false; chooseBulkSource() })\n                                    DropdownMenuItem(text = { Text(getString(R.string.route_rules_custom)) },", "                                    DropdownMenuItem(text = { Text(getString(R.string.srs_install_runet_pack)) },\n                                        onClick = { expanded = false; installMissingRunetSets() })\n                                    DropdownMenuItem(text = { Text(getString(R.string.srs_detect_sources)) },\n                                        onClick = { expanded = false; detectSources() })\n                                    DropdownMenuItem(text = { Text(getString(R.string.srs_assign_sources)) },\n                                        onClick = { expanded = false; chooseBulkSource() })\n                                    DropdownMenuItem(text = { Text(getString(R.string.route_rules_custom)) },"),
+            ("            if (isFinishing || isDestroyed || operations.busy) return@launch\n            MaterialAlertDialogBuilder(this@AssetsActivity)\n                .setTitle(\"Delete SRS database?\")\n                .setMessage(\"Delete ${file.name}? Rules referencing it may stop working.\")\n                .setPositiveButton(android.R.string.ok) { _, _ ->\n                    runSourceOperation {", "            if (isFinishing || isDestroyed || operations.busy) return@launch\n            MaterialAlertDialogBuilder(this@AssetsActivity)\n                .setTitle(getString(R.string.srs_delete_title))\n                .setMessage(getString(R.string.srs_delete_message, file.name))\n                .setPositiveButton(android.R.string.ok) { _, _ ->\n                    runSourceOperation {"),
+            ("                            BackupAssets.delete(file.name)\n                        }\n                        \"SRS deleted. Reconnect an active VPN/ROOT session to apply changes.\"\n                    }\n                }", "                            BackupAssets.delete(file.name)\n                        }\n                        getString(R.string.srs_deleted)\n                    }\n                }"),
+            ("        if (uri != null) {\n            if (operations.busy || isFinishing || isDestroyed) {\n                if (!isFinishing && !isDestroyed) snackbar(\"Another SRS operation is running. Try importing again.\").show()\n                return@registerForActivityResult\n            }", "        if (uri != null) {\n            if (operations.busy || isFinishing || isDestroyed) {\n                if (!isFinishing && !isDestroyed) snackbar(getString(R.string.srs_busy_import)).show()\n                return@registerForActivityResult\n            }"),
+            ("                    }\n                } finally { temp.delete() }\n                \"SRS import completed. Reconnect an active VPN/ROOT session if changed.\"\n            }\n        }", "                    }\n                } finally { temp.delete() }\n                getString(R.string.srs_imported)\n            }\n        }"),
+            ("                    runSourceOperation {\n                        val changed = SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)\n                        if (changed) \"Installed: ${item.name}\" + reconnectHint(1)\n                        else \"SRS unchanged: ${item.name}\"\n                    }\n                }", "                    runSourceOperation {\n                        val changed = SrsDownloads.installCatalog(item.name, item.downloadUrl, item.provider)\n                        if (changed) getString(R.string.srs_installed, item.name) + reconnectHint(1)\n                        else getString(R.string.srs_named_unchanged, item.name)\n                    }\n                }"),
+            ("        )\n        if (sources.all { it.second.isBlank() }) {\n            alert(\"Enter at least one GeoIP or GeoSite SRS URL first.\").tryToShow()\n            return\n        }", "        )\n        if (sources.all { it.second.isBlank() }) {\n            alert(getString(R.string.srs_enter_url)).tryToShow()\n            return\n        }"),
+            ("                }\n                adapter.reloadAssets()\n                snackbar(\"Updated: $updated, unchanged: $unchanged\" + reconnectHint(updated)).show()\n            } catch (e: Exception) {\n                if (e is CancellationException) throw e", "                }\n                adapter.reloadAssets()\n                snackbar(getString(R.string.srs_update_summary, updated, unchanged) + reconnectHint(updated)).show()\n            } catch (e: Exception) {\n                if (e is CancellationException) throw e"),
+            ("                val choices = mutableListOf<Pair<String, String?>>()\n                SrsSourcePolicy.candidates(file.name).forEach { choices.add(SrsSourcePolicy.label(it) to it) }\n                if (!SrsSourcePolicy.protectedLocal(file.name)) choices.add(\"Custom URL\" to null)\n                choices.add(\"Local — no updates\" to null)\n                MaterialAlertDialogBuilder(this@AssetsActivity)\n                    .setTitle(\"Assign source: ${file.name}\")\n                    .setItems(choices.map { it.first }.toTypedArray()) { _, index ->\n                        val choice = choices[index]\n                        if (choice.first == \"Custom URL\") {\n                            val input = EditText(this@AssetsActivity).apply {\n                                setSingleLine()", "                val choices = mutableListOf<Pair<String, String?>>()\n                SrsSourcePolicy.candidates(file.name).forEach { choices.add(SrsSourcePolicy.label(it) to it) }\n                val customIndex = if (SrsSourcePolicy.protectedLocal(file.name)) -1 else choices.size\n                if (customIndex >= 0) choices.add(getString(R.string.srs_custom_url) to null)\n                choices.add(getString(R.string.srs_local_no_updates) to null)\n                MaterialAlertDialogBuilder(this@AssetsActivity)\n                    .setTitle(getString(R.string.srs_assign_named, file.name))\n                    .setItems(choices.map { it.first }.toTypedArray()) { _, index ->\n                        val choice = choices[index]\n                        if (index == customIndex) {\n                            val input = EditText(this@AssetsActivity).apply {\n                                setSingleLine()"),
+            ("                            }\n                            MaterialAlertDialogBuilder(this@AssetsActivity)\n                                .setTitle(\"Custom HTTPS URL\").setView(input)\n                                .setPositiveButton(android.R.string.ok) { _, _ ->\n                                    confirmSource(target, input.text.toString().trim())", "                            }\n                            MaterialAlertDialogBuilder(this@AssetsActivity)\n                                .setTitle(getString(R.string.srs_custom_https)).setView(input)\n                                .setPositiveButton(android.R.string.ok) { _, _ ->\n                                    confirmSource(target, input.text.toString().trim())"),
+            ("        catch (e: Exception) { alert(e.readableMessage).tryToShow(); return }\n        MaterialAlertDialogBuilder(this)\n            .setTitle(\"Save update source?\")\n            .setMessage(target.admission.ticket.name + \"\\n\\n\" +\n                (valid ?: \"Local — no updates\") +\n                \"\\n\\nThe installed SRS stays unchanged. Future updates use the selected source.\")\n            .setPositiveButton(android.R.string.ok) { _, _ ->\n                runSourceOperation {\n                    BackupAssets.assignSource(target, valid)\n                    if (valid == null) \"Local source saved. Automatic updates disabled.\"\n                    else \"Source saved. Use Update to download new contents.\"\n                }\n            }.setNegativeButton(android.R.string.cancel, null).show()", "        catch (e: Exception) { alert(e.readableMessage).tryToShow(); return }\n        MaterialAlertDialogBuilder(this)\n            .setTitle(getString(R.string.srs_save_source))\n            .setMessage(getString(R.string.srs_source_confirm, target.admission.ticket.name, valid ?: getString(R.string.srs_local_no_updates)))\n            .setPositiveButton(android.R.string.ok) { _, _ ->\n                runSourceOperation {\n                    BackupAssets.assignSource(target, valid)\n                    if (valid == null) getString(R.string.srs_local_source_saved)\n                    else getString(R.string.srs_source_saved)\n                }\n            }.setNegativeButton(android.R.string.cancel, null).show()"),
+            ("    private fun chooseBulkSource() {\n        if (operations.busy) return\n        MaterialAlertDialogBuilder(this).setTitle(\"Assign missing sources\")\n            .setItems(arrayOf(\"SagerNet\", \"RunetFreedom\")) { _, index ->\n                val provider = if (index == 0) 0 else 5", "    private fun chooseBulkSource() {\n        if (operations.busy) return\n        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.srs_assign_sources))\n            .setItems(arrayOf(\"SagerNet\", \"RunetFreedom\")) { _, index ->\n                val provider = if (index == 0) 0 else 5"),
+            ("                        }\n                        if (operations.busy || isFinishing || isDestroyed) return@launch\n                        if (targets.isEmpty()) { snackbar(\"No eligible SRS without a source\").show(); return@launch }\n                        val selected = BooleanArray(targets.size)\n                        MaterialAlertDialogBuilder(this@AssetsActivity)\n                            .setTitle(\"Select SRS for \" + if (provider == 0) \"SagerNet\" else \"RunetFreedom\")\n                            .setMultiChoiceItems(targets.map { it.admission.ticket.name }.toTypedArray(), selected) { _, i, checked -> selected[i] = checked }\n                            .setPositiveButton(\"Assign\") { _, _ ->\n                                val chosen = targets.filterIndexed { i, _ -> selected[i] }\n                                if (chosen.isEmpty()) return@setPositiveButton", "                        }\n                        if (operations.busy || isFinishing || isDestroyed) return@launch\n                        if (targets.isEmpty()) { snackbar(getString(R.string.srs_no_candidates)).show(); return@launch }\n                        val selected = BooleanArray(targets.size)\n                        MaterialAlertDialogBuilder(this@AssetsActivity)\n                            .setTitle(getString(R.string.srs_select_for_provider, if (provider == 0) \"SagerNet\" else \"RunetFreedom\"))\n                            .setMultiChoiceItems(targets.map { it.admission.ticket.name }.toTypedArray(), selected) { _, i, checked -> selected[i] = checked }\n                            .setPositiveButton(getString(R.string.srs_assign)) { _, _ ->\n                                val chosen = targets.filterIndexed { i, _ -> selected[i] }\n                                if (chosen.isEmpty()) return@setPositiveButton"),
+            ("                                        }\n                                    }\n                                    \"Assigned: $assigned, failed: $failed. Files unchanged; use Update All.\"\n                                }\n                            }.setNegativeButton(android.R.string.cancel, null).show()", "                                        }\n                                    }\n                                    getString(R.string.srs_assigned_result, assigned, failed)\n                                }\n                            }.setNegativeButton(android.R.string.cancel, null).show()"),
+            ("    private fun detectSources() {\n        if (operations.busy) return\n        MaterialAlertDialogBuilder(this).setTitle(\"Detect missing sources\")\n            .setMessage(\"Download provider candidates for comparison. Only a unique matching SHA-256 assigns a source. Installed databases will not be replaced.\")\n            .setPositiveButton(\"Detect\") { _, _ ->\n                runSourceOperation {\n                    val targets = missingSourceTargets()", "    private fun detectSources() {\n        if (operations.busy) return\n        MaterialAlertDialogBuilder(this).setTitle(getString(R.string.srs_detect_sources))\n            .setMessage(getString(R.string.srs_detect_sources_note))\n            .setPositiveButton(getString(R.string.srs_detect)) { _, _ ->\n                runSourceOperation {\n                    val targets = missingSourceTargets()"),
+            ("                        }\n                    }\n                    \"Matched: $assigned, unresolved: $unresolved, failed: $failed. Installed files unchanged.\"\n                }\n            }.setNegativeButton(android.R.string.cancel, null).show()", "                        }\n                    }\n                    getString(R.string.srs_detect_result, assigned, unresolved, failed)\n                }\n            }.setNegativeButton(android.R.string.cancel, null).show()"),
+            ("                    }\n                }\n                val result = \"Updated: $updated, unchanged: $unchanged, skipped (unknown source): $skipped, failed: ${errors.size}\" + reconnectHint(updated)\n                MaterialAlertDialogBuilder(this@AssetsActivity)\n                    .setTitle(\"Update all installed SRS\")\n                    .setMessage(result + if (errors.isEmpty()) \"\" else \"\\n\\n\" + errors.take(8).joinToString(\"\\n\"))\n                    .setPositiveButton(android.R.string.ok, null).show()", "                    }\n                }\n                val result = getString(R.string.srs_update_report, updated, unchanged, skipped, errors.size) + reconnectHint(updated)\n                MaterialAlertDialogBuilder(this@AssetsActivity)\n                    .setTitle(getString(R.string.srs_update_all))\n                    .setMessage(result + if (errors.isEmpty()) \"\" else \"\\n\\n\" + errors.take(8).joinToString(\"\\n\"))\n                    .setPositiveButton(android.R.string.ok, null).show()"),
+            ("    }\n    private fun reconnectHint(updated: Int): String =\n        if (updated > 0) \"\\nReconnect an active VPN/ROOT session to apply all SRS changes.\" else \"\"\n\n    private fun beginGlobalOperation(): AssetOperationAdmission.Ticket? {", "    }\n    private fun reconnectHint(updated: Int): String =\n        if (updated > 0) \"\\n\" + getString(R.string.srs_reconnect_hint) else \"\"\n\n    private fun beginGlobalOperation(): AssetOperationAdmission.Ticket? {"),
+            ("                SrsMetadata.tile(it.description) + \" | \" +\n                    getString(R.string.route_asset_modified, DateFormat.getDateFormat(app).format(Date(it.modified)))\n            } ?: \"SRS metadata unavailable\"\n            com.niefigger.hub.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,\n                file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, info?.bytes ?: 0L),", "                SrsMetadata.tile(it.description) + \" | \" +\n                    getString(R.string.route_asset_modified, DateFormat.getDateFormat(app).format(Date(it.modified)))\n            } ?: getString(R.string.srs_metadata_unavailable)\n            com.niefigger.hub.ui.compose.installAssetTile(binding.root as androidx.compose.ui.platform.ComposeView,\n                file.name, version, android.text.format.Formatter.formatFileSize(this@AssetsActivity, info?.bytes ?: 0L),"),
+            ("                        val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }\n                        adapter.reloadAssets()\n                        if (changed) snackbar(\"SRS updated.\" + reconnectHint(1)).show()\n                        else snackbar(\"SRS unchanged\").show()\n                    } catch (e: Exception) {\n                        if (e is CancellationException) throw e", "                        val changed = withContext(Dispatchers.IO) { downloadRuleSet(file) }\n                        adapter.reloadAssets()\n                        if (changed) snackbar(getString(R.string.srs_updated) + reconnectHint(1)).show()\n                        else snackbar(getString(R.string.srs_unchanged)).show()\n                    } catch (e: Exception) {\n                        if (e is CancellationException) throw e"),
+        ),
+        "ui/RouteFragment.kt": (
+            ("package com.niefigger.hub.ui\n\nimport android.content.Intent\nimport android.os.Build", "package com.niefigger.hub.ui\n\nimport android.content.Context\nimport android.content.Intent\nimport android.os.Build"),
+            ("import com.google.android.material.button.MaterialButton\nimport com.google.android.material.card.MaterialCardView\nimport androidx.appcompat.widget.Toolbar\nimport androidx.core.view.ViewCompat", "import com.google.android.material.button.MaterialButton\nimport com.google.android.material.card.MaterialCardView\nimport androidx.annotation.StringRes\nimport androidx.appcompat.widget.Toolbar\nimport androidx.core.view.ViewCompat"),
+            ("import com.niefigger.hub.databinding.LayoutEmptyRouteBinding\nimport com.niefigger.hub.databinding.LayoutRouteItemBinding\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher", "import com.niefigger.hub.databinding.LayoutEmptyRouteBinding\nimport com.niefigger.hub.databinding.LayoutRouteItemBinding\nimport com.niefigger.hub.fmt.RouteDnsChoice\nimport com.niefigger.hub.ui.dns.dnsTargetLabel\nimport com.niefigger.hub.util.coroutines.onMainDispatcher\nimport com.niefigger.hub.util.coroutines.runOnDefaultDispatcher"),
+            ("        ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)\n        toolbar.setTitle(R.string.menu_route)\n        toolbar.subtitle = \"Default\"\n        toolbar.inflateMenu(R.menu.add_route_menu)\n        toolbar.setOnMenuItemClickListener(this)", "        ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)\n        toolbar.setTitle(R.string.menu_route)\n        toolbar.subtitle = getString(R.string.routing_logic_default)\n        toolbar.inflateMenu(R.menu.add_route_menu)\n        toolbar.setOnMenuItemClickListener(this)"),
+            ("            } catch (e: Exception) {\n                MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(e.message ?: \"Operation failed\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }", "            } catch (e: Exception) {\n                MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(e.message ?: getString(R.string.ui_operation_failed))\n                    .setPositiveButton(android.R.string.ok, null).show()\n            }"),
+            ("    private fun profileNameDialog(id: String? = null, duplicate: Boolean = false) {\n        val input = EditText(requireContext()).apply {\n            hint = \"Profile name\"\n            setSingleLine()\n            val original = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()", "    private fun profileNameDialog(id: String? = null, duplicate: Boolean = false) {\n        val input = EditText(requireContext()).apply {\n            hint = getString(R.string.route_profile_name)\n            setSingleLine()\n            val original = RouteProfiles.all().firstOrNull { it.id == id }?.name.orEmpty()"),
+            ("        }\n        MaterialAlertDialogBuilder(requireContext())\n            .setTitle(if (duplicate) \"Duplicate routing profile\" else if (id == null) \"New routing profile\" else \"Rename profile\")\n            .setView(input)\n            .setPositiveButton(android.R.string.ok) { _, _ ->", "        }\n        MaterialAlertDialogBuilder(requireContext())\n            .setTitle(if (duplicate) getString(R.string.routing_profile_duplicate) else if (id == null) getString(R.string.routing_profile_new) else getString(R.string.routing_profile_rename))\n            .setView(input)\n            .setPositiveButton(android.R.string.ok) { _, _ ->"),
+            ("        routeBackCallback.isEnabled = false\n        toolbar.subtitle = null\n        toolbar.title = \"Routing profiles\"\n        syncComposeBar()\n        ruleListView.visibility = View.GONE", "        routeBackCallback.isEnabled = false\n        toolbar.subtitle = null\n        toolbar.title = getString(R.string.routing_profiles_title)\n        syncComposeBar()\n        ruleListView.visibility = View.GONE"),
+            ("                val profile = RouteProfiles.all().firstOrNull { it.id == id }\n                if (profile != null) MaterialAlertDialogBuilder(requireContext())\n                    .setTitle(\"Delete ${profile.name}?\")\n                    .setMessage(\"This routing profile and its rules will be deleted.\")\n                    .setPositiveButton(android.R.string.ok) { _, _ ->\n                        profileAction { RouteProfiles.delete(id) }", "                val profile = RouteProfiles.all().firstOrNull { it.id == id }\n                if (profile != null) MaterialAlertDialogBuilder(requireContext())\n                    .setTitle(getString(R.string.routing_delete_named, profile.name))\n                    .setMessage(getString(R.string.routing_delete_profile_message))\n                    .setPositiveButton(android.R.string.ok) { _, _ ->\n                        profileAction { RouteProfiles.delete(id) }"),
+            ("                } catch (e: Exception) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(e.message ?: \"Unable to read routing profile\")\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true", "                } catch (e: Exception) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(e.message ?: getString(R.string.routing_profile_read_failed))\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true"),
+            ("                if (expectedProfile == null) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(\"Routing profile changed. Reopen rules.\")\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true", "                if (expectedProfile == null) {\n                    MaterialAlertDialogBuilder(activity)\n                        .setMessage(getString(R.string.routing_profile_reopen_rules))\n                        .setPositiveButton(android.R.string.ok, null).show()\n                    return true"),
+            ("                                onMainDispatcher {\n                                    if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                        .setMessage(e.message ?: \"Unable to reset routing rules\")\n                                        .setPositiveButton(android.R.string.ok, null).show()\n                                }", "                                onMainDispatcher {\n                                    if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                                        .setMessage(e.message ?: getString(R.string.routing_reset_failed))\n                                        .setPositiveButton(android.R.string.ok, null).show()\n                                }"),
+            ("            } catch (e: Exception) {\n                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(e.message ?: \"Unable to delete rule\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n                0", "            } catch (e: Exception) {\n                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(e.message ?: getString(R.string.routing_delete_failed))\n                    .setPositiveButton(android.R.string.ok, null).show()\n                0"),
+            ("                    onMainDispatcher {\n                        if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                            .setMessage(e.message ?: \"Unable to edit routing rules\")\n                            .setPositiveButton(android.R.string.ok, null).show()\n                    }", "                    onMainDispatcher {\n                        if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())\n                            .setMessage(e.message ?: getString(R.string.routing_edit_failed))\n                            .setPositiveButton(android.R.string.ok, null).show()\n                    }"),
+            ("                        if (result.isSuccess) NieFiggerHub.notifyRoutingChanged()\n                        else MaterialAlertDialogBuilder(requireContext())\n                            .setMessage(result.exceptionOrNull()?.message ?: \"Unable to reorder rules\")\n                            .setPositiveButton(android.R.string.ok, null).show()\n                    }", "                        if (result.isSuccess) NieFiggerHub.notifyRoutingChanged()\n                        else MaterialAlertDialogBuilder(requireContext())\n                            .setMessage(result.exceptionOrNull()?.message ?: getString(R.string.routing_reorder_failed))\n                            .setPositiveButton(android.R.string.ok, null).show()\n                    }"),
+            ("            if (owners.any { it != owner }) {\n                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(\"Routing profile changed. Cannot undo deletion.\")\n                    .setPositiveButton(android.R.string.ok, null).show()\n                return", "            if (owners.any { it != owner }) {\n                if (isAdded) MaterialAlertDialogBuilder(requireContext())\n                    .setMessage(getString(R.string.routing_profile_cannot_undo))\n                    .setPositiveButton(android.R.string.ok, null).show()\n                return"),
+            ("                host.setContent {\n                    com.niefigger.hub.ui.compose.HubTheme {\n                        com.niefigger.hub.ui.compose.RuleTile(ruleEntity.displayName(), ruleEntity.mkSummary().toString(),\n                            ruleEntity.displayOutbound().toString(), ruleEntity.enabled,\n                            toggle = { checked ->\n                                editBound(boundProfile) {", "                host.setContent {\n                    com.niefigger.hub.ui.compose.HubTheme {\n                        val context = androidx.compose.ui.platform.LocalContext.current\n                        com.niefigger.hub.ui.compose.RuleTile(ruleEntity.displayName(context), context.routeRuleSummary(ruleEntity),\n                            ruleEntity.displayOutbound(context), ruleEntity.enabled,\n                            toggle = { checked ->\n                                editBound(boundProfile) {"),
+            ("    }\n}\n", "    }\n}\n\nprivate fun Context.routeRuleSummary(rule: RuleEntity): String = with(rule) {\n    val summary = buildString {\n        fun field(@StringRes label: Int, value: String) {\n            if (value.isNotBlank()) appendLine(getString(R.string.routing_summary_field, getString(label), value))\n        }\n\n        val target = runCatching { RouteDnsChoice.validatedTarget(config) }\n        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty()) {\n            val label = target.getOrNull()?.let { dnsTargetLabel(it) } ?: getString(R.string.routing_dns_target_invalid)\n            appendLine(getString(R.string.routing_summary_dns, label))\n        }\n        if (runCatching { RouteDnsChoice.clean(config) }.getOrDefault(config).isNotBlank()) {\n            appendLine(getString(R.string.editor_custom_configuration))\n        }\n        if (domains.isNotBlank()) appendLine(domains)\n        if (ip.isNotBlank()) appendLine(ip)\n        field(R.string.editor_source_ip_addresses, source)\n        field(R.string.editor_source_ports, sourcePort)\n        field(R.string.editor_destination_ports, port)\n        field(R.string.editor_transport_protocol, network)\n        field(R.string.editor_protocol, protocol)\n        if (packages.isNotEmpty()) appendLine(resources.getQuantityString(R.plurals.apps_message, packages.size, packages.size))\n    }.trim()\n    val lines = summary.lineSequence().take(4).toList()\n    if (lines.size > 3) lines.take(3).joinToString(\"\\n\", postfix = \"\\n...\") else summary\n}\n"),
+        ),
+    }
+    original = expected
+    for old, new in changes.get(relative, ()):
+        if expected.count(old) != 1:
+            diagnose_reviewed_anchor(original, relative)
+            raise SystemExit("Historical additional UI anchor mismatch: " + relative)
+        expected = expected.replace(old, new, 1)
+    return expected
+
+
 def verify_receiver_boundary(sources):
     """Preserve event dispatch, idle state, and receiver registration and release."""
     path = SOURCE + "bg/BaseService.kt"
@@ -535,7 +889,8 @@ def verify_receiver_boundary(sources):
     expected += dedent(release.group(0), 8).replace("fun releaseServiceReceiver()", "internal fun BaseService.Interface.unregisterServiceEvents()", 1) + "\n"
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceEvents.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceEvents.kt")
-    if events != apply_utils_caller(expected, SOURCE + "bg/ServiceEvents.kt"):
+    expected = apply_utils_caller(expected, SOURCE + "bg/ServiceEvents.kt")
+    if events != apply_reviewed_localized_messages(expected, "bg/ServiceEvents.kt"):
         raise SystemExit("Extracted service event protocol changed")
     if "        val receiver = broadcastReceiver { ctx, intent ->\n            dispatchServiceEvent(service, ctx, intent)\n        }\n" not in service:
         raise SystemExit("Service receiver forwarding changed")
@@ -686,7 +1041,8 @@ def verify_session_lifecycle_boundary(sources):
     expected = apply_coroutine_lifecycle_imports(expected, "bg/ServiceSessionLifecycle.kt")
     expected = apply_logging_wildcard_d2(expected, "bg/ServiceSessionLifecycle.kt")
     lifecycle = SOURCE + "bg/ServiceSessionLifecycle.kt"
-    if sources.get(lifecycle, "") != apply_utils_caller(expected, lifecycle):
+    expected = apply_utils_caller(expected, lifecycle)
+    if sources.get(lifecycle, "") != apply_reviewed_localized_messages(expected, "bg/ServiceSessionLifecycle.kt"):
         raise SystemExit("Session lifecycle differs from reviewed extraction")
     for forwarding in ("        fun stopRunner(restart: Boolean = false, msg: String? = null) = stopServiceSession(restart, msg)\n", "        fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = startServiceSession(intent)\n"):
         if forwarding not in service:
@@ -1195,7 +1551,8 @@ def verify_root_boot_lifecycle_checkpoint(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(path, "") != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path, "") != expected:
             raise SystemExit("ROOT boot lifecycle dependency changed beyond checkpoint: " + relative)
     print("Root boot lifecycle checkpoint verified: receiver, service adoption callers and revision/policy dependencies")
 
@@ -1476,7 +1833,8 @@ def verify_recovery_architecture_checkpoint(sources):
         expected = apply_logging_service_c2(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        if sources.get(layout_path(path), "") != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(layout_path(path), "") != expected:
             raise SystemExit("Recovery architecture checkpoint changed without reviewed extraction: " + relative)
     for path in (
         "app/src/main/assets/root/tether-crash-watchdog.sh",
@@ -1606,10 +1964,12 @@ def verify_recovery_regression_registration():
     print("Recovery regression registration verified: four combined policy test classes")
 
 
-def verify_config_builder_entry(sources):
+def verify_config_builder_entry(sources, historical=None):
     """Freeze the entry generator until a reviewed scoped extraction replaces this guard."""
     path = SOURCE + "fmt/ConfigBuilder.kt"
     expected = git("show", "2612d068d15231db42d8996ceeb087f5293ac78b:" + path)
+    if historical is not None and not source_matches(historical, expected, path + " (pre-extraction namespace baseline)"):
+        raise SystemExit("ConfigBuilder historical input differs from extraction checkpoint")
     # 12.7c1: move only the original selector name allocation into its existing policy.
     begin = expected.index("    fun selectorName(")
     end = expected.index("    fun ProxyEntity.resolveChain(", begin)
@@ -1959,6 +2319,29 @@ def verify_config_finalization_regression_registration():
     print("Managed config finalization regression registration verified")
 
 
+def reconstruct_backup_preference_merge(expected, sources):
+    # 12.8f2: move only preference preparation, keeping all snapshots and writes in place.
+    start = "            val newSettings = if (changePreferences) {\n"
+    stop = "\n\n            fun replaceDatabase("
+    suffix = "\n            } else emptyList()"
+    begin = expected.index(start)
+    end = expected.index(stop, begin)
+    original = expected[begin:end]
+    if not original.endswith(suffix):
+        raise SystemExit("Backup preference preparation boundary changed")
+    moved = original[len(start):-len(suffix)]
+    moved = moved.replace("HubDatabase.proxyDao.getAll()", "readProfiles()", 1)
+    moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
+    moved = moved.replace("rows.values.toList()", "return rows.values.toList()", 1)
+    moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
+    preference_merge = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.database.preference.KeyValuePair\n\n/** Prepare replacement preference rows before any destructive restore writes. */\ninternal object BackupPreferenceMerge {\n    fun prepare(\n        plan: BackupImportPlan,\n        oldSettings: List<KeyValuePair>,\n        replaceProfiles: Boolean,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ): List<KeyValuePair> {\n" + moved + "\n    }\n}\n"
+    if sources.get(SOURCE + "database/BackupPreferenceMerge.kt") != preference_merge:
+        raise SystemExit("Backup preference merge differs from reviewed extraction")
+    expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
+    expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
+    return expected
+
+
 def verify_subscription_storage_entry(sources):
     """Freeze the inventory until each subscription/storage extraction is reviewed."""
     ref = "0e0afe281743dca8c74ee35e2450123c1c3f8f29"
@@ -2279,25 +2662,7 @@ def verify_subscription_storage_entry(sources):
                 raise SystemExit("Group persistence differs from reviewed extraction")
             expected = expected.replace("import com.niefigger.hub.ktx.applyDefaultValues\n", "", 1)
         elif relative == "database/BackupRestore.kt":
-            # 12.8f2: move only preference preparation, keeping all snapshots and writes in place.
-            start = "            val newSettings = if (changePreferences) {\n"
-            stop = "\n\n            fun replaceDatabase("
-            suffix = "\n            } else emptyList()"
-            begin = expected.index(start)
-            end = expected.index(stop, begin)
-            original = expected[begin:end]
-            if not original.endswith(suffix):
-                raise SystemExit("Backup preference preparation boundary changed")
-            moved = original[len(start):-len(suffix)]
-            moved = moved.replace("HubDatabase.proxyDao.getAll()", "readProfiles()", 1)
-            moved = moved.replace("HubDatabase.groupDao.allGroups()", "readGroups()", 1)
-            moved = moved.replace("rows.values.toList()", "return rows.values.toList()", 1)
-            moved = "\n".join(line[8:] if line.startswith("        ") else line for line in moved.split("\n"))
-            preference_merge = "package com.niefigger.hub.database\n\nimport com.niefigger.hub.Key\nimport com.niefigger.hub.database.preference.KeyValuePair\n\n/** Prepare replacement preference rows before any destructive restore writes. */\ninternal object BackupPreferenceMerge {\n    fun prepare(\n        plan: BackupImportPlan,\n        oldSettings: List<KeyValuePair>,\n        replaceProfiles: Boolean,\n        readProfiles: () -> List<ProxyEntity>,\n        readGroups: () -> List<ProxyGroup>,\n    ): List<KeyValuePair> {\n" + moved + "\n    }\n}\n"
-            if sources.get(SOURCE + "database/BackupPreferenceMerge.kt") != preference_merge:
-                raise SystemExit("Backup preference merge differs from reviewed extraction")
-            expected = expected[:begin] + "            val newSettings = if (changePreferences) {\n                BackupPreferenceMerge.prepare(plan, oldSettings, replaceProfiles,\n                    readProfiles = { HubDatabase.proxyDao.getAll() },\n                    readGroups = { HubDatabase.groupDao.allGroups() },\n                )\n            } else emptyList()" + expected[end:]
-            expected = expected.replace("import com.niefigger.hub.Key\n", "", 1)
+            expected = reconstruct_backup_preference_merge(expected, sources)
         expected = reconstruct_order_only_dao(expected, path)
         expected = apply_coroutine_editor_imports(expected, relative)
         expected = apply_logging_service_c2(expected, relative)
@@ -2306,6 +2671,8 @@ def verify_subscription_storage_entry(sources):
         expected = apply_network_wildcard_e2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
+        if relative == "database/ProxyGroup.kt":
+            expected = apply_reviewed_group_locale(expected)
         if sources.get(layout_path(path)) != expected:
             raise SystemExit("Subscription/storage entry changed without reviewed extraction: " + relative)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
@@ -2375,7 +2742,8 @@ def verify_kryo_helper_layout(sources):
     for path in parcel_members:
         expected_member = git("show", checkpoint + ":" + path)
         expected_member = apply_logging_wildcard_d4(expected_member, path.removeprefix(SOURCE))
-        if sources.get(path) != apply_utils_caller(expected_member, path):
+        expected_member = apply_reviewed_localized_messages(apply_utils_caller(expected_member, path), path.removeprefix(SOURCE))
+        if sources.get(path) != expected_member:
             raise SystemExit("Reviewed Parcel member caller changed: " + path)
     token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
@@ -2441,7 +2809,10 @@ def verify_backup_serialization_boundary(sources):
         expected = apply_logging_java_import(expected, current_path)
         expected = apply_network_java_import(expected, current_path)
         expected = apply_format_defaults_caller(expected, current_path.removeprefix(SOURCE))
-        if sources.get(current_path) != apply_utils_caller(expected, current_path):
+        expected = apply_utils_caller(expected, current_path)
+        if current_path == SOURCE + "database/ProxyGroup.kt":
+            expected = apply_reviewed_group_locale(expected)
+        if sources.get(current_path) != expected:
             raise SystemExit("Backup serialization changed without compatibility review: " + current_path)
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     if (ROOT / old_kryos).exists() or "- " + old_kryos in workflow:
@@ -3228,7 +3599,12 @@ def verify_profile_editor_inventory(sources, workflow):
         expected = apply_format_json_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
+        if relative == "ui/compose/CustomConfigProfileScreen.kt":
+            for commit in ("7f6367770c19e2e21416d1a60c1e780cbea8a374", "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+                expected = replay_reviewed_commit(expected, path, commit)
+        else:
+            expected = apply_reviewed_ui_changes(expected, relative)
+        if not source_matches(sources.get(path), expected, path):
             raise SystemExit("Profile editor source changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing profile editor regression trigger: " + path)
@@ -3244,7 +3620,9 @@ def verify_wireguard_compose_bindings(sources, workflow):
         if expected.count(old) != 1:
             raise SystemExit("Missing historical WireGuard Compose binding anchor")
         expected = expected.replace(old, new, 1)
-    if sources.get(path) != expected or "- " + path not in workflow:
+    for commit in ("7f6367770c19e2e21416d1a60c1e780cbea8a374", "1e9f7cb57526c1ed6895f6a4a67edf307438b764"):
+        expected = replay_reviewed_commit(expected, path, commit)
+    if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
         raise SystemExit("WireGuard Compose binding source or trigger differs")
     if sources.get("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardEditorBindings.kt") != "package com.niefigger.hub.ui.profile\n\n/** Screen access to the owning editor's observable preference cache. */\ninternal class WireGuardEditorBindings(\n    private val ownsCache: () -> Boolean,\n    private val canEdit: () -> Boolean,\n    private val readText: (String) -> String,\n    private val readFlag: (String) -> Boolean,\n    private val writeText: (String, String) -> Unit,\n    private val writeFlag: (String, Boolean) -> Unit,\n) {\n    fun read(key: String): String = if (ownsCache()) readText(key) else \"\"\n    fun checked(key: String): Boolean = ownsCache() && readFlag(key)\n\n    fun write(key: String, value: String) {\n        if (ownsCache() && canEdit()) writeText(key, value)\n    }\n\n    fun toggle(key: String, value: Boolean) {\n        if (ownsCache() && canEdit()) writeFlag(key, value)\n    }\n}\n":
         raise SystemExit("WireGuard editor bindings differ from reviewed implementation")
@@ -3701,7 +4079,8 @@ def verify_dashboard_policy_layout():
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
         if old.endswith("/ChainStatisticsPollingPolicyTest.kt"):
             expected = expected.replace("import com.niefigger.hub.ui.ChainStatisticsPollingPolicy.Outcome", "import com.niefigger.hub.ui.dashboard.ChainStatisticsPollingPolicy.Outcome", 1)
-        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
+        if not (ROOT / new).is_file() or not source_matches((ROOT / new).read_text(encoding="utf-8"), expected, new):
             raise SystemExit("Dashboard policy relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Dashboard policy trigger differs: " + new)
@@ -3724,6 +4103,7 @@ def verify_dashboard_policy_layout():
         if previous != expected_previous:
             raise SystemExit("Historical Dashboard policy consumer changed beyond import: " + old)
         expected = previous.replace("import com.niefigger.hub.ui.dashboard." + policy + "\n", "", 1).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
+        expected = apply_reviewed_dashboard_srs_changes(expected, path.removeprefix(SOURCE))
         if (ROOT / old).exists() or (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Dashboard policy consumer changed beyond relocation: " + path)
     print("Dashboard policy layout verified: four policies and four test files; host and trigger registration retained")
@@ -3748,7 +4128,9 @@ def verify_dashboard_presentation_layout():
         if (ROOT / old).exists():
             raise SystemExit("Old Dashboard presentation path still exists: " + old)
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.dashboard\n", 1)
-        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
+        actual = historical_working_source(new, (ROOT / new).read_text(encoding="utf-8")) if (ROOT / new).is_file() else None
+        if not source_matches(actual, expected, new):
             raise SystemExit("Dashboard presentation relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Dashboard presentation trigger differs: " + new)
@@ -3770,6 +4152,7 @@ def verify_assets_file_layout():
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package com.niefigger.hub.ui.assets\n", 1)
         if old.endswith("/OnlineSrsPicker.kt"):
             expected = expected.replace("import com.niefigger.hub.fmt.SrsSourcePolicy\n", "import com.niefigger.hub.fmt.SrsSourcePolicy\nimport com.niefigger.hub.ui.ThemedActivity\n", 1)
+        expected = apply_reviewed_dashboard_srs_changes(expected, new.split("/java/com/niefigger/hub/", 1)[1])
         if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
             raise SystemExit("Assets relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
@@ -3780,7 +4163,8 @@ def verify_assets_file_layout():
     expected = apply_logging_ui_d1(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_wildcard_d4(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_final_d5(expected, "ui/RouteSettingsActivity.kt")
-    if (ROOT / route).read_text(encoding="utf-8") != apply_utils_caller(expected, route) or "- " + route not in workflow:
+    expected = apply_reviewed_dashboard_srs_changes(apply_utils_caller(expected, route), route.removeprefix(SOURCE))
+    if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
 
@@ -3908,6 +4292,16 @@ def verify_remaining_ui_helper_layout():
     print("Remaining UI helper layout verified: two sources and one test file; snapshot and notification unchanged")
 
 
+def reconstruct_backup_ui_layout(expected, sources):
+    expected = reconstruct_backup_export_state(expected, sources)
+    expected = reconstruct_backup_import_state(expected, sources)
+    anchor = "import com.niefigger.hub.ui.compose.HubTopAppBar\n"
+    if expected.count(anchor) != 1:
+        raise SystemExit("Missing Backup Fragment imports anchor")
+    expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.backup.BackupExportState\nimport com.niefigger.hub.ui.backup.BackupImportState\n", 1)
+    return expected
+
+
 def verify_ui_entry_checkpoint(sources):
     """12.10a reviewed entry sources; replace each freeze with exact extraction checks."""
     ref = "031ea4ddfdfc3a7c3de7cb3edb167e8099d8900a"
@@ -4016,12 +4410,7 @@ def verify_ui_entry_checkpoint(sources):
                 raise SystemExit("Missing Service Control Activity imports anchor")
             expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.servicecontrol.ServiceControlPublication\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlFieldEdit\nimport com.niefigger.hub.ui.servicecontrol.ServiceControlSnapshot\n", 1)
         elif relative == "ui/BackupFragment.kt":
-            expected = reconstruct_backup_export_state(expected, sources)
-            expected = reconstruct_backup_import_state(expected, sources)
-            anchor = "import com.niefigger.hub.ui.compose.HubTopAppBar\n"
-            if expected.count(anchor) != 1:
-                raise SystemExit("Missing Backup Fragment imports anchor")
-            expected = expected.replace(anchor, anchor + "import com.niefigger.hub.ui.backup.BackupExportState\nimport com.niefigger.hub.ui.backup.BackupImportState\n", 1)
+            expected = reconstruct_backup_ui_layout(expected, sources)
         elif relative == "ui/RouteFragment.kt":
             expected = reconstruct_route_reset(expected, sources)
             expected = reconstruct_bound_rule_mutations(expected)
@@ -4058,8 +4447,9 @@ def verify_ui_entry_checkpoint(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        expected = apply_reviewed_ui_changes(expected, relative)
+        if not source_matches(sources.get(path), expected, path):
             raise SystemExit("UI entry changed without review: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI entry regression trigger: " + path)
@@ -4325,7 +4715,8 @@ def verify_logging_service_callers_c1(sources):
         path = SOURCE + relative
         expected = apply_logging_service_c1(git("show", checkpoint + ":" + path), relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != apply_utils_caller(expected, path) or "- " + path not in workflow:
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Service c1 logging caller changed beyond reviewed import or trigger: " + path)
     print("Service logging callers c1 verified: eight exact import-only changes")
 
@@ -4424,7 +4815,7 @@ def verify_logging_ui_callers_d1(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("UI d1 logging caller changed beyond reviewed import or trigger: " + path)
     print("UI logging callers d1 verified: seven exact import-only changes")
@@ -4448,7 +4839,7 @@ def verify_logging_wildcard_callers_d2(sources):
     for relative in LOGGING_WILDCARD_D2:
         path = SOURCE + relative
         expected = apply_logging_wildcard_d2(git("show", checkpoint + ":" + path), relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Wildcard d2 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d2 verified: five direct imports with original wildcard and bodies retained")
@@ -4503,8 +4894,9 @@ def verify_logging_wildcard_callers_d4(sources):
         path = SOURCE + relative
         expected = apply_logging_wildcard_d4(git("show", checkpoint + ":" + path), relative)
         expected = apply_format_defaults_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        expected = apply_reviewed_ui_changes(expected, relative)
+        if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
             raise SystemExit("Wildcard d4 logging caller changed beyond reviewed import or trigger: " + path)
     print("Wildcard logging callers d4 verified: seven direct imports with original wildcard and bodies retained")
 
@@ -4539,7 +4931,7 @@ def verify_logging_final_callers_d5(sources):
             expected = relocate_format_profile(expected)
             path = SOURCE + FORMAT_PROFILE_OWNER
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("Final d5 logging caller changed beyond reviewed reference or trigger: " + path)
     stale = []
@@ -4742,8 +5134,8 @@ def verify_network_explicit_d2(sources):
     for path in NETWORK_EXPLICIT_D2:
         expected = apply_network_explicit_d2(git("show", checkpoint + ":" + path), path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-        expected = apply_utils_caller(expected, path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), path.removeprefix(SOURCE))
+        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path) or "- " + path not in workflow:
             raise SystemExit("Network d2 caller or trigger changed beyond reviewed imports: " + path)
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:linkBuilder|toLink|isIpAddress|isIpAddressV6|unwrapIPV6Host|wrapIPV6Host|wrapUri|mkPort|USER_AGENT|NetsKt)\b")
     unexpected = []
@@ -5018,7 +5410,10 @@ def verify_format_defaults_layout(sources):
         expected = apply_format_json_caller(expected, relative)
         expected = apply_utils_caller(expected, path)
         path = layout_path(path)
-        if sources.get(path) != expected or "- " + path not in workflow:
+        expected = apply_reviewed_ui_changes(expected, path.removeprefix(SOURCE))
+        if relative == "database/ProxyGroup.kt":
+            expected = apply_reviewed_group_locale(expected)
+        if not source_matches(sources.get(path), expected, path) or "- " + path not in workflow:
             raise SystemExit("Default-values caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
         raise SystemExit("Missing default-values owner regression trigger")
@@ -5087,6 +5482,7 @@ def verify_format_json_layout(sources):
         expected = apply_format_json_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
         path = layout_path(path)
+        expected = apply_reviewed_ui_changes(expected, path.removeprefix(SOURCE))
         if sources.get(path) != expected or "- " + path not in workflow:
             raise SystemExit("JSON caller or regression trigger changed: " + path)
     if "- " + new not in workflow:
@@ -5152,7 +5548,9 @@ def verify_format_profile_layout(sources):
         expected = apply_format_profile_caller(git("show", checkpoint + ":" + path), relative)
         expected = apply_utils_caller(expected, path)
         path = layout_path(path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected or "- " + path not in workflow:
+        expected = apply_reviewed_ui_changes(expected, path.removeprefix(SOURCE))
+        actual = historical_working_source(path, (ROOT / path).read_text(encoding="utf-8"))
+        if actual != expected or "- " + path not in workflow:
             raise SystemExit("Profile link parser caller or regression trigger changed: " + path)
         allowed.add(path)
     tokens = re.compile(r"\b(?:parseProxies|SubscriptionFoundException|FormatsKt)\b|ktx/Formats\.kt")
@@ -5372,7 +5770,8 @@ def verify_coroutine_caller_layout_b1(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_hub_qualified_followup(expected, relative)
-        if sources.get(path) != apply_utils_caller(expected, path):
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        if sources.get(path) != expected:
             raise SystemExit("Coroutine caller changed beyond reviewed import: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing coroutine caller regression trigger: " + path)
@@ -5407,7 +5806,7 @@ def verify_coroutine_caller_layout_b2(sources):
         expected = apply_logging_service_c1(expected, relative)
         expected = apply_logging_infra_c3(expected, relative)
         expected = apply_logging_wildcard_d2(expected, relative)
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
         if sources.get(layout_path(path)) != expected:
             raise SystemExit("Lifecycle coroutine caller changed beyond imports: " + path)
         if "- " + layout_path(path) not in workflow:
@@ -5453,7 +5852,7 @@ def verify_coroutine_caller_layout_b3(sources):
         if path == LEGACY_UTILS:
             verify_utils_partition(expected, sources, workflow)
             continue
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
         if sources.get(path) != expected:
             raise SystemExit("Editor coroutine caller changed beyond reviewed references: " + path)
         if "- " + path not in workflow:
@@ -5501,8 +5900,9 @@ def verify_coroutine_caller_layout_b4(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_defaults_caller(expected, relative)
         expected = apply_format_profile_caller(expected, relative)
-        expected = apply_utils_caller(expected, path)
-        if sources.get(path) != expected:
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        expected = apply_reviewed_ui_changes(expected, relative)
+        if not source_matches(sources.get(path), expected, path):
             raise SystemExit("UI coroutine caller changed beyond reviewed imports: " + path)
         if "- " + path not in workflow:
             raise SystemExit("Missing UI coroutine regression trigger: " + path)
@@ -5550,9 +5950,16 @@ def verify_coroutine_owner_layout(sources):
             unexpected.append(path + ": unreviewed block candidate")
     if unexpected:
         raise SystemExit("Coroutine reference fence: " + ", ".join(sorted(set(unexpected))))
-    if len(callers) != 47:
-        raise SystemExit("Coroutine caller inventory differs from reviewed 47 files: " + str(len(callers)))
-    print("Coroutine owner layout verified: exact implementation, 47 direct callers, no legacy facade")
+    # 2db5f795 removed the About screen updater and license coroutine calls.
+    about = SOURCE + "ui/AboutFragment.kt"
+    reviewed_before = git("show", "2db5f795054e8cf1f64114d81b53773752e5ecfb^:" + about)
+    reviewed_after = git("show", "2db5f795054e8cf1f64114d81b53773752e5ecfb:" + about)
+    caller_pattern = re.compile(r"\b(?:" + "|".join(names) + r")\b")
+    if not caller_pattern.search(reviewed_before) or caller_pattern.search(reviewed_after) or about in callers:
+        raise SystemExit("Reviewed About coroutine caller retirement differs")
+    if len(callers) != 46:
+        raise SystemExit("Coroutine caller inventory differs from reviewed 46 files: " + str(len(callers)))
+    print("Coroutine owner layout verified: exact implementation, 46 direct callers, no legacy facade")
 
 
 def verify_dialog_extension_layout(sources):
@@ -5578,7 +5985,8 @@ def verify_dialog_extension_layout(sources):
         expected = apply_logging_final_d5(expected, relative)
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_localized_messages(apply_utils_caller(expected, path), relative)
+        expected = apply_reviewed_ui_changes(expected, relative)
         if sources.get(path) != expected:
             raise SystemExit("Dialog extension caller changed beyond imports: " + path)
         allowed.add(path)
@@ -5621,6 +6029,8 @@ def verify_export_document_layout(sources):
     for before, after in ((old, new), (test_old, test_new)):
         expected = git("show", checkpoint + ":" + before).replace(
             "package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.documents\n", 1)
+        if after == new:
+            expected = apply_reviewed_ui_changes(expected, after.removeprefix(SOURCE))
         if (ROOT / before).exists() or (ROOT / after).read_text(encoding="utf-8") != expected:
             raise SystemExit("Export document relocation changed reviewed content: " + after)
     if len(re.findall(r"@Test\b", (ROOT / test_new).read_text(encoding="utf-8"))) != 2:
@@ -5640,6 +6050,10 @@ def verify_export_document_layout(sources):
         expected = apply_network_explicit_d2(expected, relative)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         expected = apply_utils_caller(expected, path)
+        # Native generator consumers are checked through the exact reverse relocation chain.
+        # Localized output is first reversed through its reviewed commits by matches_reviewed_source.
+        if relative not in ("ui/NativeProtonFragment.kt", "ui/NativeWarpFragment.kt"):
+            expected = apply_reviewed_ui_changes(expected, relative)
         if not matches_reviewed_source(path, sources.get(path), expected):
             raise SystemExit("Export document caller differs from its reviewed source: " + path)
         allowed.add(path)
@@ -5675,7 +6089,8 @@ def verify_small_ui_helper_layout(sources):
         if old == "ktx/Browsers.kt":
             expected = expected.replace("import com.niefigger.hub.R\n", "import com.niefigger.hub.R\nimport com.niefigger.hub.ktx.getColorAttr\n", 1)
         destination = layout_path(SOURCE + new)
-        if (ROOT / (SOURCE + old)).exists() or sources.get(destination) != apply_utils_caller(expected, SOURCE + new):
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, SOURCE + new), destination.removeprefix(SOURCE))
+        if (ROOT / (SOURCE + old)).exists() or sources.get(destination) != expected:
             raise SystemExit("Small UI helper changed beyond relocation: " + new)
         allowed = {destination}
         for relative in callers:
@@ -5689,8 +6104,8 @@ def verify_small_ui_helper_layout(sources):
             expected = apply_logging_final_d5(expected, relative)
             expected = apply_network_explicit_d2(expected, relative)
             expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-            expected = apply_utils_caller(expected, path)
-            if sources.get(path) != expected:
+            expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), relative)
+            if not source_matches(sources.get(path), expected, path):
                 raise SystemExit("Small UI helper caller changed beyond import: " + path)
         for path in allowed:
             if "- " + path not in workflow:
@@ -5736,7 +6151,7 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_logging_final_d5(expected, path.removeprefix(SOURCE))
         expected = apply_network_explicit_d2(expected, path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
-        expected = apply_utils_caller(expected, path)
+        expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), path.removeprefix(SOURCE))
         if (ROOT / path).read_text(encoding="utf-8") != expected:
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
@@ -5755,121 +6170,123 @@ def verify_parcelable_extension_layout(sources):
     print("Parcelable extension layout verified: two overloads, three callers and Android compatibility branches unchanged")
 
 
-def main():
+def main(collect=False):
+    runner = ArchitectureCheckRunner(collect)
     baseline = measure(read_sources(BASELINE))
     sources = read_sources()
-    verify_traffic_boundary(sources)
-    verify_core_boundary(sources)
-    verify_runtime_state_boundary(sources)
-    verify_migrated_runtime_consumers(sources)
+    runner.check(verify_traffic_boundary, sources)
+    runner.check(verify_core_boundary, sources)
+    runner.check(verify_runtime_state_boundary, sources)
+    runner.check(verify_migrated_runtime_consumers, sources)
     report_runtime_state_references(sources)
-    verify_profile_editor_boundary(sources)
-    verify_private_binder_contract()
-    verify_service_state_abi(sources)
-    verify_dashboard_query_boundary(sources)
-    verify_selector_boundary(sources)
-    verify_binder_callback_boundary(sources)
-    verify_receiver_boundary(sources)
-    verify_network_observation_boundary(sources)
-    verify_resource_cleanup_boundary(sources)
-    verify_session_lifecycle_boundary(sources)
-    verify_base_service_owner_contract(sources)
-    verify_root_daemon_contract(sources)
-    verify_root_interface_policy(sources)
-    verify_root_selection_inputs(sources)
-    verify_root_config_json(sources)
-    verify_root_config_transforms(sources)
-    verify_root_supervisor_config(sources)
-    verify_root_native_control(sources)
-    verify_root_native_queries(sources)
-    verify_diagnostic_redactor_layout(sources)
-    verify_logging_owner_layout(sources)
+    runner.check(verify_profile_editor_boundary, sources)
+    runner.check(verify_private_binder_contract)
+    runner.check(verify_service_state_abi, sources)
+    runner.check(verify_dashboard_query_boundary, sources)
+    runner.check(verify_selector_boundary, sources)
+    runner.check(verify_binder_callback_boundary, sources)
+    runner.check(verify_receiver_boundary, sources)
+    runner.check(verify_network_observation_boundary, sources)
+    runner.check(verify_resource_cleanup_boundary, sources)
+    runner.check(verify_session_lifecycle_boundary, sources)
+    runner.check(verify_base_service_owner_contract, sources)
+    runner.check(verify_root_daemon_contract, sources)
+    runner.check(verify_root_interface_policy, sources)
+    runner.check(verify_root_selection_inputs, sources)
+    runner.check(verify_root_config_json, sources)
+    runner.check(verify_root_config_transforms, sources)
+    runner.check(verify_root_supervisor_config, sources)
+    runner.check(verify_root_native_control, sources)
+    runner.check(verify_root_native_queries, sources)
+    runner.check(verify_diagnostic_redactor_layout, sources)
+    runner.check(verify_logging_owner_layout, sources)
     report_stream_extension_consumers()
-    verify_preference_delegate_layout(sources)
-    verify_network_helper_layout(sources)
-    verify_network_java_callers(sources)
-    verify_network_explicit_d1(sources)
-    verify_network_explicit_d2(sources)
-    verify_network_wildcard_e1(sources)
-    verify_network_wildcard_e2(sources)
+    runner.check(verify_preference_delegate_layout, sources)
+    runner.check(verify_network_helper_layout, sources)
+    runner.check(verify_network_java_callers, sources)
+    runner.check(verify_network_explicit_d1, sources)
+    runner.check(verify_network_explicit_d2, sources)
+    runner.check(verify_network_wildcard_e1, sources)
+    runner.check(verify_network_wildcard_e2, sources)
     report_network_helper_consumers()
-    verify_format_base64_layout(sources)
-    verify_format_defaults_layout(sources)
-    verify_format_json_layout(sources)
-    verify_format_profile_layout(sources)
-    verify_utils_layout(sources)
-    verify_parent_layout()
+    runner.check(verify_format_base64_layout, sources)
+    runner.check(verify_format_defaults_layout, sources)
+    runner.check(verify_format_json_layout, sources)
+    runner.check(verify_format_profile_layout, sources)
+    runner.check(verify_utils_layout, sources)
+    runner.check(verify_parent_layout)
     report_format_helper_consumers()
-    verify_logging_root_callers_b1(sources)
-    verify_logging_root_callers_b2(sources)
-    verify_logging_root_callers_b3(sources)
-    verify_logging_root_callers_b4(sources)
-    verify_logging_service_callers_c1(sources)
-    verify_logging_service_callers_c2(sources)
-    verify_logging_infra_callers_c3(sources)
-    verify_logging_util_callers_c4(sources)
-    verify_logging_ui_callers_d1(sources)
-    verify_logging_wildcard_callers_d2(sources)
-    verify_logging_wildcard_callers_d3(sources)
-    verify_logging_wildcard_callers_d4(sources)
-    verify_logging_hub_qualified_followup(sources)
-    verify_logging_final_callers_d5(sources)
-    verify_parcelable_extension_layout(sources)
-    verify_small_ui_helper_layout(sources)
-    verify_export_document_layout(sources)
-    verify_dialog_extension_layout(sources)
-    verify_coroutine_owner_layout(sources)
-    verify_coroutine_caller_layout_b1(sources)
-    verify_coroutine_caller_layout_b2(sources)
-    verify_coroutine_caller_layout_b3(sources)
-    verify_coroutine_caller_layout_b4(sources)
-    verify_root_diagnostic_workers(sources)
-    verify_root_diagnostics_checkpoint(sources)
-    verify_root_downstream_discovery(sources)
-    verify_root_tether_mailbox(sources)
-    verify_root_tether_reconciliation(sources)
-    verify_root_boot_read_boundary(sources)
-    verify_root_boot_lifecycle_checkpoint(sources)
-    verify_root_daemon_lifecycle_checkpoint(sources)
-    verify_root_lifecycle_call_ownership(sources)
-    verify_root_daemon_facade(sources)
-    verify_recovery_architecture_checkpoint(sources)
-    verify_root_recovery_delivery_ownership(sources)
-    verify_root_watch_ownership(sources)
-    verify_tether_watchdog_ownership(sources)
-    verify_network_handover_ownership(sources)
-    verify_service_control_ownership(sources)
-    verify_recovery_regression_registration()
-    verify_config_builder_entry(sources)
-    verify_config_builder_purpose_entrypoints(sources)
-    verify_config_chain_regression_registration()
-    verify_dns_regression_registration()
-    verify_route_regression_registration()
-    verify_config_finalization_regression_registration()
-    verify_subscription_storage_entry(sources)
-    verify_backup_serialization_boundary(sources)
-    verify_kryo_helper_layout(sources)
-    verify_backup_storage_checkpoint(sources)
-    verify_data_access_entry(sources)
+    runner.check(verify_logging_root_callers_b1, sources)
+    runner.check(verify_logging_root_callers_b2, sources)
+    runner.check(verify_logging_root_callers_b3, sources)
+    runner.check(verify_logging_root_callers_b4, sources)
+    runner.check(verify_logging_service_callers_c1, sources)
+    runner.check(verify_logging_service_callers_c2, sources)
+    runner.check(verify_logging_infra_callers_c3, sources)
+    runner.check(verify_logging_util_callers_c4, sources)
+    runner.check(verify_logging_ui_callers_d1, sources)
+    runner.check(verify_logging_wildcard_callers_d2, sources)
+    runner.check(verify_logging_wildcard_callers_d3, sources)
+    runner.check(verify_logging_wildcard_callers_d4, sources)
+    runner.check(verify_logging_hub_qualified_followup, sources)
+    runner.check(verify_logging_final_callers_d5, sources)
+    runner.check(verify_parcelable_extension_layout, sources)
+    runner.check(verify_small_ui_helper_layout, sources)
+    runner.check(verify_export_document_layout, sources)
+    runner.check(verify_dialog_extension_layout, sources)
+    runner.check(verify_coroutine_owner_layout, sources)
+    runner.check(verify_coroutine_caller_layout_b1, sources)
+    runner.check(verify_coroutine_caller_layout_b2, sources)
+    runner.check(verify_coroutine_caller_layout_b3, sources)
+    runner.check(verify_coroutine_caller_layout_b4, sources)
+    runner.check(verify_root_diagnostic_workers, sources)
+    runner.check(verify_root_diagnostics_checkpoint, sources)
+    runner.check(verify_root_downstream_discovery, sources)
+    runner.check(verify_root_tether_mailbox, sources)
+    runner.check(verify_root_tether_reconciliation, sources)
+    runner.check(verify_root_boot_read_boundary, sources)
+    runner.check(verify_root_boot_lifecycle_checkpoint, sources)
+    runner.check(verify_root_daemon_lifecycle_checkpoint, sources)
+    runner.check(verify_root_lifecycle_call_ownership, sources)
+    runner.check(verify_root_daemon_facade, sources)
+    runner.check(verify_recovery_architecture_checkpoint, sources)
+    runner.check(verify_root_recovery_delivery_ownership, sources)
+    runner.check(verify_root_watch_ownership, sources)
+    runner.check(verify_tether_watchdog_ownership, sources)
+    runner.check(verify_network_handover_ownership, sources)
+    runner.check(verify_service_control_ownership, sources)
+    runner.check(verify_recovery_regression_registration)
+    runner.check(verify_config_builder_entry, sources)
+    runner.check(verify_config_builder_purpose_entrypoints, sources)
+    runner.check(verify_config_chain_regression_registration)
+    runner.check(verify_dns_regression_registration)
+    runner.check(verify_route_regression_registration)
+    runner.check(verify_config_finalization_regression_registration)
+    runner.check(verify_subscription_storage_entry, sources)
+    runner.check(verify_backup_serialization_boundary, sources)
+    runner.check(verify_kryo_helper_layout, sources)
+    runner.check(verify_backup_storage_checkpoint, sources)
+    runner.check(verify_data_access_entry, sources)
     report_string_set_consumers(sources)
-    verify_dao_ownership(sources)
-    verify_order_only_sql(sources)
-    verify_data_access_checkpoint(sources)
-    verify_ui_entry_checkpoint(sources)
-    verify_navigation_file_layout(sources)
-    verify_main_activity_file_layout()
-    verify_dashboard_policy_layout()
-    verify_dashboard_presentation_layout()
-    verify_assets_file_layout()
-    verify_dns_editor_file_layout()
-    verify_backup_ui_file_layout()
-    verify_service_control_ui_file_layout()
-    verify_profile_list_file_layout()
-    verify_profile_testing_subscription_layout()
-    verify_remaining_ui_helper_layout()
-    verify_editor_checkpoint_fixtures()
-    current = measure(sources)
-    verify_ui_boundary(sources, current[3])
+    runner.check(verify_dao_ownership, sources)
+    runner.check(verify_order_only_sql, sources)
+    runner.check(verify_data_access_checkpoint, sources)
+    runner.check(verify_ui_entry_checkpoint, sources)
+    runner.check(verify_navigation_file_layout, sources)
+    runner.check(verify_main_activity_file_layout)
+    runner.check(verify_dashboard_policy_layout)
+    runner.check(verify_dashboard_presentation_layout)
+    runner.check(verify_assets_file_layout)
+    runner.check(verify_dns_editor_file_layout)
+    runner.check(verify_backup_ui_file_layout)
+    runner.check(verify_service_control_ui_file_layout)
+    runner.check(verify_profile_list_file_layout)
+    runner.check(verify_profile_testing_subscription_layout)
+    runner.check(verify_remaining_ui_helper_layout)
+    runner.check(verify_editor_checkpoint_fixtures)
+    current_sources = read_sources(raw=True)
+    current = measure(current_sources)
+    runner.check(verify_ui_boundary, current_sources, current[3])
     for label, result in (("BASELINE", baseline), ("CURRENT", current)):
         files, graph, references, back_edges = result
         print(label, "source files", len(files), "lines", sum(x[0] for x in files),
@@ -5892,5 +6309,10 @@ def main():
     print("REMOVED BACK_EDGE CANDIDATES", len(old-new))
     print("LIMITS: lexical counts include comments/strings and imports; no FQN, same-package, generated, reflection or call-graph resolution. Metrics are diagnostic, not quality scores.")
 
+    runner.finish()
+
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--collect", action="store_true", help="Run all checks, report every failure, and exit nonzero on any failure")
+    main(collect=parser.parse_args().collect)

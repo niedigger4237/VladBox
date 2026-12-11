@@ -32,6 +32,22 @@ def main():
     if before[dead] != 1:
         raise SystemExit("Historical comment inventory mismatch")
     del before[dead]
+    # Reviewed recovery publication refactor: two negative comparisons
+    # consolidated into the positive rootRecoveryIdle guard. Preserve the
+    # registered legacy service class and fence every other identifier.
+    main = "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt"
+    old_guards = (
+        main + ":" + "        if (HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||",
+        main + ":" + "                HubConnection.serviceClass != io.nekohasekai.sagernet.bg.RootService::class.java ||",
+    )
+    new_guard = main + ":" + "            HubConnection.serviceClass == io.nekohasekai.sagernet.bg.RootService::class.java &&"
+    for guard in old_guards:
+        if before[guard] != 1:
+            raise SystemExit("Historical root recovery guard inventory mismatch")
+        del before[guard]
+    if before[new_guard]:
+        raise SystemExit("Duplicate reviewed root recovery guard in baseline")
+    before[new_guard] = 1
     after = grep(PATTERN, scope=SCOPE)
     if before != after:
         for line, count in sorted((after - before).items()):

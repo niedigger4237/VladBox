@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg.root
 
+import android.os.Build
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
@@ -12,12 +13,18 @@ internal object RootLogReader {
     private const val MAX_CHUNK = 65536
 
     fun read(files: List<String>, offsets: Map<String, Long>, identities: Map<String, String>): List<Chunk>? =
-        try {
-            direct(files, offsets, identities)
-        } catch (_: Exception) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
+            // The guarded root reader already implements the same inode and offset protocol.
             privileged(files, offsets, identities)
+        } else {
+            try {
+                direct(files, offsets, identities)
+            } catch (_: Exception) {
+                privileged(files, offsets, identities)
+            }
         }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.O_MR1)
     private fun direct(files: List<String>, offsets: Map<String, Long>, identities: Map<String, String>): List<Chunk> {
         val dir = Os.lstat(RootRuntimeLayout.logs.absolutePath)
         check(OsConstants.S_ISDIR(dir.st_mode))

@@ -1,5 +1,6 @@
 package com.niefigger.hub.bg
 
+import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import android.app.PendingIntent
 import android.app.Service
@@ -25,7 +26,6 @@ import com.niefigger.hub.util.android.app
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.display.getColorAttr
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
-import com.niefigger.hub.ui.SwitchActivity
 import com.niefigger.hub.util.display.Theme
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -190,7 +190,7 @@ class ServiceNotification(
 
             val switchAction = NotificationCompat.Action.Builder(
                 0, localized.getString(R.string.action_switch), PendingIntent.getActivity(
-                    service, 0, Intent(service, SwitchActivity::class.java), flags
+                    service, 0, NieFiggerHub.profileSwitchIntent(service), flags
                 )
             ).setShowsUserInterface(false).build()
             it.addAction(switchAction)
@@ -259,7 +259,7 @@ class ServiceNotification(
             destroyed = true
             listenPostSpeed = false
             try {
-                (service as Service).stopForeground(Service.STOP_FOREGROUND_REMOVE)
+                ServiceCompat.stopForeground(service as Service, ServiceCompat.STOP_FOREGROUND_REMOVE)
             } finally {
                 try {
                     NotificationManagerCompat.from(service as Service).cancel(notificationId)

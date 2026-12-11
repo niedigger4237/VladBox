@@ -32,10 +32,10 @@ internal data class DashboardDelayFailure(val group: String, val count: Int)
 internal fun DashboardProxiesTab(
     connected: Boolean,
     tabs: DashboardTabState,
+    modifier: Modifier = Modifier,
     groups: List<DashboardProxyGroup> = emptyList(),
     onSelect: ((String, String) -> Unit)? = null,
     onTest: ((String) -> Unit)? = null,
-    modifier: Modifier = Modifier,
     delayFailure: DashboardDelayFailure? = null,
 ) {
     val selectedGroup = tabs.selectedGroup
@@ -154,7 +154,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
     var busy by remember(connected) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val refreshLock = remember { kotlinx.coroutines.sync.Mutex() }
-    var displayedSessionId by remember(connected) { mutableStateOf(0L) }
+    var displayedSessionId by remember(connected) { mutableLongStateOf(0L) }
     var outcomes by remember(connected) { mutableStateOf(emptyMap<String, DashboardProxyPolicy.Outcome>()) }
     suspend fun refresh() {
         refreshLock.lock()
@@ -221,7 +221,7 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
         }
     }
     Column(Modifier.fillMaxSize()) {
-    DashboardProxiesTab(connected, tabs, groups, modifier = Modifier.weight(1f), delayFailure = delayFailure,
+    DashboardProxiesTab(connected, tabs, modifier = Modifier.weight(1f), groups = groups, delayFailure = delayFailure,
         onSelect = if (busy || displayedSessionId == 0L) null else { group, node ->
             val sessionId = displayedSessionId
             action(refreshAfter = false) {

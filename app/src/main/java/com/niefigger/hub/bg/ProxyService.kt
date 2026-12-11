@@ -6,7 +6,7 @@ import android.content.Intent
 import android.os.PowerManager
 import com.niefigger.hub.NieFiggerHub
 
-open class ProxyService : Service(), BaseService.Interface {
+abstract class ProxyService : Service(), BaseService.Interface {
     override val data = BaseService.Data(this)
     override val tag: String get() = "NieFiggerHub:Proxy"
     override fun createNotification(profileName: String): ServiceNotification =

@@ -11,12 +11,13 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.snapshotFlow
 import kotlinx.coroutines.flow.collect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 /** Presentation state only; never retain a live connection, rule or proxy snapshot. */
 internal class DashboardTabState {
-    var tab by mutableStateOf(0)
+    var tab by mutableIntStateOf(0)
     var overviewOffset = 0
     var memoryExpanded by mutableStateOf(false)
     val connections = Search()

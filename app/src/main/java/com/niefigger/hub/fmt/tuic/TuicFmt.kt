@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt.tuic
 
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.protocol.link.requireSingleShareParameters
 import com.niefigger.hub.protocol.link.shareBoolean
@@ -52,7 +53,7 @@ fun parseTuic(url: String): TuicBean {
         }
         readShareInsecure(link)?.let { allowInsecure = it }
         link.queryParameter("pinSHA256")?.takeIf { it.isNotBlank() }?.let {
-            require(runCatching { java.util.Base64.getDecoder().decode(it).size == 32 }.getOrDefault(false)) {
+            require(runCatching { Base64Codec.decode(it).size == 32 }.getOrDefault(false)) {
                 "Invalid TUIC public-key SHA-256 pin"
             }
             quicTlsOptions = org.json.JSONObject().put("certificate_public_key_sha256", org.json.JSONArray(listOf(it))).toString()
@@ -92,7 +93,7 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
     return SingBoxOptions.Outbound_TUICOptions().apply {
         type = "tuic"
         server = bean.serverAddress
-            com.niefigger.hub.fmt.v2ray.applyClientDialer(bean.outboundDialer, "", _hack_config_map)
+        com.niefigger.hub.fmt.v2ray.applyClientDialer(bean.outboundDialer, "", _hack_config_map)
         server_port = bean.serverPort
         uuid = bean.uuid
         password = bean.token

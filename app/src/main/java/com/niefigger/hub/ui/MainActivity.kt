@@ -144,6 +144,7 @@ class MainActivity : ThemedActivity(),
             if (ProcessRuntimeState.serviceState.canStop) NieFiggerHub.stopService() else connect.launch(null)
         }
         binding.stats.setOnClickListener { if (ProcessRuntimeState.serviceState.connected) binding.stats.testConnection() }
+        binding.stats.observeConnectionTests(this)
 
         setContentView(binding.root)
         changeState(BaseService.State.Idle)

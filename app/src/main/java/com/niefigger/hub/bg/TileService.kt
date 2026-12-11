@@ -10,7 +10,7 @@ import com.niefigger.hub.database.HubDatabase
 import android.service.quicksettings.TileService as BaseTileService
 
 @RequiresApi(24)
-open class TileService : BaseTileService(), HubConnection.Callback {
+abstract class TileService : BaseTileService(), HubConnection.Callback {
     private val iconIdle by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }
     private val iconBusy by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }
     private val iconConnected by lazy {

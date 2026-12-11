@@ -9,7 +9,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import java.io.File
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -38,8 +37,7 @@ internal object RootWatch {
                     "test \"\$(stat -c %u $dir)\" = 0 && test ! -L $lock || exit 1; " +
                     "exec 9>$lock; flock -n -x 9 || exit 75; " +
                     "exec timeout -k 1s ${RootWatchRetryPolicy.LEASE_SECONDS}s ${RootShell.q(binary)} watch"
-                val active = ProcessBuilder("su", "-c", command)
-                    .redirectError(File("/dev/null")).start()
+                val active = RootProcess.start(command, stderr = File("/dev/null"))
                 p = active
                 process.set(active)
                 if (closed.get()) return@launch
@@ -64,11 +62,11 @@ internal object RootWatch {
             } finally {
                 process.compareAndSet(p, null)
                 p?.let { child ->
-                    runCatching { if (child.isAlive) child.destroyForcibly() }
+                    runCatching { RootProcess.destroy(child) }
                     runCatching { child.outputStream.close() }
                     runCatching { child.inputStream.close() }
                     runCatching { child.errorStream.close() }
-                    runCatching { child.waitFor(1L, TimeUnit.SECONDS) }
+                    runCatching { RootProcess.awaitExit(child, 1_000L) }
                 }
                 readerGate.unlock()
                 close()
@@ -78,7 +76,7 @@ internal object RootWatch {
             closed.set(true)
             // Unblock a blocking reader before cancelling. The reader owns
             // final stream closure and bounded wait for the local su process.
-            runCatching { process.get()?.destroyForcibly() }
+            runCatching { process.get()?.let(RootProcess::destroy) }
             reader.cancel()
         }
     }

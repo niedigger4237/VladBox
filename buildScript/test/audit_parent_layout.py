@@ -3,6 +3,8 @@
 from hashlib import sha256
 import re
 import subprocess
+from architecture_check_runner import source_matches
+from reviewed_debt_changes import historical_working_source
 
 from audit_package_structure import PREFIX, ROOT
 
@@ -375,7 +377,7 @@ def verify_branding_cleanup():
             if original.count(before) != 1 or after in original:
                 raise SystemExit("Missing or ambiguous reviewed branding anchor: " + path)
         expected = apply_branding_cleanup(original, path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
+        if historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Branding cleanup changed more than reviewed text: " + path)
     print("Branding cleanup verified: six diagnostic labels, two comments and one app-owned notice; all other source text unchanged")
 
@@ -488,8 +490,9 @@ def verify_generator_validation_layout():
         expected = apply_generator_validation_layout(
             git("show", GENERATOR_VALIDATION_CHECKPOINT + ":" + path), path)
         expected = apply_generator_config_layout(expected, destination)
+        expected = apply_reviewed_generator_localization(expected, destination)
         destination = GENERATOR_CONFIG_MOVES.get(destination, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Validator layout differs from reviewed source: " + destination)
         if path in GENERATOR_VALIDATION_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired validator path remains: " + path)
@@ -547,6 +550,58 @@ def apply_generator_ui_layout(value, path):
     return value
 
 
+
+# Only immutable, individually reviewed commits may advance a reconstructed source.
+# Both the historical input and the final working source must still compare exactly.
+def replay_reviewed_commit(expected, path, commit):
+    before = git("show", commit + "^:" + path)
+    if not source_matches(expected, before, path + " (before " + commit[:8] + ")"):
+        raise SystemExit("Reviewed commit input differs: " + path + " at " + commit[:8])
+    return git("show", commit + ":" + path)
+
+
+def reviewed_generator_commits(path):
+    screen_paths = {
+        MAIN + "ui/generator/" + relative for relative in (
+            "common/AwgEditors.kt", "common/ConfigurationPreview.kt",
+            "common/GeneratorComponents.kt", "common/PaddingHeaderEditor.kt",
+            "proton/ProtonScreen.kt", "warp/DpiStrategyEditor.kt",
+            "warp/WarpDpiSettingsDialog.kt", "warp/WarpScreen.kt",
+        )
+    }
+    action_paths = {
+        MAIN + "ui/" + relative for relative in (
+            "NativeProtonFragment.kt", "NativeWarpFragment.kt",
+            "generator/common/GeneratorTextActions.kt", "generator/proton/ProtonEditActions.kt",
+        )
+    }
+    commits = []
+    if path in screen_paths:
+        commits.extend(("d8817d7b60cbe4f7eccf2d98cf05983d6221f861",
+                        "e6fa10b247e99c53e84a31dcc63043d8255268fb"))
+    if path in action_paths:
+        commits.append("a92ae94708c4cc200a145d0c8d2321c3a8119a2e")
+    if path in {MAIN + "ui/NativeProtonFragment.kt", MAIN + "ui/NativeWarpFragment.kt"}:
+        commits.append("1e9f7cb57526c1ed6895f6a4a67edf307438b764")
+    if path in {MAIN + "ui/generator/proton/ProtonScreen.kt", MAIN + "ui/generator/warp/DpiStrategyEditor.kt"}:
+        commits.append("2dd35936f50ff9feccce828ef5777088405e35b4")
+    return commits
+
+
+def apply_reviewed_generator_localization(expected, path):
+    for commit in reviewed_generator_commits(path):
+        expected = replay_reviewed_commit(expected, path, commit)
+    return expected
+
+
+def reverse_reviewed_generator_localization(current, path):
+    for commit in reversed(reviewed_generator_commits(path)):
+        if not source_matches(current, git("show", commit + ":" + path), path + " (after " + commit[:8] + ")"):
+            raise SystemExit("Reviewed generator output differs: " + path)
+        current = git("show", commit + "^:" + path)
+    return current
+
+
 def verify_generator_ui_layout():
     tracked = set(git("ls-files").splitlines())
     for path in sorted(set(GENERATOR_UI_MOVES) | GENERATOR_UI_CALLERS):
@@ -555,7 +610,8 @@ def verify_generator_ui_layout():
         expected = apply_generator_state_layout(expected, destination)
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, destination)
+        if destination not in tracked or not source_matches(historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")), expected, destination):
             raise SystemExit("Generator UI layout differs from reviewed source: " + destination)
         if path in GENERATOR_UI_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired generator UI path remains: " + path)
@@ -636,7 +692,8 @@ def verify_generator_state_layout():
         expected = apply_generator_state_layout(git("show", GENERATOR_STATE_CHECKPOINT + ":" + path), path)
         expected = apply_generator_document_layout(expected, destination)
         expected = apply_generator_config_layout(expected, destination)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, destination)
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Generator state layout differs from reviewed source: " + destination)
         if path in GENERATOR_STATE_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired generator state path remains: " + path)
@@ -693,13 +750,15 @@ def verify_generator_document_layout():
         expected = "package " + package_for(path) + "\n\n"
         expected += "".join("import " + name + "\n" for name in imports) + "\n"
         expected += baseline[start:end].rstrip() + "\n"
-        if path not in tracked or (ROOT / path).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, path)
+        if path not in tracked or not source_matches(historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")), expected, path):
             raise SystemExit("Generator document action differs from reviewed source: " + path)
     for path in sorted(GENERATOR_DOCUMENT_CALLERS):
         expected = apply_generator_document_layout(
             git("show", GENERATOR_DOCUMENT_CHECKPOINT + ":" + path), path)
         expected = apply_generator_config_layout(expected, path)
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, path)
+        if not source_matches(historical_working_source(path, (ROOT / path).read_text(encoding="utf-8")), expected, path):
             raise SystemExit("Generator document caller differs from reviewed source: " + path)
     print("Generator document actions verified: four unchanged functions in three ownership packages")
 
@@ -815,7 +874,8 @@ def verify_generator_config_layout():
     for path in sorted(baseline):
         destination = GENERATOR_CONFIG_MOVES.get(path, path)
         expected = apply_generator_config_layout(git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + path), path)
-        if destination not in tracked or (ROOT / destination).read_text(encoding="utf-8") != expected:
+        expected = apply_reviewed_generator_localization(expected, destination)
+        if destination not in tracked or historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) != expected:
             raise SystemExit("Generator config owner differs from reviewed source: " + destination)
         if path in GENERATOR_CONFIG_MOVES and (path in tracked or (ROOT / path).exists()):
             raise SystemExit("Retired config source remains: " + path)
@@ -841,6 +901,7 @@ def verify_generator_config_layout():
 
 
 def matches_reviewed_source(path, current, historical):
+    current = reverse_reviewed_generator_localization(current, path)
     original = GENERATOR_CONFIG_ORIGINS.get(path, path)
     if original in GENERATOR_CONFIG_MOVES or original in GENERATOR_CONFIG_CALLERS:
         prior = git("show", GENERATOR_CONFIG_CHECKPOINT + ":" + original)
@@ -884,6 +945,31 @@ def apply_host_layout(value):
     return QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
 
 
+def reverse_parent_localization(current, path):
+    """Undo only reviewed presentation changes before checking the old package move."""
+    steps = (
+        ("2db5f795054e8cf1f64114d81b53773752e5ecfb", ("ui/AboutFragment.kt",)),
+        ("764f414735971d2a597c4e6d3bf0047c1fa5b241", ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt", "ui/compose/SettingsScreen.kt", "ui/compose/SettingsTree.kt")),
+        ("a92ae94708c4cc200a145d0c8d2321c3a8119a2e", ("ui/DashboardFragment.kt",)),
+        ("c7ee307f97cf2280f16ea4df1649c6d54d707dcc", ("ui/DashboardFragment.kt",)),
+        ("b42659a5f064461a10ad9ee902b1e2e643f9b523", ("ui/ScannerActivity.kt",)),
+        ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", ("bg/ServiceEvents.kt", "ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/DnsRulesActivity.kt", "ui/LogcatFragment.kt", "ui/MainActivity.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt")),
+        ("1e9f7cb57526c1ed6895f6a4a67edf307438b764", ("bg/ServiceEvents.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt", "ui/ScannerActivity.kt", "ui/SettingsPreferenceFragment.kt", "ui/profile/ConfigEditActivity.kt", "ui/profile/ProfileSettingsActivity.kt", "ui/profile/StandardV2RaySettingsActivity.kt", "ui/profile/WireGuardSettingsActivity.kt", "ui/qr/ProfileQrPayload.kt", "ui/qr/QrImportPayload.kt", "ui/qr/ShareQrCodec.kt", "widget/QRCodeDialog.kt")),
+        ("975533e02a2700d9d08431966a10c386dd791f4d", ("ui/DashboardFragment.kt", "widget/StatsBar.kt")),
+        ("2dd35936f50ff9feccce828ef5777088405e35b4", ("bg/ServiceSessionLifecycle.kt", "widget/StatsBar.kt", "ui/compose/SettingsScreen.kt")),
+        ("c048a70e8c37209f64a0702a98d6eeb91ed395b8", ("ui/navigation/Browsers.kt",)),
+        ("ef4045e845a7ca0f984744f111e8125606372f4d", ("bg/ServiceEvents.kt", "bg/ServiceNotification.kt", "database/ProxyGroup.kt", "database/RuleEntity.kt", "ui/ConfigurationFragment.kt", "ui/DnsRulesActivity.kt", "ui/RouteFragment.kt", "ui/RouteSettingsActivity.kt", "ui/compose/VlessProfileScreen.kt", "widget/AppListPreference.kt")),
+        ("a0c4b92b678dc6d8eda03c8167a6d322556e393c", ("ui/RouteSettingsActivity.kt",)),
+    )
+    for commit, relatives in reversed(steps):
+        if path not in {MAIN + relative for relative in relatives}:
+            continue
+        if not source_matches(current, git("show", commit + ":" + path), path + " (after " + commit[:8] + ")"):
+            raise SystemExit("Reviewed parent localization output differs: " + path)
+        current = git("show", commit + "^:" + path)
+    return current
+
+
 def verify_parent_layout():
     verify_branding_cleanup()
     verify_generator_validation_layout()
@@ -897,16 +983,26 @@ def verify_parent_layout():
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     tracked = set(git("ls-files").splitlines())
     reviewed = reviewed_sources()
+    failures = []
     for path in sorted(reviewed):
         destination = current_path(path)
         expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
-        if destination not in tracked or not matches_reviewed_source(
-                destination, (ROOT / destination).read_text(encoding="utf-8"), expected):
-            raise SystemExit("Parent-package move differs from reviewed source: " + destination)
+        try:
+            current = historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8")) if destination in tracked else None
+            if current is not None:
+                current = reverse_parent_localization(current, destination)
+            if not matches_reviewed_source(destination, current, expected):
+                source_matches(current, expected, destination)
+                failures.append(destination)
+        except SystemExit as exc:
+            print("Parent localization failure:", exc)
+            failures.append(destination)
         if "- " + destination + "\n" not in workflow:
             raise SystemExit("Missing parent-package regression trigger: " + destination)
         if path in MOVES and (path in tracked or (ROOT / path).exists() or "- " + path + "\n" in workflow):
             raise SystemExit("Retired source path remains: " + path)
+    if failures:
+        raise SystemExit("Parent-package moves differ from reviewed sources: " + ", ".join(failures))
     retired_paths = {path.split("/java/", 1)[1] for path in MOVES}
     retired_utils = re.compile(r"\bcom[./]niefigger[./]hub[./]utils\b")
     for path in sorted(tracked):

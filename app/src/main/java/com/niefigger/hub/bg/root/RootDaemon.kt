@@ -2,7 +2,6 @@ package com.niefigger.hub.bg.root
 
 import android.os.SystemClock
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
@@ -69,7 +68,6 @@ object RootDaemon {
     private val PHASE = Regex("\"phase\"\\s*:\\s*\"([a-z-]+)\"")
     private val gson = GsonBuilder().serializeNulls().setPrettyPrinting().create()
 
-    private fun strings(list: List<String>) = JsonArray().also { a -> list.forEach { a.add(it) } }
 
     /** uids of the apps selected in "per-app proxy" (empty = no restriction) */
     fun appUids(): List<Int> = resolveRootAppUids()

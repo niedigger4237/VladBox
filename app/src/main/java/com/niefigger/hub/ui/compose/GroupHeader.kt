@@ -18,7 +18,7 @@ fun installGroupHeader(fragment: GroupFragment, host: ComposeView) {
             HubTopAppBar(
                 title = stringResource(R.string.menu_group),
                 onNavigation = { fragment.activity.binding.drawerLayout.openDrawer(GravityCompat.START) },
-                extraActions = {
+                content = {
                     IconButton(onClick = { fragment.onGroupAction(R.id.action_new_group) }) {
                         Icon(painterResource(R.drawable.ic_preview_add), "New group")
                     }

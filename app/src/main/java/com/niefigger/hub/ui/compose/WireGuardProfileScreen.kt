@@ -81,7 +81,7 @@ internal fun WireGuardProfileScreen(
             title = profileSectionTitle(section.ifEmpty { if (awg) "AmneziaWG" else "WireGuard" }),
             onNavigation = onClose,
             onBack = { if (section.isNotEmpty()) section = "" else onClose() },
-            extraActions = {
+            content = {
                 var expanded by remember { mutableStateOf(false) }
                 TextButton(onClick = onSave, enabled = error == null) { Text(stringResource(R.string.editor_save)) }
                 Box {

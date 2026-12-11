@@ -516,7 +516,7 @@ object TetherVpn {
     /** Callbacks are hints; watchdog covers lost events and OEM-specific tethering behavior. */
     @Synchronized
     private fun stopMonitor() {
-        monitor?.close()
+        monitor?.close(NieFiggerHub.application, NieFiggerHub.connectivity)
         monitor = null
         pending?.cancel(false)
         pending = null
@@ -528,7 +528,9 @@ object TetherVpn {
     @Synchronized
     private fun registerMonitor(token: Long) {
         if (token != generation || session?.token != token) return
-        monitor = TetherNetworkMonitor { reason -> requestRefresh(token, reason) }.also { it.start() }
+        monitor = TetherNetworkMonitor { reason -> requestRefresh(token, reason) }.also {
+            it.start(NieFiggerHub.application, NieFiggerHub.connectivity)
+        }
         watchdog = worker.scheduleWithFixedDelay({
             if (token == generation && rootGranted) requestRefresh(token, "watchdog", 0)
         }, WATCHDOG_SECONDS, WATCHDOG_SECONDS, TimeUnit.SECONDS)

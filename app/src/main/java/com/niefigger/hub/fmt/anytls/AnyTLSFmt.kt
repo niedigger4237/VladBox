@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt.anytls
 
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.protocol.link.requireSingleShareParameters
 import com.niefigger.hub.fmt.v2ray.readShareInsecure
@@ -130,7 +131,7 @@ internal fun validateAnyTlsShareExtras(extra: org.json.JSONObject, sni: String) 
     extra.optString("certificate_public_key_sha256").takeIf { it.isNotBlank() }?.let { value ->
         val pins = value.split(',', '\n', '\r').map { it.trim() }.filter { it.isNotEmpty() }
         require(pins.isNotEmpty() && pins.all { pin ->
-            runCatching { java.util.Base64.getDecoder().decode(pin).size == 32 }.getOrDefault(false)
+            runCatching { Base64Codec.decode(pin).size == 32 }.getOrDefault(false)
         }) { "Invalid AnyTLS public-key SHA-256 pin" }
     }
 }

@@ -6,6 +6,7 @@ import com.niefigger.hub.service.traffic.VpnTrafficScreenState
 import com.niefigger.hub.aidl.SpeedDisplayData
 import com.niefigger.hub.bg.BaseService
 import com.niefigger.hub.bg.HubConnection
+import com.niefigger.hub.bg.root.RootProcess
 import com.niefigger.hub.bg.root.RootShell
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.TAG_PROXY
@@ -121,7 +122,7 @@ object RootClashApi {
             process.set(p)
             if (stopped) {
                 process.compareAndSet(p, null)
-                p.destroyForcibly()
+                RootProcess.destroy(p)
                 checkActive()
             }
         }
@@ -131,7 +132,7 @@ object RootClashApi {
 
         fun close() {
             stopped = true
-            runCatching { process.getAndSet(null)?.destroyForcibly() }
+            runCatching { process.getAndSet(null)?.let(RootProcess::destroy) }
             // HttpURLConnection.disconnect may block on a concurrent read.
             // Never run it on the Android UI thread.
             connection.getAndSet(null)?.let { c ->
@@ -182,7 +183,7 @@ object RootClashApi {
             }
         } finally {
             handle.detach(p)
-            runCatching { p.destroyForcibly() }
+            runCatching { RootProcess.destroy(p) }
             runCatching { p.inputStream.close() }
             runCatching { p.outputStream.close() }
             runCatching { p.errorStream.close() }

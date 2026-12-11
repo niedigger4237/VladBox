@@ -484,14 +484,16 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     val total = get("total=([0-9]+)")?.toLong() ?: 0
                     val remain = total - used
                     if (used > 0 || total > 0) {
+                        val locale = androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0]
+                            ?: java.util.Locale.getDefault()
                         text += if (remain > 0) {
                             getString(
                                 R.string.subscription_traffic,
-                                used.toBytesString(),
-                                remain.toBytesString()
+                                used.toBytesString(locale),
+                                remain.toBytesString(locale)
                             )
                         } else {
-                            getString(R.string.subscription_used, used.toBytesString())
+                            getString(R.string.subscription_used, used.toBytesString(locale))
                         }
                     }
                     get("expire=([0-9]+)")?.apply {

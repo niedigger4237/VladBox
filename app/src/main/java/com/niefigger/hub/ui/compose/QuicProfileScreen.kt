@@ -37,7 +37,7 @@ fun QuicProfileScreen(tuic: Boolean, onSave: () -> Unit, onClose: () -> Unit, me
     }
     androidx.activity.compose.BackHandler(section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { title }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { title }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, content = {
             var expanded by remember { mutableStateOf(false) }
             TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             Box {

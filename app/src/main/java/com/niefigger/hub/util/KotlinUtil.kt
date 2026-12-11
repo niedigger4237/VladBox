@@ -1,12 +1,9 @@
 package com.niefigger.hub.util
 
-import android.annotation.SuppressLint
-import android.content.Context
-import android.graphics.drawable.Drawable
-import androidx.appcompat.content.res.AppCompatResources
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.util.logging.Logs
 import java.io.File
+import java.util.Locale
 
 // NieFiggerHub Class
 
@@ -37,22 +34,14 @@ fun File.recreate(dir: Boolean) {
     }
 }
 
-// Context utils
-
-@SuppressLint("DiscouragedApi")
-fun Context.getDrawableByName(name: String?): Drawable? {
-    val resourceId: Int = resources.getIdentifier(name, "drawable", packageName)
-    return AppCompatResources.getDrawable(this, resourceId)
-}
-
 // Traffic display
 
-fun Long.toBytesString(): String {
+fun Long.toBytesString(locale: Locale): String {
     val size = this.toDouble()
     return when {
-        this >= GB -> String.format("%.2f GiB", size / GB)
-        this >= MB -> String.format("%.2f MiB", size / MB)
-        this >= KB -> String.format("%.2f KiB", size / KB)
+        this >= GB -> String.format(locale, "%.2f GiB", size / GB)
+        this >= MB -> String.format(locale, "%.2f MiB", size / MB)
+        this >= KB -> String.format(locale, "%.2f KiB", size / KB)
         else -> "$this Bytes"
     }
 }

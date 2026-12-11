@@ -5,6 +5,7 @@ import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.Build
+import androidx.annotation.RequiresApi
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.VpnDnsCacheNetwork
 import com.niefigger.hub.util.logging.Logs
@@ -17,6 +18,7 @@ import kotlinx.coroutines.ensureActive
  * invalidations: read the current default, not the callback's old Network.
  * No requestNetwork, DNS dependency, polling or transport mutation. */
 internal object RootUnderlayObserver {
+    @RequiresApi(23)
     private fun capture(connectivity: ConnectivityManager): RootUnderlayState? {
         val active = connectivity.activeNetwork
         if (active == null) {

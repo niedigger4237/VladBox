@@ -97,7 +97,7 @@ class AssetsActivity : ThemedActivity() {
                         title = getString(R.string.route_assets),
                         onNavigation = { finish() },
                         onBack = { finish() },
-                        extraActions = {
+                        content = {
                             IconButton(onClick = { if (!operations.busy) startFilesForResult(importFile, "*/*") }) {
                                 Icon(painterResource(R.drawable.ic_action_note_add), getString(R.string.action_import_file))
                             }

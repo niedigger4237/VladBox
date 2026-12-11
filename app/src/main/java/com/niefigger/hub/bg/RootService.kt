@@ -19,7 +19,7 @@ import com.niefigger.hub.bg.proto.RootProxyInstance
 import com.niefigger.hub.database.ProxyEntity
 
 /** Root modes: the core runs as an external root process (tun2socks-style TUN or TPROXY). */
-open class RootService : Service(), BaseService.Interface {
+abstract class RootService : Service(), BaseService.Interface {
     companion object {
         internal const val ACTION_ADOPT_BOOT = "io.nekohasekai.sagernet.action.ADOPT_ROOT_BOOT"
         internal const val EXTRA_WAIT_FOR_BOOT = "waitForRootBoot"

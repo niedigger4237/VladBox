@@ -3,6 +3,7 @@ package com.niefigger.hub.bg.root
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.util.logging.Logs
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.ScheduledFuture
@@ -47,7 +48,7 @@ internal class RootTunNetworkMonitor(
     }
 
     fun start() {
-        monitor.start()
+        monitor.start(NieFiggerHub.application, NieFiggerHub.connectivity)
         watchdog = worker.scheduleWithFixedDelay({ request("watchdog") }, 15, 15, TimeUnit.SECONDS)
         request("initial")
     }
@@ -171,7 +172,7 @@ internal class RootTunNetworkMonitor(
     @Synchronized
     fun close() {
         closed = true
-        monitor.close()
+        monitor.close(NieFiggerHub.application, NieFiggerHub.connectivity)
         requestId++
         pending?.cancel(false)
         watchdog?.cancel(false)

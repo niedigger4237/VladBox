@@ -53,6 +53,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Resolve Preview version from accepted main
+        if: ${{ !inputs.compile_only }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          code="$(python3 buildScript/release/version_code.py)"
+          printf 'INSTALLABLE_VERSION_CODE=%s\n' "$code" >> "$GITHUB_ENV"
       - name: Fix permissions
         run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
       - name: Download native libraries
@@ -154,7 +164,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           ./run init action gradle
-          ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease
+          ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease -PappVersionCode="$INSTALLABLE_VERSION_CODE"
           APK=app/build/outputs/apk/preview/release
           test -d "$APK"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
@@ -181,6 +191,12 @@ jobs:
           name: Gradle-profile
           path: build/reports/profile/
           if-no-files-found: ignore
+      - name: Recheck Preview source and version before upload
+        if: ${{ !inputs.compile_only }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
+          test "$INSTALLABLE_VERSION_CODE" = "$(python3 buildScript/release/version_code.py)"
       - uses: actions/upload-artifact@v6
         if: ${{ !inputs.compile_only }}
         with:

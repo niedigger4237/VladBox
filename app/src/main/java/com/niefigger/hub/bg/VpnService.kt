@@ -15,11 +15,10 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.fmt.LOCALHOST
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.util.logging.Logs
-import com.niefigger.hub.ui.VpnRequestActivity
 import com.niefigger.hub.util.network.Subnet
 import android.net.VpnService as BaseVpnService
 
-open class VpnService : BaseVpnService(),
+abstract class VpnService : BaseVpnService(),
     BaseService.Interface {
 
     companion object {
@@ -86,9 +85,7 @@ open class VpnService : BaseVpnService(),
         if (DataStore.serviceMode == Key.MODE_VPN) {
             if (prepare(this) != null) {
                 startActivity(
-                    Intent(
-                        this, VpnRequestActivity::class.java
-                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    NieFiggerHub.vpnPermissionIntent(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 )
             } else return super<BaseService.Interface>.onStartCommand(intent, flags, startId)
         }

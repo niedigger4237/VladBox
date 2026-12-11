@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt.socks
 
-import java.util.Base64
+import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.util.network.toLink
 import com.niefigger.hub.util.encoding.unUrlSafe
 import com.niefigger.hub.util.encoding.urlSafe
@@ -13,7 +13,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 /** Both v2rayN Base64 alphabets, with optional padding. Use the same
  * strict decoder for import and the standard-link ambiguity check. */
 internal fun decodeLegacySocksBase64(value: String): String =
-    Base64.getDecoder().decode(value.replace('-', '+').replace('_', '/'))
+    Base64Codec.decode(value.replace('-', '+').replace('_', '/'))
         .toString(Charsets.UTF_8)
 
 fun parseSOCKS(link: String): SOCKSBean {

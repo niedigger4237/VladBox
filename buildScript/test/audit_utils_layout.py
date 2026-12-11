@@ -3,6 +3,8 @@
 
 import re
 import subprocess
+from architecture_check_runner import source_matches
+from reviewed_debt_changes import historical_working_source
 
 from audit_package_structure import PREFIX, ROOT
 from audit_parent_layout import apply_parent_moves, current_path
@@ -229,8 +231,18 @@ def verify_utils_layout(sources):
         if migrated != original:
             callers += 1
             destination = current_path(path)
-            actual = (ROOT / destination).read_text(encoding="utf-8")
-            if actual != migrated or "- " + destination not in workflow:
+            actual = historical_working_source(destination, (ROOT / destination).read_text(encoding="utf-8"))
+            from audit_architecture import apply_reviewed_localized_messages, apply_reviewed_ui_changes
+            relative = destination.removeprefix(SOURCE)
+            migrated = apply_reviewed_ui_changes(apply_reviewed_localized_messages(migrated, relative), relative)
+            if relative == "database/ProxyGroup.kt":
+                from verify_namespace_contract import apply_reviewed_group_locale
+                migrated = apply_reviewed_group_locale(migrated)
+            elif relative == "database/RuleEntity.kt":
+                from verify_namespace_contract import apply_reviewed_entity_changes
+                migrated = apply_reviewed_entity_changes(migrated, relative,
+                                                         rule_app_import="com.niefigger.hub.util.android.app")
+            if not source_matches(actual, migrated, destination) or "- " + destination not in workflow:
                 raise SystemExit("Utils caller or regression trigger differs: " + path)
     if baseline_wildcards != WILDCARDS.keys():
         raise SystemExit("Utils wildcard inventory differs from reviewed callers")

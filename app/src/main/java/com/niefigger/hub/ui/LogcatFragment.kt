@@ -101,7 +101,7 @@ class LogcatFragment : ToolbarFragment() {
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                     HubTopAppBar(title = getString(R.string.menu_log),
                         onNavigation = { (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) },
-                        extraActions = {
+                        content = {
                             IconButton(onClick = { reloadSession() }, enabled = !busy.value) { Icon(painterResource(R.drawable.ic_baseline_refresh_24), getString(R.string.group_update)) }
                             Box {
                                 IconButton(onClick = { exportMenu = true }, enabled = !busy.value) {

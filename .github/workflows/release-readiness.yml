@@ -19,7 +19,6 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       tag: ${{ inputs.tag || '1.0.1' }}
-      test_version_code: 1015
       publish: false
       play: false
     secrets: inherit
