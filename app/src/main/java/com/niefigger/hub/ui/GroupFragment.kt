@@ -465,51 +465,26 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     )
                 }
             } else if (subscription != null && !subscription.subscriptionUserinfo.isNullOrBlank()) { // Raw
-                var text = ""
-
-                fun get(regex: String): String? {
-                    return regex.toRegex().findAll(subscription.subscriptionUserinfo).mapNotNull {
-                        if (it.groupValues.size > 1) it.groupValues[1] else null
-                    }.firstOrNull()
+                val usage = com.niefigger.hub.subscription.http.SubscriptionUsage.parse(subscription.subscriptionUserinfo,
+                    allowLocalRecommendation = true)
+                val locale = androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0]
+                    ?: java.util.Locale.getDefault()
+                val lines = mutableListOf<String>()
+                if (usage.hasTraffic) {
+                    lines.add(if (usage.total != null && usage.total > 0) {
+                        getString(R.string.subscription_traffic, usage.used.toBytesString(locale),
+                            usage.remaining.toBytesString(locale))
+                    } else {
+                        getString(R.string.subscription_used, usage.used.toBytesString(locale))
+                    })
                 }
-
-                try {
-                    var used: Long = 0
-                    get("upload=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    get("download=([0-9]+)")?.apply {
-                        used += toLong()
-                    }
-                    val total = get("total=([0-9]+)")?.toLong() ?: 0
-                    val remain = total - used
-                    if (used > 0 || total > 0) {
-                        val locale = androidx.core.os.ConfigurationCompat.getLocales(resources.configuration)[0]
-                            ?: java.util.Locale.getDefault()
-                        text += if (remain > 0) {
-                            getString(
-                                R.string.subscription_traffic,
-                                used.toBytesString(locale),
-                                remain.toBytesString(locale)
-                            )
-                        } else {
-                            getString(R.string.subscription_used, used.toBytesString(locale))
-                        }
-                    }
-                    get("expire=([0-9]+)")?.apply {
-                        text += "\n"
-                        text += getString(
-                            R.string.subscription_expire,
-                            Util.timeStamp2Text(this.toLong() * 1000)
-                        )
-                    }
-                } catch (_: NumberFormatException) {
-                    // ignore
+                usage.expiresAt?.takeIf { it > 0 }?.let {
+                    lines.add(getString(R.string.subscription_expire, Util.timeStamp2Text(it * 1000L)))
                 }
-
-                if (text.isNotEmpty()) {
-                    traffic = text
-                    }
+                usage.recommendedHours?.let {
+                    lines.add(resources.getQuantityString(R.plurals.subscription_recommended_hours, it, it))
+                }
+                traffic = lines.joinToString("\n")
             }
 
             state.value = com.niefigger.hub.ui.compose.GroupCardState(

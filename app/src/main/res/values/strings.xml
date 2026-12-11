@@ -771,4 +771,8 @@
     <string name="happ_local_failed">Could not update local key settings. Check the key, provider address, and key identifier.</string>
     <string name="happ_local_api">Requires Android 6.0 or later and Android Keystore.</string>
     <string name="happ_local_missing">Encrypted Happ link unavailable. Enable authorized local keys in Advanced settings or ask the provider for a regular subscription URL.</string>
+    <plurals name="subscription_recommended_hours">
+        <item quantity="one">Provider update interval: %d hour</item>
+        <item quantity="other">Provider update interval: %d hours</item>
+    </plurals>
 </resources>
