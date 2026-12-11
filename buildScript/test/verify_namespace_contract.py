@@ -1042,6 +1042,17 @@ def verify_top_bar_identity():
                     "Historical UI caller differs from UI entry baseline: " + destination)
             verify_ui_entry_checkpoint(read_sources())
         else:
+            if destination == root + "ui/SettingsFragment.kt":
+                expected = apply_parent_moves(expected, destination)
+            elif destination == root + "ui/compose/HubTopAppBar.kt":
+                # Accessibility labels now use the selected application locale.
+                for old, new in (
+                    ("package " + PREFIX + ".ui.compose\n\n", "package " + PREFIX + ".ui.compose\n\nimport androidx.compose.ui.res.stringResource\n"),
+                    ('if (onBack != null) "Back" else "Open navigation menu"', "if (onBack != null) stringResource(R.string.sc_ui_back) else stringResource(R.string.ui_open_navigation_menu)"),
+                    ('painterResource(R.drawable.ic_baseline_more_vert_24), "More options"', "painterResource(R.drawable.ic_baseline_more_vert_24), stringResource(R.string.ui_more_options)"),
+                ):
+                    require(expected.count(old) == 1, "Historical top bar accessibility anchor mismatch: " + old)
+                    expected = expected.replace(old, new, 1)
             require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
