@@ -739,6 +739,11 @@ def verify_application_identity():
     expected = apply_coroutine_caller_imports(expected, "NieFiggerHub.kt")
     expected = apply_logging_service_c1(expected, "NieFiggerHub.kt")
     expected = apply_logging_hub_qualified_followup(expected, "NieFiggerHub.kt")
+    state_anchor = "package " + PREFIX + "\n\n"
+    require(expected.count(state_anchor) == 1 and expected.count("DataStore.serviceState") == 3,
+            "Historical application runtime-state anchors changed")
+    expected = expected.replace(state_anchor, state_anchor + "import " + PREFIX + ".bg.ProcessRuntimeState\n", 1)
+    expected = expected.replace("DataStore.serviceState", "ProcessRuntimeState.serviceState")
     expected = apply_utils_caller(expected, path + "NieFiggerHub.kt")
     require(source_matches(actual, expected, path + "NieFiggerHub.kt"), "Application behavior changed")
     manifest = ET.fromstring(read("app/src/main/AndroidManifest.xml"))
@@ -786,6 +791,8 @@ def verify_connection_identity():
     previous = git("show", "01e8fe2faf820c3ea9c5f52f8cd061c6670cbfcd:" + path + "SagerConnection.kt")
     from audit_architecture import apply_coroutine_caller_imports, apply_utils_caller
     expected = apply_coroutine_caller_imports(rename_binder(rename_connection(previous)), "bg/HubConnection.kt")
+    require(expected.count("DataStore.serviceState = s") == 1, "Historical connection state assignment changed")
+    expected = expected.replace("DataStore.serviceState = s", "ProcessRuntimeState.serviceState = s", 1)
     expected = apply_utils_caller(expected, path + "HubConnection.kt")
     require(source_matches(read(path + "HubConnection.kt"), expected, path + "HubConnection.kt"),
             "Connection class behavior changed beyond identifier rename")
@@ -848,9 +855,12 @@ def verify_legacy_plugin_identity():
     root = "app/src/main/java/com/niefigger/hub/"
     for old in ("proxy/neko/NekoBean.java", "database/ProxyEntity.kt", "fmt/KryoConverters.java",
                 "fmt/ConfigBuilder.kt", "ui/ConfigurationFragment.kt", "database/BackupProfileGraph.kt"):
-        require(read(root + rename_legacy_bean(old)) ==
-                rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old))))),
-                "Legacy plugin compatibility changed: " + old)
+        from audit_architecture import apply_logging_java_import, apply_utils_caller
+        destination = root + rename_legacy_bean(old)
+        expected = rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(git("show", previous_ref + ":" + root + old)))))
+        if old == "proxy/neko/NekoBean.java":
+            expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
+        require(source_matches(read(destination), expected, destination), "Legacy plugin compatibility changed: " + old)
     require(not (ROOT / (root + "proxy/neko/NekoBean.java")).exists(), "Old decoder class remains")
     entity = read(root + "database/ProxyEntity.kt")
     require("const val TYPE_NEKO = 999" in entity and "var nekoBean: LegacyPluginBean? = null" in entity,
@@ -882,8 +892,9 @@ def verify_top_bar_identity():
     output = git("grep", "-l", "-w", "VladTopAppBar", previous_ref, "--", "app/src")
     for entry in output.splitlines():
         path = entry.split(":", 1)[1]
-        require(read(rename_top_bar(path)) == rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path)))))),
-                "Compose top bar or caller changed beyond rename: " + path)
+        destination = rename_top_bar(path)
+        expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(rename_themes(rename_top_bar(git("show", previous_ref + ":" + path))))))
+        require(source_matches(read(destination), expected, destination), "Compose top bar or caller changed beyond rename: " + path)
     for source in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                       "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
         if not source.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".yml", ".yaml", ".sh", ".pro")):
@@ -897,14 +908,18 @@ def verify_top_bar_identity():
 def verify_build_metadata_identity():
     previous = "65a40130b1769df2dfa40629d0f4b7b0e953763f"
     require(not (ROOT / "nb4a.properties").exists(), "Old build metadata file remains")
-    require(source_matches(read("hub.properties"), git("show", previous + ":nb4a.properties"), "hub.properties"),
+    from audit_parent_layout import replay_reviewed_commit
+    metadata = git("show", previous + ":nb4a.properties")
+    for commit in ("4857f990593564b5e12de5eab826ce884ca4d76a", "97504655ecfa73ab744029a43e280982124659b4"):
+        metadata = replay_reviewed_commit(metadata, "hub.properties", commit)
+    require(source_matches(read("hub.properties"), metadata, "hub.properties"),
             "Build metadata values changed during filename rename")
     require(read("settings.gradle.kts") == git("show", previous + ":settings.gradle.kts").replace(
             'rootProject.name = "NB4A"', 'rootProject.name = "NieFiggerHub"'),
             "Gradle project settings changed beyond name")
     for path in ("buildSrc/src/main/kotlin/Helpers.kt", "app/build.gradle.kts"):
-        require(read(path) == git("show", previous + ":" + path).replace("nb4a.properties", "hub.properties"),
-                "Build/version/signing configuration changed: " + path)
+        expected = git("show", previous + ":" + path).replace("nb4a.properties", "hub.properties")
+        require(source_matches(read(path), expected, path), "Build/version/signing configuration changed: " + path)
     for path in git("ls-files", "-z", "app", "buildSrc", ".github/workflows", "buildScript").split("\0"):
         if not path.endswith((".kt", ".kts", ".gradle", ".yml", ".yaml", ".sh", ".py", ".xml", ".properties")):
             continue
@@ -913,6 +928,18 @@ def verify_build_metadata_identity():
         require("nb4a.properties" not in read(path), "Stale metadata filename: " + path)
     print("Build metadata: identical values, signing setup and version policy; renamed project and file verified")
 
+
+
+def apply_reviewed_manifest_locale(expected):
+    """Retain all component declarations, admitting only the reviewed locale configuration."""
+    anchor = '        android:label="@string/app_name"\n        android:largeHeap="true"'
+    activity = '        <activity\n            android:name="com.niefigger.hub.ui.BlankActivity"'
+    require(expected.count(anchor) == 1 and expected.count(activity) == 1,
+            "Historical locale manifest anchors changed")
+    expected = expected.replace(anchor, '        android:label="@string/app_name"\n        android:localeConfig="@xml/app_locales"\n        android:largeHeap="true"', 1)
+    expected = expected.replace(activity,
+        '        <service\n            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"\n            android:enabled="false"\n            android:exported="false">\n            <meta-data android:name="autoStoreLocales" android:value="true" />\n        </service>\n\n' + activity, 1)
+    return expected
 
 
 def verify_theme_identity():
@@ -927,6 +954,8 @@ def verify_theme_identity():
         after = rename_themes(before)
         if before != after:
             expected = rename_utilities(relocate_protocol_formats(rename_native_bridge(after)))
+            if path == "app/src/main/AndroidManifest.xml":
+                expected = apply_reviewed_manifest_locale(expected)
             require(source_matches(read(current_path(path)), apply_parent_moves(expected, path), current_path(path)),
                     "Theme consumer changed beyond resource rename and reviewed move: " + path)
             count += 1
@@ -1005,8 +1034,12 @@ def verify_native_bridge_identity():
         before = git("show", previous + ":" + path)
         after = rename_native_bridge(before)
         if before != after or path == "libcore/nb4a.go":
-            require(read(rename_native_bridge(path)) == rename_utilities(relocate_protocol_formats(after)),
-                    "Native bridge implementation/caller changed beyond reviewed names: " + path)
+            from audit_architecture import apply_logging_service_c1, apply_utils_caller
+            destination = rename_native_bridge(path)
+            expected = rename_utilities(relocate_protocol_formats(after))
+            if destination == "app/src/main/java/com/niefigger/hub/NativeInterface.kt":
+                expected = apply_utils_caller(apply_logging_service_c1(expected, "NativeInterface.kt"), destination)
+            require(source_matches(read(destination), expected, destination), "Native bridge implementation/caller changed beyond reviewed names: " + path)
             count += 1
     require(count >= 4, "Incomplete native bridge inventory")
     for path in git("ls-files", "-z", "app/src", "libcore", "buildSrc", "buildScript/experiments",
@@ -1081,9 +1114,12 @@ def verify_legacy_package_identity():
     root = "app/src/main/java/com/niefigger/hub/"
     for relative in ("proxy/neko/LegacyPluginBean.java", "database/ProxyEntity.kt",
                      "fmt/KryoConverters.java", "fmt/UniversalFmt.kt"):
-        require(read(root + rename_legacy_bean(relative)) ==
-                rename_legacy_bean(git("show", previous + ":" + root + relative)),
-                "Legacy decoder move changed implementation or consumer: " + relative)
+        from audit_architecture import apply_logging_java_import, apply_utils_caller
+        destination = root + rename_legacy_bean(relative)
+        expected = rename_legacy_bean(git("show", previous + ":" + root + relative))
+        if relative == "proxy/neko/LegacyPluginBean.java":
+            expected = apply_utils_caller(apply_logging_java_import(expected, destination), destination)
+        require(source_matches(read(destination), expected, destination), "Legacy decoder move changed implementation or consumer: " + relative)
     require(not (ROOT / (root + "proxy/neko")).exists(),
             "Old internal plugin package remains")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
@@ -1108,7 +1144,7 @@ def verify_protocol_format_layout():
         after = relocate_protocol_formats(before)
         destination = relocate_protocol_formats(path)
         if before != after or destination != path:
-            require(read(destination) == rename_utilities(after), "Protocol model/format consumer changed beyond relocation: " + path)
+            require(source_matches(read(destination), rename_utilities(after), destination), "Protocol model/format consumer changed beyond relocation: " + path)
             count += 1
     for old, new in MOVES.items():
         require(not (ROOT / (root + old)).exists() and (ROOT / (root + new)).is_file(),
@@ -1120,7 +1156,7 @@ def verify_protocol_format_layout():
         require("import com.niefigger.hub.fmt." + name + "." + bean in read(path),
                 "Activity model import missing: " + path)
     manifest = "app/src/main/AndroidManifest.xml"
-    require(read(manifest) == git("show", previous + ":" + manifest), "Activity manifest changed")
+    require(source_matches(read(manifest), apply_reviewed_manifest_locale(git("show", previous + ":" + manifest)), manifest), "Activity manifest changed")
     for path in git("ls-files", "-z", "app/src", "buildSrc", "buildScript/experiments",
                     "buildScript/test/transport-jvm", ".github/workflows").split("\0"):
         if not path.endswith((".kt", ".java", ".xml", ".kts", ".aidl", ".pro", ".yml", ".yaml", ".sh")):
@@ -1176,8 +1212,10 @@ def verify_traffic_layout():
                  "app/src/main/java/com/niefigger/hub/bg/root/ServiceControl.kt",
                  "app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt",
                  "app/src/main/java/com/niefigger/hub/bg/proto/ProxyInstance.kt"):
-        require(read(path) == git("show", previous + ":" + path),
-                "Service/ROOT lifecycle unexpectedly changed: " + path)
+        expected = git("show", previous + ":" + path)
+        if path == "app/src/main/AndroidManifest.xml":
+            expected = apply_reviewed_manifest_locale(expected)
+        require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
     for name in ("RootTrafficSamplingPolicy", "VpnTrafficScreenState"):
         require("service/traffic/" + name + ".kt" in host and "service/traffic/" + name + "Test.kt" in host and
@@ -1199,7 +1237,7 @@ def verify_utility_identity():
         after = rename_utilities(before)
         destination = rename_utilities(path)
         if before != after or path != destination:
-            require(read(current_path(destination)) == apply_parent_moves(after, destination),
+            require(source_matches(read(current_path(destination)), apply_parent_moves(after, destination), current_path(destination)),
                     "Utility implementation or caller changed beyond reviewed moves: " + path)
             count += 1
     require(not (ROOT / (root + "utils/NGUtil.kt")).exists(), "Old utility file remains")
