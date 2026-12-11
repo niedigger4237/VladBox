@@ -289,6 +289,51 @@ def normalize_persistent_storage_source(content):
     return rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(content))))))))
 
 
+def apply_reviewed_entity_changes(content, relative):
+    """Replay only reviewed post-rebrand entity changes on historical source.
+
+    Both persistent-storage and serialization checks use this same exact fence.
+    All fields, codecs and unreviewed SQL remain subject to full comparison.
+    """
+    def replace_once(old, new):
+        nonlocal content
+        require(content.count(old) == 1,
+                "Historical entity change anchor mismatch: " + relative)
+        content = content.replace(old, new, 1)
+
+    if relative == "database/ProxyEntity.kt":
+        replace_once("    fun settingIntent(ctx: Context, isSubscription: Boolean): Intent {\n        return Intent(\n            ctx, when (type) {\n                TYPE_SOCKS -> SocksSettingsActivity::class.java\n                TYPE_HTTP -> HttpSettingsActivity::class.java\n                TYPE_SS -> ShadowsocksSettingsActivity::class.java\n                TYPE_VMESS -> VMessSettingsActivity::class.java\n                TYPE_TROJAN -> TrojanSettingsActivity::class.java\n                TYPE_TROJAN_GO -> TrojanGoSettingsActivity::class.java\n                TYPE_MIERU -> MieruSettingsActivity::class.java\n                TYPE_NAIVE -> NaiveSettingsActivity::class.java\n                TYPE_HYSTERIA -> HysteriaSettingsActivity::class.java\n                TYPE_SSH -> SSHSettingsActivity::class.java\n                TYPE_WG -> WireGuardSettingsActivity::class.java\n                TYPE_TUIC -> TuicSettingsActivity::class.java\n                TYPE_SHADOWTLS -> ShadowTLSSettingsActivity::class.java\n                TYPE_ANYTLS -> AnyTLSSettingsActivity::class.java\n                TYPE_CHAIN -> ChainSettingsActivity::class.java\n                TYPE_CONFIG -> ConfigSettingActivity::class.java\n                else -> throw IllegalArgumentException()\n            }\n        ).apply {\n            putExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, id)\n            putExtra(ProfileSettingsActivity.EXTRA_IS_SUBSCRIPTION, isSubscription)\n        }\n    }\n\n", "")
+        replace_once("import android.content.Context\n", "")
+        replace_once("import android.content.Intent\n", "")
+        replace_once("import com.niefigger.hub.ui.profile.*\n", "")
+        replace_once("import com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity\n", "")
+        replace_once("import com.niefigger.hub.proxy.config.ConfigSettingActivity\n", "")
+        replace_once("import com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity\n", "")
+        replace_once("import com.niefigger.hub.ktx.app\n", "import com.niefigger.hub.util.android.app\n")
+        replace_once("        @Update\n        fun updateProxy(proxy: ProxyEntity): Int", "        @Query(\"UPDATE proxy_entities SET userOrder = :order WHERE id = :id AND groupId = :groupId\")\n        fun updateUserOrder(id: Long, groupId: Long, order: Long): Int\n\n        @Update\n        fun updateProxy(proxy: ProxyEntity): Int")
+    elif relative == "database/ProxyGroup.kt":
+        replace_once("import androidx.room.*\n", "import androidx.core.content.ContextCompat\nimport androidx.room.*\n")
+        replace_once("import com.niefigger.hub.ktx.app\n", "import com.niefigger.hub.util.android.app\n")
+        replace_once("import com.niefigger.hub.ktx.applyDefaultValues\n", "import com.niefigger.hub.util.serialization.applyDefaultValues\n")
+        replace_once("?: app.getString(R.string.group_default)", "?: ContextCompat.getString(app, R.string.group_default)")
+        replace_once("        @Update\n        fun updateGroup(group: ProxyGroup)", "        @Query(\"UPDATE proxy_groups SET userOrder = :order WHERE id = :id\")\n        fun updateUserOrder(id: Long, order: Long): Int\n\n        @Update\n        fun updateGroup(group: ProxyGroup)")
+        require(not content.endswith("\n"), "Historical entity EOF changed: " + relative)
+        content += "\n"
+    elif relative == "database/RuleEntity.kt":
+        replace_once("import android.os.Parcelable\n", "import android.content.Context\nimport android.os.Parcelable\n")
+        replace_once("import com.niefigger.hub.ktx.app\n", "")
+        replace_once("    fun displayName(): String {\n        return name.takeIf { it.isNotBlank() } ?: \"Rule $id\"\n    }\n", "    fun displayName(): String = name.ifBlank { \"Rule $id\" }\n\n    fun displayName(context: Context): String {\n        return name.takeIf { it.isNotBlank() } ?: context.getString(R.string.routing_unnamed_rule, id)\n    }\n")
+        replace_once("    fun mkSummary(): String {\n        var summary = \"\"\n        val dnsTarget = com.niefigger.hub.fmt.RouteDnsChoice\n        val target = runCatching { dnsTarget.validatedTarget(config) }\n        if (target.isFailure || target.getOrNull().orEmpty().isNotEmpty())\n            summary += \"DNS: ${dnsTarget.label(config)}\\n\"\n        if (runCatching { dnsTarget.clean(config) }.getOrDefault(config).isNotBlank()) summary += \"[config]\\n\"\n        if (domains.isNotBlank()) summary += \"$domains\\n\"\n        if (ip.isNotBlank()) summary += \"$ip\\n\"\n        if (source.isNotBlank()) summary += \"src ip: $source\\n\"\n        if (sourcePort.isNotBlank()) summary += \"src port: $sourcePort\\n\"\n        if (port.isNotBlank()) summary += \"dst port: $port\\n\"\n        if (network.isNotBlank()) summary += \"network: $network\\n\"\n        if (protocol.isNotBlank()) summary += \"protocol: $protocol\\n\"\n        if (packages.isNotEmpty()) summary += app.getString(\n            R.string.apps_message, packages.size\n        ) + \"\\n\"\n        val lines = summary.trim().split(\"\\n\")\n        return if (lines.size > 3) {\n            lines.subList(0, 3).joinToString(\"\\n\", postfix = \"\\n...\")\n        } else {\n            summary.trim()\n        }\n    }\n\n", "")
+        replace_once("fun displayOutbound(): String", "fun displayOutbound(context: Context): String")
+        replace_once("app.getString(R.string.route_proxy)", "context.getString(R.string.route_proxy)")
+        replace_once("app.getString(R.string.route_bypass)", "context.getString(R.string.route_bypass)")
+        replace_once("app.getString(R.string.route_block)", "context.getString(R.string.route_block)")
+        replace_once("app.getString(R.string.error_title)", "context.getString(R.string.error_title)")
+        require(not content.endswith("\n"), "Historical entity EOF changed: " + relative)
+        content += "\n"
+    return content
+
+
 def verify_persistent_database_builders():
     source = "app/src/main/java/"
     old = source + OLD[0].replace(".", "/") + "/"
@@ -337,7 +382,9 @@ def verify_persistent_storage_contract():
                  "database/SubscriptionBean.java", "database/DataStore.kt",
                  "database/preference/RoomPreferenceDataStore.kt",
                  "database/RouteProfiles.kt", "bg/root/RootRuntimeLayout.kt"):
-        require(read(new + name) == normalize(git("show", BASELINE + ":" + old + name)),
+        expected = normalize(git("show", BASELINE + ":" + old + name))
+        expected = apply_reviewed_entity_changes(expected, name)
+        require(read(new + name) == expected,
                 "Stored data contract changed: " + name)
 
     constants = "Constants.kt"
@@ -383,7 +430,9 @@ def verify_serialization_contract():
             for namespace in OLD:
                 previous = previous.replace(namespace, PREFIX)
             actual = read(destination)
-            require(actual == rename_native_bridge(rename_themes(rename_top_bar(rename_legacy_bean(rename_binder(rename_database(rename_connection(rename_application(previous)))))))), "Serialization source changed: " + destination)
+            expected_source = normalize_persistent_storage_source(previous)
+            expected_source = apply_reviewed_entity_changes(expected_source, relative)
+            require(actual == expected_source, "Serialization source changed: " + destination)
             require(not re.search(r"\b(?:writeClassAndObject|readClassAndObject|writeClass|readClass|ObjectOutputStream|ObjectInputStream)\b", actual),
                     "Review class-name-dependent serialization: " + destination)
     require(len(expected) >= 30, "Incomplete serialization baseline inventory")
