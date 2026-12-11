@@ -944,6 +944,25 @@ def apply_host_layout(value):
     return QUALIFIED.sub(lambda match: REFERENCES[match.group()], value)
 
 
+def reverse_parent_localization(current, path):
+    """Undo only reviewed presentation changes before checking the old package move."""
+    steps = (
+        ("764f414735971d2a597c4e6d3bf0047c1fa5b241", ("ui/NativeSettingsFragment.kt", "ui/SettingsPreferenceFragment.kt", "ui/compose/SettingsScreen.kt", "ui/compose/SettingsTree.kt")),
+        ("4c270bb0201dba30932cc2715c0c8ebfac095a0d", ("bg/ServiceEvents.kt", "ui/AssetsActivity.kt", "ui/BackupFragment.kt", "ui/DnsRulesActivity.kt", "ui/LogcatFragment.kt", "ui/MainActivity.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt")),
+        ("1e9f7cb57526c1ed6895f6a4a67edf307438b764", ("bg/ServiceEvents.kt", "ui/BackupFragment.kt", "ui/ConfigurationFragment.kt", "ui/GroupFragment.kt", "ui/LogcatFragment.kt", "ui/NativeSettingsFragment.kt", "ui/RouteFragment.kt", "ui/RouteProfilesActivity.kt", "ui/RouteSettingsActivity.kt", "ui/ScannerActivity.kt", "ui/SettingsPreferenceFragment.kt", "widget/QRCodeDialog.kt")),
+        ("2dd35936f50ff9feccce828ef5777088405e35b4", ("bg/ServiceSessionLifecycle.kt", "widget/StatsBar.kt", "ui/compose/SettingsScreen.kt")),
+        ("ef4045e845a7ca0f984744f111e8125606372f4d", ("bg/ServiceEvents.kt", "bg/ServiceNotification.kt", "database/ProxyGroup.kt", "database/RuleEntity.kt", "ui/ConfigurationFragment.kt", "ui/DnsRulesActivity.kt", "ui/RouteFragment.kt", "ui/RouteSettingsActivity.kt", "ui/compose/VlessProfileScreen.kt", "widget/AppListPreference.kt")),
+        ("a0c4b92b678dc6d8eda03c8167a6d322556e393c", ("ui/RouteSettingsActivity.kt",)),
+    )
+    for commit, relatives in reversed(steps):
+        if path not in {MAIN + relative for relative in relatives}:
+            continue
+        if not source_matches(current, git("show", commit + ":" + path), path + " (after " + commit[:8] + ")"):
+            raise SystemExit("Reviewed parent localization output differs: " + path)
+        current = git("show", commit + "^:" + path)
+    return current
+
+
 def verify_parent_layout():
     verify_branding_cleanup()
     verify_generator_validation_layout()
@@ -957,16 +976,24 @@ def verify_parent_layout():
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     tracked = set(git("ls-files").splitlines())
     reviewed = reviewed_sources()
+    failures = []
     for path in sorted(reviewed):
         destination = current_path(path)
         expected = apply_parent_moves(git("show", CHECKPOINT + ":" + path), path)
-        if destination not in tracked or not matches_reviewed_source(
-                destination, (ROOT / destination).read_text(encoding="utf-8"), expected):
-            raise SystemExit("Parent-package move differs from reviewed source: " + destination)
+        try:
+            current = reverse_parent_localization((ROOT / destination).read_text(encoding="utf-8"), destination) if destination in tracked else None
+            if not matches_reviewed_source(destination, current, expected):
+                source_matches(current, expected, destination)
+                failures.append(destination)
+        except SystemExit as exc:
+            print("Parent localization failure:", exc)
+            failures.append(destination)
         if "- " + destination + "\n" not in workflow:
             raise SystemExit("Missing parent-package regression trigger: " + destination)
         if path in MOVES and (path in tracked or (ROOT / path).exists() or "- " + path + "\n" in workflow):
             raise SystemExit("Retired source path remains: " + path)
+    if failures:
+        raise SystemExit("Parent-package moves differ from reviewed sources: " + ", ".join(failures))
     retired_paths = {path.split("/java/", 1)[1] for path in MOVES}
     retired_utils = re.compile(r"\bcom[./]niefigger[./]hub[./]utils\b")
     for path in sorted(tracked):
