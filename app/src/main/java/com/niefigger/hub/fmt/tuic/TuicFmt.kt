@@ -93,7 +93,7 @@ fun buildSingBoxOutboundTuicBean(bean: TuicBean): SingBoxOptions.Outbound_TUICOp
     return SingBoxOptions.Outbound_TUICOptions().apply {
         type = "tuic"
         server = bean.serverAddress
-            com.niefigger.hub.fmt.v2ray.applyClientDialer(bean.outboundDialer, "", _hack_config_map)
+        com.niefigger.hub.fmt.v2ray.applyClientDialer(bean.outboundDialer, "", _hack_config_map)
         server_port = bean.serverPort
         uuid = bean.uuid
         password = bean.token

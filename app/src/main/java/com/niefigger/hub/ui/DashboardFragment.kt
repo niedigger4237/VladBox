@@ -142,7 +142,7 @@ class DashboardFragment : ToolbarFragment() {
                     }
                     // History is fed by the existing service speed callbacks.
                     // The clock only ages the visible chart; it never polls the core.
-                    var chartNow by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+                    var chartNow by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
                     LaunchedEffect(connected, dashboardActive, tab) {
                         if (tab == 0 && connected && dashboardActive) {
                             while (true) {

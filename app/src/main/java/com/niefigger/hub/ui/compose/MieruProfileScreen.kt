@@ -21,7 +21,7 @@ fun MieruProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
     }
     androidx.activity.compose.BackHandler(section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { "Mieru" }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+        HubTopAppBar(title = profileSectionTitle(section.ifEmpty { "Mieru" }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, content = {
             var expanded by remember { mutableStateOf(false) }
             TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             Box {

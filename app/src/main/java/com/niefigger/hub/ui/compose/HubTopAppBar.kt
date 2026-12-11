@@ -21,7 +21,7 @@ fun HubTopAppBar(
     onBack: (() -> Unit)? = null,
     onReset: (() -> Unit)? = null,
     resetLabel: String = "",
-    extraActions: @Composable RowScope.() -> Unit = {}
+    content: @Composable RowScope.() -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
     TopAppBar(
@@ -38,7 +38,7 @@ fun HubTopAppBar(
         },
         windowInsets = TopAppBarDefaults.windowInsets,
         actions = {
-            extraActions()
+            content()
             if (onAdd != null) FilledTonalIconButton(onClick = onAdd) {
                 Icon(painterResource(R.drawable.ic_material_route_24), addLabel)
             }

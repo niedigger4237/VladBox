@@ -120,13 +120,13 @@ internal fun StrategyCard(
     arguments: String,
     enabled: Boolean,
     toggle: (Boolean) -> Unit,
-    actions: (@Composable RowScope.() -> Unit)? = null
+    content: (@Composable RowScope.() -> Unit)? = null
 ) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             StrategyToggle(name, enabled, toggle)
             Text(arguments.ifBlank { stringResource(R.string.generator_no_arguments) }, style = MaterialTheme.typography.bodySmall)
-            if (actions != null) Row(content = actions)
+            if (content != null) Row(content = content)
         }
     }
 }

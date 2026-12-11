@@ -37,7 +37,7 @@ internal fun JunkPacketEditor(noJunk: Boolean, enabled: Boolean, onToggle: (Bool
 @Composable
 internal fun SignatureEditor(values: List<String>, xray: Boolean, enabled: Boolean,
                              fallbackHint: String, change: (List<String>) -> Unit,
-                             extraActions: @Composable () -> Unit = {}) {
+                             content: @Composable () -> Unit = {}) {
     GeneratorCard(if (xray) stringResource(R.string.generator_protocol_masking_i1) else stringResource(R.string.generator_protocol_masking_i1_i5)) {
         values.take(if (xray) 1 else 5).forEachIndexed { index, value ->
             GeneratorField("I${index + 1}", value, enabled, false) { text ->
@@ -48,7 +48,7 @@ internal fun SignatureEditor(values: List<String>, xray: Boolean, enabled: Boole
         Text(if (xray) stringResource(R.string.generator_xray_requires_static_hexadecimal_i1_tags) else stringResource(R.string.generator_enter_signature_tags_for_example_b_0xaabb),
             style = MaterialTheme.typography.bodySmall)
         GeneratorActions {
-            extraActions()
+            content()
             TextButton(enabled = enabled, onClick = {
                 change(if (xray) values.toMutableList().apply { set(0, "") } else List(5) { "" })
             }) { Text(stringResource(R.string.generator_reset_to_presets)) }
@@ -60,7 +60,7 @@ internal fun SignatureEditor(values: List<String>, xray: Boolean, enabled: Boole
 internal fun WireSockMaskingEditor(domain: String, ip: String, browser: String, enabled: Boolean,
                                    ipOptions: List<String>, browserOptions: List<String>,
                                    onDomain: (String) -> Unit, onIp: (String) -> Unit,
-                                   onBrowser: (String) -> Unit, extraActions: @Composable () -> Unit = {}) {
+                                   onBrowser: (String) -> Unit, content: @Composable () -> Unit = {}) {
     GeneratorCard(stringResource(R.string.generator_protocol_masking)) {
         GeneratorField(stringResource(R.string.generator_id_domain), domain, enabled, change = onDomain)
         GeneratorChoice("Ip", ipOptions, ip, enabled, onIp, Icons.Filled.Description) {
@@ -74,7 +74,7 @@ internal fun WireSockMaskingEditor(domain: String, ip: String, browser: String, 
                 else -> it
             }
         }
-        extraActions()
+        content()
     }
 }
 
@@ -82,7 +82,7 @@ internal fun WireSockMaskingEditor(domain: String, ip: String, browser: String, 
 internal fun AwgAdvancedEditor(awg3: Boolean, ranges: Map<String, String>, enabled: Boolean,
                                onAwg3: (Boolean) -> Unit, onRanges: (Map<String, String>) -> Unit,
                                onRandomize: () -> Unit, note: String? = null,
-                               awg31Options: @Composable () -> Unit) {
+                               content: @Composable () -> Unit) {
     GeneratorCard(stringResource(R.string.generator_advanced_obfuscation)) {
         note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         GeneratorToggle("AWG 3.0", awg3, enabled, onAwg3)
@@ -93,7 +93,7 @@ internal fun AwgAdvancedEditor(awg3: Boolean, ranges: Map<String, String>, enabl
             }
             TextButton(onClick = onRandomize, enabled = enabled) { Text(stringResource(R.string.generator_randomize)) }
         }
-        awg31Options()
+        content()
     }
 }
 

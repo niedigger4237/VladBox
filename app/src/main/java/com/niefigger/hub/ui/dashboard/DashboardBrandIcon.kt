@@ -168,7 +168,7 @@ private fun normalizeBrand(source: Bitmap, dark: Boolean): Bitmap? {
 }
 
 @Composable
-internal fun DashboardBrandIcon(host: String, fallback: @Composable () -> Unit) {
+internal fun DashboardBrandIcon(host: String, content: @Composable () -> Unit) {
     val domain = host.lowercase(java.util.Locale.ROOT).trimEnd('.')
     val asset = remember(domain) {
         serviceSuffixes.firstOrNull { (_, suffix) -> domain == suffix || domain.endsWith("." + suffix) }?.first
@@ -192,6 +192,6 @@ internal fun DashboardBrandIcon(host: String, fallback: @Composable () -> Unit) 
         }
     }
     val image = bitmap
-    if (image == null) fallback()
+    if (image == null) content()
     else Image(remember(image) { image.asImageBitmap() }, contentDescription = null, modifier = Modifier.size(26.dp))
 }

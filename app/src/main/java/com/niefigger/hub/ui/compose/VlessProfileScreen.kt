@@ -55,7 +55,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
     val valid = (!reality || isValidRealityMldsa65(read("realityMldsa65Verify"))) && tlsValid && transportValid && dialerValid && muxValid && read("serverAddress").isNotBlank() && read("serverPort").toIntOrNull()?.let { it in 1..65535 } == true && (isHttp || read("uuid").isNotBlank()) && (!isVmess || read("alterId").toIntOrNull()?.let { it >= 0 } == true) && (!reality || read("realityPubKey").isNotBlank())
     androidx.activity.compose.BackHandler(enabled = section.isNotEmpty()) { section = "" }
     Column(Modifier.fillMaxSize()) {
-    HubTopAppBar(title = profileSectionTitle(section.ifEmpty { if (isHttp && security == "tls") "HTTPS" else protocol }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, extraActions = {
+    HubTopAppBar(title = profileSectionTitle(section.ifEmpty { if (isHttp && security == "tls") "HTTPS" else protocol }), onNavigation = onClose, onBack = { if (section.isNotEmpty()) section = "" else onClose() }, content = {
         var expanded by remember { mutableStateOf(false) }
         TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
         Box {

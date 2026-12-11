@@ -115,7 +115,7 @@ fun ChainProfileScreen(
     }
 
     Column(Modifier.fillMaxSize()) {
-        HubTopAppBar(title = stringResource(R.string.editor_chain), onNavigation = onClose, onBack = onClose, extraActions = {
+        HubTopAppBar(title = stringResource(R.string.editor_chain), onNavigation = onClose, onBack = onClose, content = {
             TextButton(onClick = onSave, enabled = valid) { Text(stringResource(R.string.editor_save)) }
             var expanded by remember { mutableStateOf(false) }
             Box {

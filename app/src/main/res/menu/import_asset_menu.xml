@@ -6,7 +6,7 @@
         android:id="@+id/action_import_file"
         android:icon="@drawable/ic_action_note_add"
         android:title="@string/action_import_file"
-        app:showAsAction="always" />
+        app:showAsAction="ifRoom" />
     <item
         android:id="@+id/action_geo_provider"
         android:title="@string/srs_default_provider"
