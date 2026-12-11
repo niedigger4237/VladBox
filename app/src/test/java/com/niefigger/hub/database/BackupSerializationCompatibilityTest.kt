@@ -25,6 +25,9 @@ class BackupSerializationCompatibilityTest {
             deduplication = true
             updateWhenConnectedOnly = true
             customUserAgent = "fixture-agent"
+            requestHeaders = "Accept: application/json"
+            sendDeviceId = true
+            sendDeviceInfo = true
             autoUpdate = true
             autoUpdateDelay = 37
             lastUpdated = 12345
@@ -50,6 +53,9 @@ class BackupSerializationCompatibilityTest {
         assertEquals(true, saved.deduplication)
         assertEquals(true, saved.updateWhenConnectedOnly)
         assertEquals("fixture-agent", saved.customUserAgent)
+        assertEquals("Accept: application/json", saved.requestHeaders)
+        assertTrue(saved.sendDeviceId)
+        assertTrue(saved.sendDeviceInfo)
         assertEquals(true, saved.autoUpdate)
         assertEquals(37, saved.autoUpdateDelay.toInt())
         assertEquals(12345, saved.lastUpdated.toInt())
@@ -57,6 +63,25 @@ class BackupSerializationCompatibilityTest {
         assertArrayEquals(bytes, KryoConverters.serialize(restored))
         assertArrayEquals(KryoConverters.serialize(sub), KryoConverters.serialize(
             KryoConverters.subscriptionDeserialize(KryoConverters.serialize(sub))))
+    }
+
+    @Test fun legacySubscriptionVersionOneRetainsFollowingGroupFields() {
+        val bytes = binary {
+            it.writeInt(1); it.writeLong(27); it.writeLong(8); it.writeBoolean(false)
+            it.writeString("Legacy"); it.writeInt(GroupType.SUBSCRIPTION)
+            it.writeInt(1); it.writeInt(0); it.writeString("https://example.org/sub")
+            it.writeBoolean(false); it.writeBoolean(false); it.writeBoolean(false)
+            it.writeString("old-agent"); it.writeBoolean(false); it.writeInt(1440)
+            it.writeInt(123); it.writeString("total=100")
+            it.writeInt(1); it.writeBoolean(true); it.writeLong(101); it.writeLong(202)
+        }
+        val group = KryoConverters.deserializeBackup(ProxyGroup(), bytes)
+        assertEquals(101L, group.frontProxy)
+        assertEquals(202L, group.landingProxy)
+        assertEquals("old-agent", group.subscription!!.customUserAgent)
+        assertEquals("", group.subscription!!.requestHeaders)
+        assertFalse(group.subscription!!.sendDeviceId)
+        assertFalse(group.subscription!!.sendDeviceInfo)
     }
 
     @Test fun legacyGroupVersionZeroDefaultsOnlyNewRoutingFields() {

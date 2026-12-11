@@ -75,6 +75,9 @@ class GroupSettingsActivity(
         DataStore.subscriptionDeduplication = subscription.deduplication
         DataStore.subscriptionUpdateWhenConnectedOnly = subscription.updateWhenConnectedOnly
         DataStore.subscriptionUserAgent = subscription.customUserAgent
+        DataStore.subscriptionRequestHeaders = subscription.requestHeaders.orEmpty()
+        DataStore.subscriptionSendDeviceId = subscription.sendDeviceId == true
+        DataStore.subscriptionSendDeviceInfo = subscription.sendDeviceInfo == true
         DataStore.subscriptionAutoUpdate = subscription.autoUpdate
         DataStore.subscriptionAutoUpdateDelay = subscription.autoUpdateDelay
     }
@@ -96,6 +99,9 @@ class GroupSettingsActivity(
                 deduplication = DataStore.subscriptionDeduplication
                 updateWhenConnectedOnly = DataStore.subscriptionUpdateWhenConnectedOnly
                 customUserAgent = DataStore.subscriptionUserAgent
+                requestHeaders = DataStore.subscriptionRequestHeaders
+                sendDeviceId = DataStore.subscriptionSendDeviceId
+                sendDeviceInfo = DataStore.subscriptionSendDeviceInfo
                 autoUpdate = DataStore.subscriptionAutoUpdate
                 autoUpdateDelay = DataStore.subscriptionAutoUpdateDelay
             }
@@ -157,6 +163,10 @@ class GroupSettingsActivity(
         groupType.setOnPreferenceChangeListener { _, newValue ->
             updateGroupType((newValue as String).toInt())
             true
+        }
+
+        findPreference<EditTextPreference>(Key.SUBSCRIPTION_REQUEST_HEADERS)!!.setOnPreferenceChangeListener { _, value ->
+            com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(value.toString())
         }
 
         val subscriptionAutoUpdate =
@@ -271,6 +281,15 @@ class GroupSettingsActivity(
     }
 
     suspend fun saveAndExit() {
+        if (DataStore.groupType == GroupType.SUBSCRIPTION &&
+            !com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(DataStore.subscriptionRequestHeaders)) {
+            onMainDispatcher {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
+                    .setMessage(R.string.subscription_headers_invalid)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
 
         val editingId = DataStore.editingId
         if (editingId == 0L) {

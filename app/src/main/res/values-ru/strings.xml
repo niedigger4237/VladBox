@@ -752,4 +752,12 @@
         <item quantity="many">Интервал обновления от провайдера: %d часов</item>
         <item quantity="other">Интервал обновления от провайдера: %d часа</item>
     </plurals>
+    <string name="subscription_http_request">HTTP-запрос</string>
+    <string name="subscription_request_headers">Дополнительные HTTP-заголовки</string>
+    <string name="subscription_headers_hint">Accept или Accept-Language, один заголовок на строку. Без токенов и учётных данных.</string>
+    <string name="subscription_headers_invalid">Некорректные HTTP-заголовки. Поддерживаются только Accept и Accept-Language.</string>
+    <string name="subscription_send_device_id">Передавать идентификатор устройства (HWID)</string>
+    <string name="subscription_send_device_id_summary">Необязательный идентификатор приложения, привязанный к адресу провайдера. Только при проверенном HTTPS. Может зарегистрировать устройство у провайдера.</string>
+    <string name="subscription_send_device_info">Передавать сведения об устройстве</string>
+    <string name="subscription_send_device_info_summary">Передавать версию Android и модель устройства только при проверенном HTTPS.</string>
 </resources>

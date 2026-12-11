@@ -16,6 +16,8 @@ on:
       - app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt
       - 'app/src/main/java/com/niefigger/hub/ui/compose/GroupEditor.kt'
       - 'app/src/main/java/com/niefigger/hub/ui/compose/SettingsTree.kt'
+      - 'libcore/http.go'
+      - 'libcore/http_scoped_headers_test.go'
       - app/src/main/AndroidManifest.xml
       - app/src/main/res/xml/global_preferences.xml
       - app/src/main/res/values/strings.xml

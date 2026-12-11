@@ -37,6 +37,9 @@ class SubscriptionRefreshAdmissionTest {
             { it.forceResolve = true },
             { it.deduplication = true },
             { it.customUserAgent = "changed" },
+            { it.requestHeaders = "Accept: application/json" },
+            { it.sendDeviceId = true },
+            { it.sendDeviceInfo = true },
             { it.updateWhenConnectedOnly = true }
         )
         for (edit in edits) {

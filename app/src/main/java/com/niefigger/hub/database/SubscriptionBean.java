@@ -19,6 +19,9 @@ public class SubscriptionBean extends Serializable {
     public Boolean deduplication;
     public Boolean updateWhenConnectedOnly;
     public String customUserAgent;
+    public String requestHeaders;
+    public Boolean sendDeviceId;
+    public Boolean sendDeviceInfo;
     public Boolean autoUpdate;
     public Integer autoUpdateDelay;
     public Integer lastUpdated;
@@ -44,7 +47,7 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(1);
+        output.writeInt(2);
 
         output.writeInt(type);
 
@@ -59,6 +62,9 @@ public class SubscriptionBean extends Serializable {
         output.writeInt(lastUpdated);
 
         output.writeString(subscriptionUserinfo);
+        output.writeString(requestHeaders);
+        output.writeBoolean(Boolean.TRUE.equals(sendDeviceId));
+        output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -88,6 +94,15 @@ public class SubscriptionBean extends Serializable {
         autoUpdateDelay = input.readInt();
         lastUpdated = input.readInt();
         subscriptionUserinfo = input.readString();
+        if (version >= 2) {
+            requestHeaders = input.readString();
+            sendDeviceId = input.readBoolean();
+            sendDeviceInfo = input.readBoolean();
+        } else {
+            requestHeaders = "";
+            sendDeviceId = false;
+            sendDeviceInfo = false;
+        }
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
@@ -111,6 +126,9 @@ public class SubscriptionBean extends Serializable {
         if (deduplication == null) deduplication = false;
         if (updateWhenConnectedOnly == null) updateWhenConnectedOnly = false;
         if (customUserAgent == null) customUserAgent = "";
+        if (requestHeaders == null) requestHeaders = "";
+        if (sendDeviceId == null) sendDeviceId = false;
+        if (sendDeviceInfo == null) sendDeviceInfo = false;
         if (autoUpdate == null) autoUpdate = false;
         if (autoUpdateDelay == null) autoUpdateDelay = 1440;
         if (lastUpdated == null) lastUpdated = 0;

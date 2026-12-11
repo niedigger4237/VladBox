@@ -34,6 +34,10 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
             var dedup by remember { mutableStateOf(DataStore.subscriptionDeduplication) }
             var connected by remember { mutableStateOf(DataStore.subscriptionUpdateWhenConnectedOnly) }
             var agent by remember { mutableStateOf(DataStore.subscriptionUserAgent) }
+            var headers by remember { mutableStateOf(DataStore.subscriptionRequestHeaders) }
+            var sendId by remember { mutableStateOf(DataStore.subscriptionSendDeviceId) }
+            var sendInfo by remember { mutableStateOf(DataStore.subscriptionSendDeviceInfo) }
+            val validHeaders = com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(headers)
             var auto by remember { mutableStateOf(DataStore.subscriptionAutoUpdate) }
             var delay by remember { mutableStateOf(DataStore.subscriptionAutoUpdateDelay.toString()) }
             val validDelay = !auto || (delay.toIntOrNull() ?: 0) >= 15
@@ -53,7 +57,7 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                                 )
                             }
                         }
-                        IconButton(onClick = { activity.editorSave() }, enabled = type != GroupType.SUBSCRIPTION || validDelay) {
+                        IconButton(onClick = { activity.editorSave() }, enabled = type != GroupType.SUBSCRIPTION || (validDelay && validHeaders)) {
                             Text("✓", style = MaterialTheme.typography.headlineSmall)
                         }
                     }
@@ -87,7 +91,14 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                             EditorSwitch(R.string.deduplication, dedup, R.string.deduplication_sum) { dedup = it; DataStore.subscriptionDeduplication = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             EditorSwitch(R.string.update_when_connected_only, connected, R.string.update_when_connected_only_sum) { connected = it; DataStore.subscriptionUpdateWhenConnectedOnly = it }
+                            Text(stringResource(R.string.subscription_http_request), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             OutlinedTextField(agent, { agent = it; DataStore.subscriptionUserAgent = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.subscription_user_agent)) }, placeholder = { Text(USER_AGENT) })
+                            OutlinedTextField(headers, { headers = it; DataStore.subscriptionRequestHeaders = it }, Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.subscription_request_headers)) },
+                                isError = !validHeaders, supportingText = { Text(stringResource(if (validHeaders) R.string.subscription_headers_hint else R.string.subscription_headers_invalid)) })
+                            EditorSwitch(R.string.subscription_send_device_id, sendId, R.string.subscription_send_device_id_summary) { sendId = it; DataStore.subscriptionSendDeviceId = it }
+                            EditorSwitch(R.string.subscription_send_device_info, sendInfo, R.string.subscription_send_device_info_summary) { sendInfo = it; DataStore.subscriptionSendDeviceInfo = it }
+                            Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
                             EditorSwitch(R.string.auto_update, auto) { auto = it; DataStore.subscriptionAutoUpdate = it }
                             OutlinedTextField(delay, { delay = it; it.toIntOrNull()?.takeIf { n -> n >= 15 }?.let { n -> DataStore.subscriptionAutoUpdateDelay = n } }, Modifier.fillMaxWidth(), enabled = auto, isError = !validDelay, label = { Text(stringResource(R.string.auto_update_delay)) }, supportingText = { if (!validDelay) Text("≥ 15") }, singleLine = true)
                         }

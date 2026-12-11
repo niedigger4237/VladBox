@@ -264,6 +264,9 @@ object DataStore : OnPreferenceDataStoreChangeListener {
     var subscriptionDeduplication by profileCacheStore.boolean(Key.SUBSCRIPTION_DEDUPLICATION)
     var subscriptionUpdateWhenConnectedOnly by profileCacheStore.boolean(Key.SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY)
     var subscriptionUserAgent by profileCacheStore.string(Key.SUBSCRIPTION_USER_AGENT)
+    var subscriptionRequestHeaders by profileCacheStore.string(Key.SUBSCRIPTION_REQUEST_HEADERS)
+    var subscriptionSendDeviceId by profileCacheStore.boolean(Key.SUBSCRIPTION_SEND_DEVICE_ID)
+    var subscriptionSendDeviceInfo by profileCacheStore.boolean(Key.SUBSCRIPTION_SEND_DEVICE_INFO)
     var subscriptionAutoUpdate by profileCacheStore.boolean(Key.SUBSCRIPTION_AUTO_UPDATE)
     var subscriptionAutoUpdateDelay by profileCacheStore.stringToInt(Key.SUBSCRIPTION_AUTO_UPDATE_DELAY) { 360 }
 

@@ -10,6 +10,10 @@ import com.niefigger.hub.subscription.error.subscriptionFailure
 import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.util.logging.Logs
 import android.os.SystemClock
+import android.os.Build
+import android.provider.Settings
+import com.niefigger.hub.util.android.app
+import com.niefigger.hub.database.SubscriptionBean
 
 /** Keep response credentials out of generated toString implementations. */
 internal class SubscriptionHttpResponse(
@@ -25,10 +29,18 @@ internal object SubscriptionHttpClient {
         custom.takeIf { it.isNotBlank() } ?: USER_AGENT
 
     @SuppressLint("Recycle")
-    fun fetch(link: String, customUserAgent: String): SubscriptionHttpResponse {
+    fun fetch(link: String, subscription: SubscriptionBean): SubscriptionHttpResponse {
+        val customUserAgent = subscription.customUserAgent.orEmpty()
         val start = SystemClock.elapsedRealtime()
         Logs.d(SubscriptionDiagnostics.request(customUserAgent.isNotBlank()))
         return try {
+        val insecure = DataStore.allowInsecureOnRequest
+        val headers = SubscriptionRequestOptions.build(
+            link, subscription.requestHeaders.orEmpty(), subscription.sendDeviceId == true,
+            subscription.sendDeviceInfo == true, insecure,
+            androidId = { Settings.Secure.getString(app.contentResolver, Settings.Secure.ANDROID_ID) },
+            osVersion = { Build.VERSION.RELEASE.orEmpty() }, model = { Build.MODEL.orEmpty() })
+        Logs.d("Subscription request options: additionalHeaders=${headers.size} deviceId=${headers.containsKey("X-HWID")} deviceInfo=${headers.containsKey("X-Device-OS")}")
         val response = Libcore.newHttpClient().apply {
             trySocks5(DataStore.mixedPort)
             tryH3Direct()
@@ -36,11 +48,12 @@ internal object SubscriptionHttpClient {
                 "1.3" -> restrictedTLS()
             }
         }.newRequest().apply {
-            if (DataStore.allowInsecureOnRequest) {
+            if (insecure) {
                 allowInsecure()
             }
             setURL(link)
             setUserAgent(effectiveUserAgent(customUserAgent))
+            headers.forEach { (name, value) -> setScopedHeader(name, value) }
         }.execute()
         SubscriptionHttpResponse(Util.getStringBox(response.contentString)) { header ->
             Util.getStringBox(response.getHeader(header))

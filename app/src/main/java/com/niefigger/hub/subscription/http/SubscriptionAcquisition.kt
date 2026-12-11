@@ -33,7 +33,7 @@ internal object SubscriptionAcquisition {
                 ?: error(app.getString(R.string.no_proxies_found_in_subscription))
         } else {
 
-            val response = SubscriptionHttpClient.fetch(resolvedLink, subscription.customUserAgent)
+            val response = SubscriptionHttpClient.fetch(resolvedLink, subscription)
             Logs.d(SubscriptionDiagnostics.response(response))
             SubscriptionResponseClassifier.problem(response.body)?.let {
                 Logs.w(SubscriptionDiagnostics.rejected(it))
