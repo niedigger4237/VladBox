@@ -61,6 +61,7 @@ import com.niefigger.hub.ui.navigation.MainNavigationPublication
 import com.niefigger.hub.ui.navigation.MainNavigationPresentation
 import com.niefigger.hub.ui.importing.MainImportInbox
 import com.niefigger.hub.subscription.resolve.SubscriptionResolver
+import com.niefigger.hub.subscription.resolve.SubscriptionImportClassifier
 import com.niefigger.hub.ui.importing.MainImportResultPublication
 import com.niefigger.hub.ui.importing.MainImportViewModel
 import com.niefigger.hub.ui.connection.MainServicePublication
@@ -207,7 +208,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun enqueueIntentImport(uri: Uri) {
-        val kind = if (uri.scheme == "sn" && uri.host == "subscription" || uri.scheme == "clash" || SubscriptionResolver.isHappLink(uri.toString()))
+        val kind = if (SubscriptionImportClassifier.isSubscriptionIntent(uri.toString(), uri.scheme, uri.host))
             MainImportInbox.Kind.SUBSCRIPTION else MainImportInbox.Kind.PROFILE
         enqueueImport(uri, kind)
     }

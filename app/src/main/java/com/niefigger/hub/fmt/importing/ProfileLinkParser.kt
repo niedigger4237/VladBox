@@ -15,8 +15,7 @@ import com.niefigger.hub.fmt.tuic.parseTuic
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
 import com.niefigger.hub.fmt.anytls.parseAnytls
-import okhttp3.HttpUrl
-import com.niefigger.hub.subscription.resolve.SubscriptionResolver
+import com.niefigger.hub.subscription.resolve.SubscriptionImportClassifier
 
 class SubscriptionFoundException(val link: String) : RuntimeException()
 
@@ -29,7 +28,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
     val entitiesByLine = ArrayList<AbstractBean>()
 
     fun String.parseLink(entities: ArrayList<AbstractBean>) {
-        if (startsWith("clash://install-config?") || startsWith("sn://subscription?") || SubscriptionResolver.isHappLink(this)) {
+        if (SubscriptionImportClassifier.isExplicitSubscription(this)) {
             throw SubscriptionFoundException(this)
         }
 
@@ -52,15 +51,9 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             runCatching {
                 entities.add(parseHttp(this))
             }.onFailure {
-                Logs.w(it)
-                val clashUrl = HttpUrl.Builder()
-                    .scheme("https")
-                    .host("install-config")
-                    .addQueryParameter("url", this)
-                    .build()
-                    .toString()
-                    .replaceFirst("https://", "clash://")
-                throw (SubscriptionFoundException(clashUrl))
+                // HTTP proxy parsing can include credentials in its exception.
+                // A subscription candidate is normal here, not a loggable error.
+                throw SubscriptionFoundException(SubscriptionImportClassifier.wrapHttpCandidate(this))
             }
         } else if (startsWith("vmess://")) {
             runCatching {

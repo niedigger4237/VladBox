@@ -19,3 +19,7 @@ The static audit's exact historical parser-consumer contract now explicitly admi
 ## Shared subscription resolver — stage 1
 
 `subscription.resolve.SubscriptionResolver` is the single entry point for Happ link recognition and resolution used by manual import, Android intent handling and subscription acquisition. Ordinary URLs and local content sources pass through unchanged; existing Clash and SN portable-import handling is unchanged. No new provider credentials, HTTP requests, serialization changes or client impersonation are introduced. The default Happ key provider remains empty. The resolver is covered by focused JVM fixtures; encrypted compatibility remains unverified for real provider links.
+
+## Shared subscription admission — stage 2
+
+`SubscriptionImportClassifier` owns explicit subscription recognition and the existing HTTP candidate wrapper. Android intent admission and profile-list dispatch share the policy while preserving their historical Clash/SN handling and HTTP-proxy precedence. The group editor validates plain Happ sources through the shared resolver without rewriting the stored link. Failed HTTP proxy detection no longer logs its potentially credential-bearing exception. Clipboard, file and QR already converge on `RawUpdater.parseRaw`; their confirmation and chain-import behavior is unchanged. No new network requests, keys, or database changes.
