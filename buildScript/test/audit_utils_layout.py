@@ -237,6 +237,10 @@ def verify_utils_layout(sources):
             if relative == "database/ProxyGroup.kt":
                 from verify_namespace_contract import apply_reviewed_group_locale
                 migrated = apply_reviewed_group_locale(migrated)
+            elif relative == "database/RuleEntity.kt":
+                from verify_namespace_contract import apply_reviewed_entity_changes
+                migrated = apply_reviewed_entity_changes(migrated, relative,
+                                                         rule_app_import="com.niefigger.hub.util.android.app")
             if not source_matches(actual, migrated, destination) or "- " + destination not in workflow:
                 raise SystemExit("Utils caller or regression trigger differs: " + path)
     if baseline_wildcards != WILDCARDS.keys():
