@@ -1240,6 +1240,15 @@ def verify_native_bridge_identity():
                 verify_reviewed_base_service(expected)
             elif destination == "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt":
                 verify_reviewed_root_daemon(expected)
+            elif destination == "app/src/main/java/com/niefigger/hub/ktx/Logs.kt":
+                from audit_architecture import read_sources, verify_logging_owner_layout
+                anchor = "package " + PREFIX + ".ktx\n\n"
+                require(expected.count(anchor) == 1, "Historical logging owner package mismatch")
+                expected = expected.replace(anchor, anchor + "import " + PREFIX + ".util.logging.LogRedactor\n", 1)
+                checkpoint = "d1e23f296da1b6a1c90957ae1102a949554f0581"
+                require(source_matches(expected, git("show", checkpoint + ":" + destination), destination + " (pre-move checkpoint)"),
+                        "Historical native logger differs from reviewed relocation baseline")
+                verify_logging_owner_layout(read_sources())
             else:
                 if destination == "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt":
                     expected = apply_logging_service_c1(expected, "bg/GuardedProcessPool.kt")
@@ -1568,6 +1577,15 @@ def verify_traffic_layout():
             sources = read_sources()
             verify_recovery_architecture_checkpoint(sources)
             verify_service_control_ownership(sources)
+        elif path == "app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt":
+            from audit_architecture import read_sources, reconstruct_root_proxy_recovery, apply_logging_service_c2, apply_utils_caller
+            checkpoint = "99fe32600f0ea5c895e259b9b300c5b33d02d256"
+            require(source_matches(expected, git("show", checkpoint + ":" + path), path + " (pre-extraction checkpoint)"),
+                    "Historical ROOT proxy differs from recovery baseline")
+            expected = reconstruct_root_proxy_recovery(expected, read_sources())
+            expected = apply_logging_service_c2(expected, "bg/proto/RootProxyInstance.kt")
+            require(source_matches(read(path), apply_utils_caller(expected, path), path),
+                    "ROOT proxy lifecycle changed beyond reviewed recovery extraction")
         else:
             require(source_matches(read(path), expected, path), "Service/ROOT lifecycle unexpectedly changed: " + path)
     host = read("buildScript/test/transport-jvm/build.gradle.kts")
@@ -1622,6 +1640,9 @@ def verify_utility_identity():
                 verify_utils_layout(read_sources())
             else:
                 expected = apply_parent_moves(after, destination)
+                if destination == root + "utils/V2RayNgCompat.kt":
+                    from audit_architecture import apply_logging_util_c4
+                    expected = apply_parent_moves(apply_logging_util_c4(after, "utils/V2RayNgCompat.kt"), destination)
                 if destination == root + "fmt/socks/SOCKSFmt.kt":
                     from audit_architecture import apply_network_explicit_d1, apply_utils_caller
                     expected = apply_utils_caller(apply_network_explicit_d1(after, "fmt/socks/SOCKSFmt.kt"), destination)
