@@ -1,6 +1,8 @@
 package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.util.encoding.Base64Codec
+import com.niefigger.hub.subscription.resolve.HappLinkAdapter
+import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import java.security.KeyPairGenerator
 import java.security.PrivateKey
 import javax.crypto.Cipher
@@ -80,6 +82,16 @@ class HappDecryptorTest {
             assertEquals(HappSubscriptionLink.Result.Url(url), HappSubscriptionLink.parse(crypt5(url, salted), keys))
             assertEquals(HappSubscriptionLink.Result.Invalid, HappSubscriptionLink.parse(crypt5(url, salted, true), keys))
         }
+    }
+
+    @Test fun resolverUsesAnExplicitAuthorizedAdapter() {
+        val url = "https://example.org/sub?token=fixture"
+        val adapters = listOf(HappLinkAdapter(keys))
+        assertEquals(url, SubscriptionResolver.resolve("happ://add/$url", adapters))
+        assertEquals(url, SubscriptionResolver.resolve(legacy(url), adapters))
+        assertEquals(url, SubscriptionResolver.resolve(crypt5(url, false), adapters))
+        assertEquals(url, SubscriptionResolver.resolve(crypt5(url, true), adapters))
+        assertEquals(url, SubscriptionResolver.resolve(url, adapters))
     }
 
     @Test fun noBuiltInKeysOrUnsafePlaintext() {

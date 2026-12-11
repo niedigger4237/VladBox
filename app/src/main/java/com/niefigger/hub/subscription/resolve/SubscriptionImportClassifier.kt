@@ -8,12 +8,12 @@ internal object SubscriptionImportClassifier {
         link.startsWith("clash://install-config?") ||
             link.startsWith("clash://install-config/?") ||
             link.startsWith("sn://subscription?") ||
-            SubscriptionResolver.isHappLink(link)
+            SubscriptionResolver.recognizes(link)
 
     // Preserve the historical Android intent admission for Clash and SN.
     fun isSubscriptionIntent(link: String, scheme: String?, host: String?): Boolean =
         (scheme == "sn" && host == "subscription") ||
-            scheme == "clash" || SubscriptionResolver.isHappLink(link)
+            scheme == "clash" || SubscriptionResolver.recognizes(link)
 
     /** Called only after an HTTP(S) candidate failed existing proxy parsing. */
     fun wrapHttpCandidate(link: String): String =

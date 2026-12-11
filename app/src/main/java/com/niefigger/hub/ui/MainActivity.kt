@@ -244,18 +244,18 @@ class MainActivity : ThemedActivity(),
     private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
         val uri = Uri.parse(request.uri)
         if (request.kind == MainImportInbox.Kind.SUBSCRIPTION) {
-            val happ = SubscriptionResolver.isHappLink(request.uri)
-            val url = if (happ) SubscriptionResolver.resolve(request.uri) else uri.getQueryParameter("url")
+            val adapterLabel = SubscriptionResolver.adapterLabel(request.uri)
+            val url = if (adapterLabel != null) SubscriptionResolver.resolve(request.uri) else uri.getQueryParameter("url")
             val group = if (!url.isNullOrBlank()) {
                 ProxyGroup(type = GroupType.SUBSCRIPTION).also {
                     it.subscription = SubscriptionBean().apply { link = url }
-                    it.name = if (happ) null else uri.getQueryParameter("name")
+                    it.name = if (adapterLabel != null) null else uri.getQueryParameter("name")
                 }
             } else {
                 val data = uri.encodedQuery.takeIf { !it.isNullOrBlank() } ?: return null
                 com.niefigger.hub.fmt.parseUniversalSubscription(data)
             }
-            val name = if (happ) "Happ" else group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
+            val name = adapterLabel ?: group.name.takeIf { !it.isNullOrBlank() } ?: group.subscription?.link
                 ?: group.subscription?.token
             if (name.isNullOrBlank()) return null
             group.name = group.name.takeIf { !it.isNullOrBlank() }

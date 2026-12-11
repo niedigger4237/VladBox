@@ -1,14 +1,25 @@
 package com.niefigger.hub.subscription.resolve
 
-import com.niefigger.hub.subscription.parse.HappSubscriptionLink
-
 /**
- * Resolves a known subscription source before acquisition. This is not a
- * profile parser and performs no I/O. Unwrapped sources are preserved exactly.
+ * Resolves known subscription wrappers before acquisition. No I/O is
+ * performed; ordinary subscription and content sources pass through exactly.
  */
 internal object SubscriptionResolver {
-    fun isHappLink(link: String): Boolean = HappSubscriptionLink.recognizes(link)
+    private val defaultAdapters: List<SubscriptionLinkAdapter> = listOf(HappLinkAdapter())
 
-    fun resolve(link: String): String =
-        if (isHappLink(link)) HappSubscriptionLink.resolve(link) else link
+    fun recognizes(link: String): Boolean = defaultAdapters.any { it.recognizes(link) }
+
+    fun isHappLink(link: String): Boolean = defaultAdapters.any {
+        it is HappLinkAdapter && it.recognizes(link)
+    }
+
+    fun adapterLabel(link: String): String? =
+        defaultAdapters.firstOrNull { it.recognizes(link) }?.label
+
+    fun resolve(link: String): String = resolve(link, defaultAdapters)
+
+    // Explicit injection for authorized integrations and independent JVM tests.
+    // No mutable global key registry or automatic credential acquisition.
+    fun resolve(link: String, adapters: List<SubscriptionLinkAdapter>): String =
+        adapters.firstOrNull { it.recognizes(link) }?.resolve(link) ?: link
 }
