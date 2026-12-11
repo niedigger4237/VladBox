@@ -1,7 +1,7 @@
 name: Technical debt architecture audit
 on:
   push:
-    branches: [audit/technical-debt]
+    branches: [audit/technical-debt, feature/happ-subscription-import]
     paths:
       - 'buildScript/test/**'
       - 'app/src/**'
@@ -15,7 +15,7 @@ permissions:
   contents: read
 jobs:
   audit:
-    if: github.ref == 'refs/heads/audit/technical-debt'
+    if: github.ref == 'refs/heads/audit/technical-debt' || github.ref == 'refs/heads/feature/happ-subscription-import'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
