@@ -28,7 +28,7 @@ internal object SubscriptionHttpClient {
     fun effectiveUserAgent(custom: String): String =
         custom.takeIf { it.isNotBlank() } ?: USER_AGENT
 
-    @SuppressLint("Recycle")
+    @SuppressLint("Recycle", "HardwareIds")
     fun fetch(link: String, subscription: SubscriptionBean): SubscriptionHttpResponse {
         val customUserAgent = subscription.customUserAgent.orEmpty()
         val start = SystemClock.elapsedRealtime()

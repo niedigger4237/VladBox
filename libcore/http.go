@@ -200,16 +200,22 @@ func sameHTTPSOrigin(a, b *url.URL) bool {
 		return false
 	}
 	port := func(u *url.URL) string {
-		if u.Port() == "" { return "443" }
+		if u.Port() == "" {
+			return "443"
+		}
 		return u.Port()
 	}
 	return a.Hostname() != "" && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
 }
 
 func (r *httpRequest) redirectPolicy(next *http.Request, via []*http.Request) error {
-	if len(via) >= 10 { return errors.New("stopped after 10 redirects") }
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
 	if !sameHTTPSOrigin(r.request.URL, next.URL) || r.tls.InsecureSkipVerify {
-		for key := range r.scopedHeaders { next.Header.Del(key) }
+		for key := range r.scopedHeaders {
+			next.Header.Del(key)
+		}
 	}
 	return nil
 }
@@ -239,17 +245,21 @@ func (r *httpRequest) SetContentString(content string) {
 
 func (r *httpRequest) Execute() (HTTPResponse, error) {
 	defer device.DeferPanicToError("http execute", func(err error) { log.Println(err) })
+	// Keep the redirect policy local to this request, even if the client is reused.
+	client := r.h1h2Client
 	if len(r.scopedHeaders) != 0 {
 		if !sameHTTPSOrigin(r.request.URL, r.request.URL) || r.tls.InsecureSkipVerify {
-			for key := range r.scopedHeaders { r.request.Header.Del(key) }
+			for key := range r.scopedHeaders {
+				r.request.Header.Del(key)
+			}
 		}
-		r.h1h2Client.CheckRedirect = r.redirectPolicy
+		client.CheckRedirect = r.redirectPolicy
 	}
 	// full direct
 	if r.tryH3Direct && !r.trySocks5 {
 		return r.doH3Direct()
 	}
-	response, err := r.h1h2Client.Do(&r.request)
+	response, err := client.Do(&r.request)
 	if err != nil {
 		// trySocks5 && tryH3Direct
 		if r.tryH3Direct && errors.Is(err, errFailConnectSocks5) {

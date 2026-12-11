@@ -47,7 +47,9 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        output.writeInt(2);
+        boolean extended = (requestHeaders != null && !requestHeaders.isEmpty())
+                || Boolean.TRUE.equals(sendDeviceId) || Boolean.TRUE.equals(sendDeviceInfo);
+        output.writeInt(extended ? 2 : 1);
 
         output.writeInt(type);
 
@@ -62,9 +64,11 @@ public class SubscriptionBean extends Serializable {
         output.writeInt(lastUpdated);
 
         output.writeString(subscriptionUserinfo);
-        output.writeString(requestHeaders);
-        output.writeBoolean(Boolean.TRUE.equals(sendDeviceId));
-        output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
+        if (extended) {
+            output.writeString(requestHeaders);
+            output.writeBoolean(Boolean.TRUE.equals(sendDeviceId));
+            output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
+        }
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -83,6 +87,7 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void deserializeFromBuffer(ByteBufferInput input) {
         int version = input.readInt();
+        if (version < 0 || version > 2) throw new IllegalArgumentException("Unsupported subscription version");
 
         type = input.readInt();
         link = input.readString();
