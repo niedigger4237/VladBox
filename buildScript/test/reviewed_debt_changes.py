@@ -15,6 +15,7 @@ COMMITS = (
     "8295f05a096d797da6b7323453dca6e065be757e",  # Native ROOT TUN observer owner
     "1e28a0a0a6a62f4d8adaa9944d43326ce9255c22",  # Plain Happ URI admission and unavailable response guard
     "cb9a37451a779542c67d2f9f0d0b2e6afd1a64cc",  # Shared subscription source resolution
+    "c67d18ae9474b31744821d5c0376e2112429aae1",  # Shared subscription import admission and editor validation
 )
 
 
