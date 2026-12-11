@@ -27,6 +27,8 @@ COMMITS = (
     "7ed1da8b7b21a140014aaaafa7d33c83ed569173",  # Atomic first import and staged refresh metadata
     "09a56be8193f687012da652c4333814d589dae1a",  # Final subscription transport and key-store audit fixes
     "dc7b2c5c0abb193f7f69b7f0a147dfb7409e2294",  # Device dialog fix and redacted subscription diagnostics
+    "e065e6c8cda4afa7f9ef8aa02bedaea16b819f30",  # Opt-in subscription HTTP options and scoped native headers
+    "6f860d8d1891a14ef2fcc11186b0e07f3e336d09",  # Legacy subscription records and request-local redirect policy
 )
 
 
