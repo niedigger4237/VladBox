@@ -20,6 +20,7 @@ COMMITS = (
     "82c0d395c5704aa06d6b1294e81e9ba8dc79ec84",  # Shared HTTP transport extraction
     "c740486a85984ca726c3dff8c205e759945d0630",  # Typed response diagnostics and transport consumer inventory
     "f2c77d2392468086d14b2e9fddafc4762d76beb9",  # Shared provider adapter registry and Happ integration
+    "5556f7473fbef600a679a08630530054e3a7777d",  # Documented INCY provider adapter and import sources
 )
 
 
