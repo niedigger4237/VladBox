@@ -35,6 +35,8 @@ COMMITS = (
     "dce4f829a9605bf3dde4ba9fa9bff49045259b94",  # Android local HWID storage path and redacted failure diagnostics
     "a615a440334656aa4728a9db68a2cebb245e6cf5",  # Bounded subscription format and auto-selection topology diagnostics
     "968b4daf3e9f734536853183fa6c7111ca8091f6",  # Explicit Xray balancer topology analysis
+    "aaa1729b4540b0a48a93f20f5e6253a9e16ed42a",  # Self-contained Auto Select definition
+    "d3a578f80513bb395d58876e4f0e35f57ecfa37a",  # Auto Select persistence and guarded admission
 )
 
 
