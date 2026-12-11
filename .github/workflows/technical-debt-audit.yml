@@ -1,0 +1,78 @@
+name: Technical debt architecture audit
+on:
+  push:
+    branches: [audit/technical-debt]
+    paths:
+      - 'buildScript/test/**'
+      - 'app/src/**'
+      - 'app/schemas/**'
+      - 'app/build.gradle.kts'
+      - 'app/proguard-rules.pro'
+      - 'hub.properties'
+      - '.github/workflows/technical-debt-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/audit/technical-debt'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Run all static checks without building APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/technical-debt"
+          mkdir -p "$report"
+          git rev-parse HEAD > "$report/revision.txt"
+          printf 'Check\tExit code\n' > "$report/status.tsv"
+          failed=0
+          run_check() {
+            local label="$1"
+            shift
+            local rc=0
+            echo "::group::$label"
+            if python3 -B "$@" 2>&1 | tee "$report/$label.txt"; then
+              rc=0
+            else
+              rc=$?
+              failed=1
+            fi
+            printf '%s\t%s\n' "$label" "$rc" >> "$report/status.tsv"
+            echo "::endgroup::"
+          }
+          run_check runner-tests buildScript/test/test_architecture_check_runner.py
+          run_check architecture buildScript/test/audit_architecture.py --collect
+          run_check namespace buildScript/test/verify_namespace_contract.py
+          run_check legacy-identifiers buildScript/test/verify_legacy_identifiers.py
+          run_check room buildScript/test/verify_room_schema_baseline.py
+          run_check structure buildScript/test/verify_structure_contracts.py
+          run_check packages buildScript/test/audit_package_structure.py
+          run_check localization buildScript/test/verify_localization.py
+          {
+            echo '### Static audit'
+            echo ''
+            echo '| Check | Exit code |'
+            echo '| --- | --- |'
+            tail -n +2 "$report/status.tsv" | while IFS=$'\t' read -r label rc; do
+              printf '| %s | %s |\n' "$label" "$rc"
+            done
+            echo ''
+            echo '### Architecture failures'
+            echo '~~~'
+            grep -E '^(FAIL |ERROR |TOTAL )' "$report/architecture.txt" || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: technical-debt-audit
+          path: ${{ runner.temp }}/technical-debt/
+          if-no-files-found: error
+          retention-days: 14
