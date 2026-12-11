@@ -113,6 +113,13 @@ fun buildSettingsTree(manager: PreferenceManager): PreferenceScreen {
         addPreference(SimpleMenuPreference(ctx).apply { key = "appTLSVersion"; setTitle(R.string.app_tls_version); setEntries(R.array.app_tls_version); setEntryValues(R.array.app_tls_version); setDefaultValue("1.2"); summaryProvider = ListPreference.SimpleSummaryProvider.getInstance() })
     }
     category(R.string.cat_advanced) {
+        addPreference(Preference(ctx).apply {
+            key = "authorizedHappKeys"
+            isPersistent = false
+            setTitle(R.string.happ_local_keys_title)
+            setSummary(R.string.happ_local_keys_summary)
+            intent = android.content.Intent(ctx, HappKeysActivity::class.java)
+        })
         addPreference(LongClickListPreference(ctx).apply { key = "logLevel"; setTitle(R.string.log_level); setEntries(R.array.log_level_labels); setEntryValues(R.array.int_array_5); setDefaultValue("2"); summaryProvider = ListPreference.SimpleSummaryProvider.getInstance() })
         addPreference(SwitchPreference(ctx).apply { key = "clearLogsOnConnect"; setTitle(R.string.clear_logs_on_connect); setSummary(R.string.clear_logs_on_connect_summary); setDefaultValue(true) })
         addPreference(SwitchPreference(ctx).apply { key = "enableClashAPI"; setTitle(R.string.enable_clash_api); setSummary(R.string.enable_clash_api_summary) })

@@ -2,10 +2,10 @@ package com.niefigger.hub.subscription.resolve
 
 /**
  * Resolves known subscription wrappers before acquisition. No I/O is
- * performed; ordinary subscription and content sources pass through exactly.
+ * performed over the network; ordinary subscription and content sources pass through exactly.
  */
 internal object SubscriptionResolver {
-    private val defaultAdapters: List<SubscriptionLinkAdapter> = listOf(HappLinkAdapter(), IncyLinkAdapter())
+    private val defaultAdapters: List<SubscriptionLinkAdapter> = listOf(HappLinkAdapter(useLocalKeys = true), IncyLinkAdapter())
 
     fun recognizes(link: String): Boolean = defaultAdapters.any { it.recognizes(link) }
 

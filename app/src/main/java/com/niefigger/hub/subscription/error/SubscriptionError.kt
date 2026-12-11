@@ -11,7 +11,7 @@ internal enum class SubscriptionError(val messageRes: Int) {
     INVALID_CONFIG(R.string.subscription_invalid_config),
     NO_PROFILES(R.string.no_proxies_found),
     UNAVAILABLE_PROFILES(R.string.subscription_unavailable_response),
-    HAPP_ENCRYPTED_UNAVAILABLE(R.string.happ_encrypted_subscription),
+    HAPP_ENCRYPTED_UNAVAILABLE(R.string.happ_local_missing),
     HAPP_INVALID_LINK(R.string.happ_invalid_subscription),
     INCY_INVALID_LINK(R.string.incy_invalid_subscription);
 

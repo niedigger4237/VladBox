@@ -731,4 +731,19 @@
     <string name="subscription_access_denied">Сервер подписки отказал в доступе. Проверьте подписку у провайдера.</string>
     <string name="subscription_invalid_config">Сервер вернул некорректный или неподдерживаемый формат подписки.</string>
     <string name="incy_invalid_subscription">Некорректная или неподдерживаемая ссылка подписки INCY.</string>
+    <string name="happ_local_keys_title">Авторизованные ключи Happ</string>
+    <string name="happ_local_keys_summary">Экспериментальное локальное хранилище. По умолчанию выключено.</string>
+    <string name="happ_local_consent">Используйте только выданные вам с разрешением ключи для указанного провайдера подписок. Не импортируйте извлечённые чужие ключи. Совместимость экспериментальная.</string>
+    <string name="happ_local_import_warning">Экспериментальное дешифрование Happ использует локальные авторизованные ключи. Продолжайте только при наличии разрешения на расшифровку этой подписки.</string>
+    <string name="happ_local_slot">Идентификатор ключа, выданный провайдером</string>
+    <string name="happ_local_origin">Разрешённый HTTPS-адрес провайдера</string>
+    <string name="happ_local_choose">Выбрать авторизованный ключ PKCS#8</string>
+    <string name="happ_local_remove">Удалить выбранный ключ</string>
+    <string name="happ_local_clear">Удалить все локальные ключи</string>
+    <string name="happ_local_enabled">Включить экспериментальное дешифрование</string>
+    <string name="happ_local_count">Сохранено ключей: %1$d</string>
+    <string name="happ_local_success">Локальные настройки ключей обновлены.</string>
+    <string name="happ_local_failed">Не удалось обновить настройки ключей. Проверьте ключ, адрес провайдера и идентификатор.</string>
+    <string name="happ_local_api">Требуется Android 6.0 или новее и Android Keystore.</string>
+    <string name="happ_local_missing">Зашифрованная ссылка Happ недоступна. Включите авторизованные локальные ключи в дополнительных настройках или запросите обычную ссылку у провайдера.</string>
 </resources>

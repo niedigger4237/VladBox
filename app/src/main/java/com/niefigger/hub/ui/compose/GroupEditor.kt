@@ -76,11 +76,13 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                         }
                         if (type == GroupType.SUBSCRIPTION) {
                             Text(stringResource(R.string.subscription_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
-                            val warning = if (link.isBlank() || link.startsWith("content:")) null else runCatching {
+                            val encryptedHapp = com.niefigger.hub.subscription.parse.HappSubscriptionLink.isEncrypted(link)
+                            val warning = if (encryptedHapp) stringResource(R.string.happ_local_import_warning)
+                                else if (link.isBlank() || link.startsWith("content:")) null else runCatching {
                                 if (link.contains("\n")) stringResource(R.string.profile_unexpected_new_line)
                                 else if (SubscriptionResolver.resolve(link).toHttpUrl().scheme == "http") activity.getString(R.string.cleartext_http_warning) else null
                             }.getOrElse { stringResource(R.string.profile_invalid_url) }
-                            OutlinedTextField(link, { link = it; DataStore.subscriptionLink = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.group_subscription_link)) }, isError = warning != null, supportingText = { warning?.let { Text(it) } })
+                            OutlinedTextField(link, { link = it; DataStore.subscriptionLink = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.group_subscription_link)) }, isError = warning != null && !encryptedHapp, supportingText = { warning?.let { Text(it) } })
                             EditorSwitch(R.string.force_resolve, resolve, R.string.force_resolve_sum) { resolve = it; DataStore.subscriptionForceResolve = it }
                             EditorSwitch(R.string.deduplication, dedup, R.string.deduplication_sum) { dedup = it; DataStore.subscriptionDeduplication = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)

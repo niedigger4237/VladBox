@@ -15,6 +15,9 @@ internal object HappSubscriptionLink {
 
     fun recognizes(text: String): Boolean = text.startsWith("happ://", ignoreCase = true)
 
+    fun isEncrypted(text: String): Boolean = recognizes(text) &&
+        text.substring(7).substringBefore('/').matches(Regex("crypt(?:[2-5]|o)?", RegexOption.IGNORE_CASE))
+
     fun parse(text: String, keys: HappKeyProvider = HappKeyProvider.None): Result {
         if (!recognizes(text)) return Result.Invalid
         val rest = text.substring(7)

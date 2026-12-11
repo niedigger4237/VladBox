@@ -15,4 +15,5 @@ internal class SubscriptionImportSource(
     val storedLink: String,
     val label: String,
     val name: String? = null,
+    val experimental: Boolean = false,
 )

@@ -260,8 +260,9 @@ class MainActivity : ThemedActivity(),
             if (name.isNullOrBlank()) return null
             group.name = group.name.takeIf { !it.isNullOrBlank() }
                 ?: ("Subscription #" + System.currentTimeMillis())
-            return PreparedImport(R.string.subscription_import,
-                getString(R.string.subscription_import_message, name), subscription = true) {
+            val message = getString(R.string.subscription_import_message, name) +
+                if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else ""
+            return PreparedImport(R.string.subscription_import, message, subscription = true) {
                 GroupManager.createGroup(group)
                 GroupUpdater.startUpdate(group, true)
             }
