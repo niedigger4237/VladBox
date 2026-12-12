@@ -48,6 +48,7 @@ COMMITS = (
     "982238f0002b496ab89e248fbcdeb35218d89754",  # Explicit subscription format expectation and validated response
     "8d1d3c9c06531734914c8545b81ea3d56af26daa",  # Persisted subscription format preference and refresh admission
     "d7f834d1a35db6376ca50abb98dbf8a5d26c4d88",  # Request-local subscription body bounds and redacted HTTP errors
+    "73ba4023a8337b4e2b5f3f0452934b97b312ce1e",  # Atomic structured subscription parsing and aggregate Auto Select limits
 )
 
 
