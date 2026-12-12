@@ -4266,7 +4266,10 @@ def verify_profile_testing_subscription_layout():
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
         if old.endswith("/GroupInterfaceAdapter.kt"):
             expected = expected.replace("import com.niefigger.hub.database.ProxyGroup\n", "import com.niefigger.hub.database.ProxyGroup\nimport com.niefigger.hub.ui.ThemedActivity\n", 1)
-        if not (ROOT / new).is_file() or (ROOT / new).read_text(encoding="utf-8") != expected:
+        # Compare the relocated sources after reversing only exact reviewed
+        # maintenance outputs (including the Auto Select URL-test skip).
+        actual = historical_working_source(new, (ROOT / new).read_text(encoding="utf-8")) if (ROOT / new).is_file() else None
+        if not source_matches(actual, expected, new):
             raise SystemExit("Profile testing/subscription relocation changed reviewed content: " + new)
         if "- " + new not in workflow or "- " + old in workflow:
             raise SystemExit("Profile testing/subscription relocation trigger differs: " + new)
