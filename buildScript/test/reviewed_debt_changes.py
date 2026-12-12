@@ -62,6 +62,9 @@ COMMITS = (
     "ded0fe043671a63a386a987ee239444ad0d645ee",  # Exact Parcelable caller replay for Auto Select import
     "2cec3095271b671695ce50cde2459aa15faf31c7",  # Transactional undo validation and managed strategy regressions
     "18fcd4aecba98e16aeab15b0a88a8a47f379c2bf",  # Force Resolve compatibility and exact undo UI replay
+    "0f049007f88b54ee6f2000e987894e06f4978429",  # Pin VPN and ROOT to NF Core with explicit gRPC authority
+    "8355cc9bd83e58203e805e20464d7e3d4def6bda",  # Preserve Xray gRPC authority independently from Reality SNI and reject unsupported modes
+    "8ccbb16cc283b232dce84fcf04d2039ca28c2921",  # Bound decompressed profile archives and cover Happ subscription and native regressions
 )
 
 
