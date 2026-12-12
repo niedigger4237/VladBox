@@ -73,6 +73,9 @@ COMMITS = (
     "182a50d6e7f2408ecba01c3341bbc4afc49f9b39",  # Stage transactional selections and reconcile opt-in additions from admitted subscription inserts
     "9a9fc0aeda1da7dce6f5ee3e62f2b5b666a088b5",  # Fence user selection storage and preserve detached references during backup rollback
     "9016b0744853aa4135103c3f5452a920a3441ab0",  # Guard sampling budgets and document the dormant model and 6J runtime boundary
+    "f40b192bdc95dcdaefaf450c784bcde076954b64",  # Bind local Auto Select owners to persistent proxy identities in Room v9
+    "3bdcb88456c1cb3caed38ff5fb10d10255f4ec45",  # Render checked provider and user plans together and invalidate stale service sessions
+    "562700981a21875d95aea3ccc2738db261505bde",  # Check both Kotlin plan adapters against NF Core and replay the reviewed read-only UI guard
 )
 
 
