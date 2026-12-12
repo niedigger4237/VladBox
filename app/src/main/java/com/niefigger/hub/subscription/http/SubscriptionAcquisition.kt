@@ -59,7 +59,10 @@ internal object SubscriptionAcquisition {
             val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
                 ?.bufferedReader()?.use { it.readText() }
 
-            proxies = contentText?.let { SubscriptionFormatParser.parseRaw(contentText, allowAutoSelectDefinitions = true) }
+            proxies = contentText?.let {
+                val body = validatedBody(it, resolvedLink, subscription)
+                SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true)
+            }
                 ?: error(app.getString(R.string.no_proxies_found_in_subscription))
         } else {
 
@@ -72,13 +75,7 @@ internal object SubscriptionAcquisition {
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
             proxies = try {
-                val body = when (SubscriptionFormatNegotiation.expectation(resolvedLink)) {
-                    SubscriptionFormatNegotiation.Expectation.AUTO -> response.body
-                    SubscriptionFormatNegotiation.Expectation.XRAY_JSON ->
-                        SubscriptionFormatNegotiation.xrayDocument(response.body)
-                            ?.also { Logs.d("Subscription format: requested Xray JSON received") }
-                            ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
-                }
+                val body = validatedBody(response.body, resolvedLink, subscription)
                 SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true)
                     ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
             } catch (e: CancellationException) {
@@ -99,6 +96,15 @@ internal object SubscriptionAcquisition {
         requireUsable(proxies)
         return Loaded(proxies, metadata)
     }
+
+    private fun validatedBody(body: String, link: String, subscription: SubscriptionBean): String =
+        when (SubscriptionFormatNegotiation.expectation(link, subscription.responseFormat)) {
+            SubscriptionFormatNegotiation.Expectation.AUTO -> body
+            SubscriptionFormatNegotiation.Expectation.XRAY_JSON ->
+                SubscriptionFormatNegotiation.xrayDocument(body)
+                    ?.also { Logs.d("Subscription format: required Xray JSON received") }
+                    ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
+        }
 
     private fun requireUsable(proxies: List<AbstractBean>) {
         if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)

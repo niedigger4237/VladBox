@@ -35,6 +35,7 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
             var connected by remember { mutableStateOf(DataStore.subscriptionUpdateWhenConnectedOnly) }
             var agent by remember { mutableStateOf(DataStore.subscriptionUserAgent) }
             var headers by remember { mutableStateOf(DataStore.subscriptionRequestHeaders) }
+            var responseFormat by remember { mutableStateOf(DataStore.subscriptionResponseFormat) }
             var sendId by remember { mutableStateOf(DataStore.subscriptionSendDeviceId) }
             var sendInfo by remember { mutableStateOf(DataStore.subscriptionSendDeviceInfo) }
             val validHeaders = com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(headers)
@@ -87,6 +88,10 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                                 else if (SubscriptionResolver.resolve(link).toHttpUrl().scheme == "http") activity.getString(R.string.cleartext_http_warning) else null
                             }.getOrElse { stringResource(R.string.profile_invalid_url) }
                             OutlinedTextField(link, { link = it; DataStore.subscriptionLink = it }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.group_subscription_link)) }, isError = warning != null && !encryptedHapp, supportingText = { warning?.let { Text(it) } })
+                            EditorChoice(R.string.subscription_response_format, activity.resources.getStringArray(R.array.subscription_response_formats), activity.resources.getStringArray(R.array.int_array_2), responseFormat) {
+                                responseFormat = it; DataStore.subscriptionResponseFormat = it
+                            }
+                            Text(stringResource(R.string.subscription_response_format_summary), style = MaterialTheme.typography.bodySmall)
                             EditorSwitch(R.string.force_resolve, resolve, R.string.force_resolve_sum) { resolve = it; DataStore.subscriptionForceResolve = it }
                             EditorSwitch(R.string.deduplication, dedup, R.string.deduplication_sum) { dedup = it; DataStore.subscriptionDeduplication = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)

@@ -168,6 +168,7 @@ object Key {
     const val SUBSCRIPTION_UPDATE_WHEN_CONNECTED_ONLY = "subscriptionUpdateWhenConnectedOnly"
     const val SUBSCRIPTION_USER_AGENT = "subscriptionUserAgent"
     const val SUBSCRIPTION_REQUEST_HEADERS = "subscriptionRequestHeaders"
+    const val SUBSCRIPTION_RESPONSE_FORMAT = "subscriptionResponseFormat"
     const val SUBSCRIPTION_SEND_DEVICE_ID = "subscriptionSendDeviceId"
     const val SUBSCRIPTION_SEND_DEVICE_INFO = "subscriptionSendDeviceInfo"
     const val SUBSCRIPTION_AUTO_UPDATE = "subscriptionAutoUpdate"

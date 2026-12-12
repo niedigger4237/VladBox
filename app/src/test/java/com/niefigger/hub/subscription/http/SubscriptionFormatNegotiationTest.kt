@@ -1,5 +1,7 @@
 package com.niefigger.hub.subscription.http
 
+import com.niefigger.hub.database.SubscriptionBean
+import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
 import com.niefigger.hub.util.encoding.Base64Codec
@@ -26,6 +28,31 @@ class SubscriptionFormatNegotiationTest {
             assertEquals(SubscriptionFormatNegotiation.Expectation.AUTO,
                 SubscriptionFormatNegotiation.expectation(url))
         }
+    }
+
+    @Test fun explicitPreferenceWorksWithoutFormatSpecificPath() {
+        for (url in listOf("https://example.org/sub/token/json", "https://example.org/sub/token", "content://file/1")) {
+            assertEquals(SubscriptionFormatNegotiation.Expectation.XRAY_JSON,
+                SubscriptionFormatNegotiation.expectation(url, SubscriptionBean.FORMAT_XRAY_JSON))
+        }
+        assertTrue(runCatching { SubscriptionFormatNegotiation.expectation("https://example.org/sub", 99) }.isFailure)
+    }
+
+    @Test fun preferencePersistsWithoutChangingLegacyAutoEncoding() {
+        val legacy = SubscriptionBean().apply { initializeDefaultValues(); link = "https://example.org/sub/json" }
+        val before = KryoConverters.serialize(legacy)
+        assertEquals(SubscriptionBean.FORMAT_AUTO, KryoConverters.subscriptionDeserialize(before).responseFormat.toInt())
+        assertArrayEquals(before, KryoConverters.serialize(KryoConverters.subscriptionDeserialize(before)))
+        legacy.responseFormat = SubscriptionBean.FORMAT_XRAY_JSON
+        val bytes = KryoConverters.serialize(legacy)
+        val restored = KryoConverters.deserializeBackup(SubscriptionBean(), bytes)
+        assertEquals(SubscriptionBean.FORMAT_XRAY_JSON, restored.responseFormat.toInt())
+        assertEquals(legacy.link, restored.link)
+        assertFalse(restored.sendDeviceId)
+        assertArrayEquals(bytes, KryoConverters.serialize(restored))
+        assertEquals(SubscriptionBean.FORMAT_XRAY_JSON, KryoConverters.subscriptionDeserialize(bytes).responseFormat.toInt())
+        legacy.responseFormat = 99
+        assertTrue(runCatching { KryoConverters.serialize(legacy) }.isFailure)
     }
 
     @Test fun acceptsPlainWrappedStandardAndUrlSafeJson() {

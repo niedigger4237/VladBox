@@ -9,7 +9,7 @@
 
 ## Initial client policy
 
-Keep the supplied URL and existing request settings unchanged. Never append a suffix automatically, probe guessed endpoints, infer providers by host, or impersonate another application. Users may supply their provider's documented format-specific URL. Existing auto-detection already accepts supported Xray JSON returned from ordinary endpoints, including /json. That generic suffix is not universally Xray-specific; it stays AUTO until an explicit preference is introduced.
+Keep the supplied URL and existing request settings unchanged. Never append a suffix automatically, probe guessed endpoints, infer providers by host, or impersonate another application. Users may supply their provider's documented format-specific URL. Existing auto-detection already accepts supported Xray JSON returned from ordinary endpoints, including /json. That generic suffix is not universally Xray-specific; it stays AUTO unless the user explicitly selects Xray JSON in the subscription settings.
 
 A user-supplied HTTPS URL whose literal last path segment is v2ray-json selects the strict Xray response expectation (including a trailing slash or query). No second request or fallback occurs. The body must contain actual Xray JSON, plain or Base64, and each independent document must be Xray. The existing parser and AutoSelectValidator remain the semantic authority. Malformed/oversized documents fail; flat links, unrelated JSON or unsupported mixtures are not accepted as Xray JSON. The explicit parser uses the existing bounded JSON envelope validation (8 MiB decoded; 12 MiB encoded characters). This does not yet enforce a transport-level body read limit.
 
@@ -17,6 +17,12 @@ Existing HWID rules, scoped headers, refresh transaction and admission guard are
 
 RiseVPN's panel and permission to request an alternate format are not verified. No live subscription was requested. The 27-link response cannot reconstruct the exported 14-member group.
 
+## Persisted preference
+
+The group editor (Compose and legacy preferences) exposes Automatic / Xray JSON. The latter requires Xray JSON for the supplied URL or local content source, without rewriting it or sending undocumented headers. A user can supply the provider's documented /json or /v2ray-json URL and optionally an existing scoped Accept header. No generic Accept behavior is assumed. A literal HTTPS /v2ray-json endpoint is strict even in Automatic mode.
+
+The subscription blob uses version 4 only for an explicit non-default preference; older v0–v3 records remain readable and default to Automatic. Full backups retain it, legacy SN subscription shares retain their existing v0 format and intentionally omit local request preferences. A refresh whose preference changes in flight fails admission inside the existing transaction.
+
 ## Remaining stage 5 work
 
-Explicit per-subscription format preference (including ambiguous /json endpoints), transport size bounds and redirect/HTTP integration tests, structured diagnostics, audit of mixed supported formats and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.
+Transport size bounds and redirect/HTTP integration tests, structured diagnostics, audit of mixed supported formats and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.

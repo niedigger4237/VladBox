@@ -51,6 +51,18 @@
             app:title="@string/group_subscription_link"
             app:useSimpleSummaryProvider="true" />
 
+        <com.niefigger.hub.ui.SimpleMenuPreference
+            app:defaultValue="0"
+            app:entries="@array/subscription_response_formats"
+            app:entryValues="@array/int_array_2"
+            app:key="subscriptionResponseFormat"
+            app:title="@string/subscription_response_format"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            app:selectable="false"
+            app:summary="@string/subscription_response_format_summary" />
+
         <SwitchPreference
             app:icon="@drawable/ic_baseline_manage_search_24"
             app:key="subscriptionForceResolve"

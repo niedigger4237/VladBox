@@ -38,6 +38,7 @@ class SubscriptionRefreshAdmissionTest {
             { it.deduplication = true },
             { it.customUserAgent = "changed" },
             { it.requestHeaders = "Accept: application/json" },
+            { it.responseFormat = SubscriptionBean.FORMAT_XRAY_JSON },
             { it.sendDeviceId = true },
             { it.sendDeviceInfo = true },
             { it.updateWhenConnectedOnly = true }

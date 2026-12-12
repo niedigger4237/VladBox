@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.http
 
+import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
@@ -18,9 +19,14 @@ import java.net.URI
 internal object SubscriptionFormatNegotiation {
     enum class Expectation { AUTO, XRAY_JSON }
 
-    // /json alone is ambiguous across providers. It remains auto-detected
-    // unless a future explicit format setting requests XRAY_JSON.
-    fun expectation(link: String): Expectation {
+    // Explicit preference works with any source, including local files. The
+    // /json suffix alone remains ambiguous across providers.
+    fun expectation(link: String, preference: Int? = SubscriptionBean.FORMAT_AUTO): Expectation {
+        when (preference) {
+            SubscriptionBean.FORMAT_XRAY_JSON -> return Expectation.XRAY_JSON
+            null, SubscriptionBean.FORMAT_AUTO -> Unit
+            else -> error("Invalid subscription response format")
+        }
         if (SubscriptionRequestOptions.origin(link) == null) return Expectation.AUTO
         val path = runCatching { URI(link).rawPath }.getOrNull().orEmpty()
         return if (path.trimEnd('/').substringAfterLast('/') == "v2ray-json")

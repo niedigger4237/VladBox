@@ -22,6 +22,8 @@ internal object SubscriptionRefreshAdmission {
             settings.deduplication == subscription.deduplication &&
             settings.customUserAgent == subscription.customUserAgent &&
             settings.requestHeaders == subscription.requestHeaders &&
+            (settings.responseFormat ?: SubscriptionBean.FORMAT_AUTO) ==
+                (subscription.responseFormat ?: SubscriptionBean.FORMAT_AUTO) &&
             settings.sendDeviceId == subscription.sendDeviceId &&
             settings.legacyDeviceId == subscription.legacyDeviceId &&
             settings.sendDeviceInfo == subscription.sendDeviceInfo &&

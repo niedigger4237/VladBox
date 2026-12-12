@@ -12,7 +12,11 @@ import com.niefigger.hub.fmt.Serializable;
 
 public class SubscriptionBean extends Serializable {
 
+    public static final int FORMAT_AUTO = 0;
+    public static final int FORMAT_XRAY_JSON = 1;
+
     public Integer type;
+    public Integer responseFormat;
     public String link;
     public String token;
     public Boolean forceResolve;
@@ -49,10 +53,12 @@ public class SubscriptionBean extends Serializable {
 
     @Override
     public void serializeToBuffer(ByteBufferOutput output) {
-        boolean extended = (requestHeaders != null && !requestHeaders.isEmpty())
+        int format = responseFormat == null ? FORMAT_AUTO : responseFormat;
+        if (format != FORMAT_AUTO && format != FORMAT_XRAY_JSON) throw new IllegalArgumentException("Invalid subscription response format");
+        boolean extended = format != FORMAT_AUTO || (requestHeaders != null && !requestHeaders.isEmpty())
                 || Boolean.TRUE.equals(sendDeviceId) || Boolean.TRUE.equals(sendDeviceInfo)
                 || Boolean.TRUE.equals(legacyDeviceId);
-        output.writeInt(extended ? 3 : 1);
+        output.writeInt(format != FORMAT_AUTO ? 4 : extended ? 3 : 1);
 
         output.writeInt(type);
 
@@ -73,6 +79,7 @@ public class SubscriptionBean extends Serializable {
             output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
             output.writeBoolean(Boolean.TRUE.equals(legacyDeviceId));
         }
+        if (format != FORMAT_AUTO) output.writeInt(format);
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -91,7 +98,7 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void deserializeFromBuffer(ByteBufferInput input) {
         int version = input.readInt();
-        if (version < 0 || version > 3) throw new IllegalArgumentException("Unsupported subscription version");
+        if (version < 0 || version > 4) throw new IllegalArgumentException("Unsupported subscription version");
 
         type = input.readInt();
         link = input.readString();
@@ -114,6 +121,8 @@ public class SubscriptionBean extends Serializable {
             sendDeviceInfo = false;
             legacyDeviceId = false;
         }
+        responseFormat = version >= 4 ? input.readInt() : FORMAT_AUTO;
+        if (responseFormat != FORMAT_AUTO && responseFormat != FORMAT_XRAY_JSON) throw new IllegalArgumentException("Invalid subscription response format");
     }
 
     public void deserializeFromShare(ByteBufferInput input) {
@@ -126,11 +135,13 @@ public class SubscriptionBean extends Serializable {
         deduplication = input.readBoolean();
         updateWhenConnectedOnly = input.readBoolean();
         customUserAgent = input.readString();
+        responseFormat = FORMAT_AUTO;
     }
 
     @Override
     public void initializeDefaultValues() {
         if (type == null) type = 0;
+        if (responseFormat == null) responseFormat = FORMAT_AUTO;
         if (link == null) link = "";
         if (token == null) token = "";
         if (forceResolve == null) forceResolve = false;
