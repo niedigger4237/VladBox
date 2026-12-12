@@ -61,6 +61,7 @@ COMMITS = (
     "737c45dcbb6e2095794fec5230dcc067e9c65b5a",  # Auto Select import and restore admission
     "ded0fe043671a63a386a987ee239444ad0d645ee",  # Exact Parcelable caller replay for Auto Select import
     "2cec3095271b671695ce50cde2459aa15faf31c7",  # Transactional undo validation and managed strategy regressions
+    "18fcd4aecba98e16aeab15b0a88a8a47f379c2bf",  # Force Resolve compatibility and exact undo UI replay
 )
 
 
