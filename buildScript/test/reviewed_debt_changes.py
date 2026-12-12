@@ -58,6 +58,7 @@ COMMITS = (
     "8a7ccf62db977a85641b1fb7e549a4b367f7bea9",  # Auto Select dashboard observations and independent manual probes
     "f15fb49396bd51a2251b1560ef4c4bb43227e0a6",  # Exact reviewed-source comparison for URL-test relocation audit
     "ed4690c45d0272f85f0328eb06d6d444c0c2148d",  # Auto Select topology restrictions and portable export guard
+    "737c45dcbb6e2095794fec5230dcc067e9c65b5a",  # Auto Select import and restore admission
 )
 
 
