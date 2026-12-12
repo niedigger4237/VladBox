@@ -38,7 +38,8 @@ fun ProfileCard(
     onRemove: (() -> Unit)? = null,
     canShare: Boolean = true,
     menuKey: Long = 0L,
-    testing: Boolean = false
+    testing: Boolean = false,
+    readOnlyDetails: Boolean = false
 ) {
     val colors = MaterialTheme.colorScheme
     Card(
@@ -79,8 +80,10 @@ fun ProfileCard(
                 }
                 if (!testing && status.isEmpty()) Spacer(Modifier.weight(1f))
                 if (actionsVisible) {
-                    IconButton(onClick = onEdit, enabled = editEnabled, modifier = Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_image_edit), androidx.compose.ui.res.stringResource(R.string.edit), Modifier.size(22.dp), tint = if (editEnabled) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.38f))
+                    IconButton(onClick = onEdit, enabled = editEnabled || readOnlyDetails, modifier = Modifier.size(44.dp)) {
+                        Icon(painterResource(if (readOnlyDetails) R.drawable.ic_baseline_manage_search_24 else R.drawable.ic_image_edit),
+                            androidx.compose.ui.res.stringResource(if (readOnlyDetails) R.string.auto_select_details else R.string.edit),
+                            Modifier.size(22.dp), tint = if (editEnabled || readOnlyDetails) colors.onSurface else colors.onSurfaceVariant.copy(alpha = 0.38f))
                     }
                     var expanded by remember(menuKey) { mutableStateOf(false) }
                     Box {

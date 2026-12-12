@@ -18,6 +18,12 @@ on:
       - 'app/src/test/java/com/niefigger/hub/subscription/**'
       - 'app/src/main/java/com/niefigger/hub/group/**'
       - 'app/src/main/java/com/niefigger/hub/fmt/importing/**'
+      - 'app/src/main/java/com/niefigger/hub/ui/profile/AutoSelect*'
+      - 'app/src/test/java/com/niefigger/hub/ui/profile/AutoSelect*'
+      - app/src/main/java/com/niefigger/hub/ui/profile/ProfileEditorIntent.kt
+      - app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ProfileCard.kt
+      - app/src/main/java/com/niefigger/hub/ui/compose/ProfileUiState.kt
       - app/src/main/java/com/niefigger/hub/ui/MainActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt
       - app/src/main/java/com/niefigger/hub/ui/GroupFragment.kt

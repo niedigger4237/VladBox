@@ -1562,6 +1562,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 onRemove = { removeAction() },
                                 traffic = state.traffic, actionsVisible = !select,
                                 editEnabled = state.editEnabled,
+                                readOnlyDetails = state.readOnlyDetails,
                                 testing = state.id in pending,
                                 statusColor = when (state.statusCode) {
                                     1 -> if (androidx.compose.foundation.isSystemInDarkTheme()) androidx.compose.ui.graphics.Color(0xFFA5D6A7) else androidx.compose.ui.graphics.Color(0xFF276738)
@@ -1585,6 +1586,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 entity = proxyEntity
 
                 val legacyNeko = proxyEntity.type == ProxyEntity.TYPE_NEKO
+                val autoSelect = proxyEntity.type == ProxyEntity.TYPE_AUTO_SELECT
                 if (legacyNeko) {
                     view.setOnClickListener { alert(ProxyEntity.LEGACY_NEKO_UNSUPPORTED).tryToShow() }
                 } else if (select) {
@@ -1621,7 +1623,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     R.string.traffic, Formatter.formatFileSize(view.context, tx),
                     Formatter.formatFileSize(view.context, rx)
                 ) else ""
-                val address = proxyEntity.displayAddress()
+                val address = if (autoSelect) getString(R.string.auto_select_profile_summary) else proxyEntity.displayAddress()
                 val errorDetail = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else if (proxyEntity.status == 3) proxyEntity.error ?: "<?>" else null
                 val status = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else when (proxyEntity.status) {
                     1 -> getString(R.string.available, proxyEntity.ping)
@@ -1630,7 +1632,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     else -> ""
                 }
                 editAction = {
-                    if (!legacyNeko && (!ProcessRuntimeState.serviceState.started || DataStore.currentProfile != proxyEntity.id)) {
+                    if (!legacyNeko && (autoSelect || !ProcessRuntimeState.serviceState.started || DataStore.currentProfile != proxyEntity.id)) {
                         view.context.startActivity(proxyEntity.settingIntent(view.context, proxyGroup.type == GroupType.SUBSCRIPTION))
                     }
                 }
@@ -1662,9 +1664,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                     errorDetail = errorDetail,
                     selected = (selectedItem?.id ?: DataStore.selectedProxy) == proxyEntity.id,
                     editEnabled = !legacyNeko && !(ProcessRuntimeState.serviceState.started && DataStore.currentProfile == proxyEntity.id),
-                    canShare = !select && proxyEntity.nekoBean == null
+                    canShare = !select && proxyEntity.nekoBean == null && !autoSelect,
+                    readOnlyDetails = autoSelect
                 )
                 shareAction = {}
+                if (autoSelect) return
                 runOnDefaultDispatcher {
                     fun showShare(anchor: View) {
                         val popup = PopupMenu(requireContext(), anchor, android.view.Gravity.END)
@@ -1723,6 +1727,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override fun onMenuItemClick(item: MenuItem): Boolean {
+                if (entity.type == ProxyEntity.TYPE_AUTO_SELECT) return false
                 try {
                     val displayName = entity.displayName()!!
                     when (item.itemId) {

@@ -25,6 +25,7 @@ internal fun ProxyEntity.settingIntent(ctx: Context, isSubscription: Boolean): I
             ProxyEntity.TYPE_TUIC -> TuicSettingsActivity::class.java
             ProxyEntity.TYPE_SHADOWTLS -> ShadowTLSSettingsActivity::class.java
             ProxyEntity.TYPE_ANYTLS -> AnyTLSSettingsActivity::class.java
+            ProxyEntity.TYPE_AUTO_SELECT -> AutoSelectDetailsActivity::class.java
             ProxyEntity.TYPE_CHAIN -> ChainSettingsActivity::class.java
             ProxyEntity.TYPE_CONFIG -> ConfigSettingActivity::class.java
             else -> throw IllegalArgumentException()

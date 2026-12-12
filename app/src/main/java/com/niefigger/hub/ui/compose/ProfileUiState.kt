@@ -11,5 +11,6 @@ data class ProfileUiState(
     val errorDetail: String?,
     val selected: Boolean,
     val editEnabled: Boolean,
-    val canShare: Boolean
+    val canShare: Boolean,
+    val readOnlyDetails: Boolean = false
 )

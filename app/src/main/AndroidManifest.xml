@@ -291,6 +291,10 @@
             android:label="@string/quick_disable"
             android:targetActivity="com.niefigger.hub.ui.QuickDisableShortcut" />
         <activity
+            android:name="com.niefigger.hub.ui.profile.AutoSelectDetailsActivity"
+            android:exported="false"
+            android:label="@string/auto_select_details" />
+        <activity
             android:name="com.niefigger.hub.ui.HappKeysActivity"
             android:exported="false"
             android:label="@string/happ_local_keys_title" />
