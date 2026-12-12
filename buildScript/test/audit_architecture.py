@@ -6168,6 +6168,7 @@ def verify_parcelable_extension_layout(sources):
         # Keep the historical relocation and the entire current source checked.
         if path == SOURCE + "ui/ConfigurationFragment.kt":
             expected = replay_reviewed_commit(expected, path, "086d537f6a90de28e03787a500a5a3326432ea1a")
+            expected = replay_reviewed_commit(expected, path, "737c45dcbb6e2095794fec5230dcc067e9c65b5a")
         if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
