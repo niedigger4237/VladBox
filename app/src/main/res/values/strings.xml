@@ -797,7 +797,7 @@
     <string name="auto_select_topology_conflict">Auto Select cannot be used in Proxy Chain or with front/landing proxies.</string>
     <string name="auto_select_group_export_unsupported">This group contains Auto Select profiles that cannot be represented by portable links. Use a full backup instead.</string>
     <string name="auto_select_static_details">Configured members only. Live observations are not shown on this screen yet.</string>
-    <string name="subscription_auto_select_not_ready">This subscription contains Auto Select profiles that require newer core support. Existing profiles were preserved.</string>
+    <string name="profile_invalid_definition">Invalid or unsupported profile configuration.</string>
     <string name="incy_invalid_subscription">Invalid or unsupported INCY subscription link.</string>
     <string name="happ_local_keys_title">Authorized Happ keys</string>
     <string name="happ_local_keys_summary">Experimental local key storage. Off by default.</string>

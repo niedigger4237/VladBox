@@ -295,13 +295,23 @@ class GroupSettingsActivity(
         }
 
         val editingId = DataStore.editingId
-        val topology = ProxyGroup(
-            frontProxy = if (DataStore.frontProxyTmp == 3) DataStore.frontProxy else -1,
-            landingProxy = if (DataStore.landingProxyTmp == 3) DataStore.landingProxy else -1)
         try {
-            AutoSelectTopologyPolicy.requireGroup(topology,
-                if (editingId > 0) HubDatabase.proxyDao.getByGroup(editingId).map { it.requireBean() } else emptyList(),
-                ProfileManager::getProfile)
+            if (editingId == 0L) {
+                GroupManager.createGroup(ProxyGroup().apply { serialize() })
+            } else if (needSave()) {
+                val entity = HubDatabase.groupDao.getById(DataStore.editingId)
+                if (entity == null) {
+                    finish()
+                    return
+                }
+                val keepUserInfo = (entity.type == GroupType.SUBSCRIPTION &&
+                        DataStore.groupType == GroupType.SUBSCRIPTION &&
+                        entity.subscription?.link == DataStore.subscriptionLink)
+                if (!keepUserInfo) {
+                    entity.subscription?.subscriptionUserinfo = "";
+                }
+                GroupManager.updateGroup(entity.apply { serialize() })
+            }
         } catch (_: AutoSelectTopologyConflict) {
             onMainDispatcher {
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
@@ -310,23 +320,6 @@ class GroupSettingsActivity(
             }
             return
         }
-        if (editingId == 0L) {
-            GroupManager.createGroup(ProxyGroup().apply { serialize() })
-        } else if (needSave()) {
-            val entity = HubDatabase.groupDao.getById(DataStore.editingId)
-            if (entity == null) {
-                finish()
-                return
-            }
-            val keepUserInfo = (entity.type == GroupType.SUBSCRIPTION &&
-                    DataStore.groupType == GroupType.SUBSCRIPTION &&
-                    entity.subscription?.link == DataStore.subscriptionLink)
-            if (!keepUserInfo) {
-                entity.subscription?.subscriptionUserinfo = "";
-            }
-            GroupManager.updateGroup(entity.apply { serialize() })
-        }
-
         finish()
 
     }

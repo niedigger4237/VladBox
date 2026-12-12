@@ -22,6 +22,12 @@ internal class ImportedChainInsertion {
         require(chains.isEmpty() || (group.frontProxy <= 0L && group.landingProxy <= 0L)) {
             "Import chains into a group without front or landing proxies"
         }
+        beans.forEach {
+            com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(it)
+            require(it !is ChainBean)
+        }
+        require(chains.none { chain -> chain.hops.any { it is com.niefigger.hub.fmt.internal.AutoSelectBean } })
+        AutoSelectTopologyPolicy.requireGroup(group, beans) { null }
         fun insert(bean: AbstractBean): ProxyEntity {
             bean.applyDefaultValues()
             val entity = ProxyEntity(groupId = groupId).apply {

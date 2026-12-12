@@ -113,8 +113,7 @@ internal data class BackupImportPlan(
                 if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null)
         }
 
-        // The binary codec already supports the new type. Do not publish a
-        // database containing user-visible Auto Select rows before UI support.
+        // Validate every decoded row before any restore transaction starts.
         internal fun validateRuntimeAdmission(profiles: List<ProxyEntity>) {
             profiles.forEach { AutoSelectAdmission.checkProfile(it.requireBean()) }
         }

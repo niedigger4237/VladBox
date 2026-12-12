@@ -89,7 +89,7 @@ data class ProxyEntity(
         const val TYPE_MIERU = 21
         const val TYPE_ANYTLS = 22
         const val TYPE_AUTO_SELECT = 23
-        const val AUTO_SELECT_NOT_READY = "Auto Select import is not available yet"
+        const val AUTO_SELECT_NOT_READY = "Unsupported raw Auto Select configuration"
 
         const val TYPE_CONFIG = 998
         // Reserved for decoding old databases and backups. Not a runnable protocol.

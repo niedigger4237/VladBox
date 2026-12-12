@@ -41,6 +41,9 @@ class AutoSelectStagedImportTest {
             val bean = requireNotNull(SubscriptionFormatParser.parseRaw(text,
                 allowAutoSelectDefinitions = true)).single() as AutoSelectBean
             assertEquals("Auto fixture", bean.name)
+            val manual = com.niefigger.hub.ui.qr.QrImportPayload.parse(text)
+            assertTrue(manual.managed)
+            assertEquals(bean.definition, (manual.beans.single() as AutoSelectBean).definition)
             assertEquals(2, JSONObject(bean.definition).getJSONArray("members").length())
             assertEquals(ProxyEntity.AUTO_SELECT_NOT_READY,
                 runCatching { SubscriptionFormatParser.parseRaw(text) }.exceptionOrNull()?.message)
@@ -153,14 +156,14 @@ class AutoSelectStagedImportTest {
         assertEquals(next.definition, old.autoSelectBean!!.definition)
     }
 
-    @Test fun unsupportedRuntimeStopsPreparationBeforeResolverOrPersistence() = runBlocking {
+    @Test fun validAutoSelectBypassesForceResolve() = runBlocking {
         val bean = XrayAutoSelectDefinition.prepare(fixture()).single()
         val settings = SubscriptionBean().apply { initializeDefaultValues(); forceResolve = true }
-        val result = runCatching {
+        val result = run {
             SubscriptionPreparation.prepare(listOf(bean), ProxyGroup(id = 8), settings) { _, _ ->
                 error("Unsupported definition must not reach resolver")
             }
         }
-        assertEquals(ProxyEntity.AUTO_SELECT_NOT_READY, result.exceptionOrNull()?.message)
+        assertSame(bean, result.beans.single())
     }
 }

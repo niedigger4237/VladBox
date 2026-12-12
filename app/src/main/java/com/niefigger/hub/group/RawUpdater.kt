@@ -178,7 +178,7 @@ object RawUpdater : GroupUpdater() {
 
     @Suppress("UNCHECKED_CAST")
     suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null): List<AbstractBean>? =
-        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles)
+        SubscriptionFormatParser.parseRaw(text, fileName, onXrayChains, onXrayProfiles, allowAutoSelectDefinitions = true)
 
     fun clashCipher(cipher: String): String = SubscriptionClashParser.clashCipher(cipher)
 

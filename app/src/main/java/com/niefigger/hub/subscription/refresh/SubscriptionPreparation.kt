@@ -16,7 +16,10 @@ internal object SubscriptionPreparation {
         require(proxies.isNotEmpty()) { "Subscription contains no valid profiles" }
         proxies.forEach(AutoSelectAdmission::checkProfile)
         proxies.forEach { it.initializeDefaultValues() }
-        if (subscription.forceResolve) forceResolve(proxies, proxyGroup.id.takeIf { it != 0L })
+        if (subscription.forceResolve) {
+            val physical = proxies.filterNot { it is com.niefigger.hub.fmt.internal.AutoSelectBean }
+            if (physical.isNotEmpty()) forceResolve(physical, proxyGroup.id.takeIf { it != 0L })
+        }
         return SubscriptionRefreshPolicy.prepare(proxies, subscription.deduplication)
     }
 }

@@ -116,10 +116,7 @@ internal object SubscriptionAcquisition {
 
     private fun requireUsable(proxies: List<AbstractBean>) {
         if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)
-        if (proxies.any { it is com.niefigger.hub.fmt.internal.AutoSelectBean }) {
-            Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.AUTO_SELECT_NOT_READY))
-            throw subscriptionFailure(SubscriptionError.AUTO_SELECT_NOT_READY)
-        }
+        proxies.forEach(com.niefigger.hub.fmt.internal.AutoSelectAdmission::checkProfile)
         if (SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)) {
             Logs.w("Subscription response rejected: only unavailable VLESS sentinels")
             throw subscriptionFailure(SubscriptionError.UNAVAILABLE_PROFILES)

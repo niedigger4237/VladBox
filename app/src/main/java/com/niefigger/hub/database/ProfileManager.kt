@@ -1,5 +1,7 @@
 package com.niefigger.hub.database
 
+import java.util.concurrent.Callable
+
 import com.niefigger.hub.data.route.RoutingRulePersistence
 import com.niefigger.hub.data.route.RuleOrderPolicy
 import android.database.sqlite.SQLiteCantOpenDatabaseException
@@ -78,14 +80,19 @@ object ProfileManager {
 
     suspend fun createProfile(groupId: Long, bean: AbstractBean): ProxyEntity {
         bean.applyDefaultValues()
-        AutoSelectTopologyPolicy.requireChain(bean) { HubDatabase.proxyDao.getById(it) }
-
-        val profile = ProxyEntity(groupId = groupId).apply {
-            id = 0
-            putBean(bean)
-            userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
+        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(bean)
+        val profile = com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
+            HubDatabase.instance.runInTransaction(Callable {
+                val group = requireNotNull(HubDatabase.groupDao.getById(groupId))
+                AutoSelectTopologyPolicy.requireChain(bean) { HubDatabase.proxyDao.getById(it) }
+                AutoSelectTopologyPolicy.requireGroup(group, listOf(bean)) { HubDatabase.proxyDao.getById(it) }
+                ProxyEntity(groupId = groupId).apply {
+                    putBean(bean)
+                    userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
+                    id = HubDatabase.proxyDao.addProxy(this)
+                }
+            })
         }
-        profile.id = HubDatabase.proxyDao.addProxy(profile)
         NieFiggerHub.notifySelectorChanged(listOf(groupId), listOf(profile.id))
         iterator { onAdd(profile) }
         return profile
@@ -112,14 +119,6 @@ object ProfileManager {
         for (entity in insertion.created) iterator { onAdd(entity) }
     }
 
-    suspend fun updateProfile(profile: ProxyEntity) {
-        val old = HubDatabase.proxyDao.getById(profile.id)
-        HubDatabase.proxyDao.updateProxy(profile)
-        if (ProfileConfigurationChange.configurationChanged(old, profile))
-            NieFiggerHub.notifySelectorChanged(listOfNotNull(old?.groupId, profile.groupId), listOf(profile.id))
-        iterator { onUpdated(profile, false) }
-    }
-
     /** Profile editor writes retain fresh row metadata and reject stale configuration. */
     internal suspend fun saveEditedProfile(baseline: ProfileEditorPersistence.Baseline, bean: AbstractBean) {
         val (old, profile) = ProfileEditorPersistence.save(baseline, bean)
@@ -134,16 +133,28 @@ object ProfileManager {
         iterator { onUpdated(profile, false) }
     }
 
-    suspend fun updateProfile(profiles: List<ProxyEntity>) {
-        if (profiles.isEmpty()) return
-        val old = HubDatabase.proxyDao.getEntities(profiles.map { it.id }).associateBy { it.id }
-        val changed = profiles.filter { ProfileConfigurationChange.configurationChanged(old[it.id], it) }
-        HubDatabase.proxyDao.updateProxy(profiles)
-        NieFiggerHub.notifySelectorChanged(changed.flatMap { listOfNotNull(old[it.id]?.groupId, it.groupId) },
-            changed.map { it.id })
-        profiles.forEach {
-            iterator { onUpdated(it, false) }
+    /** Never write a stale provider definition back when clearing counters. */
+    suspend fun clearStatistics(groupId: Long, traffic: Boolean) {
+        val changed = com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
+            HubDatabase.instance.runInTransaction(Callable {
+                val rows = HubDatabase.proxyDao.getByGroup(groupId).filter {
+                    if (traffic) it.tx != 0L || it.rx != 0L else it.status != 0
+                }
+                for (row in rows) {
+                    if (traffic) {
+                        row.tx = 0
+                        row.rx = 0
+                    } else {
+                        row.status = 0
+                        row.ping = 0
+                        row.error = null
+                    }
+                }
+                if (rows.isNotEmpty()) HubDatabase.proxyDao.updateProxy(rows)
+                rows
+            })
         }
+        changed.forEach { iterator { onUpdated(it, false) } }
     }
 
     /** Validate the complete removal set before touching any rows. */

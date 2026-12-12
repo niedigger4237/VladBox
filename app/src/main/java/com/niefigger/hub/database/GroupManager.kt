@@ -1,5 +1,7 @@
 package com.niefigger.hub.database
 
+import java.util.concurrent.Callable
+
 import com.niefigger.hub.data.group.GroupPersistence
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.NieFiggerHub
@@ -79,11 +81,26 @@ object GroupManager {
         iterator { groupUpdated(groupId) }
     }
 
+    private fun <T> saveGroup(group: ProxyGroup, write: () -> T): T =
+        com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
+            HubDatabase.instance.runInTransaction(Callable {
+                if (group.frontProxy > 0 || group.landingProxy > 0) {
+                    val members = if (group.id == 0L) emptyList() else HubDatabase.proxyDao.getByGroup(group.id)
+                    AutoSelectTopologyPolicy.requireGroup(group, members.map { it.requireBean() }) {
+                        HubDatabase.proxyDao.getById(it)
+                    }
+                }
+                write()
+            })
+        }
+
     suspend fun createGroup(group: ProxyGroup): ProxyGroup {
-        GroupPersistence.create(group,
-            nextOrder = { HubDatabase.groupDao.nextOrder() },
-            insert = { HubDatabase.groupDao.createGroup(it) },
-        )
+        saveGroup(group) {
+            GroupPersistence.create(group,
+                nextOrder = { HubDatabase.groupDao.nextOrder() },
+                insert = { HubDatabase.groupDao.createGroup(it) },
+            )
+        }
         iterator { groupAdd(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()
@@ -92,11 +109,12 @@ object GroupManager {
     }
 
     suspend fun updateGroup(group: ProxyGroup) {
-        if (GroupPersistence.update(group,
+        if (saveGroup(group) {
+            GroupPersistence.update(group,
                 read = { HubDatabase.groupDao.getById(it) },
                 write = { HubDatabase.groupDao.updateGroup(it) },
-            ))
-            NieFiggerHub.notifySelectorChanged(listOf(group.id))
+            )
+        }) NieFiggerHub.notifySelectorChanged(listOf(group.id))
         iterator { groupUpdated(group) }
         if (group.type == GroupType.SUBSCRIPTION) {
             SubscriptionUpdater.reconfigureUpdater()

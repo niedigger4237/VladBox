@@ -12,7 +12,6 @@ internal enum class SubscriptionError(val messageRes: Int) {
     ACCESS_DENIED(R.string.subscription_access_denied),
     INVALID_CONFIG(R.string.subscription_invalid_config),
     XRAY_JSON_REQUIRED(R.string.subscription_xray_json_required),
-    AUTO_SELECT_NOT_READY(R.string.subscription_auto_select_not_ready),
     AUTO_SELECT_REFRESH_LOSS(R.string.subscription_auto_select_refresh_loss),
     NO_PROFILES(R.string.no_proxies_found),
     UNAVAILABLE_PROFILES(R.string.subscription_unavailable_response),

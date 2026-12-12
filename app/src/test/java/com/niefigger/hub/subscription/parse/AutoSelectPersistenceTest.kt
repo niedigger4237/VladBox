@@ -17,7 +17,7 @@ class AutoSelectPersistenceTest {
     }
 
     @Test fun entityAndNestedBackupRoundTripPreserveIdentityAndDefinition() {
-        val original = ProxyEntity(id = 91, groupId = 8, userOrder = 2, tx = 123, rx = 456).putBean(bean())
+        val original = ProxyEntity(id = 91, uuid = "fixture-91", groupId = 8, userOrder = 2, tx = 123, rx = 456).putBean(bean())
         assertEquals(ProxyEntity.TYPE_AUTO_SELECT, original.type)
         assertFalse(original.haveLink())
         assertFalse(original.haveStandardLink())
@@ -25,6 +25,8 @@ class AutoSelectPersistenceTest {
         val bytes = KryoConverters.serialize(original)
         val row = KryoConverters.deserializeBackup(ProxyEntity(), bytes)
         assertEquals(91L, row.id)
+        assertEquals(original.uuid, row.uuid)
+        BackupImportPlan.validateRuntimeAdmission(listOf(row))
         assertEquals(8L, row.groupId)
         assertEquals(2L, row.userOrder)
         assertEquals(123L, row.tx)
@@ -63,12 +65,14 @@ class AutoSelectPersistenceTest {
         assertNull(row.configBean)
     }
 
-    @Test fun standaloneIsRunnableButChainAndRestoreRemainClosed() {
+    @Test fun standaloneCanRestoreButChainRemainsClosed() {
         val row = ProxyEntity(id = 3).putBean(bean())
         AutoSelectRuntime.checkTopology(row, listOf(row))
         val chain = ProxyEntity(id = 4, type = ProxyEntity.TYPE_CHAIN)
         assertThrows(IllegalArgumentException::class.java) { AutoSelectRuntime.checkTopology(chain, listOf(row)) }
         assertThrows(IllegalArgumentException::class.java) { AutoSelectRuntime.checkTopology(row, listOf(chain, row)) }
+        BackupImportPlan.validateRuntimeAdmission(listOf(row))
+        row.autoSelectBean!!.definition = "{}"
         assertTrue(runCatching { BackupImportPlan.validateRuntimeAdmission(listOf(row)) }.isFailure)
         BackupImportPlan.validateRuntimeAdmission(emptyList())
     }

@@ -7,6 +7,7 @@ package com.niefigger.hub.database
 internal object BackupProfileGraph {
     fun validate(profiles: List<ProxyEntity>, groups: List<ProxyGroup>) {
         val byId = profiles.associateBy { it.id }
+        val members = profiles.groupBy { it.groupId }
         val groupIds = groups.mapTo(hashSetOf()) { it.id }
         require(profiles.all { it.groupId in groupIds }) { "Backup profile has no group" }
         for (group in groups) {
@@ -16,7 +17,9 @@ internal object BackupProfileGraph {
         }
         for (group in groups) {
             AutoSelectTopologyPolicy.requireGroup(group,
-                profiles.filter { it.groupId == group.id }.map { it.requireBean() }, byId::get)
+                members[group.id].orEmpty().map { it.requireBean() },
+                // Nested edges are checked once by the memoized depth pass below.
+                { id -> byId[id]?.takeIf { it.type == ProxyEntity.TYPE_AUTO_SELECT } })
         }
         val visiting = hashSetOf<Long>()
         val depths = hashMapOf<Long, Int>()

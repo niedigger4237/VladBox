@@ -68,6 +68,7 @@ internal object ProfileEditorPersistence {
     ): Edit {
         val latest = read(baseline.id) ?: throw ProfileEditConflict()
         if (!baseline.matches(latest) || latest.type == ProxyEntity.TYPE_AUTO_SELECT) throw ProfileEditConflict()
+        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(editedBean)
         AutoSelectTopologyPolicy.requireChain(editedBean, read)
         val updated = latest.copy().putBean(editedBean)
         if (updated.type != baseline.type) throw ProfileEditConflict()

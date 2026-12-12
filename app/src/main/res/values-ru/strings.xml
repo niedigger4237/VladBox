@@ -772,7 +772,7 @@
     <string name="auto_select_topology_conflict">Автовыбор серверов нельзя использовать в Proxy Chain или с входным и выходным прокси группы.</string>
     <string name="auto_select_group_export_unsupported">Группа содержит профили автовыбора серверов, которые нельзя представить обычными ссылками. Используйте полную резервную копию.</string>
     <string name="auto_select_static_details">Отображаются настроенные участники. Текущие результаты наблюдения пока не показаны.</string>
-    <string name="subscription_auto_select_not_ready">Подписка содержит профили автовыбора серверов, для которых требуется поддержка в ядре. Существующие профили сохранены.</string>
+    <string name="profile_invalid_definition">Недопустимая или неподдерживаемая конфигурация профиля.</string>
     <string name="incy_invalid_subscription">Некорректная или неподдерживаемая ссылка подписки INCY.</string>
     <string name="happ_local_keys_title">Авторизованные ключи Happ</string>
     <string name="happ_local_keys_summary">Экспериментальное локальное хранилище. По умолчанию выключено.</string>

@@ -14,16 +14,25 @@ internal object AutoSelectAdmission {
             is JSONArray -> for (i in 0 until value.length()) check(value.opt(i))
             is JSONObject -> {
                 require(value.opt("type") != "auto_select") { ProxyEntity.AUTO_SELECT_NOT_READY }
-                for (key in listOf("outbounds", "+outbounds", "outbounds+")) check(value.opt(key))
+                for (key in value.keys()) check(value.opt(key))
             }
         }
     }
 
     fun checkProfile(bean: AbstractBean) {
-        require(bean !is AutoSelectBean) { ProxyEntity.AUTO_SELECT_NOT_READY }
+        if (bean is AutoSelectBean) {
+            AutoSelectValidator.validate(bean)
+            return
+        }
         fun inspect(text: String?) {
             if (text.isNullOrBlank()) return
-            check(runCatching { JSONTokener(text).nextValue() }.getOrNull())
+            // Opaque legacy share fields cannot supply an object to the JSON merger.
+            if ('{' !in text && '[' !in text) return
+            AutoSelectValidator.checkJson(text, envelope = true)
+            val value = JSONTokener(text).nextValue()
+            require(value is JSONObject)
+            require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(value))
+            check(value)
         }
         if (bean is ConfigBean) inspect(bean.config)
         inspect(bean.customConfigJson)

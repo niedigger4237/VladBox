@@ -75,7 +75,7 @@ internal object SubscriptionFormatParser {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
             com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(normalized, envelope = true)
-            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName)
+            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName).also { onXrayProfiles?.invoke() }
         }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
@@ -136,7 +136,7 @@ internal object SubscriptionFormatParser {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
                     require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
                     com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(decodedText, envelope = true)
-                    return XrayAutoSelectDefinition.parseExplicit(requireNotNull(candidate), fileName)
+                    return XrayAutoSelectDefinition.parseExplicit(requireNotNull(candidate), fileName).also { onXrayProfiles?.invoke() }
                 }
                 if (XrayJsonImport.recognizes(candidate)) {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }

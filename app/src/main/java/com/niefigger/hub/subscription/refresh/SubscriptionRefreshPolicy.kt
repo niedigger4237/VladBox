@@ -60,6 +60,7 @@ internal object SubscriptionRefreshPolicy {
         if (incoming is AutoSelectBean) AutoSelectValidator.validate(incoming)
         val old = entity.requireBean()
         preserveLocalOptions(old, incoming)
+        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(incoming)
         if (KryoConverters.serialize(old).contentEquals(KryoConverters.serialize(incoming))) return false
         if (key(old, false) != key(incoming, false)) {
             entity.status = 0

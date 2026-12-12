@@ -237,6 +237,7 @@ class MainActivity : ThemedActivity(),
         val title: Int,
         val message: String,
         val subscription: Boolean = false,
+        val options: SubscriptionBean? = null,
         val count: Int? = null,
         val apply: suspend () -> Unit,
     )
@@ -267,7 +268,7 @@ class MainActivity : ThemedActivity(),
             val message = getString(R.string.subscription_import_message, name) +
                 (if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else "") +
                 (if (offerDeviceRetry) "\n\n" + getString(R.string.subscription_hwid_retry_notice) else "")
-            return PreparedImport(R.string.subscription_import, message, subscription = true) {
+            return PreparedImport(R.string.subscription_import, message, subscription = true, options = group.subscription) {
                 RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry)
             }
         }
@@ -306,6 +307,18 @@ class MainActivity : ThemedActivity(),
                     val dialog = MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(prepared.title)
                         .setMessage(prepared.message)
+                        .apply {
+                            prepared.options?.let { options ->
+                                setView(android.widget.CheckBox(this@MainActivity).apply {
+                                    text = "Xray JSON"
+                                    isChecked = options.responseFormat == SubscriptionBean.FORMAT_XRAY_JSON
+                                    setOnCheckedChangeListener { _, checked ->
+                                        options.responseFormat = if (checked) SubscriptionBean.FORMAT_XRAY_JSON
+                                            else SubscriptionBean.FORMAT_AUTO
+                                    }
+                                })
+                            }
+                        }
                         .setPositiveButton(R.string.yes) { _, _ ->
                             if (canPresentImport() && importInbox.complete(owner, request))
                                 applyConfirmedImport(prepared, importResults.begin())

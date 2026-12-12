@@ -197,6 +197,15 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             }
         } catch (e: ProfileEditConflict) {
             showEditConflict(e)
+        } catch (e: IllegalArgumentException) {
+            onMainDispatcher {
+                if (!isFinishing && !isDestroyed) {
+                    MaterialAlertDialogBuilder(this@ProfileSettingsActivity)
+                        .setMessage(if (e is com.niefigger.hub.database.AutoSelectTopologyConflict)
+                            R.string.auto_select_topology_conflict else R.string.profile_invalid_definition)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+            }
         }
     }
 

@@ -107,4 +107,40 @@ class ImportedChainInsertionTest {
         assertEquals(2, writes)
         assertEquals(101L, insertion.created.single().id)
     }
+
+    @Test fun autoSelectBatchIsValidatedBeforeFirstInsert() {
+        val source = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinitionTest().fixture()
+        val auto = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinition.prepare(source).single()
+        val regular = bean("ordinary")
+        var writes = 0L
+        fun save(group: ProxyGroup, chains: List<ImportedChain> = emptyList()) =
+            ImportedChainInsertion().also { insertion ->
+                insertion.insertAll(7, listOf(regular, auto), chains, { group }, { null }, { ++writes })
+            }
+        val group = ProxyGroup(id = 7)
+        assertThrows(AutoSelectTopologyConflict::class.java) { save(ProxyGroup(id = 7, frontProxy = 11)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            save(group, listOf(ImportedChain("invalid", listOf(regular, auto))))
+        }
+        assertEquals(0L, writes)
+        assertSame(auto, save(group).created.last().autoSelectBean)
+        auto.definition = "{}"
+        assertThrows(IllegalArgumentException::class.java) { save(group) }
+        assertEquals(2L, writes)
+    }
+
+    @Test fun rawNativeOverridesCannotBeImportedAsOrdinaryProfiles() {
+        val raw = """{"outbounds+":[{"type":"auto_select"}]}"""
+        val candidates = listOf(
+            bean("config").apply { customConfigJson = raw },
+            bean("outbound").apply { customOutboundJson = """{"type":"auto_select"}""" },
+            com.niefigger.hub.fmt.config.ConfigBean().apply { config = raw },
+        )
+        for (candidate in candidates) {
+            assertThrows(IllegalArgumentException::class.java) {
+                ImportedChainInsertion().insertAll(7, listOf(bean("first"), candidate), emptyList(),
+                    { ProxyGroup(id = it) }, { null }, { error("Unexpected insert") })
+            }
+        }
+    }
 }

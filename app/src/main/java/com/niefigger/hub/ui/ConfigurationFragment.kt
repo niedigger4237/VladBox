@@ -355,8 +355,10 @@ class ConfigurationFragment @JvmOverloads constructor(
                                     try {
                                         if (!entry.isDirectory) {
                                             val fileText = zip.bufferedReader().readText()
-                                            RawUpdater.parseRaw(fileText, entry.name, { xrayChains.addAll(it) }) { xrayProfiles = true }
-                                                ?.let { proxies.addAll(it) }
+                                            val parsed = RawUpdater.parseRaw(fileText, entry.name,
+                                                { xrayChains.addAll(it) }) { xrayProfiles = true }
+                                            require(!parsed.isNullOrEmpty()) { getString(R.string.profile_invalid_definition) }
+                                            proxies.addAll(parsed)
                                         }
                                     } finally {
                                         zip.closeEntry()
@@ -543,37 +545,14 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             R.id.action_clear_traffic_statistics -> {
                 runOnDefaultDispatcher {
-                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-                    val toClear = mutableListOf<ProxyEntity>()
-                    if (profiles.isNotEmpty()) for (profile in profiles) {
-                        if (profile.tx != 0L || profile.rx != 0L) {
-                            profile.tx = 0
-                            profile.rx = 0
-                            toClear.add(profile)
-                        }
-                    }
-                    if (toClear.isNotEmpty()) {
-                        ProfileManager.updateProfile(toClear)
-                    }
+                    ProfileManager.clearStatistics(DataStore.currentGroupId(), traffic = true)
                 }
             }
 
             R.id.action_connection_test_clear_results -> {
                 if (ProcessRuntimeState.runningTest) return true
                 runOnDefaultDispatcher {
-                    val profiles = HubDatabase.proxyDao.getByGroup(DataStore.currentGroupId())
-                    val toClear = mutableListOf<ProxyEntity>()
-                    if (profiles.isNotEmpty()) for (profile in profiles) {
-                        if (profile.status != 0) {
-                            profile.status = 0
-                            profile.ping = 0
-                            profile.error = null
-                            toClear.add(profile)
-                        }
-                    }
-                    if (toClear.isNotEmpty()) {
-                        ProfileManager.updateProfile(toClear)
-                    }
+                    ProfileManager.clearStatistics(DataStore.currentGroupId(), traffic = false)
                 }
             }
 
