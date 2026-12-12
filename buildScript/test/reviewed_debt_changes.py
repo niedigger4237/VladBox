@@ -39,6 +39,12 @@ COMMITS = (
     "d3a578f80513bb395d58876e4f0e35f57ecfa37a",  # Auto Select persistence and guarded admission
     "414c27e5c0417f131047e5892b9800bb2bcd9c58",  # Staged explicit Auto Select import and atomic admission guard
     "e745b560683773cc030098f262cd5f6d60015e78",  # Portable Base64 decoding for structured subscriptions
+    "f2bd0bf5c2e65fbc0acd55051778c2f9b03dd7f1",  # Unified NF Core pin for ROOT and gomobile
+    "409a39ac0bd59a23cf444885948fb386643f9104",  # NF routing contract after per-connection groups
+    "0fe58f0a045747f4228478a7d3a4bf67c78ca0e5",  # Strict Auto Select storage and admission
+    "bf39e7462f6169db23f9b5e7f803af71165946b6",  # Native managed Auto Select runtime and service listeners
+    "846e60e73e352f08702a6f2be5ccddcfde554e4f",  # Bounded Auto Select Clash status
+    "d32c98a57ae4c87964b243360d8aba833776b40b",  # Kotlin to native integration regressions
 )
 
 
