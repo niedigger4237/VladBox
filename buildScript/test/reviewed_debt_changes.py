@@ -76,6 +76,7 @@ COMMITS = (
     "f40b192bdc95dcdaefaf450c784bcde076954b64",  # Bind local Auto Select owners to persistent proxy identities in Room v9
     "3bdcb88456c1cb3caed38ff5fb10d10255f4ec45",  # Render checked provider and user plans together and invalidate stale service sessions
     "562700981a21875d95aea3ccc2738db261505bde",  # Check both Kotlin plan adapters against NF Core and replay the reviewed read-only UI guard
+    "c6892cb16c9a0f77ef06d1e27caa2feee3857e66",  # Credit logical VPN and bundled ROOT routes and guard legacy backup replacement
 )
 
 
