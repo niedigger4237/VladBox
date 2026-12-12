@@ -67,6 +67,7 @@ COMMITS = (
     "8ccbb16cc283b232dce84fcf04d2039ca28c2921",  # Bound decompressed profile archives and cover Happ subscription and native regressions
     "497a356bfe3b07a10fd5348d3f51fe63245e9cfe",  # Replay exact ZIP caller delta and test archive budget boundaries
     "5c0b45540fcb9a743da5d89236b44f9aff0560ea",  # Report subscription topology and warn about retained loopback profiles after commit
+    "00838cd8b6b6f8ad1051f40ce69f258d02a1c424",  # Keep local endpoints out of force resolution and redact lookup failures
 )
 
 
