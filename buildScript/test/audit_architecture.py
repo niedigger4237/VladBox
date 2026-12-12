@@ -6161,7 +6161,11 @@ def verify_parcelable_extension_layout(sources):
         expected = apply_network_explicit_d2(expected, path)
         expected = apply_format_profile_caller(expected, path.removeprefix(SOURCE))
         expected = apply_reviewed_ui_changes(apply_utils_caller(expected, path), path.removeprefix(SOURCE))
-        if (ROOT / path).read_text(encoding="utf-8") != expected:
+        # Replay the exact reviewed Auto Select UI delta only for its caller.
+        # Keep the historical relocation and the entire current source checked.
+        if path == SOURCE + "ui/ConfigurationFragment.kt":
+            expected = replay_reviewed_commit(expected, path, "086d537f6a90de28e03787a500a5a3326432ea1a")
+        if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):
         if "- " + path not in workflow:
