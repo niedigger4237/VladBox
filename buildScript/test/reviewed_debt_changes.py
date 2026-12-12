@@ -66,6 +66,7 @@ COMMITS = (
     "8355cc9bd83e58203e805e20464d7e3d4def6bda",  # Preserve Xray gRPC authority independently from Reality SNI and reject unsupported modes
     "8ccbb16cc283b232dce84fcf04d2039ca28c2921",  # Bound decompressed profile archives and cover Happ subscription and native regressions
     "497a356bfe3b07a10fd5348d3f51fe63245e9cfe",  # Replay exact ZIP caller delta and test archive budget boundaries
+    "5c0b45540fcb9a743da5d89236b44f9aff0560ea",  # Report subscription topology and warn about retained loopback profiles after commit
 )
 
 
