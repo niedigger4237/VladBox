@@ -54,6 +54,7 @@ COMMITS = (
     "65114c7d39e2df2b668d977f68b9c7cb387f4d87",  # Auto Select refresh retention and local/HTTP parsing parity
     "086d537f6a90de28e03787a500a5a3326432ea1a",  # Read-only Auto Select details and profile card admission
     "a0399e56d0bde9dca7ea9d1a64ce443cbfecc042",  # Exact Parcelable caller replay for Auto Select UI
+    "87702bada1f1e42ead792caa074257f035188508",  # Session-bound Auto Select observations and read-only active profile identity
 )
 
 
