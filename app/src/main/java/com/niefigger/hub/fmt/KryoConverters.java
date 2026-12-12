@@ -49,6 +49,20 @@ public class KryoConverters {
 
     // Backup decoding is scoped to this synchronous call, including nested
     // protocol beans decoded by ProxyEntity. Database reads remain forgiving.
+    // Kryo allocates its UTF-8 buffer from this prefix before checking the remaining record.
+    private static final class AutoSelectInput extends ByteBufferInput {
+        AutoSelectInput(byte[] bytes) { super(bytes); }
+
+        @Override
+        public int readVarIntFlag(boolean optimizePositive) {
+            int count = super.readVarIntFlag(optimizePositive);
+            if (count < 0 || count > AutoSelectBean.MAX_DEFINITION_LENGTH + 1 ||
+                    count > limit() - position() + 1)
+                throw new IllegalArgumentException("Invalid Auto Select string length");
+            return count;
+        }
+    }
+
     private static final ThreadLocal<Boolean> strictBackup = new ThreadLocal<>();
 
     public static <T extends Serializable> T deserializeBackup(T bean, byte[] bytes) {
@@ -65,7 +79,8 @@ public class KryoConverters {
     public static <T extends Serializable> T deserialize(T bean, byte[] bytes) {
         if (Boolean.TRUE.equals(strictBackup.get())) {
             if (bytes == null || bytes.length < 4) throw new IllegalArgumentException("Truncated backup record");
-            ByteBufferInput strict = new ByteBufferInput(bytes);
+            ByteBufferInput strict = bean instanceof AutoSelectBean
+                    ? new AutoSelectInput(bytes) : new ByteBufferInput(bytes);
             try {
                 bean.deserializeFromBuffer(strict);
                 if (strict.position() != bytes.length)
@@ -94,7 +109,7 @@ public class KryoConverters {
     }
 
     public static void checkShareVersion(ByteBufferInput input, int version, int maxVersion) {
-        if (input instanceof StrictShareInput && (version < 0 || version > maxVersion)) {
+        if ((input instanceof StrictShareInput || input instanceof AutoSelectInput) && (version < 0 || version > maxVersion)) {
             throw new IllegalArgumentException("Unsupported SN serialization version");
         }
     }
@@ -150,6 +165,8 @@ public class KryoConverters {
     public static AutoSelectBean autoSelectDeserialize(byte[] bytes) {
         if (JavaUtil.isEmpty(bytes)) return null;
         // This new type has no legacy payload versions or permissive recovery path.
+        if (bytes.length > 4 * AutoSelectBean.MAX_DEFINITION_LENGTH)
+            throw new IllegalArgumentException("Auto Select record exceeds limit");
         return deserializeBackup(new AutoSelectBean(), bytes);
     }
 

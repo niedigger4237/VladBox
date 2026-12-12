@@ -2,6 +2,8 @@ package com.niefigger.hub.subscription.refresh
 
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.fmt.internal.AutoSelectBean
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.KryoConverters
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.fmt.naive.NaiveBean
@@ -51,6 +53,7 @@ internal object SubscriptionRefreshPolicy {
      * traffic survive. A previous latency result only describes the old
      * effective connection, not the provider's new endpoint or credentials. */
     fun applyMatchedUpdate(entity: ProxyEntity, incoming: AbstractBean): Boolean {
+        if (incoming is AutoSelectBean) AutoSelectValidator.validate(incoming)
         val old = entity.requireBean()
         preserveLocalOptions(old, incoming)
         if (KryoConverters.serialize(old).contentEquals(KryoConverters.serialize(incoming))) return false
@@ -73,6 +76,7 @@ internal object SubscriptionRefreshPolicy {
         val seen = hashSetOf<String>()
         val duplicates = mutableListOf<String>()
         val retained = incoming.filter { bean ->
+            if (bean is AutoSelectBean) AutoSelectValidator.validate(bean)
             val keep = !deduplicate || seen.add(key(bean, false))
             if (!keep) duplicates.add(bean.displayName())
             keep

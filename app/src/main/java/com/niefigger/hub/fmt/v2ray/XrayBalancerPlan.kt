@@ -83,10 +83,14 @@ internal object XrayBalancerPlan {
         tags.forEachIndexed { index, tag ->
             if (tag != null) require(byTag.put(tag, index) == null) { "Duplicate Xray outbound tag" }
         }
-        fun match(selectors: List<String>): List<Int> =
-            tags.mapIndexedNotNull { i, tag ->
+        var remainingComparisons = 4 * LIMIT * LIMIT
+        fun match(selectors: List<String>): List<Int> {
+            remainingComparisons -= selectors.size * tags.size
+            require(remainingComparisons >= 0) { "Xray selector complexity exceeds limit" }
+            return tags.mapIndexedNotNull { i, tag ->
                 if (tag != null && selectors.any { tag.startsWith(it) }) i else null
             }
+        }
 
         val ordinary = optionalObject(config, "observatory")
         val burst = optionalObject(config, "burstObservatory")

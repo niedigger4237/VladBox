@@ -97,6 +97,7 @@ dependencies {
 
     implementation("com.google.android.material:material:1.8.0")
     implementation("com.google.code.gson:gson:2.9.0")
+    implementation("com.google.re2j:re2j:1.8")
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
 
     implementation("com.github.jenly1314:zxing-lite:2.1.1")

@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.config.ConfigBean
@@ -15,6 +16,7 @@ import org.json.JSONObject
 /** JSON profile parsing independent of subscription download and persistence. */
 internal object SubscriptionJsonParser {
     fun parseJSON(json: Any, fileName: String = ""): List<AbstractBean> {
+        AutoSelectAdmission.check(json)
         require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(json)) {
             com.niefigger.hub.database.ProxyEntity.AUTO_SELECT_NOT_READY
         }

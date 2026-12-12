@@ -10,7 +10,7 @@ import org.jetbrains.annotations.NotNull;
 import com.niefigger.hub.fmt.KryoConverters;
 import com.niefigger.hub.util.JavaUtil;
 
-/** Self-contained, versioned Auto Select definition. Storage is supported; runtime admission is disabled. */
+/** Self-contained, versioned Auto Select definition. User import remains gated separately. */
 public final class AutoSelectBean extends InternalBean {
     public String definition;
     public static final int MAX_DEFINITION_LENGTH = 4 * 1024 * 1024;
@@ -28,9 +28,7 @@ public final class AutoSelectBean extends InternalBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        if (definition == null || definition.isEmpty() || definition.length() > MAX_DEFINITION_LENGTH) {
-            throw new IllegalArgumentException("Invalid Auto Select definition size");
-        }
+        AutoSelectValidator.validate(this);
         output.writeInt(0);
         super.serialize(output);
         output.writeString(definition);
@@ -45,6 +43,17 @@ public final class AutoSelectBean extends InternalBean {
             throw new IllegalArgumentException("Invalid Auto Select definition size");
         }
     }
+
+    @Override
+    public void deserializeFromBuffer(@NonNull ByteBufferInput input) {
+        super.deserializeFromBuffer(input);
+        // AbstractBean reads custom JSON after the protocol-specific fields.
+        AutoSelectValidator.validate(this);
+    }
+
+    @NotNull
+    @Override
+    public String toString() { return "AutoSelectBean(redacted)"; }
 
     @NotNull
     @Override

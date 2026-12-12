@@ -1,6 +1,8 @@
 package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.fmt.internal.AutoSelectBean
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
+import com.niefigger.hub.fmt.internal.only
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import org.json.JSONArray
@@ -13,7 +15,7 @@ import org.json.JSONObject
  * The source fallback tag is metadata only; the effective policy is fail closed.
  */
 internal object XrayAutoSelectDefinition {
-    /** Only the staged import path may return these non-runnable definitions. */
+    /** Only the staged import path may return definitions for internal use. */
     fun parseExplicit(value: Any, fileName: String = ""): List<com.niefigger.hub.fmt.AbstractBean> {
         if (!XrayBalancerPlan.hasDefinitions(value)) return XrayJsonImport.parse(value, fileName)
         return when (value) {
@@ -27,9 +29,9 @@ internal object XrayAutoSelectDefinition {
         }
     }
 
-    fun prepare(config: JSONObject, fileName: String = ""): List<AutoSelectBean> {
+    fun prepare(config: JSONObject, fileName: String = ""): List<AutoSelectBean> = AutoSelectValidator.checked {
         val plan = XrayBalancerPlan.parse(config)
-        if (plan.groups.isEmpty()) return emptyList()
+        if (plan.groups.isEmpty()) return@checked emptyList()
         val outbounds = config.getJSONArray("outbounds")
         val definitions = config.getJSONObject("routing").getJSONArray("balancers")
         val monitorKey = when (plan.monitorKind) {
@@ -41,7 +43,10 @@ internal object XrayAutoSelectDefinition {
             (config.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty)
         } ?: fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("(?i)\\.json$"), "").trim()
-        return plan.groups.mapIndexed { index, group ->
+        require(plan.groups.sumOf { it.memberIndices.size } <= 4096)
+        var remaining = AutoSelectBean.MAX_DEFINITION_LENGTH * 2
+        plan.groups.mapIndexed { index, group ->
+            definitions.getJSONObject(index).only("tag", "selector", "strategy", "fallbackTag")
             require(group.ruleIndices.isNotEmpty()) { "Unreferenced Xray balancer" }
             if (group.strategy in setOf("leastPing", "leastLoad")) {
                 require(group.monitorCoverageComplete) { "Incomplete Xray balancer monitoring" }
@@ -50,10 +55,7 @@ internal object XrayAutoSelectDefinition {
             val observedTags = JSONArray()
             for (memberIndex in group.memberIndices) {
                 val outbound = outbounds.getJSONObject(memberIndex)
-                // Single outbound validation rejects unsupported protocols,
-                // helper outbounds and chains needing external dependencies.
-                require(XrayJsonImport.parse(outbound).size == 1) { "Unsupported Auto Select member" }
-                members.put(JSONObject(outbound.toString()))
+                members.put(outbound)
                 if (memberIndex in plan.observedIndices) observedTags.put(outbound.getString("tag"))
             }
             val strategy = definitions.getJSONObject(index).optJSONObject("strategy")
@@ -76,7 +78,8 @@ internal object XrayAutoSelectDefinition {
                 definition.put("sourceFallbackTag", outbounds.getJSONObject(it).getString("tag"))
             }
             val encoded = definition.toString()
-            require(encoded.length <= AutoSelectBean.MAX_DEFINITION_LENGTH) { "Auto Select definition exceeds limit" }
+            remaining -= encoded.toByteArray().size
+            require(remaining >= 0) { "Auto Select definition exceeds limit" }
             AutoSelectBean().apply {
                 initializeDefaultValues()
                 name = when {
@@ -85,6 +88,7 @@ internal object XrayAutoSelectDefinition {
                     else -> "$sourceName — ${group.tag}"
                 }
                 this.definition = encoded
+                AutoSelectValidator.validate(this)
             }
         }
     }

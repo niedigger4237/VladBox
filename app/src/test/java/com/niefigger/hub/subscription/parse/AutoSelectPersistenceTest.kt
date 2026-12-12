@@ -13,7 +13,7 @@ class AutoSelectPersistenceTest {
     private fun bean() = AutoSelectBean().apply {
         initializeDefaultValues()
         name = "Fixture auto"
-        definition = """{"version":1,"tag":"fixture","fallbackPolicy":"fail-closed","members":[{"tag":"proxy","protocol":"vless","settings":{"address":"example.org","port":443,"id":"00000000-0000-4000-8000-000000000001"}}],"strategy":{"type":"leastPing"},"monitorKind":"OBSERVATORY","observedTags":["proxy"]}"""
+        definition = """{"version":1,"tag":"fixture","fallbackPolicy":"fail-closed","members":[{"tag":"proxy","protocol":"vless","settings":{"address":"example.org","port":443,"id":"00000000-0000-4000-8000-000000000001"}}],"strategy":{"type":"leastPing"},"monitorKind":"OBSERVATORY","monitorSettings":{},"observedTags":["proxy"]}"""
     }
 
     @Test fun entityAndNestedBackupRoundTripPreserveIdentityAndDefinition() {

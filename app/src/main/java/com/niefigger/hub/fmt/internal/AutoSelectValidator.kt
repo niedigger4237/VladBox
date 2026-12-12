@@ -1,0 +1,153 @@
+package com.niefigger.hub.fmt.internal
+
+import com.google.gson.stream.JsonReader
+import com.google.gson.stream.JsonToken
+import com.niefigger.hub.fmt.AbstractBean
+import com.niefigger.hub.fmt.hysteria.HysteriaBean
+import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
+import com.niefigger.hub.fmt.v2ray.VMessBean
+import com.niefigger.hub.fmt.v2ray.XrayJsonImport
+import com.niefigger.hub.util.encoding.Base64Codec
+import org.json.JSONObject
+import java.net.URI
+
+/** The sole admission boundary for untrusted saved definitions. Never attach parser causes to diagnostics. */
+internal object AutoSelectValidator {
+    data class Member(val tag: String, val proxy: AbstractBean)
+    data class Plan(
+        val members: List<Member>, val strategy: String,
+        val load: Map<String, Any>?, val observer: Map<String, Any>?,
+    )
+
+    fun <T> checked(block: () -> T): T = try {
+        block()
+    } catch (e: MissingConnectivityProxy) {
+        throw e
+    } catch (_: Exception) {
+        throw IllegalArgumentException("Invalid or unsupported Auto Select definition")
+    }
+
+    /** Check the stream before constructing a recursive JSON tree. Android JSONObject accepts duplicate keys. */
+    fun checkJson(source: String, envelope: Boolean = false) = checked {
+        val limit = AutoSelectBean.MAX_DEFINITION_LENGTH * (if (envelope) 2 else 1)
+        require(source.length in 1..limit && source.toByteArray().size <= limit)
+        var budget = 100000
+        JsonReader(source.reader()).use { reader ->
+            fun visit(depth: Int) {
+                require(depth <= 24 && --budget >= 0)
+                when (reader.peek()) {
+                    JsonToken.BEGIN_OBJECT -> {
+                        val seen = hashSetOf<String>()
+                        reader.beginObject()
+                        while (reader.hasNext()) {
+                            val name = reader.nextName()
+                            require(name.length <= 256 && seen.add(name))
+                            visit(depth + 1)
+                        }
+                        reader.endObject()
+                    }
+                    JsonToken.BEGIN_ARRAY -> {
+                        reader.beginArray()
+                        while (reader.hasNext()) visit(depth + 1)
+                        reader.endArray()
+                    }
+                    JsonToken.STRING -> require(reader.nextString().length <= 65536)
+                    JsonToken.NUMBER -> require(reader.nextString().length <= 64)
+                    JsonToken.BOOLEAN -> reader.nextBoolean()
+                    JsonToken.NULL -> {
+                        require(envelope)
+                        reader.nextNull()
+                    }
+                    else -> error("Invalid token")
+                }
+            }
+            visit(0)
+            require(reader.peek() == JsonToken.END_DOCUMENT)
+        }
+    }
+
+    @JvmStatic
+    fun validate(bean: AutoSelectBean): Plan = checked {
+        require(bean.customOutboundJson.isNullOrBlank() && bean.customConfigJson.isNullOrBlank())
+        val encoded = requireNotNull(bean.definition)
+        checkJson(encoded)
+        val d = JSONObject(encoded)
+        d.only("version", "tag", "fallbackPolicy", "sourceFallbackTag", "members", "strategy",
+            "monitorKind", "monitorSettings", "observedTags")
+        require(d.get("version") == 1 && d.text("fallbackPolicy") == "fail-closed")
+        val group = d.text("tag")
+        if (d.has("sourceFallbackTag")) d.text("sourceFallbackTag")
+        val tags = linkedSetOf<String>()
+        val members = d.getJSONArray("members").items(1).map {
+            val source = it as JSONObject
+            val tag = source.text("tag")
+            require(tag != group && tags.add(tag))
+            Member(tag, member(source))
+        }
+        val options = d.getJSONObject("strategy")
+        val strategy = options.text("type")
+        val load = AutoSelectSettings.load(options)
+        val observed = d.getJSONArray("observedTags").items()
+        val kind = d.text("monitorKind")
+        val observer = if (kind == "NONE") {
+            require(strategy in setOf("random", "roundRobin") && observed.isEmpty() && !d.has("monitorSettings"))
+            null
+        } else {
+            require(observed.size == tags.size && observed.toSet() == tags)
+            AutoSelectSettings.observer(kind, d.getJSONObject("monitorSettings"), tags)
+        }
+        Plan(members, strategy, load, observer)
+    }
+
+    private fun host(text: String) {
+        require(text.length in 1..253 && text.none { it.isWhitespace() || it in "/@?#%[]" })
+        val authority = if (':' in text) "[$text]" else text
+        require(URI("https://$authority").host != null)
+    }
+
+    private fun member(source: JSONObject): AbstractBean {
+        source.only("tag", "protocol", "settings", "streamSettings", "name", "remarks", "mux")
+        if (source.has("mux")) source.getJSONObject("mux").run {
+            only("enabled")
+            require(get("enabled") == false)
+        }
+        val stream = source.optJSONObject("streamSettings") ?: JSONObject()
+        stream.optJSONObject("sockopt")?.only("tcpFastOpen", "tcpKeepAliveInterval", "tcpKeepAliveIdle")
+        val network = stream.opt("network") ?: stream.opt("method") ?: "tcp"
+        require(network in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria"))
+        // No secondary download dialers, endpoint wrappers, local helpers or group dependencies.
+        require(source.text("protocol") in setOf("vless", "vmess", "trojan", "http", "socks", "shadowsocks", "hysteria"))
+        val bean = XrayJsonImport.parseMember(source)
+        host(bean.serverAddress)
+        require(bean.serverPort in 1..65535)
+        if (bean is HysteriaBean) {
+            require(!bean.allowInsecure && bean.protocolVersion == 2)
+            if (bean.sni.isNotEmpty()) host(bean.sni)
+        }
+        if (bean is StandardV2RayBean) {
+            require(bean.type in setOf("tcp", "grpc", "ws", "httpupgrade"))
+            require(!bean.allowInsecure && !bean.tlsDisableSni)
+            if (bean.sni.isNotEmpty()) host(bean.sni)
+            require(bean.tlsMinVersion in setOf("", "1.2", "1.3") && bean.tlsMaxVersion in setOf("", "1.2", "1.3"))
+            require(bean.utlsFingerprint in setOf("", "chrome", "firefox", "edge", "safari", "360", "qq",
+                "ios", "android", "random", "randomized"))
+            if (bean.realityPubKey.isNotBlank()) {
+                val key = Base64Codec.decodeUrl(bean.realityPubKey)
+                require(key.size == 32 && key.any { it != 0.toByte() } &&
+                    Base64Codec.encodeUrlWithoutPadding(key) == bean.realityPubKey)
+                require(bean.sni.isNotBlank() && bean.realityShortId.matches(Regex("(?:[0-9a-fA-F]{2}){0,8}")))
+                val tls = stream.getJSONObject("realitySettings")
+                require(!tls.has("show") || tls.get("show") == false)
+                require(!tls.has("spiderX") || tls.get("spiderX") == "")
+            }
+            if (bean is VMessBean) {
+                require(java.util.UUID.fromString(bean.uuid).toString().equals(bean.uuid, true))
+                if (bean.isVLESS) {
+                    require(bean.vlessEncryption in setOf("", "none"))
+                    if (bean.encryption == "xtls-rprx-vision") require(bean.type == "tcp" && bean.security == "tls")
+                } else require(bean.encryption in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"))
+            }
+        }
+        return bean
+    }
+}

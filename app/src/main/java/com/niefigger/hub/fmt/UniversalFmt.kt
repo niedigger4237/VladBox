@@ -1,5 +1,6 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.database.ProxyGroup
@@ -115,7 +116,7 @@ internal fun parseUniversalBounded(link: String, charge: (Int) -> Unit): Abstrac
         ?: throw IllegalArgumentException("Unsupported SN profile type")
     val bytes = SnPayload.decode(body.substringAfter(delimiter), delimiter == '?')
     charge(bytes.size)
-    return KryoConverters.deserializeShare(schema.newBean(), bytes, schema.maxVersion)
+    return KryoConverters.deserializeShare(schema.newBean(), bytes, schema.maxVersion).also(AutoSelectAdmission::checkProfile)
 }
 
 fun AbstractBean.toUniversalLink(): String = toUniversalLinkBounded {}

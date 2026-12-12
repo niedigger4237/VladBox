@@ -8,11 +8,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class XrayAutoSelectDefinitionTest {
-    private fun fixture(): JSONObject {
+    internal fun fixture(): JSONObject {
         val outbounds = JSONArray()
         for (i in 1..14) {
             val tag = if (i == 1) "proxy" else "proxy-$i"
-            val stream = JSONObject("""{"network":"tcp","security":"reality","realitySettings":{"serverName":"example.net","fingerprint":"firefox","password":"test-key","shortId":"abcd"}}""")
+            val stream = JSONObject("""{"network":"tcp","security":"reality","realitySettings":{"serverName":"example.net","fingerprint":"firefox","password":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","shortId":"abcd"}}""")
             if (i % 2 == 0) {
                 stream.put("network", "grpc")
                 stream.put("grpcSettings", JSONObject().put("serviceName", "fixture"))

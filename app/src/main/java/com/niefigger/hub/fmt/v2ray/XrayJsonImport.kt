@@ -10,6 +10,7 @@ import com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.hysteria.HysteriaBean
 import com.niefigger.hub.util.encoding.Base64Codec
+import com.niefigger.hub.fmt.v2ray.XrayJsonImport.ImportedChain
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -19,11 +20,6 @@ import org.json.JSONObject
  * Never flatten a proxy chain or silently downgrade authentication.
  */
 object XrayJsonImport {
-    private val originalProtocols = setOf("vless", "vmess", "trojan")
-    private val supported = originalProtocols + setOf("http", "socks", "shadowsocks", "wireguard", "hysteria")
-    private val helpers = setOf("freedom", "blackhole", "dns")
-    
-
     fun recognizes(value: Any?): Boolean = when (value) {
         is JSONObject -> (value.optString("protocol").isNotBlank() && !value.has("type") &&
             !value.has("server") && !value.has("remote_addr")) ||
@@ -31,6 +27,27 @@ object XrayJsonImport {
         is JSONArray -> (0 until value.length()).any { recognizes(value.opt(it)) }
         else -> false
     }
+
+    /** Hop order is physical ingress to exit, matching ChainBean.proxies. */
+    data class ImportedChain(val name: String, val hops: List<AbstractBean>,
+                             val source: com.niefigger.hub.fmt.internal.ChainBean? = null)
+
+    private val profiles = XrayReader(strict = false)
+    private val members = XrayReader(strict = true)
+
+    fun parse(value: Any, fileName: String = "", onChains: ((List<ImportedChain>) -> Unit)? = null) =
+        profiles.parse(value, fileName, onChains)
+
+    internal fun wireguardKey(value: String) = profiles.wireguardKey(value)
+
+    internal fun parseMember(value: JSONObject): AbstractBean = members.parse(value).single()
+}
+
+/** Persisted members must reject even inactive unknown options. Ordinary imports retain their compatibility rules. */
+private class XrayReader(private val strict: Boolean) {
+    private val originalProtocols = setOf("vless", "vmess", "trojan")
+    private val supported = originalProtocols + setOf("http", "socks", "shadowsocks", "wireguard", "hysteria")
+    private val helpers = setOf("freedom", "blackhole", "dns")
 
     private fun objects(array: JSONArray): List<JSONObject> =
         (0 until array.length()).map { array.getJSONObject(it) }
@@ -48,7 +65,7 @@ object XrayJsonImport {
     }
 
     private fun checkKeys(value: JSONObject, allowed: Set<String>, context: String) {
-        val unsupported = value.keys().asSequence().filter { it !in allowed && active(value.opt(it)) }.toList()
+        val unsupported = value.keys().asSequence().filter { it !in allowed && (strict || active(value.opt(it))) }.toList()
         require(unsupported.isEmpty()) { "Unsupported Xray $context: " + unsupported.joinToString() }
     }
 
@@ -80,10 +97,6 @@ object XrayJsonImport {
         return raw?.toString()?.toIntOrNull()?.takeIf { it >= 0 }
             ?: throw IllegalArgumentException("Invalid Xray alterId")
     }
-
-    /** Hop order is physical ingress to exit, matching ChainBean.proxies. */
-    data class ImportedChain(val name: String, val hops: List<AbstractBean>,
-                             val source: com.niefigger.hub.fmt.internal.ChainBean? = null)
 
     private fun dependency(outbound: JSONObject): String {
         val legacy = obj(outbound, "proxySettings")

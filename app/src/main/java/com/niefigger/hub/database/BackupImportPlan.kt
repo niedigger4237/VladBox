@@ -1,5 +1,6 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import android.os.Parcel
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.database.preference.KeyValuePair
@@ -113,9 +114,9 @@ internal data class BackupImportPlan(
         }
 
         // The binary codec already supports the new type. Do not publish a
-        // database containing user-visible Auto Select rows before runtime/UI support.
+        // database containing user-visible Auto Select rows before UI support.
         internal fun validateRuntimeAdmission(profiles: List<ProxyEntity>) {
-            require(profiles.none { it.type == ProxyEntity.TYPE_AUTO_SELECT }) { ProxyEntity.AUTO_SELECT_NOT_READY }
+            profiles.forEach { AutoSelectAdmission.checkProfile(it.requireBean()) }
         }
 
         internal fun validateIds(ids: List<Long>, allowZero: Boolean, section: String) {

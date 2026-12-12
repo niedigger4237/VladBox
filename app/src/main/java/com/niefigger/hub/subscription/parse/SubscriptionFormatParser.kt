@@ -1,5 +1,6 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
@@ -51,11 +52,18 @@ internal object SubscriptionFormatParser {
 
         // Detect Xray before generic JSON/YAML and preserve its validation errors.
         // JSONTokener also accepts bare words; only structured JSON is a config.
-        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized) else null
+        fun checkBalancerInput(source: String) {
+            if (source.contains("\"balancers\"") || source.contains("\"balancerTag\"")) {
+                com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(source, envelope = true)
+            }
+        }
+        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized.also(::checkBalancerInput)) else null
         val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
+        AutoSelectAdmission.check(jsonCandidate)
         if (XrayBalancerPlan.hasDefinitions(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
+            com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(normalized, envelope = true)
             return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName)
         }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
@@ -106,11 +114,13 @@ internal object SubscriptionFormatParser {
         if (!decoded.isNullOrBlank() && decoded != normalized) {
             val decodedText = decoded.trim().removePrefix("\uFEFF").trim()
             if (decodedText.startsWith("{") || decodedText.startsWith("[")) {
-                val reader = JSONTokener(decodedText)
+                val reader = JSONTokener(decodedText.also(::checkBalancerInput))
                 val candidate = runCatching { reader.nextValue() }.getOrNull()
+                AutoSelectAdmission.check(candidate)
                 if (XrayBalancerPlan.hasDefinitions(candidate)) {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
                     require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
+                    com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(decodedText, envelope = true)
                     return XrayAutoSelectDefinition.parseExplicit(requireNotNull(candidate), fileName)
                 }
                 if (XrayJsonImport.recognizes(candidate)) {
