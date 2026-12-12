@@ -26,7 +26,9 @@ internal class UserRuntimePlan(
             require(owner.sourceId == source.id && source.id != destination.id)
             val model = UserAutoSelect.decode(owner.definition)
             require(model.members.none { it.uuid == key })
-            val snapshot = UserSelectionSnapshot(source, rows)
+            val requested = model.members.mapTo(hashSetOf()) { it.uuid }
+            // Revalidate every matching row, including duplicates, without hashing unrelated servers.
+            val snapshot = UserSelectionSnapshot(source, rows.filter { UserSelectionSnapshot.identity(it.uuid) in requested })
             val state = snapshot.resolve(model)
             require(!state.empty)
             val byId = rows.associateBy { it.id }

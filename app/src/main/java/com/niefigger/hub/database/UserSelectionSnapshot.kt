@@ -131,7 +131,8 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
             val prefix = java.nio.ByteBuffer.wrap(bytes).int
             if (prefix ushr 29 != 1 || prefix ushr 16 == 0x2002 || prefix == 0x20010db8 ||
                 (prefix ushr 9) == (0x20010000 ushr 9) || (prefix ushr 12) == (0x3fff0000 ushr 12)) return false
-            return true
+            // AS112 direct delegation (2620:4f:8000::/48).
+            return prefix != 0x2620004f || bytes[4].toInt() != -128 || bytes[5].toInt() != 0
         }
 
         internal fun publicIPv4(host: String): Boolean {

@@ -73,6 +73,11 @@ internal object UserAutoSelectStore {
     /** Null resolution denotes an orphan or a source that now uses a selector or proxy hops. */
     private fun <T> readSnapshot(block: () -> T): T = db.runInTransaction(Callable { block() })
 
+    fun credit(profile: ProxyEntity, rx: Long, tx: Long): Int {
+        require(profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT && rx >= 0 && tx >= 0)
+        return dao.credit(profile.id, profile.uuid, profile.type, rx, tx)
+    }
+
     fun runtime(profile: ProxyEntity): UserRuntimePlan = readSnapshot { resolveCurrent(profile) }
 
     private fun resolveCurrent(profile: ProxyEntity): UserRuntimePlan {

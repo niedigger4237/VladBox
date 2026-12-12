@@ -116,6 +116,12 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         )
         if (manageDnsCache && DataStore.dnsRootCacheStorage == "persistent" && cacheScope == null)
             Logs.i("ROOT managed DNS cache scope unavailable; keeping memory cache")
+        if (config.userSelectionDigests.isNotEmpty()) {
+            check(core.bundled) { "User Auto Select requires the bundled NF Core" }
+            check(com.niefigger.hub.database.UserAutoSelectStore.matches(config.userSelectionDigests)) {
+                "Selection changed during ROOT setup"
+            }
+        }
         val err = RootDaemon.start(mode, core, launchedConfig, DataStore.rootTproxyPort, ipv6, managed, policy, monitorOnly,
             manageDnsCache = manageDnsCache, dnsCacheScope = cacheScope,
             dnsCacheStorageScope = storageScope,
@@ -134,6 +140,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         mark("daemon ready")
     }
 
+    private var selectionTraffic: RootSelectionTraffic? = null
     private var rootLooper: RootTrafficLooper? = null
     private var rootScope: kotlinx.coroutines.CoroutineScope? = null
     private val recoveryPowerAccess = Mutex()
@@ -202,6 +209,17 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
             owner.data.state !in listOf(BaseService.State.Connected, BaseService.State.Waiting)) return
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
         rootScope = scope
+        if (config.userSelectionDigests.isNotEmpty() && DataStore.profileTrafficStatistics) {
+            val tracker = RootSelectionTraffic(config)
+            selectionTraffic = tracker
+            scope.launch {
+                while (rootScope === scope && owner.data.proxy === this@RootProxyInstance) {
+                    if (owner.data.state == BaseService.State.Connected && owner.data.rootHealth == RootHealth.RUNNING)
+                        tracker.sample()
+                    kotlinx.coroutines.delay(30_000)
+                }
+            }
+        }
         managedRecoveryEndpoint = !profile.isRawCoreConfig() && runCatching {
             val endpoints = org.json.JSONObject(config.config).optJSONArray("endpoints")
             endpoints != null && (0 until endpoints.length()).any {
@@ -389,6 +407,8 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
                 val joined = sessionJob == null ||
                     withTimeoutOrNull(6000L) { sessionJob.join(); true } == true
                 if (!joined) Logs.w("ROOT session observers did not close within their join budget")
+                if (joined) selectionTraffic?.sample()
+                selectionTraffic = null
                 val stopped = if (verifyPolicy && joined) {
                     val result = RootDaemon.shutdownForReload(supervisorPid, supervisorMode)
                     verifiedWaiting = result.waiting

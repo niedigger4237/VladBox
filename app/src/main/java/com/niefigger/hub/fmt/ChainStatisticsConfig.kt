@@ -141,8 +141,20 @@ internal object ChainStatisticsConfig {
     fun prepareRuntime(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): String =
         prepareRuntimeSession(config, chains, bundled).config
 
-    fun prepareRuntimeSession(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean): Prepared =
-        prepareWithPlan(config, chains, bundled, enableWireGuardBoundaries = bundled)
+    fun prepareRuntimeSession(config: String, chains: Map<Long, ChainTrafficMapping>, bundled: Boolean,
+                              logicalRoutes: Set<String> = emptySet()): Prepared {
+        val prepared = prepareWithPlan(config, chains, bundled, enableWireGuardBoundaries = bundled)
+        if (logicalRoutes.isEmpty() || !bundled) return prepared
+        val root = JsonParser.parseString(prepared.config).asJsonObject
+        val api = root.getAsJsonObject("experimental").getAsJsonObject("clash_api")
+        require(api.get("external_controller").asString == "127.0.0.1:9090" && api.get("secret").asString.isNotBlank())
+        val plan = prepared.plan
+        val routes = plan.routes + logicalRoutes
+        require(routes.size + plan.mappings.size + plan.wireGuardBoundaries.size + plan.wireGuardPeers.size <= MAX_COUNTERS)
+        require(logicalRoutes.all { validKey("route:" + it) })
+        api.add("nf_chain_routes", JsonArray().apply { routes.forEach { add(it) } })
+        return Prepared(root.toString(), plan.copy(routes = routes))
+    }
 
     /** Runtime-only extension. Never send private options to an installed
      * or external ROOT core, or leak them to portable exports.

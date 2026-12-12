@@ -19,13 +19,13 @@ internal object BackupProfileGraph {
             AutoSelectTopologyPolicy.requireGroup(group,
                 members[group.id].orEmpty().map { it.requireBean() },
                 // Nested edges are checked once by the memoized depth pass below.
-                { id -> byId[id]?.takeIf { it.type == ProxyEntity.TYPE_AUTO_SELECT } })
+                { id -> byId[id]?.takeIf { it.isAutoGroup() } })
         }
         val visiting = hashSetOf<Long>()
         val depths = hashMapOf<Long, Int>()
         fun depth(id: Long, ancestors: Int): Int {
             val entity = byId[id] ?: error("Missing backup chain member: $id")
-            if (ancestors > 0 && entity.type == ProxyEntity.TYPE_AUTO_SELECT) throw AutoSelectTopologyConflict()
+            if (ancestors > 0 && entity.isAutoGroup()) throw AutoSelectTopologyConflict()
             depths[id]?.let {
                 require(ancestors + it <= 32) { "Backup chain nesting exceeds 32 levels" }
                 return it

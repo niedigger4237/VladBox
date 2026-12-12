@@ -64,7 +64,12 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
         for ((id, bytes) in deltas) {
             if (bytes.rx == 0L && bytes.tx == 0L) continue
             // Update only counters; never overwrite a profile edited during the session.
-            if (HubDatabase.proxyDao.addTraffic(id, bytes.rx, bytes.tx) == 0) continue
+            val config = preparedOwner?.config
+            val updated = if (config != null && id in config.userSelectionDigests) {
+                val logical = config.trafficMap.values.asSequence().flatten().firstOrNull { it.id == id } ?: continue
+                com.niefigger.hub.database.UserAutoSelectStore.credit(logical, bytes.rx, bytes.tx)
+            } else HubDatabase.proxyDao.addTraffic(id, bytes.rx, bytes.tx)
+            if (updated == 0) continue
             val current = HubDatabase.proxyDao.getById(id) ?: continue
             ProfileManager.postUpdate(current)
             updates.add(TrafficData(id = id, rx = current.rx, tx = current.tx))

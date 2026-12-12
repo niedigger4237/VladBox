@@ -40,6 +40,7 @@ internal object BackupRestore {
                         oldProfiles = HubDatabase.proxyDao.getAll()
                         oldGroups = HubDatabase.groupDao.allGroups()
                         oldSelections = UserAutoSelectStore.checkpoint()
+                        require(oldSelections.none { it.logicalId != null }) { "Backup v1 cannot replace user Auto Select profiles" }
                     }
                     if (replaceRules) oldRules = HubDatabase.rulesDao.allRules()
                 }

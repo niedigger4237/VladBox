@@ -283,7 +283,12 @@ class BackupFragment : NamedFragment() {
         if (profile) {
             HubDatabase.instance.runInTransaction {
                 writer.name("profiles").beginArray()
-                HubDatabase.proxyDao.getAll().forEach { writer.value(it.toBase64Str()) }
+                HubDatabase.proxyDao.getAll().forEach {
+                    require(it.type != com.niefigger.hub.database.ProxyEntity.TYPE_USER_AUTO_SELECT) {
+                        "Local Auto Select is not portable in backup v1"
+                    }
+                    writer.value(it.toBase64Str())
+                }
                 writer.endArray()
                 writer.name("groups").beginArray()
                 HubDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }

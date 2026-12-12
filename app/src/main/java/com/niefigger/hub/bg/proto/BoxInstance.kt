@@ -60,7 +60,10 @@ abstract class BoxInstance(
 
     protected fun prepareChainRuntime(bundled: Boolean): String {
         val prepared = com.niefigger.hub.fmt.ChainStatisticsConfig.prepareRuntimeSession(
-            config.config, config.chainTrafficMappings, bundled)
+            config.config, config.chainTrafficMappings, bundled,
+            if (this is RootProxyInstance && config.userSelectionDigests.isNotEmpty())
+                config.trafficMap.filterValues { it.singleOrNull()?.id in config.userSelectionDigests }.keys
+            else emptySet())
         chainStatisticsPlan = prepared.plan
         return prepared.config
     }

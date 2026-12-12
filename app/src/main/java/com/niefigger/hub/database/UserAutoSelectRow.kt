@@ -36,6 +36,10 @@ internal interface UserAutoSelectDao {
     @Query("UPDATE user_auto_select SET sourceId = :source WHERE uuid = :uuid AND sourceId IS NULL AND revision = :revision")
     fun undoDetach(uuid: String, revision: Long, source: Long): Int
 
+    @Query("UPDATE proxy_entities SET rx = rx + :rx, tx = tx + :tx WHERE id = :id AND uuid = :uuid AND type = :type " +
+        "AND EXISTS (SELECT 1 FROM user_auto_select WHERE logicalId = :id AND uuid = :uuid)")
+    fun credit(id: Long, uuid: String, type: Int, rx: Long, tx: Long): Int
+
     @Insert fun insert(row: UserAutoSelectRow): Long
 
     @Query("UPDATE user_auto_select SET logicalId = :id, tx = 0, rx = 0 WHERE uuid = :uuid AND logicalId IS NULL")
