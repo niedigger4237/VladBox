@@ -56,8 +56,14 @@ internal object SubscriptionAcquisition {
         var proxies: List<AbstractBean>
         var metadata: SubscriptionResponseMetadata.Snapshot? = null
         if (resolvedLink.startsWith("content://")) {
-            val contentText = app.contentResolver.openInputStream(resolvedLink.toUri())
-                ?.bufferedReader()?.use { it.readText() }
+            val context = currentCoroutineContext()
+            val contentText = try {
+                app.contentResolver.openInputStream(resolvedLink.toUri())?.use {
+                    SubscriptionBodyLimit.read(it) { context.ensureActive() }
+                }
+            } catch (_: SubscriptionBodyTooLarge) {
+                throw subscriptionFailure(SubscriptionError.RESPONSE_TOO_LARGE)
+            }
 
             proxies = contentText?.let {
                 val body = validatedBody(it, resolvedLink, subscription)
@@ -67,6 +73,7 @@ internal object SubscriptionAcquisition {
         } else {
 
             val response = SubscriptionHttpClient.fetch(resolvedLink, subscription)
+            currentCoroutineContext().ensureActive()
             Logs.d(SubscriptionDiagnostics.response(response))
             SubscriptionResponseClassifier.problem(response.body)?.let {
                 Logs.w(SubscriptionDiagnostics.rejected(it))

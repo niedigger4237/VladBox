@@ -49,6 +49,7 @@ type HTTPRequest interface {
 	SetMethod(method string)
 	SetHeader(key string, value string)
 	SetScopedHeader(key string, value string)
+	SetResponseLimit(maxBytes int64) error
 	SetContent(content []byte)
 	SetContentString(content string)
 	SetUserAgent(userAgent string)
@@ -167,6 +168,7 @@ type httpRequest struct {
 	*httpClient
 	request http.Request
 	scopedHeaders http.Header
+	responseLimit int64
 }
 
 func (r *httpRequest) AllowInsecure() {
@@ -220,6 +222,16 @@ func (r *httpRequest) redirectPolicy(next *http.Request, via []*http.Request) er
 	return nil
 }
 
+// SetResponseLimit bounds this request only. Other consumers keep the
+// existing streaming and response APIs without a default size change.
+func (r *httpRequest) SetResponseLimit(maxBytes int64) error {
+	if maxBytes <= 0 || maxBytes > 64*1024*1024 {
+		return errors.New("invalid HTTP response limit")
+	}
+	r.responseLimit = maxBytes
+	return nil
+}
+
 func (r *httpRequest) SetMethod(method string) {
 	r.request.Method = method
 }
@@ -267,7 +279,7 @@ func (r *httpRequest) Execute() (HTTPResponse, error) {
 		}
 		return nil, err
 	}
-	httpResp := &httpResponse{Response: response}
+	httpResp := &httpResponse{Response: response, maxContentBytes: r.responseLimit}
 	if response.StatusCode != http.StatusOK {
 		return nil, errors.New(httpResp.errorString())
 	}
@@ -365,7 +377,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 
 			// 处理 HTTP 状态码
 			if rsp.StatusCode != http.StatusOK {
-				hr := &httpResponse{Response: rsp}
+				hr := &httpResponse{Response: rsp, maxContentBytes: r.responseLimit}
 				err = fmt.Errorf("%s: %s", t, hr.errorString())
 				mu.Lock()
 				finalErr = errors.Join(finalErr, err)
@@ -385,7 +397,7 @@ func (r *httpRequest) doH3Direct() (HTTPResponse, error) {
 
 	select {
 	case result := <-successCh:
-		return &httpResponse{Response: result}, nil
+		return &httpResponse{Response: result, maxContentBytes: r.responseLimit}, nil
 	case <-ctx.Done():
 		return nil, finalErr
 	}
@@ -397,9 +409,16 @@ type httpResponse struct {
 	getContentOnce sync.Once
 	content        []byte
 	contentError   error
+	maxContentBytes int64
 }
 
 func (h *httpResponse) errorString() string {
+	if h.maxContentBytes > 0 {
+		// Bounded subscription requests need only a status, never server
+		// error body text (which can contain tokens and credentials).
+		_ = h.Body.Close()
+		return fmt.Sprintf("HTTP %d", h.StatusCode)
+	}
 	content, err := h.getContentString()
 	if err != nil {
 		return fmt.Sprint("HTTP ", h.Status)
@@ -416,6 +435,10 @@ func (h *httpResponse) GetHeader(key string) *StringBox {
 
 func (h *httpResponse) GetContent() ([]byte, error) {
 	h.getContentOnce.Do(func() {
+		if h.maxContentBytes > 0 {
+			h.content, h.contentError = readBoundedHTTPBody(h.Response, h.maxContentBytes)
+			return
+		}
 		defer h.Body.Close()
 		h.content, h.contentError = io.ReadAll(h.Body)
 	})
@@ -439,6 +462,13 @@ func (h *httpResponse) getContentString() (string, error) {
 }
 
 func (h *httpResponse) WriteTo(path string) error {
+	if h.maxContentBytes > 0 {
+		content, err := h.GetContent()
+		if err != nil {
+			return err
+		}
+		return os.WriteFile(path, content, 0600)
+	}
 	defer h.Body.Close()
 	file, err := os.Create(path)
 	if err != nil {

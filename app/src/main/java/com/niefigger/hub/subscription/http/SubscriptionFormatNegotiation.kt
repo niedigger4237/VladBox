@@ -1,7 +1,6 @@
 package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.database.SubscriptionBean
-import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
@@ -35,7 +34,7 @@ internal object SubscriptionFormatNegotiation {
 
     // The shared strict envelope validator bounds decoded JSON to 8 MiB.
     // Account for Base64 expansion and a reasonable amount of wrapping.
-    private const val MAX_ENCODED_CHARS = AutoSelectBean.MAX_DEFINITION_LENGTH * 3
+    private const val MAX_ENCODED_CHARS = SubscriptionBodyLimit.MAX_BYTES
 
     /**
      * Return a validated Xray JSON document for the existing import parser.

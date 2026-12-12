@@ -19,7 +19,11 @@ class SubscriptionResponseClassifierTest {
     }
 
     @Test fun onlyDirectExplicitAccessDenialsAreRecognized() {
-        for (message in listOf("HTTP 401 Unauthorized: fixture", "HTTP 403 Forbidden"))
+        assertEquals(SubscriptionError.RESPONSE_TOO_LARGE,
+            SubscriptionError.fromTransportMessage("HTTP response exceeds size limit"))
+        assertEquals(SubscriptionError.HTTP_FAILURE,
+            SubscriptionError.fromTransportMessage("HTTP 500: HTTP response exceeds size limit"))
+        for (message in listOf("HTTP 401 Unauthorized: fixture", "HTTP 403 Forbidden", "HTTP 403"))
             assertEquals(SubscriptionError.ACCESS_DENIED, SubscriptionError.fromTransportMessage(message))
         for (message in listOf(null, "HTTP 500 Server Error: HTTP 403 Forbidden", "h3: HTTP 403 Forbidden", "timeout"))
             assertEquals(SubscriptionError.HTTP_FAILURE, SubscriptionError.fromTransportMessage(message))

@@ -80,6 +80,8 @@ jobs:
         run: bash buildScript/test/root_service_handoff.sh
       - name: Verify selector DNS invalidation ordering
         run: go test -race -count=1 -v libcore/selector_dns.go libcore/selector_dns_test.go
+      - name: Verify bounded HTTP response reads (host harness)
+        run: go test -race -count=1 -v libcore/http_response_limit.go libcore/http_response_limit_test.go
       - name: Verify native recovery admission and mocked tether cleanup
         run: |
           bash buildScript/test/root_sysctl_wal.sh

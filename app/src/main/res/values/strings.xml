@@ -758,6 +758,7 @@
     <string name="subscription_response_format">Subscription response format</string>
     <string name="subscription_response_format_auto">Automatic</string>
     <string name="subscription_response_format_summary">Xray JSON requires a provider-supported JSON URL. The app does not change the URL or identity.</string>
+    <string name="subscription_response_too_large">The subscription response exceeds the 12 MiB size limit. Existing profiles were preserved.</string>
     <string name="subscription_xray_json_required">Xray JSON was requested, but the provider returned a different format. Existing profiles were preserved.</string>
     <string name="subscription_auto_select_not_ready">This subscription contains Auto Select profiles that require newer core support. Existing profiles were preserved.</string>
     <string name="incy_invalid_subscription">Invalid or unsupported INCY subscription link.</string>

@@ -69,6 +69,7 @@ internal object SubscriptionHttpClient {
                 allowInsecure()
             }
             setURL(link)
+            setResponseLimit(SubscriptionBodyLimit.MAX_BYTES.toLong())
             setUserAgent(effectiveUserAgent(customUserAgent))
             headers.forEach { (name, value) -> setScopedHeader(name, value) }
         }.execute()
