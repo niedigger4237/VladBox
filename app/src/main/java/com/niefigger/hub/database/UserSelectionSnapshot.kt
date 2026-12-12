@@ -81,7 +81,10 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
             else UserMember(uuid, requireNotNull(row.digest), UserChoice.AUTOMATIC)
         }
         if (definition.members.size + add.size > UserAutoSelect.MAX_MEMBERS) return definition
-        return definition.copy(members = definition.members + add).also { it.validate() }
+        val next = definition.copy(members = definition.members + add)
+        // A larger group can exceed the sampling budget. Preserve the previous choice
+        // without invalidating the independent provider subscription transaction.
+        return try { next.validate(); next } catch (_: IllegalArgumentException) { definition }
     }
 
     companion object {

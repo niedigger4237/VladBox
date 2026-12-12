@@ -41,6 +41,8 @@ internal object UserAutoSelectStore {
 
     private fun requireCurrent(snapshot: UserSelectionSnapshot, definition: UserAutoSelect, key: UUID) {
         require(definition.members.none { it.uuid == key })
+        val eligible = snapshot.eligible().values.toSet()
+        require(definition.members.all { it.uuid in eligible })
         val state = snapshot.resolve(definition)
         require(!state.empty && state.states.values.all {
             it == UserMemberState.PRESENT || it == UserMemberState.EXCLUDED
@@ -77,7 +79,7 @@ internal object UserAutoSelectStore {
                 current.select(UserPolicy(UserStrategy.random), listOf(ref.uuid)).members.single().digest == ref.digest)
             else require(state.states[ref.uuid] == UserMemberState.PRESENT)
         }
-        // Removing a choice must leave a tombstone while automatic inclusion is enabled.
+        // Preserve every prior choice as an explicit reference or exclusion.
         require(previous.members.all { old -> definition.members.any { it.uuid == old.uuid } })
         replace(row, definition)
     }
