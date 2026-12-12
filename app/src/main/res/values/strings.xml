@@ -794,6 +794,8 @@
     <string name="auto_select_last_check">Last check: %1$s</string>
     <string name="auto_select_manual_test">Manual URL test</string>
     <string name="auto_select_manual_separate">Manual URL tests measure individual members separately from Observatory; the group itself has no single latency.</string>
+    <string name="auto_select_topology_conflict">Auto Select cannot be used in Proxy Chain or with front/landing proxies.</string>
+    <string name="auto_select_group_export_unsupported">This group contains Auto Select profiles that cannot be represented by portable links. Use a full backup instead.</string>
     <string name="auto_select_static_details">Configured members only. Live observations are not shown on this screen yet.</string>
     <string name="subscription_auto_select_not_ready">This subscription contains Auto Select profiles that require newer core support. Existing profiles were preserved.</string>
     <string name="incy_invalid_subscription">Invalid or unsupported INCY subscription link.</string>

@@ -78,6 +78,7 @@ object ProfileManager {
 
     suspend fun createProfile(groupId: Long, bean: AbstractBean): ProxyEntity {
         bean.applyDefaultValues()
+        AutoSelectTopologyPolicy.requireChain(bean) { HubDatabase.proxyDao.getById(it) }
 
         val profile = ProxyEntity(groupId = groupId).apply {
             id = 0

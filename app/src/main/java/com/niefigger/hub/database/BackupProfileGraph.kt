@@ -14,10 +14,15 @@ internal object BackupProfileGraph {
                 require(hop <= 0L || hop in byId) { "Missing backup group proxy: ${group.id}" }
             }
         }
+        for (group in groups) {
+            AutoSelectTopologyPolicy.requireGroup(group,
+                profiles.filter { it.groupId == group.id }.map { it.requireBean() }, byId::get)
+        }
         val visiting = hashSetOf<Long>()
         val depths = hashMapOf<Long, Int>()
         fun depth(id: Long, ancestors: Int): Int {
             val entity = byId[id] ?: error("Missing backup chain member: $id")
+            if (ancestors > 0 && entity.type == ProxyEntity.TYPE_AUTO_SELECT) throw AutoSelectTopologyConflict()
             depths[id]?.let {
                 require(ancestors + it <= 32) { "Backup chain nesting exceeds 32 levels" }
                 return it

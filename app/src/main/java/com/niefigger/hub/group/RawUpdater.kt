@@ -53,6 +53,7 @@ object RawUpdater : GroupUpdater() {
             com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
                 HubDatabase.instance.runInTransaction {
                     context.ensureActive()
+                    AutoSelectTopologyPolicy.requireGroup(group, prepared.beans) { HubDatabase.proxyDao.getById(it) }
                     loaded.metadata?.let { SubscriptionResponseMetadata.apply(it, group, subscription) }
                     subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
                     SubscriptionInitialPersistence.insert(group, prepared, mutation,
@@ -113,6 +114,7 @@ object RawUpdater : GroupUpdater() {
             val (current, settings) = SubscriptionRefreshAdmission.requireCurrent(
                 HubDatabase.groupDao.getById(proxyGroup.id), subscription, link, byUser
             ) { ProcessRuntimeState.serviceState.connected }
+            AutoSelectTopologyPolicy.requireGroup(current, prepared.beans) { HubDatabase.proxyDao.getById(it) }
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)

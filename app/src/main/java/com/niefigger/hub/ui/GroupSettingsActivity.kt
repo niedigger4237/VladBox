@@ -295,6 +295,21 @@ class GroupSettingsActivity(
         }
 
         val editingId = DataStore.editingId
+        val topology = ProxyGroup(
+            frontProxy = if (DataStore.frontProxyTmp == 3) DataStore.frontProxy else -1,
+            landingProxy = if (DataStore.landingProxyTmp == 3) DataStore.landingProxy else -1)
+        try {
+            AutoSelectTopologyPolicy.requireGroup(topology,
+                if (editingId > 0) HubDatabase.proxyDao.getByGroup(editingId).map { it.requireBean() } else emptyList(),
+                ProfileManager::getProfile)
+        } catch (_: AutoSelectTopologyConflict) {
+            onMainDispatcher {
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
+                    .setMessage(R.string.auto_select_topology_conflict)
+                    .setPositiveButton(android.R.string.ok, null).show()
+            }
+            return
+        }
         if (editingId == 0L) {
             GroupManager.createGroup(ProxyGroup().apply { serialize() })
         } else if (needSave()) {
@@ -414,6 +429,14 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
+            if (AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
+                onMainDispatcher {
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
+                        .setMessage(R.string.auto_select_topology_conflict)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+                return@runOnDefaultDispatcher
+            }
             DataStore.frontProxy = profile.id
             onMainDispatcher {
                 if (nativeEditor) { DataStore.frontProxyTmp = 3; refreshEditor() }
@@ -429,6 +452,14 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
+            if (AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
+                onMainDispatcher {
+                    com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
+                        .setMessage(R.string.auto_select_topology_conflict)
+                        .setPositiveButton(android.R.string.ok, null).show()
+                }
+                return@runOnDefaultDispatcher
+            }
             DataStore.landingProxy = profile.id
             onMainDispatcher {
                 if (nativeEditor) { DataStore.landingProxyTmp = 3; refreshEditor() }
