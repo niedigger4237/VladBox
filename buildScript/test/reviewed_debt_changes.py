@@ -45,6 +45,7 @@ COMMITS = (
     "bf39e7462f6169db23f9b5e7f803af71165946b6",  # Native managed Auto Select runtime and service listeners
     "846e60e73e352f08702a6f2be5ccddcfde554e4f",  # Bounded Auto Select Clash status
     "d32c98a57ae4c87964b243360d8aba833776b40b",  # Kotlin to native integration regressions
+    "982238f0002b496ab89e248fbcdeb35218d89754",  # Explicit subscription format expectation and validated response
 )
 
 
