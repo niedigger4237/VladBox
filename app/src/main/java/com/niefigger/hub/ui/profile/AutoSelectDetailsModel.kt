@@ -11,11 +11,13 @@ internal data class AutoSelectDetailsModel(
     val timeout: String?,
     val sampling: Int?,
     val protocols: List<String>,
+    internal val liveIdentity: AutoSelectLiveIdentity,
 ) {
     companion object {
         fun from(entity: ProxyEntity): AutoSelectDetailsModel {
             require(entity.type == ProxyEntity.TYPE_AUTO_SELECT)
-            val plan = AutoSelectValidator.validate(requireNotNull(entity.autoSelectBean))
+            val bean = requireNotNull(entity.autoSelectBean)
+            val plan = AutoSelectValidator.validate(bean)
             val settings = plan.observer
             val observer = when (settings?.get("type")) {
                 "observatory" -> "Observatory"
@@ -29,6 +31,9 @@ internal data class AutoSelectDetailsModel(
                 timeout = settings?.get("timeout") as? String,
                 sampling = settings?.get("sampling") as? Int,
                 protocols = plan.members.map { ProxyEntity().putBean(it.proxy).displayType() },
+                liveIdentity = AutoSelectLiveIdentity(entity.id,
+                    com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(bean),
+                    plan.members.map { it.tag }, plan.strategy, settings?.get("type") as? String ?: "none"),
             )
         }
     }

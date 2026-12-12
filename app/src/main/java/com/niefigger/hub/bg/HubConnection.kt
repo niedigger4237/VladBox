@@ -35,6 +35,7 @@ class HubConnection(
         const val CONNECTION_ID_MAIN_ACTIVITY_BACKGROUND = 3
         const val CONNECTION_ID_RESTART_BG = 4
         const val CONNECTION_ID_SERVICE_CONTROL = 5
+        const val CONNECTION_ID_AUTO_SELECT_DETAILS = 6
 
         var restartingApp = false
     }

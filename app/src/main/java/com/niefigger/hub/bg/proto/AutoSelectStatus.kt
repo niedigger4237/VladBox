@@ -21,7 +21,7 @@ internal data class AutoSelectStatus(
         suspend fun read(groupTag: String): AutoSelectStatus {
             require(groupTag.isNotBlank())
             return try {
-                decode(clashRequest("proxies/" + Uri.encode(groupTag)))
+                decode(clashRequest("proxies/" + Uri.encode(groupTag), readTimeoutMs = 2500))
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (_: Exception) {

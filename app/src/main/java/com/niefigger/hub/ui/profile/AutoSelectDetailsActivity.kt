@@ -21,12 +21,23 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import com.niefigger.hub.bg.HubConnection
+import com.niefigger.hub.bg.BaseService
+import com.niefigger.hub.aidl.IHubService
+import com.niefigger.hub.database.DataStore
 
 /** Separate from the mutable profile-editor cache; safe to open during a connection. */
 class AutoSelectDetailsActivity : ThemedActivity() {
     private var details by mutableStateOf<AutoSelectDetailsModel?>(null)
     private var loading by mutableStateOf(true)
     private var loadJob: Job? = null
+    private var liveJob: Job? = null
+    private var live by mutableStateOf<AutoSelectLiveFrame?>(null)
+    private var connection: HubConnection? = null
+    private var resumed = false
+    private var boundMode: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,14 +74,32 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                                         HorizontalDivider(Modifier.padding(vertical = 8.dp))
                                         Text(stringResource(R.string.auto_select_member_count, model.protocols.size),
                                             style = MaterialTheme.typography.titleMedium)
-                                        Text(stringResource(R.string.auto_select_static_details),
-                                            style = MaterialTheme.typography.bodySmall)
+                                        val frame = live
+                                        if (frame == null) {
+                                            Text(stringResource(R.string.auto_select_live_unavailable),
+                                                style = MaterialTheme.typography.bodySmall)
+                                        } else {
+                                            Text(stringResource(R.string.auto_select_live_state, stringResource(liveStateLabel(frame.state))))
+                                            Text(stringResource(R.string.auto_select_pool_counts, frame.tcpCount, frame.udpCount))
+                                            Text(stringResource(R.string.auto_select_pool_explanation),
+                                                style = MaterialTheme.typography.bodySmall)
+                                        }
                                     }
                                     itemsIndexed(model.protocols) { index, protocol ->
                                         Card(Modifier.fillMaxWidth()) {
                                             Column(Modifier.padding(12.dp)) {
                                                 Text(stringResource(R.string.auto_select_member_index, index + 1))
                                                 Text(protocol, style = MaterialTheme.typography.bodySmall)
+                                                live?.members?.getOrNull(index)?.let { member ->
+                                                    Text(stringResource(liveStateLabel(member.state)))
+                                                    member.delayMs?.let { Text(stringResource(R.string.auto_select_delay_ms, it)) }
+                                                    member.deviationMs?.let { Text(stringResource(R.string.auto_select_deviation_ms, it)) }
+                                                    if (member.samples > 0) Text(stringResource(R.string.auto_select_sample_results, member.samples, member.failures))
+                                                    member.lastCheck?.let { Text(stringResource(R.string.auto_select_last_check, it), style = MaterialTheme.typography.bodySmall) }
+                                                    if (member.tcp || member.udp) Text(stringResource(R.string.auto_select_pool_member,
+                                                        listOfNotNull("TCP".takeIf { member.tcp }, "UDP".takeIf { member.udp }).joinToString(" / ")),
+                                                        color = MaterialTheme.colorScheme.primary)
+                                                }
                                             }
                                         }
                                     }
@@ -100,7 +129,97 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                 details = null
             }
             loading = false
+            restartLive()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        attachLive()
+    }
+
+    private fun attachLive() {
+        if (!resumed || connection != null) return
+        val mode = DataStore.serviceMode
+        val current = HubConnection(HubConnection.CONNECTION_ID_AUTO_SELECT_DETAILS, true)
+        connection = current
+        boundMode = mode
+        try {
+            current.connect(this, object : HubConnection.Callback {
+                override fun onServiceConnected(service: IHubService) {
+                    if (connection === current) restartLive()
+                }
+
+                override fun stateChanged(state: BaseService.State, profileName: String?, msg: String?) {
+                    if (connection !== current) return
+                    stopLive()
+                    if (state.connected) restartLive()
+                }
+
+                override fun cbSelectorUpdate(id: Long) {
+                    if (connection === current) restartLive()
+                }
+
+                override fun onServiceDisconnected() {
+                    if (connection === current) stopLive()
+                }
+
+                override fun onBinderDied() {
+                    if (connection === current) stopLive()
+                }
+            })
+        } catch (_: Exception) {
+            detachLive()
+        }
+    }
+
+    private fun stopLive() {
+        liveJob?.cancel()
+        liveJob = null
+        live = null
+    }
+
+    private fun restartLive() {
+        stopLive()
+        val current = connection ?: return
+        val binder = current.service ?: return
+        val model = details ?: return
+        if (!resumed || boundMode != DataStore.serviceMode) return
+        liveJob = lifecycleScope.launch {
+            while (isActive && resumed && connection === current && current.service === binder) {
+                if (boundMode != DataStore.serviceMode) {
+                    live = null
+                    // Rebind on the next resume instead of sampling the wrong service.
+                    break
+                }
+                val frame = try {
+                    AutoSelectLiveReader.read(binder, model.liveIdentity)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+                if (!isActive || !resumed || connection !== current || current.service !== binder ||
+                    details !== model || boundMode != DataStore.serviceMode) break
+                live = frame
+                delay(if (frame == null) 3000L else 2000L)
+            }
+        }
+    }
+
+    private fun detachLive() {
+        stopLive()
+        val previous = connection
+        connection = null
+        boundMode = null
+        previous?.disconnect(this)
+    }
+
+    override fun onPause() {
+        resumed = false
+        detachLive()
+        super.onPause()
     }
 
     override fun onStop() {
@@ -108,4 +227,15 @@ class AutoSelectDetailsActivity : ThemedActivity() {
         details = null
         super.onStop()
     }
+}
+
+private fun liveStateLabel(state: String): Int = when (state) {
+    "running" -> R.string.auto_select_state_running
+    "available" -> R.string.auto_select_state_available
+    "unavailable" -> R.string.auto_select_state_unavailable
+    "pending" -> R.string.auto_select_state_pending
+    "expired" -> R.string.auto_select_state_expired
+    "unmonitored" -> R.string.auto_select_state_unmonitored
+    "paused" -> R.string.auto_select_state_paused
+    else -> R.string.auto_select_state_inactive
 }

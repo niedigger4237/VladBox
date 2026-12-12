@@ -25,8 +25,25 @@ internal fun BaseService.Data.readDashboardProfiles(sessionId: Long): String {
             .put("name", member.displayName().take(200))
             .put("protocol", member.displayType().take(100)))
     }
-    val snapshot = org.json.JSONObject().put("managedSelector", config.selectorGroupId >= 0)
-        .put("profiles", profiles).toString()
+    val result = org.json.JSONObject().put("managedSelector", config.selectorGroupId >= 0)
+        .put("profiles", profiles)
+    // Use the running, generated group, never a guessed name or the edited
+    // database row. A private digest binds the presentation to this definition.
+    val activeId = DataStore.currentProfile
+    val activeTag = tags[activeId]
+    if (activeTag != null && tags.values.count { it == activeTag } == 1 &&
+        owner.config.managedServiceMode == DataStore.serviceMode) {
+        val running = config.trafficMap[activeTag]?.singleOrNull()
+        val bean = running?.autoSelectBean
+        if (running?.id == activeId && running.type == com.niefigger.hub.database.ProxyEntity.TYPE_AUTO_SELECT &&
+            bean != null && DataStore.globalCustomConfig.isBlank() &&
+            owner.profile.requireBean().customConfigJson.isNullOrBlank()) {
+            result.put("activeAutoSelect", org.json.JSONObject()
+                .put("profileId", activeId).put("tag", activeTag)
+                .put("definitionDigest", com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(bean)))
+        }
+    }
+    val snapshot = result.toString()
     return snapshot.takeIf { it.toByteArray(Charsets.UTF_8).size <= 160_000 }
         ?: org.json.JSONObject().put("managedSelector", config.selectorGroupId >= 0).toString()
 }
