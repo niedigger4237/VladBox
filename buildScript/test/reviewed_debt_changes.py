@@ -56,6 +56,7 @@ COMMITS = (
     "a0399e56d0bde9dca7ea9d1a64ce443cbfecc042",  # Exact Parcelable caller replay for Auto Select UI
     "87702bada1f1e42ead792caa074257f035188508",  # Session-bound Auto Select observations and read-only active profile identity
     "8a7ccf62db977a85641b1fb7e549a4b367f7bea9",  # Auto Select dashboard observations and independent manual probes
+    "f15fb49396bd51a2251b1560ef4c4bb43227e0a6",  # Exact reviewed-source comparison for URL-test relocation audit
 )
 
 
