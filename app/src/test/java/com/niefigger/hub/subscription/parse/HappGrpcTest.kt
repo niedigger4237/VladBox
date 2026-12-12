@@ -73,6 +73,8 @@ class HappGrpcTest {
         }
         assertEquals(listOf("ok"), unpack("", "  ", "ok", ""))
         assertTrue(unpack("", "").isEmpty())
+        assertEquals(listOf("12345678", "1234"), unpack("12345678", "1234"))
+        assertThrows(IllegalArgumentException::class.java) { unpack(*Array(1025) { "" }) }
         assertThrows(IllegalArgumentException::class.java) { unpack("x".repeat(10000)) }
         assertThrows(IllegalArgumentException::class.java) { unpack("12345678", "12345") }
     }
