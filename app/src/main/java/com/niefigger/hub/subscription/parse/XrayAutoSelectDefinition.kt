@@ -15,21 +15,45 @@ import org.json.JSONObject
  * The source fallback tag is metadata only; the effective policy is fail closed.
  */
 internal object XrayAutoSelectDefinition {
-    /** Only the staged import path may return definitions for internal use. */
-    fun parseExplicit(value: Any, fileName: String = ""): List<com.niefigger.hub.fmt.AbstractBean> {
-        if (!XrayBalancerPlan.hasDefinitions(value)) return XrayJsonImport.parse(value, fileName)
-        return when (value) {
-            is JSONObject -> prepare(value, fileName).also {
-                require(it.isNotEmpty()) { "Missing Xray balancer definitions" }
-            }
-            is JSONArray -> (0 until value.length()).flatMap { index ->
-                parseExplicit(value.get(index), if (value.length() == 1) fileName else "")
-            }
-            else -> error("Invalid Xray balancing configuration")
-        }
+    /** One response shares the same limits across all independent documents. */
+    private class Budget {
+        var members = 4096
+        var definitionBytes = AutoSelectBean.MAX_DEFINITION_LENGTH * 2
+        var documents = 1024
+        var profiles = 4096
     }
 
-    fun prepare(config: JSONObject, fileName: String = ""): List<AutoSelectBean> = AutoSelectValidator.checked {
+    /** Only the staged import path may return definitions for internal use. */
+    fun parseExplicit(value: Any, fileName: String = ""): List<com.niefigger.hub.fmt.AbstractBean> =
+        AutoSelectValidator.checked { parseExplicit(value, fileName, Budget()) }
+
+    private fun parseExplicit(value: Any, fileName: String, budget: Budget): List<com.niefigger.hub.fmt.AbstractBean> {
+        if (value is JSONArray && XrayBalancerPlan.hasDefinitions(value)) {
+            require(value.length() in 1..1024)
+            return (0 until value.length()).flatMap { index ->
+                parseExplicit(value.get(index), if (value.length() == 1) fileName else "", budget)
+            }
+        }
+        budget.documents -= if (value is JSONArray) value.length() else 1
+        require(budget.documents >= 0)
+        val beans = if (XrayBalancerPlan.hasDefinitions(value)) {
+            require(value is JSONObject)
+            prepare(value, fileName, budget).also {
+                require(it.isNotEmpty()) { "Missing Xray balancer definitions" }
+            }
+        } else {
+            require(XrayJsonImport.recognizes(value))
+            XrayJsonImport.parse(value, fileName)
+        }
+        budget.profiles -= beans.size
+        require(budget.profiles >= 0)
+        return beans
+    }
+
+    fun prepare(config: JSONObject, fileName: String = ""): List<AutoSelectBean> =
+        prepare(config, fileName, Budget())
+
+    private fun prepare(config: JSONObject, fileName: String, budget: Budget): List<AutoSelectBean> = AutoSelectValidator.checked {
         val plan = XrayBalancerPlan.parse(config)
         if (plan.groups.isEmpty()) return@checked emptyList()
         val outbounds = config.getJSONArray("outbounds")
@@ -43,8 +67,8 @@ internal object XrayAutoSelectDefinition {
             (config.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty)
         } ?: fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("(?i)\\.json$"), "").trim()
-        require(plan.groups.sumOf { it.memberIndices.size } <= 4096)
-        var remaining = AutoSelectBean.MAX_DEFINITION_LENGTH * 2
+        budget.members -= plan.groups.sumOf { it.memberIndices.size }
+        require(budget.members >= 0)
         plan.groups.mapIndexed { index, group ->
             definitions.getJSONObject(index).only("tag", "selector", "strategy", "fallbackTag")
             require(group.ruleIndices.isNotEmpty()) { "Unreferenced Xray balancer" }
@@ -78,8 +102,8 @@ internal object XrayAutoSelectDefinition {
                 definition.put("sourceFallbackTag", outbounds.getJSONObject(it).getString("tag"))
             }
             val encoded = definition.toString()
-            remaining -= encoded.toByteArray().size
-            require(remaining >= 0) { "Auto Select definition exceeds limit" }
+            budget.definitionBytes -= encoded.toByteArray().size
+            require(budget.definitionBytes >= 0) { "Auto Select definition exceeds limit" }
             AutoSelectBean().apply {
                 initializeDefaultValues()
                 name = when {

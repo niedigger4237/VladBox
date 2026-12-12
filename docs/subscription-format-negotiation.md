@@ -23,6 +23,10 @@ The group editor (Compose and legacy preferences) exposes Automatic / Xray JSON.
 
 The subscription blob uses version 4 only for an explicit non-default preference; older v0–v3 records remain readable and default to Automatic. Full backups retain it, legacy SN subscription shares retain their existing v0 format and intentionally omit local request preferences. A refresh whose preference changes in flight fails admission inside the existing transaction.
 
+## Structured response integrity
+
+For subscription acquisition, structured JSON envelopes are validated before tree parsing, including Base64-decoded JSON and escaped keys. Malformed, duplicate-key or oversized JSON cannot fall through to extraction of embedded share links. Non-JSON block YAML and WireGuard INI remain on their existing paths; JSON-looking flow YAML with non-JSON syntax is intentionally not accepted as a structured subscription. Explicit groups and ordinary independent Xray profiles retain their order; malformed routing, missing targets or unsupported documents reject the entire response. The member (4096), definition-byte (8 MiB), document (1024) and profile (4096) budgets apply to the aggregate staged response, not independently to each configuration. No provider route or fallback becomes active.
+
 ## Remaining stage 5 work
 
-Redirect/HTTP integration tests, structured diagnostics, audit of mixed supported formats and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.
+HTTP/3 request lifetime, redirect/HTTP integration tests, structured diagnostics and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.

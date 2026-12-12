@@ -62,6 +62,54 @@ class AutoSelectStagedImportTest {
             allowAutoSelectDefinitions = true) }.isFailure)
     }
 
+    @Test fun malformedOrAmbiguousJsonNeverRecoversEmbeddedLinks() = runBlocking {
+        val link = "vless://00000000-0000-4000-8000-000000000001@one.example.org:443?type=tcp#Fixture"
+        val escaped = fixture().toString().replace("\"balancers\"", "\"b" + "\\u0061" + "lancers\"")
+        val malformed = escaped.dropLast(1) + ",\"embedded\":\"$link\""
+        val wrongRouting = fixture().apply { put("routing", JSONArray()) }.toString()
+        val wrongRules = fixture().apply {
+            getJSONObject("routing").remove("balancers")
+            getJSONObject("routing").put("rules", JSONObject().put("balancerTag", "auto"))
+        }.toString()
+        val duplicate = fixture().toString().dropLast(1) + ",\"routing\":{}}"
+        val unknown = JSONObject().put("embedded", link).toString()
+        for (source in listOf(malformed, wrongRouting, wrongRules, duplicate, unknown)) {
+            for (body in listOf(source, Base64.getEncoder().encodeToString(source.toByteArray()))) {
+                val result = runCatching { SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true) }
+                assertTrue(result.isFailure || result.getOrNull().isNullOrEmpty())
+            }
+        }
+        for (body in listOf(escaped, Base64.getEncoder().encodeToString(escaped.toByteArray()))) {
+            assertTrue(requireNotNull(SubscriptionFormatParser.parseRaw(body,
+                allowAutoSelectDefinitions = true)).single() is AutoSelectBean)
+        }
+    }
+
+    @Test fun mixedIndependentProfilesAndGroupsRetainOrderAndFailTogether() = runBlocking {
+        val ordinary = fixture().getJSONArray("outbounds").getJSONObject(0)
+            .put("remarks", "Ordinary fixture")
+        val mixed = JSONArray().put(ordinary).put(fixture()).put(ordinary)
+        val beans = requireNotNull(SubscriptionFormatParser.parseRaw(mixed.toString(),
+            allowAutoSelectDefinitions = true))
+        assertEquals(listOf("Ordinary fixture", "Auto fixture", "Ordinary fixture"), beans.map { it.name })
+        assertTrue(beans[0] is VMessBean && beans[1] is AutoSelectBean && beans[2] is VMessBean)
+        mixed.put(JSONObject().put("unexpected", true))
+        assertTrue(runCatching { SubscriptionFormatParser.parseRaw(mixed.toString(),
+            allowAutoSelectDefinitions = true) }.isFailure)
+    }
+
+    @Test fun aggregateMemberBudgetCoversIndependentConfigurations() {
+        val group = fixture()
+        val outbounds = group.getJSONArray("outbounds")
+        val original = outbounds.getJSONObject(0)
+        for (i in 3..1023) {
+            outbounds.put(JSONObject(original.toString()).put("tag", "proxy-$i"))
+        }
+        val mixed = JSONArray()
+        repeat(5) { mixed.put(group) }
+        assertTrue(runCatching { XrayAutoSelectDefinition.parseExplicit(mixed) }.isFailure)
+    }
+
     @Test fun nativeGroupCannotFallThroughToFlatProfiles() = runBlocking {
         val raw = """{"outbounds":[{"type":"auto_select","tag":"auto"},{"type":"socks","server":"127.0.0.1","server_port":1}]}"""
         for (text in listOf(raw, Base64.getEncoder().encodeToString(raw.toByteArray()))) {

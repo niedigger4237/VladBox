@@ -63,11 +63,14 @@ internal object XrayBalancerPlan {
     fun hasDefinitions(value: Any?): Boolean = when (value) {
         is JSONObject -> value.optJSONObject("routing")?.let { routing ->
             val groups = routing.optJSONArray("balancers")
+            val rules = routing.optJSONArray("rules")
             (routing.has("balancers") && (groups == null || groups.length() > 0)) ||
-                routing.optJSONArray("rules")?.let { rules ->
-                    (0 until rules.length()).any { rules.optJSONObject(it)?.has("balancerTag") == true }
-                } == true
-        } == true
+                (routing.has("rules") && rules == null) ||
+                (rules != null && (0 until rules.length()).any {
+                    val rule = rules.optJSONObject(it)
+                    rule == null || rule.has("balancerTag")
+                })
+        } ?: (value.has("routing") && value.has("outbounds"))
         is JSONArray -> (0 until value.length()).any { hasDefinitions(value.opt(it)) }
         else -> false
     }

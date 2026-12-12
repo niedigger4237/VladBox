@@ -1,6 +1,7 @@
 package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.fmt.internal.AutoSelectAdmission
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
@@ -52,13 +53,23 @@ internal object SubscriptionFormatParser {
 
         // Detect Xray before generic JSON/YAML and preserve its validation errors.
         // JSONTokener also accepts bare words; only structured JSON is a config.
-        fun checkBalancerInput(source: String) {
-            if (source.contains("\"balancers\"") || source.contains("\"balancerTag\"")) {
-                com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(source, envelope = true)
+        fun structuredReader(source: String): JSONTokener? {
+            // WireGuard INI is not JSON. Preserve the existing non-JSON path.
+            if (source.startsWith("[Interface]", ignoreCase = true)) return null
+            if (!source.startsWith("{") && !source.startsWith("[")) return null
+            // Explicit structured subscription input must never be recovered
+            // as a list of share links after a malformed JSON envelope.
+            if (allowAutoSelectDefinitions || source.contains("\"balancers\"") ||
+                source.contains("\"balancerTag\"")) {
+                AutoSelectValidator.checkJson(source, envelope = true)
             }
+            return JSONTokener(source)
         }
-        val jsonReader = if (normalized.startsWith("{") || normalized.startsWith("[")) JSONTokener(normalized.also(::checkBalancerInput)) else null
-        val jsonCandidate = jsonReader?.let { runCatching { it.nextValue() }.getOrNull() }
+        fun readCandidate(reader: JSONTokener): Any? =
+            if (allowAutoSelectDefinitions) reader.nextValue()
+            else runCatching { reader.nextValue() }.getOrNull()
+        val jsonReader = structuredReader(normalized)
+        val jsonCandidate = jsonReader?.let(::readCandidate)
         AutoSelectAdmission.check(jsonCandidate)
         if (XrayBalancerPlan.hasDefinitions(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
@@ -101,6 +112,10 @@ internal object SubscriptionFormatParser {
             }
         }
 
+        // Once a subscription was identified as structured JSON, do not
+        // recover embedded share links from unknown or invalid JSON objects.
+        if (allowAutoSelectDefinitions && jsonReader != null) return null
+
         // Plain share links must not depend on Base64 decoding. Only try
         // decoding when the original text did not contain importable links.
         parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
@@ -113,9 +128,9 @@ internal object SubscriptionFormatParser {
             ?: runCatching { normalized.decodeBase64UrlSafe() }.getOrNull()
         if (!decoded.isNullOrBlank() && decoded != normalized) {
             val decodedText = decoded.trim().removePrefix("\uFEFF").trim()
-            if (decodedText.startsWith("{") || decodedText.startsWith("[")) {
-                val reader = JSONTokener(decodedText.also(::checkBalancerInput))
-                val candidate = runCatching { reader.nextValue() }.getOrNull()
+            val reader = structuredReader(decodedText)
+            if (reader != null) {
+                val candidate = readCandidate(reader)
                 AutoSelectAdmission.check(candidate)
                 if (XrayBalancerPlan.hasDefinitions(candidate)) {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
@@ -127,6 +142,14 @@ internal object SubscriptionFormatParser {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
                     return XrayJsonImport.parse(requireNotNull(candidate), fileName, onXrayChains)
                         .also { onXrayProfiles?.invoke() }
+                }
+                if (allowAutoSelectDefinitions) {
+                    // The validated envelope is also usable by the existing
+                    // generic JSON importer; never scan its strings for URIs.
+                    if (candidate is JSONObject || candidate is JSONArray) {
+                        return SubscriptionJsonParser.parseJSON(candidate, fileName).takeIf { it.isNotEmpty() }
+                    }
+                    return null
                 }
             }
             parseProxies(decodedText)
