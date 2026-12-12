@@ -735,6 +735,7 @@
     <string name="subscription_response_format_summary">Для Xray JSON нужен поддерживаемый провайдером URL. Приложение не изменяет адрес или идентификатор клиента.</string>
     <string name="subscription_response_too_large">Размер ответа подписки превышает ограничение в 12 МиБ. Существующие профили сохранены.</string>
     <string name="subscription_xray_json_required">Запрошен Xray JSON, но провайдер вернул другой формат. Существующие профили сохранены.</string>
+    <string name="subscription_auto_select_refresh_loss">Ответ приведёт к удалению существующего профиля автовыбора серверов. Обновление отменено, существующие профили сохранены. Проверьте формат подписки или удалите устаревшие профили вручную.</string>
     <string name="subscription_auto_select_not_ready">Подписка содержит профили автовыбора серверов, для которых требуется поддержка в ядре. Существующие профили сохранены.</string>
     <string name="incy_invalid_subscription">Некорректная или неподдерживаемая ссылка подписки INCY.</string>
     <string name="happ_local_keys_title">Авторизованные ключи Happ</string>

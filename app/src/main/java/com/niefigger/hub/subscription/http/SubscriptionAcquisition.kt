@@ -9,7 +9,6 @@ import com.niefigger.hub.subscription.error.subscriptionFailure
 import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.util.logging.Logs
 import androidx.core.net.toUri
-import com.niefigger.hub.R
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.database.DataStore
@@ -65,44 +64,44 @@ internal object SubscriptionAcquisition {
                 throw subscriptionFailure(SubscriptionError.RESPONSE_TOO_LARGE)
             }
 
-            proxies = contentText?.let {
-                val body = validatedBody(it, resolvedLink, subscription)
-                SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true)
-            }
-                ?: error(app.getString(R.string.no_proxies_found_in_subscription))
+            proxies = parseResponse(contentText ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES),
+                resolvedLink, subscription)
+            requireUsable(proxies)
         } else {
 
             val response = SubscriptionHttpClient.fetch(resolvedLink, subscription)
             currentCoroutineContext().ensureActive()
             Logs.d(SubscriptionDiagnostics.response(response))
-            SubscriptionResponseClassifier.problem(response.body)?.let {
-                Logs.w(SubscriptionDiagnostics.rejected(it))
-                throw subscriptionFailure(it)
-            }
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
-            proxies = try {
-                val body = validatedBody(response.body, resolvedLink, subscription)
-                SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true)
-                    ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: com.niefigger.hub.subscription.error.SubscriptionFailure) {
-                Logs.w(SubscriptionDiagnostics.rejected(e.kind))
-                throw e
-            } catch (_: Exception) {
-                Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.INVALID_CONFIG))
-                throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
-            }
-            Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
-                SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)))
-            Logs.d(SubscriptionDiagnostics.topology(proxies))
-            Logs.d(SubscriptionDiagnostics.autoSelect(proxies))
+            proxies = parseResponse(response.body, resolvedLink, subscription)
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
-        requireUsable(proxies)
         return Loaded(proxies, metadata)
+    }
+
+    private suspend fun parseResponse(body: String, link: String, subscription: SubscriptionBean): List<AbstractBean> {
+        val proxies = try {
+            SubscriptionResponseClassifier.problem(body)?.let { throw subscriptionFailure(it) }
+            val validated = validatedBody(body, link, subscription)
+            SubscriptionFormatParser.parseRaw(validated, allowAutoSelectDefinitions = true)
+                ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: com.niefigger.hub.subscription.error.SubscriptionFailure) {
+            Logs.w(SubscriptionDiagnostics.rejected(e.kind))
+            throw e
+        } catch (_: Exception) {
+            Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.INVALID_CONFIG))
+            throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
+        }
+        currentCoroutineContext().ensureActive()
+        Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
+            SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)))
+        Logs.d(SubscriptionDiagnostics.topology(proxies))
+        Logs.d(SubscriptionDiagnostics.autoSelect(proxies))
+        return proxies
     }
 
     private fun validatedBody(body: String, link: String, subscription: SubscriptionBean): String =

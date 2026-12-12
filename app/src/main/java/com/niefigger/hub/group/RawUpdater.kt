@@ -116,6 +116,10 @@ object RawUpdater : GroupUpdater() {
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
             val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
+            if (plan.removesAutoSelect) {
+                throw com.niefigger.hub.subscription.error.subscriptionFailure(
+                    com.niefigger.hub.subscription.error.SubscriptionError.AUTO_SELECT_REFRESH_LOSS)
+            }
             SubscriptionRemovalValidation.requireSafe(
                 plan.removed,
                 readRouteRules = {

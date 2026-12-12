@@ -19,7 +19,11 @@ import com.niefigger.hub.util.encoding.Base64Codec
 internal object SubscriptionRefreshPolicy {
     data class Prepared(val beans: List<AbstractBean>, val duplicates: List<String>)
     data class Entry(val bean: AbstractBean, val previous: ProxyEntity?)
-    data class Plan(val entries: List<Entry>, val removed: List<ProxyEntity>)
+    data class Plan(val entries: List<Entry>, val removed: List<ProxyEntity>) {
+        // A flat or incomplete response must not silently replace an explicit group.
+        val removesAutoSelect: Boolean
+            get() = removed.any { it.type == ProxyEntity.TYPE_AUTO_SELECT }
+    }
 
     private fun kind(bean: AbstractBean): String = bean.javaClass.name + when (bean) {
         is VMessBean -> if (bean.isVLESS) ":vless" else ":vmess"

@@ -37,6 +37,8 @@ Bounded subscription requests reject HTTPS-to-HTTP redirects and redirect target
 
 Fixed-label diagnostics now distinguish all four strategies, count structurally resolved memberships, and report the actual validated staged group count, member count and observer modes. No names, tags, addresses, keys, request URLs or response content are rendered. A mismatch between the requested Xray JSON format and the response gets an explicit fixed diagnostic. Structural counts are not a runtime admission decision.
 
-## Remaining stage 5 work
+## Refresh retention and stage 5 regression boundary
 
-Final refresh-retention and end-to-end regression audit; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.
+The transaction's freshly read matching plan is checked before profile mutations or metadata writes. Any unmatched existing Auto Select row rejects the entire refresh, even if ordinary profiles or other groups are valid. This intentionally also rejects legitimate provider removals or ambiguous group renames that cannot be matched safely; users may explicitly remove obsolete profiles before refreshing. Exact identity and unambiguous same-name membership rotations continue to preserve ID, UUID and cumulative traffic, resetting outdated latency results only when connection data changes. No implicit conversion to a flat profile occurs.
+
+Local and HTTP sources share typed response classification and parser error sanitization. Synthetic tests cover the 27-link downgrade, partial group removal, unchanged and rotated groups. Existing acquisition and backup admission guards remain enabled until the UI is ready. Actual provider negotiation, device HTTP/3 and runtime operation still require manual verification; this stage does not claim RiseVPN supplies JSON or that an ordinary response can be reconstructed into its private balancer.
