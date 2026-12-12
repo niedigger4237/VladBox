@@ -60,6 +60,7 @@ COMMITS = (
     "ed4690c45d0272f85f0328eb06d6d444c0c2148d",  # Auto Select topology restrictions and portable export guard
     "737c45dcbb6e2095794fec5230dcc067e9c65b5a",  # Auto Select import and restore admission
     "ded0fe043671a63a386a987ee239444ad0d645ee",  # Exact Parcelable caller replay for Auto Select import
+    "2cec3095271b671695ce50cde2459aa15faf31c7",  # Transactional undo validation and managed strategy regressions
 )
 
 
