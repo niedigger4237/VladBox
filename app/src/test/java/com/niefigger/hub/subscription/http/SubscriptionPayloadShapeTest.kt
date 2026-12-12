@@ -26,6 +26,7 @@ class SubscriptionPayloadShapeTest {
         assertEquals(2, shape.outbounds)
         assertEquals(2, shape.balancers)
         assertEquals(1, shape.leastPing)
+        assertEquals(1, shape.random)
         assertEquals(1, shape.observatory)
         assertEquals(1, shape.burstObservatory)
         assertEquals(shape.copy(format = "base64-json"),
@@ -39,6 +40,7 @@ class SubscriptionPayloadShapeTest {
             "rules":[{"type":"field","network":"tcp,udp","balancerTag":"private-group"}]},
             "observatory":{"subjectSelector":["private-"]}}""")
         assertEquals(1, shape.resolvedLeastPing)
+        assertEquals(2, shape.resolvedMembers)
         assertEquals(0, shape.unresolvedBalancerConfigs)
         assertFalse(shape.summary().contains("private-"))
     }

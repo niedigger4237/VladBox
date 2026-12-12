@@ -97,6 +97,7 @@ internal object SubscriptionAcquisition {
             Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
                 SubscriptionResponsePolicy.containsOnlyUnavailableSentinels(proxies)))
             Logs.d(SubscriptionDiagnostics.topology(proxies))
+            Logs.d(SubscriptionDiagnostics.autoSelect(proxies))
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
@@ -107,10 +108,11 @@ internal object SubscriptionAcquisition {
     private fun validatedBody(body: String, link: String, subscription: SubscriptionBean): String =
         when (SubscriptionFormatNegotiation.expectation(link, subscription.responseFormat)) {
             SubscriptionFormatNegotiation.Expectation.AUTO -> body
-            SubscriptionFormatNegotiation.Expectation.XRAY_JSON ->
-                SubscriptionFormatNegotiation.xrayDocument(body)
-                    ?.also { Logs.d("Subscription format: required Xray JSON received") }
-                    ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
+            SubscriptionFormatNegotiation.Expectation.XRAY_JSON -> {
+                val document = SubscriptionFormatNegotiation.xrayDocument(body)
+                Logs.d(SubscriptionDiagnostics.format(SubscriptionFormatNegotiation.Expectation.XRAY_JSON, document != null))
+                document ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
+            }
         }
 
     private fun requireUsable(proxies: List<AbstractBean>) {

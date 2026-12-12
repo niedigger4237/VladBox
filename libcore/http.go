@@ -18,7 +18,6 @@ import (
 	"net/url"
 	"os"
 	"strconv"
-	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -209,20 +208,10 @@ func (r *httpRequest) SetScopedHeader(key string, value string) {
 	r.request.Header.Set(key, value)
 }
 
-func sameHTTPSOrigin(a, b *url.URL) bool {
-	if a == nil || b == nil || a.Scheme != "https" || b.Scheme != "https" {
-		return false
-	}
-	port := func(u *url.URL) string {
-		if u.Port() == "" {
-			return "443"
-		}
-		return u.Port()
-	}
-	return a.Hostname() != "" && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
-}
-
 func (r *httpRequest) redirectPolicy(next *http.Request, via []*http.Request) error {
+	if r.responseLimit > 0 {
+		return boundedSubscriptionRedirect(r.request.URL, r.scopedHeaders, r.tls.InsecureSkipVerify, next, via)
+	}
 	if len(via) >= 10 {
 		return errors.New("stopped after 10 redirects")
 	}

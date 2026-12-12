@@ -24,11 +24,16 @@ internal object SubscriptionPayloadShape {
         val links: Int = 0,
         val resolvedLeastPing: Int = 0,
         val unresolvedBalancerConfigs: Int = 0,
+        val leastLoad: Int = 0,
+        val random: Int = 0,
+        val roundRobin: Int = 0,
+        val resolvedMembers: Int = 0,
     ) {
         fun summary(): String =
             "format=$format fullXray=$fullXray outbounds=$outbounds balancers=$balancers" +
                 " leastPing=$leastPing observatory=$observatory burstObservatory=$burstObservatory links=$links" +
-                " resolvedLeastPing=$resolvedLeastPing unresolvedBalancerConfigs=$unresolvedBalancerConfigs"
+                " resolvedLeastPing=$resolvedLeastPing unresolvedBalancerConfigs=$unresolvedBalancerConfigs" +
+                " leastLoad=$leastLoad random=$random roundRobin=$roundRobin resolvedMembers=$resolvedMembers"
     }
 
     fun inspect(body: String): Shape {
@@ -71,6 +76,10 @@ internal object SubscriptionPayloadShape {
             var burst = 0
             var resolved = 0
             var unresolved = 0
+            var load = 0
+            var random = 0
+            var roundRobin = 0
+            var members = 0
             for (config in configs) {
                 val outbounds = config.optJSONArray("outbounds")
                 if (outbounds != null && config.optJSONArray("inbounds") != null) full++
@@ -81,19 +90,29 @@ internal object SubscriptionPayloadShape {
                 if (groups.length() > MAX_ENTRIES) return Shape(prefix + "json-uninspected")
                 bal += groups.length()
                 for (i in 0 until groups.length()) {
-                    if (groups.optJSONObject(i)?.optJSONObject("strategy")?.optString("type") == "leastPing")
-                        least++
+                    when (groups.optJSONObject(i)?.optJSONObject("strategy")?.optString("type")) {
+                        "leastPing" -> least++
+                        "leastLoad" -> load++
+                        "random" -> random++
+                        "roundRobin" -> roundRobin++
+                    }
                 }
                 if (groups.length() > 0) {
                     val plan = runCatching { XrayBalancerPlan.parse(config) }.getOrNull()
-                    if (plan == null) unresolved++ else resolved += plan.groups.count {
-                        it.strategy == "leastPing" && it.memberIndices.isNotEmpty() &&
-                            it.monitorCoverageComplete && it.ruleIndices.isNotEmpty()
+                    if (plan == null) unresolved++ else {
+                        resolved += plan.groups.count {
+                            it.strategy == "leastPing" && it.memberIndices.isNotEmpty() &&
+                                it.monitorCoverageComplete && it.ruleIndices.isNotEmpty()
+                        }
+                        members += plan.groups.filter { it.ruleIndices.isNotEmpty() &&
+                            (it.strategy !in setOf("leastPing", "leastLoad") || it.monitorCoverageComplete) }
+                            .sumOf { it.memberIndices.size }
                     }
                 }
             }
             return Shape(prefix + "json", full, out, bal, least, obs, burst,
-                resolvedLeastPing = resolved, unresolvedBalancerConfigs = unresolved)
+                resolvedLeastPing = resolved, unresolvedBalancerConfigs = unresolved,
+                leastLoad = load, random = random, roundRobin = roundRobin, resolvedMembers = members)
         }
         val count = text.lineSequence().filter { linkStart.containsMatchIn(it.trimStart()) }.take(MAX_ENTRIES + 1).count()
         if (count > MAX_ENTRIES) return Shape(prefix + "links-uninspected")

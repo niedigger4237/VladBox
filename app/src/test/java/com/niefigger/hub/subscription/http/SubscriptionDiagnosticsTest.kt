@@ -39,6 +39,23 @@ class SubscriptionDiagnosticsTest {
         assertFalse(log.contains(secret))
     }
 
+    @Test fun stagedHappDiagnosticsReportActualMembersWithoutSecrets() {
+        val source = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinitionTest().fixture()
+        val groups = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinition.prepare(source)
+        val log = SubscriptionDiagnostics.autoSelect(groups)
+        assertTrue(log.contains("stagedGroups=1 members=14"))
+        assertTrue(log.contains("leastLoad=1"))
+        assertTrue(log.contains("BURST=1"))
+        assertFalse(log.contains("Super_Balancer"))
+        assertFalse(log.contains("node1.example.org"))
+        assertFalse(log.contains("00000000-0000-4000-8000-000000000001"))
+        val shape = SubscriptionPayloadShape.inspect(source.toString())
+        assertEquals(1, shape.leastLoad)
+        assertEquals(14, shape.resolvedMembers)
+        assertEquals("Subscription format: expected=XRAY_JSON matched=false",
+            SubscriptionDiagnostics.format(SubscriptionFormatNegotiation.Expectation.XRAY_JSON, false))
+    }
+
     @Test fun fixedDiagnosticLabels() {
         assertEquals("Subscription request: userAgent=custom", SubscriptionDiagnostics.request(true))
         assertEquals("Subscription parsed: profiles=3 unavailableOnly=true", SubscriptionDiagnostics.parsed(3, true))

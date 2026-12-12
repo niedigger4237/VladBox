@@ -31,6 +31,12 @@ For subscription acquisition, structured JSON envelopes are validated before tre
 
 Subscription GETs use a one-shot native cancellation context and a 60-second deadline covering SOCKS-first routing, fallback and full response reads. The existing SOCKS-first and direct ECH/HTTP/3 fallback policy is preserved; no additional format probe is introduced. Parallel direct attempts choose the first complete successful bounded body, cancel and join the remaining workers, and close their transports. Failed SOCKS handshakes close their socket. Native HTTP status/size errors are redacted, and Kotlin cancellation invokes the native request cancel method before publication. Other unbounded HTTP consumers retain their existing response API and fallback path. The host harness tests cancellation, complete bodies, error-body closure and parallel attempt ownership without live subscription endpoints.
 
+## Redirect privacy and diagnostics
+
+Bounded subscription requests reject HTTPS-to-HTTP redirects and redirect targets with embedded user credentials. The automatically generated Referer is removed even on same-origin redirects. Scoped headers and authorization/cookie headers are stripped on origin change, insecure TLS, or a return to the original origin after crossing a boundary. The existing ten-hop redirect cap remains. Server-selected destination URLs are not rewritten. Local TLS test servers exercise an actual same-origin/cross-origin/return chain. These changes do not change the legacy unbounded redirect policy.
+
+Fixed-label diagnostics now distinguish all four strategies, count structurally resolved memberships, and report the actual validated staged group count, member count and observer modes. No names, tags, addresses, keys, request URLs or response content are rendered. A mismatch between the requested Xray JSON format and the response gets an explicit fixed diagnostic. Structural counts are not a runtime admission decision.
+
 ## Remaining stage 5 work
 
-Redirect/HTTP integration tests, structured diagnostics and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.
+Final refresh-retention and end-to-end regression audit; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.

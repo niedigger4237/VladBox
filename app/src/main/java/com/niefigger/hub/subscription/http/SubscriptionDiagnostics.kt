@@ -56,6 +56,28 @@ internal object SubscriptionDiagnostics {
         return "Subscription topology: loopbackProfiles=$loopback vlessLoopbackProfiles=$vlessLoopback"
     }
 
+    /** These profiles are already validated and staged; diagnostics never admit them. */
+    fun autoSelect(proxies: List<AbstractBean>): String = runCatching {
+        val groups = proxies.filterIsInstance<com.niefigger.hub.fmt.internal.AutoSelectBean>()
+        var members = 0
+        val strategies = linkedMapOf("leastPing" to 0, "leastLoad" to 0, "random" to 0, "roundRobin" to 0)
+        val monitors = linkedMapOf("NONE" to 0, "OBSERVATORY" to 0, "BURST" to 0)
+        for (bean in groups) {
+            val d = org.json.JSONObject(bean.definition)
+            members += d.getJSONArray("members").length()
+            val strategy = d.getJSONObject("strategy").getString("type")
+            val monitor = d.getString("monitorKind")
+            strategies[strategy]?.let { strategies[strategy] = it + 1 }
+            monitors[monitor]?.let { monitors[monitor] = it + 1 }
+        }
+        "Subscription Auto Select: stagedGroups=${groups.size} members=$members" +
+            strategies.entries.joinToString("", transform = { " ${it.key}=${it.value}" }) +
+            monitors.entries.joinToString("", transform = { " ${it.key}=${it.value}" })
+    }.getOrDefault("Subscription Auto Select: unavailable")
+
+    fun format(expectation: SubscriptionFormatNegotiation.Expectation, accepted: Boolean): String =
+        "Subscription format: expected=${expectation.name} matched=$accepted"
+
     fun parsed(count: Int, unavailableOnly: Boolean): String =
         "Subscription parsed: profiles=$count unavailableOnly=$unavailableOnly"
 
