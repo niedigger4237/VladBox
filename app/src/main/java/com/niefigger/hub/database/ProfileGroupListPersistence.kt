@@ -19,8 +19,23 @@ internal object ProfileGroupListPersistence {
         edits.forEach { write(it.id, it.order) }
     }
 
-    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) =
-        restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }
+    fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) {
+        if (actions.isEmpty()) return
+        com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
+            HubDatabase.instance.runInTransaction {
+                val rows = actions.map { it.second }
+                BackupImportPlan.validateRuntimeAdmission(rows)
+                // Hops and group settings can change while the undo prompt is visible.
+                val groups = HubDatabase.groupDao.allGroups()
+                val groupIds = groups.mapTo(hashSetOf()) { it.id }
+                require(rows.all { it.groupId in groupIds })
+                if (rows.any { it.type == ProxyEntity.TYPE_AUTO_SELECT || it.chainBean != null }) {
+                    BackupProfileGraph.validate(HubDatabase.proxyDao.getAll() + rows, groups)
+                }
+                restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }
+            }
+        }
+    }
 
     /** Profiles were already deleted; restore the original entities without allocating new IDs. */
     internal fun restoreProfileRows(actions: List<Pair<Int, ProxyEntity>>, insert: (ProxyEntity) -> Unit) {

@@ -47,4 +47,14 @@ class BackupProfileGraphTest {
         assertTrue(runCatching { BackupProfileGraph.validate(listOf(leaf(1)),
             listOf(ProxyGroup(id = 1, frontProxy = 99))) }.isFailure)
     }
+
+    @Test fun thousandsOfGroupsCanShareOneRepeatedChain() {
+        val profiles = mutableListOf(leaf(1))
+        for (id in 2L..30L) profiles.add(chain(id, id - 1, id - 1))
+        val groups = (1L..4096L).map { ProxyGroup(id = it, frontProxy = 30) }
+        BackupProfileGraph.validate(profiles, groups)
+        profiles.add(ProxyEntity(id = 31, groupId = 4096, type = ProxyEntity.TYPE_AUTO_SELECT,
+            autoSelectBean = com.niefigger.hub.fmt.internal.AutoSelectBean()))
+        assertThrows(AutoSelectTopologyConflict::class.java) { BackupProfileGraph.validate(profiles, groups) }
+    }
 }

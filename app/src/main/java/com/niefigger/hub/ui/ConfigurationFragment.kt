@@ -1380,8 +1380,19 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override fun undo(actions: List<Pair<Int, ProxyEntity>>) {
                 runOnDefaultDispatcher {
-                    // вернуть удалённые профили в базу с прежними id
-                    ProfileGroupListPersistence.restoreProfiles(actions)
+                    try {
+                        ProfileGroupListPersistence.restoreProfiles(actions)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        onMainDispatcher {
+                            if (isAdded && view != null) MaterialAlertDialogBuilder(requireContext())
+                                .setMessage(if (e is com.niefigger.hub.database.AutoSelectTopologyConflict) R.string.auto_select_topology_conflict
+                                    else R.string.profile_invalid_definition)
+                                .setPositiveButton(android.R.string.ok, null).show()
+                        }
+                        return@runOnDefaultDispatcher
+                    }
                     NieFiggerHub.notifySelectorChanged(actions.map { it.second.groupId }, actions.map { it.second.id })
                     for ((index, item) in actions) {
                         configurationListView.post {

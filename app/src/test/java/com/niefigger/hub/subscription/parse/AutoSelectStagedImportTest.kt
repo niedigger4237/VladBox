@@ -166,4 +166,25 @@ class AutoSelectStagedImportTest {
         }
         assertSame(bean, result.beans.single())
     }
+
+    @Test fun manualImportPreservesAllFourStrategiesAndBothMonitors() = runBlocking {
+        val shared = fixture()
+        val routing = shared.getJSONObject("routing")
+        for (strategy in listOf("random", "roundRobin")) {
+            routing.getJSONArray("balancers").put(JSONObject()
+                .put("tag", strategy).put("selector", JSONArray().put("proxy"))
+                .put("strategy", JSONObject().put("type", strategy)))
+            routing.getJSONArray("rules").put(JSONObject().put("balancerTag", strategy))
+        }
+        val documents = JSONArray().put(shared).put(XrayAutoSelectDefinitionTest().fixture())
+        val result = com.niefigger.hub.ui.qr.QrImportPayload.parse(documents.toString())
+        assertTrue(result.managed)
+        val definitions = result.beans.map { JSONObject((it as AutoSelectBean).definition) }
+        assertEquals(listOf("leastPing", "random", "roundRobin", "leastLoad"),
+            definitions.map { it.getJSONObject("strategy").getString("type") })
+        assertEquals(listOf("OBSERVATORY", "OBSERVATORY", "OBSERVATORY", "BURST"),
+            definitions.map { it.getString("monitorKind") })
+        assertEquals(14, definitions.last().getJSONArray("members").length())
+        assertTrue(definitions.all { it.getString("fallbackPolicy") == "fail-closed" })
+    }
 }
