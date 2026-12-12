@@ -49,8 +49,24 @@ internal object DashboardProxyPolicy {
                         failed = outcome != null && outcome.delay == null)
                 }
             }
-            groups += DashboardProxyGroup(name, item.optString("type"), item.optString("now"), nodes,
-                synthetic = name == "GLOBAL" && item.optString("type").equals("Fallback", true))
+            val type = item.optString("type")
+            val auto = type.equals("AutoSelect", true)
+            val status = if (auto) runCatching {
+                com.niefigger.hub.bg.proto.AutoSelectStatus.decode(item)
+            }.getOrNull() else null
+            val frame = status?.let {
+                com.niefigger.hub.ui.profile.AutoSelectLiveIdentity(0, "", it.members.map { member -> member.tag },
+                    it.strategy, it.observer).project(it)
+            }
+            // The core has no sticky selection. Keep manual history distinct
+            // from the native observation frame and never select a member here.
+            groups += DashboardProxyGroup(name, type, if (auto) "" else item.optString("now"), nodes,
+                synthetic = name == "GLOBAL" && type.equals("Fallback", true),
+                autoSelect = frame, autoStrategy = status?.strategy?.takeIf {
+                    it in setOf("leastPing", "leastLoad", "random", "roundRobin")
+                }, autoObserver = status?.observer?.takeIf {
+                    it in setOf("none", "observatory", "burstObservatory")
+                })
         }
         val retained = outcomes.filter { (tag, outcome) ->
             context.ensureActive()
@@ -72,6 +88,12 @@ internal object DashboardProxyPolicy {
             })
         }
         return Snapshot(groups, updated.toMap())
+    }
+
+    /** Do not probe a logical Auto Select group as though it were a concrete server. */
+    fun manualTargets(group: DashboardProxyGroup, groups: List<DashboardProxyGroup>): List<String> {
+        val autoTags = groups.filter { it.isAutoSelect }.map { it.name }.toSet()
+        return group.nodes.map { it.name }.distinct().filterNot { it in autoTags }
     }
 
     /** The synthetic GLOBAL overview is not an actual selector/failover. */

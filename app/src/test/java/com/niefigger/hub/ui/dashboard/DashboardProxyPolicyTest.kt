@@ -37,6 +37,39 @@ class DashboardProxyPolicyTest {
         assertTrue(changed.outcomes.containsKey("b"))
     }
 
+    @Test fun autoSelectObservationAndManualResultsAreIndependent() = kotlinx.coroutines.runBlocking {
+        val response = org.json.JSONObject("""{"proxies":{
+            "proxy":{"type":"Selector","now":"auto","all":["auto","other"]},
+            "auto":{"type":"AutoSelect","now":"","all":["a","b"],"auto_select":{
+                "strategy":"leastLoad","observer":"burstObservatory","state":"running","tcp_pool":["a"],"udp_pool":[],
+                "members":[{"tag":"first","outbound":"a","networks":["tcp"],"state":"available","samples":3,"failures":1,"delay_ms":21,"deviation_ms":4},
+                {"tag":"second","outbound":"b","networks":["tcp","udp"],"state":"expired","samples":0,"failures":0}]}},
+            "a":{"type":"VLESS","history":[]},
+            "b":{"type":"VLESS","history":[]},
+            "other":{"type":"Shadowsocks","history":[]}
+        }}""")
+        val first = DashboardProxyPolicy.snapshot(response, org.json.JSONObject(), emptyMap())
+        val group = first.groups.first { it.isAutoSelect }
+        assertEquals("", group.selected)
+        assertEquals("leastLoad", group.autoStrategy)
+        assertEquals(21L, group.autoSelect!!.members[0].delayMs)
+        assertNull(group.nodes[0].delay)
+        assertEquals(listOf("a","b"), DashboardProxyPolicy.manualTargets(group, first.groups))
+        assertEquals(listOf("other"), DashboardProxyPolicy.manualTargets(first.groups.first { it.name == "proxy" }, first.groups))
+        val tested = DashboardProxyPolicy.applyTestResults(first, setOf("a","b"), mapOf("a" to 123))
+        val updated = tested.groups.first { it.isAutoSelect }
+        assertEquals(123, updated.nodes[0].delay)
+        assertTrue(updated.nodes[1].failed)
+        assertEquals(group.autoSelect, updated.autoSelect)
+        val next = DashboardProxyPolicy.snapshot(response, org.json.JSONObject(), tested.outcomes)
+        assertEquals(21L, next.groups.first { it.isAutoSelect }.autoSelect!!.members[0].delayMs)
+        assertEquals(123, next.groups.first { it.isAutoSelect }.nodes[0].delay)
+        response.getJSONObject("proxies").getJSONObject("auto").put("now", "a")
+        val invalid = DashboardProxyPolicy.snapshot(response, org.json.JSONObject(), tested.outcomes).groups.first { it.isAutoSelect }
+        assertEquals("", invalid.selected)
+        assertNull(invalid.autoSelect)
+    }
+
     @Test fun realManagedSelectorPrecedesSyntheticOverview() {
         assertTrue(DashboardProxyPolicy.priority("proxy", false, true) <
             DashboardProxyPolicy.priority("GLOBAL", true, true))

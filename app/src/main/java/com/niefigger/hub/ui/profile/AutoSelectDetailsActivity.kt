@@ -229,7 +229,7 @@ class AutoSelectDetailsActivity : ThemedActivity() {
     }
 }
 
-private fun liveStateLabel(state: String): Int = when (state) {
+internal fun liveStateLabel(state: String): Int = when (state) {
     "running" -> R.string.auto_select_state_running
     "available" -> R.string.auto_select_state_available
     "unavailable" -> R.string.auto_select_state_unavailable

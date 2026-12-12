@@ -22,7 +22,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 internal data class DashboardProxyNode(val name: String, val delay: Int? = null, val countryCode: String? = null, val displayName: String = name, val protocol: String? = null, val historyKey: String = "", val failed: Boolean = false)
-internal data class DashboardProxyGroup(val name: String, val type: String, val selected: String, val nodes: List<DashboardProxyNode>, val synthetic: Boolean = false) {
+internal data class DashboardProxyGroup(val name: String, val type: String, val selected: String, val nodes: List<DashboardProxyNode>, val synthetic: Boolean = false,
+    val autoSelect: com.niefigger.hub.ui.profile.AutoSelectLiveFrame? = null,
+    val autoStrategy: String? = null,
+    val autoObserver: String? = null,
+) {
+    val isAutoSelect: Boolean get() = type.equals("AutoSelect", true)
     val label: String get() = if (synthetic) "All outbounds" else name
 }
 
@@ -53,29 +58,46 @@ internal fun DashboardProxiesTab(
                             Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_public), contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.primary)
                             Text(group?.let { if (it.synthetic) stringResource(R.string.ui_all_outbounds) else it.name } ?: stringResource(R.string.ui_no_proxy_groups), style = MaterialTheme.typography.titleSmall)
                         }
-                        Text(group?.let { when { it.synthetic -> stringResource(R.string.ui_read_only_outbound_overview); it.type.equals("URLTest", true) -> stringResource(R.string.ui_automatic_server_selection); it.type.equals("Fallback", true) -> stringResource(R.string.ui_automatic_failover); else -> stringResource(R.string.ui_proxy_group) } }
+                        Text(group?.let { when { it.synthetic -> stringResource(R.string.ui_read_only_outbound_overview); it.isAutoSelect -> stringResource(R.string.auto_select_profile_summary); it.type.equals("URLTest", true) -> stringResource(R.string.ui_automatic_server_selection); it.type.equals("Fallback", true) -> stringResource(R.string.ui_automatic_failover); else -> stringResource(R.string.ui_proxy_group) } }
                             ?: if (connected) stringResource(R.string.ui_proxy_data_unavailable) else stringResource(R.string.ui_service_is_not_running),
                             style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                     }
                     if (group != null) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Box {
-                            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text((if (group.synthetic) stringResource(R.string.ui_all) else if (group.type.equals("URLTest", true) || group.type.equals("Fallback", true)) stringResource(R.string.ui_auto) else group.type) + " ▾") }
+                            TextButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text((if (group.synthetic) stringResource(R.string.ui_all) else if (group.isAutoSelect || group.type.equals("URLTest", true) || group.type.equals("Fallback", true)) stringResource(R.string.ui_auto) else group.type) + " ▾") }
                             DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
                                 groups.forEach { item ->
                                     DropdownMenuItem(text = { Text(if (item.synthetic) stringResource(R.string.ui_all_outbounds) else item.name) }, onClick = { tabs.selectedGroup = item.name; expanded = false })
                                 }
                             }
                         }
-                        ProxyDelay(group.nodes.firstOrNull { it.name == group.selected }?.delay, showLightning = true,
+                        if (!group.isAutoSelect) ProxyDelay(group.nodes.firstOrNull { it.name == group.selected }?.delay, showLightning = true,
                             failed = group.nodes.firstOrNull { it.name == group.selected }?.failed == true)
                         }
                     }
                 }
             }
+            if (group?.isAutoSelect == true) {
+                val frame = group.autoSelect
+                group.autoStrategy?.let { Text(stringResource(R.string.auto_select_strategy, it)) }
+                group.autoObserver?.let {
+                    Text(stringResource(R.string.auto_select_observer, when (it) {
+                        "observatory" -> "Observatory"
+                        "burstObservatory" -> "Burst Observatory"
+                        else -> stringResource(R.string.auto_select_observer_none)
+                    }))
+                }
+                if (frame != null) {
+                    Text(stringResource(R.string.auto_select_live_state,
+                        stringResource(com.niefigger.hub.ui.profile.liveStateLabel(frame.state))))
+                    Text(stringResource(R.string.auto_select_pool_counts, frame.tcpCount, frame.udpCount))
+                } else Text(stringResource(R.string.auto_select_live_unavailable))
+                Text(stringResource(R.string.auto_select_manual_separate), style = MaterialTheme.typography.bodySmall)
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(group?.let { stringResource(R.string.dashboard_servers_group, if (it.synthetic) stringResource(R.string.ui_all_outbounds) else it.name) } ?: stringResource(R.string.ui_servers), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                IconButton(onClick = { group?.let { onTest?.invoke(it.name) } }, enabled = connected && group != null && group.nodes.isNotEmpty() && onTest != null) {
+                IconButton(onClick = { group?.let { onTest?.invoke(it.name) } }, enabled = connected && group != null && DashboardProxyPolicy.manualTargets(group, groups).isNotEmpty() && onTest != null) {
                     Icon(androidx.compose.ui.res.painterResource(com.niefigger.hub.R.drawable.ic_dash_symbol_refresh), contentDescription = stringResource(R.string.ui_test_server_latency))
                 }
             }
@@ -91,7 +113,8 @@ internal fun DashboardProxiesTab(
                     val listState = rememberDashboardListState(position)
                     LazyColumn(Modifier.fillMaxSize(), state = listState) {
                         itemsIndexed(group.nodes, key = { _, node -> node.name }) { index, node ->
-                            val active = node.name == group.selected
+                            val active = !group.isAutoSelect && node.name == group.selected
+                            val observation = group.autoSelect?.members?.getOrNull(index)
                             Surface(color = if (active) colors.secondaryContainer else Color.Transparent,
                                 shape = RoundedCornerShape(10.dp),
                                 border = if (active) BorderStroke(1.dp, colors.primary.copy(alpha = .5f)) else null) {
@@ -100,17 +123,30 @@ internal fun DashboardProxiesTab(
                                         role = Role.RadioButton, onClick = { onSelect?.invoke(group.name, node.name) })
                                     .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
+                                    if (!group.isAutoSelect) androidx.compose.foundation.Canvas(Modifier.size(18.dp)) {
                                         drawCircle(if (active) colors.primary else colors.outline, radius = size.minDimension / 2 - 1.dp.toPx(), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
                                         if (active) drawCircle(colors.primary, radius = size.minDimension / 4)
                                     }
                                     val flag = proxyFlag(node.countryCode)
                                     if (flag.isNotEmpty() && !node.displayName.startsWith(flag)) Text(flag)
                                     Column(Modifier.weight(1f)) {
-                                        Text(node.displayName, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(if (group.isAutoSelect) stringResource(R.string.auto_select_member_index, index + 1) else node.displayName,
+                                            style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                         node.protocol?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant) }
+                                        observation?.let {
+                                            Text(stringResource(com.niefigger.hub.ui.profile.liveStateLabel(it.state)), style = MaterialTheme.typography.labelSmall)
+                                            it.delayMs?.let { ms -> Text(stringResource(R.string.auto_select_delay_ms, ms)) }
+                                            if (it.tcp || it.udp) Text(stringResource(R.string.auto_select_pool_member,
+                                                listOfNotNull("TCP".takeIf { _ -> it.tcp }, "UDP".takeIf { _ -> it.udp }).joinToString(" / ")),
+                                                style = MaterialTheme.typography.labelSmall)
+                                        }
                                     }
-                                    ProxyDelay(node.delay, failed = node.failed)
+                                    if (group.isAutoSelect) {
+                                        Column(horizontalAlignment = Alignment.End) {
+                                            Text(stringResource(R.string.auto_select_manual_test), style = MaterialTheme.typography.labelSmall)
+                                            ProxyDelay(node.delay, failed = node.failed)
+                                        }
+                                    } else ProxyDelay(node.delay, failed = node.failed)
                                 }
                             }
                             if (index < group.nodes.lastIndex) HorizontalDivider(color = colors.outlineVariant.copy(alpha = .5f))
@@ -263,9 +299,12 @@ internal fun DashboardLiveProxies(connected: Boolean, expectedSession: Long, cac
                 }
                 verifySession()
                 val testedGroup = groups.firstOrNull { it.name == group } ?: error("Proxy group unavailable")
-                val tags = testedGroup.nodes.map { it.name }.distinct()
-                val results = if (testedGroup.synthetic) {
-                    // GLOBAL is an overview, not a real group endpoint in sing-box.
+                val tags = DashboardProxyPolicy.manualTargets(testedGroup, groups)
+                if (tags.isEmpty()) return@action
+                val results = if (testedGroup.synthetic || testedGroup.isAutoSelect ||
+                    tags.size != testedGroup.nodes.map { it.name }.distinct().size) {
+                    // Address concrete outbounds only; no draw from Auto Select,
+                    // no observer mutation, and no group test including its logical tag.
                     com.niefigger.hub.bg.proto.clashOutboundDelays(tags, verifySession = { verifySession() })
                 } else {
                     com.niefigger.hub.bg.proto.clashGroupDelay(group, tags)

@@ -41,6 +41,8 @@ internal object UrlTestOutcome {
         test: suspend () -> Int,
     ): Result? = try {
         Result(1, test(), null)
+    } catch (e: com.niefigger.hub.bg.proto.AutoSelectManualTestUnsupportedException) {
+        null
     } catch (e: ActiveProfileChangedException) {
         null
     } catch (e: PluginManager.PluginNotFoundException) {

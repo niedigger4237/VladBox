@@ -8,12 +8,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.database.ProxyEntity
 
+/** A group has no single stable URL-test latency. Use its individual members. */
+internal class AutoSelectManualTestUnsupportedException : IllegalStateException("Use Auto Select member diagnostics")
+
 class UrlTest(private val service: IHubService? = null) {
 
     val link = DataStore.connectionTestURL
     private val timeout = LATENCY_TEST_TIMEOUT_MS
 
     suspend fun doTest(profile: ProxyEntity): Int {
+        if (profile.type == ProxyEntity.TYPE_AUTO_SELECT) throw AutoSelectManualTestUnsupportedException()
         if (ProcessRuntimeState.serviceState.connected && service != null) {
             val session = readService { service.selectorSessionId } ?: 0L
             if (session != 0L) {
