@@ -6,6 +6,14 @@ on:
       - feature/happ-subscription-import
     paths:
       - .github/workflows/subscription-audit-regression.yml
+      - .github/workflows/preview.yml
+      - buildScript/lib/core/get_source_env.sh
+      - buildScript/test/nf-auto-select-contract.sh
+      - buildScript/test/nf_auto_select_contract_test.go
+      - 'app/src/main/java/com/niefigger/hub/fmt/**'
+      - 'app/src/test/java/com/niefigger/hub/fmt/**'
+      - 'app/src/main/java/com/niefigger/hub/bg/proto/AutoSelectStatus.kt'
+      - 'app/src/test/java/com/niefigger/hub/bg/proto/AutoSelectStatusTest.kt'
       - 'app/src/main/java/com/niefigger/hub/subscription/**'
       - 'app/src/test/java/com/niefigger/hub/subscription/**'
       - 'app/src/main/java/com/niefigger/hub/group/**'
@@ -32,4 +40,5 @@ jobs:
       fast: true
       compile_only: true
       run_unit_tests: true
+      auto_select_contract: true
       force_core_rebuild: false

@@ -1,7 +1,7 @@
 name: NF-Core integration regression
 on:
   push:
-    branches: [experiment/nf-core, experiment/nf-core-persistent-dns, material-interface, refactor/namespace-rebrand, refactor/architecture]
+    branches: [feature/happ-subscription-import, experiment/nf-core, experiment/nf-core-persistent-dns, material-interface, refactor/namespace-rebrand, refactor/architecture]
     paths:
       - 'app/src/main/java/**'
       - 'app/schemas/**'

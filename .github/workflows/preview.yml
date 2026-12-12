@@ -14,6 +14,9 @@ on:
       force_core_rebuild:
         type: boolean
         default: false
+      auto_select_contract:
+        type: boolean
+        default: false
       r8_audit:
         type: boolean
         default: false
@@ -141,9 +144,24 @@ jobs:
         env:
           BUILD_PLUGIN: none
           XRAY_EXPORT_CHECK_REQUIRED: "1"
+          NF_AUTO_SELECT_FIXTURES: ${{ runner.temp }}/nf-auto-select
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           ./gradlew --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest --rerun
+      - name: Set up Go for native Auto Select check
+        if: inputs.compile_only && inputs.run_unit_tests && inputs.auto_select_contract
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: buildScript/lib/core/get_source_env.sh
+      - name: Verify Kotlin configurations with the pinned NF Core
+        if: inputs.compile_only && inputs.run_unit_tests && inputs.auto_select_contract
+        env:
+          NF_HOST_REGRESSION: '1'
+          NF_AUTO_SELECT_FIXTURES: ${{ runner.temp }}/nf-auto-select
+        run: |
+          bash buildScript/lib/core/get_source.sh
+          bash buildScript/test/nf-auto-select-contract.sh
       - name: Upload unit test reports
         if: ${{ always() && inputs.run_unit_tests }}
         uses: actions/upload-artifact@v6
