@@ -368,7 +368,7 @@ fun HysteriaBean.canUseSingBox(): Boolean {
     return true
 }
 
-fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBoxOption {
+fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean, strictTls: Boolean = false): SingBoxOptions.SingBoxOption {
     return when (bean.protocolVersion) {
         1 -> SingBoxOptions.Outbound_HysteriaOptions().apply {
             type = "hysteria"
@@ -402,7 +402,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 if (bean.caText.isNotBlank()) {
                     certificate = bean.caText
                 }
-                insecure = bean.allowInsecure || DataStore.globalAllowInsecure
+                insecure = !strictTls && (bean.allowInsecure || DataStore.globalAllowInsecure)
                 enabled = true
                 com.niefigger.hub.fmt.applyQuicTlsOptions(bean.quicTlsOptions, _hack_config_map)
             }
@@ -485,7 +485,7 @@ fun buildSingBoxOutboundHysteriaBean(bean: HysteriaBean): SingBoxOptions.SingBox
                 if (bean.caText.isNotBlank()) {
                     certificate = bean.caText
                 }
-                insecure = bean.allowInsecure || DataStore.globalAllowInsecure
+                insecure = !strictTls && (bean.allowInsecure || DataStore.globalAllowInsecure)
                 enabled = true
                 com.niefigger.hub.fmt.applyQuicTlsOptions(bean.quicTlsOptions, _hack_config_map)
             }

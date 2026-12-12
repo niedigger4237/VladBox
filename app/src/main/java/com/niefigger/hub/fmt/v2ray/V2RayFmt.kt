@@ -815,11 +815,11 @@ fun StandardV2RayBean.parseTransportHeaders(): MutableMap<String, String> {
     return map
 }
 
-fun buildSingBoxOutboundTLS(bean: StandardV2RayBean): OutboundTLSOptions? {
+fun buildSingBoxOutboundTLS(bean: StandardV2RayBean, strictTls: Boolean = false): OutboundTLSOptions? {
     if (bean.security != "tls") return null
     return OutboundTLSOptions().apply {
         enabled = true
-        insecure = bean.allowInsecure || DataStore.globalAllowInsecure
+        insecure = !strictTls && (bean.allowInsecure || DataStore.globalAllowInsecure)
         if (bean.sni.isNotBlank()) server_name = bean.sni
         if (bean.alpn.isNotBlank()) alpn = bean.alpn.listByLineOrComma()
         if (bean.certificates.isNotBlank()) certificate = bean.certificates
@@ -928,7 +928,7 @@ fun applyClientDialer(rawDialer: String, network: String, options: MutableMap<St
     }
 }
 
-fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
+fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean, strictTls: Boolean = false): Outbound {
     when (bean) {
         is HttpBean -> {
             return Outbound_HTTPOptions().apply {
@@ -943,7 +943,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     val headers = com.google.gson.JsonParser.parseString(it).asJsonObject
                     _hack_config_map["headers"] = headers
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, strictTls)
             }
         }
 
@@ -963,7 +963,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     1 -> packet_encoding = "packetaddr"
                     2 -> packet_encoding = "xudp"
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, strictTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
             return Outbound_VMessOptions().apply {
@@ -981,7 +981,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                     1 -> packet_encoding = "packetaddr"
                     2 -> packet_encoding = "xudp"
                 }
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, strictTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
         }
@@ -993,7 +993,7 @@ fun buildSingBoxOutboundStandardV2RayBean(bean: StandardV2RayBean): Outbound {
                 server = bean.serverAddress
                 server_port = bean.serverPort
                 password = bean.password
-                tls = buildSingBoxOutboundTLS(bean)
+                tls = buildSingBoxOutboundTLS(bean, strictTls)
                 transport = buildSingBoxOutboundStreamSettings(bean)
             }
         }

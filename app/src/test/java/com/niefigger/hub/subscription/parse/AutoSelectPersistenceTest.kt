@@ -3,7 +3,7 @@ package com.niefigger.hub.subscription.parse
 import com.niefigger.hub.database.BackupImportPlan
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.KryoConverters
-import com.niefigger.hub.fmt.buildConfig
+import com.niefigger.hub.fmt.AutoSelectRuntime
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.fmt.internal.AutoSelectBean
 import org.junit.Assert.*
@@ -63,10 +63,12 @@ class AutoSelectPersistenceTest {
         assertNull(row.configBean)
     }
 
-    @Test fun runtimeAndRestoreRemainClosedUntilSupported() {
-        val row = ProxyEntity().putBean(bean())
-        val failure = runCatching { buildConfig(row, forTest = true) }.exceptionOrNull()
-        assertEquals(ProxyEntity.AUTO_SELECT_NOT_READY, failure?.message)
+    @Test fun standaloneIsRunnableButChainAndRestoreRemainClosed() {
+        val row = ProxyEntity(id = 3).putBean(bean())
+        AutoSelectRuntime.checkTopology(row, listOf(row))
+        val chain = ProxyEntity(id = 4, type = ProxyEntity.TYPE_CHAIN)
+        assertThrows(IllegalArgumentException::class.java) { AutoSelectRuntime.checkTopology(chain, listOf(row)) }
+        assertThrows(IllegalArgumentException::class.java) { AutoSelectRuntime.checkTopology(row, listOf(chain, row)) }
         assertTrue(runCatching { BackupImportPlan.validateRuntimeAdmission(listOf(row)) }.isFailure)
         BackupImportPlan.validateRuntimeAdmission(emptyList())
     }

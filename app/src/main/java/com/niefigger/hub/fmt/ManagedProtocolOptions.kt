@@ -30,7 +30,7 @@ import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 
 /** Build native protocol options; chain topology and runtime resources stay with the caller. */
-internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean): SingBoxOption {
+internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean, strictTls: Boolean = false): SingBoxOption {
     return when (bean) {
         is ConfigBean -> CustomSingBoxOption(bean.config)
 
@@ -38,10 +38,10 @@ internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean)
             buildSingBoxOutboundShadowTLSBean(bean)
 
         is StandardV2RayBean -> // http/trojan/vmess/vless
-            buildSingBoxOutboundStandardV2RayBean(bean)
+            buildSingBoxOutboundStandardV2RayBean(bean, strictTls)
 
         is HysteriaBean ->
-            buildSingBoxOutboundHysteriaBean(bean)
+            buildSingBoxOutboundHysteriaBean(bean, strictTls)
 
         is TrojanGoBean ->
             buildNativeTrojanGoOutbound(bean)

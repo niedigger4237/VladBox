@@ -1,0 +1,59 @@
+package com.niefigger.hub.fmt
+
+import com.niefigger.hub.SingBoxOptions.SingBoxOption
+import com.niefigger.hub.config.dns.ServerResolverPolicy
+import com.niefigger.hub.database.ProxyEntity
+import com.niefigger.hub.fmt.internal.AutoSelectBean
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
+
+/** One logical profile, one counter and one native group in the existing core. */
+internal object AutoSelectRuntime {
+    data class Generated(val outbounds: List<SingBoxOption>, val ingress: List<AbstractBean>)
+
+    fun checkTopology(entity: ProxyEntity, hops: List<ProxyEntity>) {
+        if (entity.type == ProxyEntity.TYPE_AUTO_SELECT || hops.any { it.type == ProxyEntity.TYPE_AUTO_SELECT }) {
+            require(entity.type == ProxyEntity.TYPE_AUTO_SELECT && hops.singleOrNull()?.id == entity.id &&
+                hops.single().type == ProxyEntity.TYPE_AUTO_SELECT) {
+                "Auto Select cannot be used in a Proxy Chain or with front/landing proxies"
+            }
+        }
+    }
+
+    fun generate(
+        bean: AutoSelectBean, id: Long, groupTag: String, reserved: MutableList<String>,
+        forTest: Boolean, forExport: Boolean, domainStrategy: String,
+    ): Generated = AutoSelectValidator.checked {
+        require(groupTag.isNotBlank() && groupTag.none(Char::isISOControl))
+        val plan = AutoSelectValidator.validate(bean)
+        val tags = linkedMapOf<String, String>()
+        val occupied = reserved.toMutableSet().apply { add(groupTag) }
+        val proxies = plan.members.mapIndexed { index, member ->
+            val base = "nf-member-$id-${index + 1}"
+            var tag = base
+            var suffix = 1
+            while (!occupied.add(tag)) tag = "$base-${suffix++}"
+            reserved.add(tag)
+            tags[member.tag] = tag
+            buildManagedProtocolOptions(member.proxy, forExport, strictTls = true).apply {
+                _hack_config_map["tag"] = tag
+                _hack_config_map["domain_resolver"] = ServerResolverPolicy.options(forTest, domainStrategy, null)
+            }
+        }
+        val group = SingBoxOption().apply {
+            _hack_config_map["type"] = "auto_select"
+            _hack_config_map["tag"] = groupTag
+            _hack_config_map["strategy"] = plan.strategy
+            _hack_config_map["members"] = tags.map { (original, runtime) ->
+                mapOf("tag" to original, "outbound" to runtime)
+            }
+            plan.load?.let { _hack_config_map["least_load"] = it }
+            plan.observer?.let { settings ->
+                _hack_config_map["observer"] = settings.mapValues { (field, value) ->
+                    if (field == "connectivity_outbound") tags.getValue(value as String) else value
+                }
+            }
+        }
+        // The first outbound remains the logical group even when route.final is omitted.
+        Generated(listOf(group) + proxies, plan.members.map { it.proxy })
+    }
+}

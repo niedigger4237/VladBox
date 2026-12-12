@@ -66,7 +66,6 @@ fun buildConfig(
 ): ConfigBuildResult {
 
     require(proxy.type != ProxyEntity.TYPE_NEKO) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
-    require(proxy.type != ProxyEntity.TYPE_AUTO_SELECT) { ProxyEntity.AUTO_SELECT_NOT_READY }
     if (proxy.type == TYPE_CONFIG) {
         val bean = proxy.requireBean() as ConfigBean
         if (bean.type == 0) {
@@ -92,6 +91,7 @@ fun buildConfig(
     val selectorProfileTags = LinkedHashMap<Long, String>()
     val globalOutbounds = HashMap<Long, String>()
     val selectorNames = ArrayList<String>()
+    var hasAutoSelect = false
     val exportNames = linkedMapOf<String, String>()
     val group = HubDatabase.groupDao.getById(proxy.groupId)
 
@@ -126,8 +126,6 @@ fun buildConfig(
         DataStore.mixedPort, DataStore.socksPort, DataStore.rootTproxyPort)
     val isVPN = inboundPlan.vpn
     val isRootTun = inboundPlan.rootTun
-    val isRootTproxy = inboundPlan.tproxy
-    val isRootSocksHelper = inboundPlan.socksHelper
     val bind = if (!forTest && DataStore.allowAccess) "0.0.0.0" else LOCALHOST
     val defaultOutboundDirect = DnsRoutingPolicy.defaultOutboundDirect(routingInputs?.routeFinal ?: "proxy", forTest)
     val dnsRouting = DnsRoutingPolicy.resolve(routingInputs?.dnsMain ?: "direct", forTest, defaultOutboundDirect)
@@ -201,71 +199,39 @@ fun buildConfig(
             Logs.i("Modern DNS: IPv4 FakeDNS disabled for IPv6-only strategy")
         }
 
-        inbounds = mutableListOf()
-
-        if (!forTest) {
-            if (isRootTproxy) inbounds.add(Inbound_TProxyOptions().apply {
-                type = "tproxy"
-                tag = "tproxy-in"
-                listen = "::"
-                listen_port = inboundPlan.tproxyPort
-            })
-            if (isVPN || isRootTun) inbounds.add(Inbound_TunOptions().apply {
-                type = "tun"
-                tag = "tun-in"
-                if (isRootTun) {
-                    // external sing-box running as root creates the device itself
-                    interface_name = com.niefigger.hub.bg.root.RootDaemon.TUN_DEVICE
-                    auto_route = true
-                    strict_route = false
-                    // as in AsteriskBOX: sing-box redirects TCP itself, "lo" keeps local OUTPUT captured
-                    auto_redirect = true
-                    val rootDaemon = com.niefigger.hub.bg.root.RootDaemon
-                    include_interface = listOf("lo") + rootDaemon.configuredTunInterfaces()
-                    val self = android.os.Process.myUid()
-                    val selected = if (DataStore.proxyApps) rootDaemon.appUids() else emptyList()
-                    if (DataStore.proxyApps && !DataStore.bypass) {
-                        // AsteriskBOX keeps root and netd in the whitelist for shared traffic.
-                        include_uid = (selected + listOf(0, 1052)).distinct().sorted()
-                    }
-                    exclude_uid = (listOf(self) + if (DataStore.proxyApps && DataStore.bypass) selected else emptyList()).distinct().sorted()
-                    val bypassTags = DataStore.rootTunBypassRuleSets.split(Regex("[,;\\s]+"))
-                        .filter { it.isNotBlank() }.distinct()
-                    require(bypassTags.all { it.matches(Regex("geoip:[A-Za-z0-9._!-]+")) }) {
-                        "ROOT TUN bypass requires GeoIP SRS tags"
-                    }
-                    if (bypassTags.isNotEmpty()) route_exclude_address_set = bypassTags
-                }
-                stack = when (DataStore.tunImplementation) {
-                    TunImplementation.GVISOR -> "gvisor"
-                    TunImplementation.SYSTEM -> "system"
-                    else -> "mixed"
-                }
-                endpoint_independent_nat = true
-                mtu = DataStore.mtu
-                // sniff / domain_strategy moved to route rule actions (sing-box >= 1.13)
-                address = when (ipv6Mode) {
-                    IPv6Mode.DISABLE -> listOf(tunPlan?.cidr4 ?: (VpnService.PRIVATE_VLAN4_CLIENT + "/28"))
-                    IPv6Mode.ONLY -> listOf(VpnService.PRIVATE_VLAN6_CLIENT + "/126")
-                    else -> listOf(
-                        tunPlan?.cidr4 ?: (VpnService.PRIVATE_VLAN4_CLIENT + "/28"),
-                        tunPlan?.cidr6 ?: (VpnService.PRIVATE_VLAN6_CLIENT + "/126")
-                    )
-                }
-            })
-            inbounds.add(Inbound_MixedOptions().apply {
-                type = "mixed"
-                tag = TAG_MIXED
-                listen = bind
-                listen_port = inboundPlan.mixedPort
-            })
-            if (isRootSocksHelper) inbounds.add(Inbound_SocksOptions().apply {
-                // отдельный SOCKS5-вход для tun2socks / bpf2socks
-                type = "socks"
-                tag = TAG_SOCKS_HELPER
-                listen = LOCALHOST
-                listen_port = inboundPlan.socksPort
-            })
+        inbounds = managedInbounds(inboundPlan, bind, {
+            val rootDaemon = com.niefigger.hub.bg.root.RootDaemon
+            include_interface = listOf("lo") + rootDaemon.configuredTunInterfaces()
+            val self = android.os.Process.myUid()
+            val selected = if (DataStore.proxyApps) rootDaemon.appUids() else emptyList()
+            if (DataStore.proxyApps && !DataStore.bypass) {
+                // AsteriskBOX keeps root and netd in the whitelist for shared traffic.
+                include_uid = (selected + listOf(0, 1052)).distinct().sorted()
+            }
+            exclude_uid = (listOf(self) + if (DataStore.proxyApps && DataStore.bypass) selected else emptyList()).distinct().sorted()
+            val bypassTags = DataStore.rootTunBypassRuleSets.split(Regex("[,;\\s]+"))
+                .filter { it.isNotBlank() }.distinct()
+            require(bypassTags.all { it.matches(Regex("geoip:[A-Za-z0-9._!-]+")) }) {
+                "ROOT TUN bypass requires GeoIP SRS tags"
+            }
+            if (bypassTags.isNotEmpty()) route_exclude_address_set = bypassTags
+        }) {
+            stack = when (DataStore.tunImplementation) {
+                TunImplementation.GVISOR -> "gvisor"
+                TunImplementation.SYSTEM -> "system"
+                else -> "mixed"
+            }
+            endpoint_independent_nat = true
+            mtu = DataStore.mtu
+            // sniff / domain_strategy moved to route rule actions (sing-box >= 1.13)
+            address = when (ipv6Mode) {
+                IPv6Mode.DISABLE -> listOf(tunPlan?.cidr4 ?: (VpnService.PRIVATE_VLAN4_CLIENT + "/28"))
+                IPv6Mode.ONLY -> listOf(VpnService.PRIVATE_VLAN6_CLIENT + "/126")
+                else -> listOf(
+                    tunPlan?.cidr4 ?: (VpnService.PRIVATE_VLAN4_CLIENT + "/28"),
+                    tunPlan?.cidr6 ?: (VpnService.PRIVATE_VLAN6_CLIENT + "/126")
+                )
+            }
         }
 
         outbounds = mutableListOf()
@@ -285,8 +251,21 @@ fun buildConfig(
             chainId: Long, entity: ProxyEntity,
             profileList: List<ProxyEntity> = entity.resolveBuildChain(dependencyIds, dependencyGroups)
         ): String {
-            require(entity.type != ProxyEntity.TYPE_AUTO_SELECT &&
-                profileList.none { it.type == ProxyEntity.TYPE_AUTO_SELECT }) { ProxyEntity.AUTO_SELECT_NOT_READY }
+            AutoSelectRuntime.checkTopology(entity, profileList)
+            if (entity.type == ProxyEntity.TYPE_AUTO_SELECT) {
+                val tag = SelectorRoutingPolicy.proposedHopTag(chainId, 0, 0, entity.id, buildSelector) {
+                    SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,
+                        setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
+                }
+                val groupOptions = AutoSelectRuntime.generate(requireNotNull(entity.autoSelectBean),
+                    entity.id, tag, selectorNames, forTest, forExport, SingBoxOptionsUtil.domainStrategy("server"))
+                hasAutoSelect = true
+                outbounds.addAll(groupOptions.outbounds)
+                bypassDNSBeans.addAll(groupOptions.ingress)
+                trafficMap[tag] = listOf(entity)
+                if (forExport) exportNames[tag] = entity.displayName()
+                return tag
+            }
             validateBuildChain(profileList)
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
                 plusAssign(profileList)
@@ -498,10 +477,7 @@ fun buildConfig(
             val list = group.id.let { HubDatabase.proxyDao.getByGroup(it) }
             list.forEach {
                 val hops = it.resolveBuildChain(dependencyIds, dependencyGroups)
-                if (it.type == ProxyEntity.TYPE_AUTO_SELECT || hops.any { hop -> hop.type == ProxyEntity.TYPE_AUTO_SELECT }) {
-                    require(it.id != proxy.id) { ProxyEntity.AUTO_SELECT_NOT_READY }
-                    Logs.w("Skipping unavailable Auto Select selector profile ${it.id}")
-                } else if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {
+                if (hops.any { hop -> hop.type == ProxyEntity.TYPE_NEKO }) {
                     require(it.id != proxy.id) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
                     Logs.w("Skipping unsupported legacy Neko selector profile ${it.id}")
                 } else {
@@ -647,7 +623,11 @@ fun buildConfig(
 
         if (!forTest) _hack_custom_config = DataStore.globalCustomConfig
     }.let {
-        val json = serializeManagedConfig(it) { proxy.requireBean().customConfigJson }
+        val profileOverride = proxy.requireBean().customConfigJson
+        require(!hasAutoSelect || (it._hack_custom_config.isNullOrBlank() && profileOverride.isBlank())) {
+            "Auto Select does not support custom configuration overrides"
+        }
+        val json = serializeManagedConfig(it) { profileOverride }
         val merged = validateManagedConfig(
             json, forTest, forExport, inboundPlan, expectedDnsHijackHead, tunPlan, ipv6Mode,
             { Logs.w("Custom JSON changed the generated DNS Hijacking rule prefix; interception may differ from settings") },
