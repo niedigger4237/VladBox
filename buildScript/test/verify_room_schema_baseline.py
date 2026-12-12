@@ -33,10 +33,49 @@ def schemas(ref, rename=False):
     return result
 
 
+def verify_model_migration(previous, current):
+    import sqlite3
+    if current["version"] != 8 or current["entities"][:-1] != previous["entities"]:
+        raise SystemExit("Migration must preserve all v7 tables")
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys=ON")
+
+    def create(entity):
+        for entry in [entity, *entity.get("indices", [])]:
+            db.execute(entry["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+
+    def rows():
+        return [db.execute("SELECT * FROM " + e["tableName"]).fetchall() for e in previous["entities"]]
+
+    for entity in previous["entities"]:
+        create(entity)
+        values = [dict(TEXT="fixture", INTEGER=1, BLOB=b"legacy", REAL=1.0)[f["affinity"]]
+                  for f in entity["fields"]]
+        db.execute("INSERT INTO " + entity["tableName"] + " VALUES (" + ",".join("?" * len(values)) + ")", values)
+    before = rows()
+    create(current["entities"][-1])
+    if rows() != before:
+        raise SystemExit("Data changed during v8 migration")
+    with db:
+        db.execute("INSERT INTO user_auto_select VALUES (1,'owner',1,1,X'01',50,80)")
+    try:
+        with db:
+            db.execute("UPDATE user_auto_select SET revision=2")
+            db.execute("INSERT INTO user_auto_select VALUES (2,'owner',1,1,X'02',0,0)")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise SystemExit("Duplicate logical identity accepted")
+    db.execute("DELETE FROM proxy_groups WHERE id=1")
+    if db.execute("SELECT * FROM user_auto_select").fetchall() != [(1, "owner", None, 1, b"\x01", 50, 80)]:
+        raise SystemExit("Rollback or source detachment failed")
+    db.close()
+
+
 def main():
     expected = schemas(BASELINE, rename=True)
     actual = schemas("HEAD")
-    # The namespace baseline remains byte-for-byte immutable. The sole
+    # The namespace baseline remains byte-for-byte immutable. The first
     # reviewed extension is an additive, nullable Auto Select column in v7.
     extension = "com.niefigger.hub.database.HubDatabase/7.json"
     if extension not in actual:
@@ -56,12 +95,17 @@ def main():
                             "affinity": "BLOB", "notNull": False})
     if old != new:
         raise SystemExit("Unexpected Room schema v7 changes")
+    model = extension.replace("/7.json", "/8.json")
+    if actual.pop(model, None) != ("100644", "blob", "0f3f5397f841363a4a3306311250e087661100da"):
+        raise SystemExit("Missing or modified reviewed v8 schema")
+    latest = json.loads(subprocess.check_output(["git", "show", "HEAD:" + ROOT + model]))
+    verify_model_migration(new["database"], latest["database"])
     if expected != actual:
         for path in sorted(expected.keys() | actual.keys()):
             if expected.get(path) != actual.get(path):
                 print(f"{path}: expected {expected.get(path)}, got {actual.get(path)}", file=sys.stderr)
         raise SystemExit("Room schema baseline mismatch")
-    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and one additive schema v7")
+    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and additive schemas v7/v8")
 
 
 if __name__ == "__main__":
