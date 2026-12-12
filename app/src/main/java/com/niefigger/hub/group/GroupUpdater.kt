@@ -90,7 +90,7 @@ abstract class GroupUpdater {
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            Logs.d("Lookup ${profile.serverAddress} failed: ${e.readableMessage}", e)
+                            Logs.d("Subscription address lookup failed")
                         }
                         ensureActive()
                         if (groupId != null) {

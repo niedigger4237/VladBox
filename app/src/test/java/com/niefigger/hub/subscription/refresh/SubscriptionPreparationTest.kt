@@ -94,4 +94,15 @@ class SubscriptionPreparationTest {
         assertEquals(original, auto.definition)
         assertEquals("192.0.2.1", prepared.beans.last().serverAddress)
     }
+
+    @Test fun forceResolvePreservesLocalServices() = runBlocking {
+        val local = profile("local", "localhost.")
+        val remote = profile("other")
+        val prepared = SubscriptionPreparation.prepare(listOf(local, remote), ProxyGroup(), settings(true, false)) { beans, _ ->
+            assertEquals(1, beans.size)
+            assertSame(remote, beans.single())
+            remote.serverAddress = "192.0.2.1"
+        }
+        assertEquals(listOf("localhost.", "192.0.2.1"), prepared.beans.map { it.serverAddress })
+    }
 }
