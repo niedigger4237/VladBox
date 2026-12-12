@@ -1,0 +1,22 @@
+# Subscription format negotiation — stage 5A/5B
+
+## Verified public contracts (2026-12-12)
+
+- Remnawave Subscription Page [9045728](https://github.com/remnawave/subscription-page/tree/9045728e6e197a2581c6da40f4f92b170a8bad53): the public controller accepts a short UUID and optional client type; the middleware checks the backend contract's allowed types. Backend [6853666](https://github.com/remnawave/backend/tree/6853666801d6d1925b6aec55824106100485777a), `libs/contract/constants/subscription-template/template-type/request-template-type.constant.ts`, defines `json` and `v2ray-json`. [Response Rules](https://docs.rw/learn-en/routing-rules/) and [Templates](https://docs.rw/learn-en/templates/) explain provider-selected formats/templates. JSON selection is not a guarantee of a balancer or access; the provider controls its template, rules and authorization.
+- Marzban [subscription documentation](https://gozargah.github.io/marzban/ru/docs/subscription#v2ray-json) describes `/v2ray-json` and JSON arrays. Current source [7f396db](https://github.com/Gozargah/Marzban/blob/7f396db3e703d71a28060bc9ce4a532ec64cb1f4/app/routers/subscription.py) exposes the explicit client-type endpoint including `v2ray-json`. This verifies format selection, not a promise of balancing templates.
+- Happ [link and parameter documentation](https://www.happ.su/main/dev-docs/examples-of-links-and-parameters) describes JSON arrays and standard subscriptions. [Configuration sharing](https://www.happ.su/main/ru/faq/podelitsya-konfiguraciei) documents JSON export for permitted configurations. No universal third-party JSON request header or suffix was established.
+- INCY [subscription format documentation, f4c928b](https://github.com/INCY-DEV/incy-docs/blob/f4c928b3885dce67d9eb7c02dcb0eb721392de8c/ru/dev-docs/subscription-format.en.md) describes full Xray configurations, arrays and client request headers. Its client identity and Premium API are not an open, generic third-party JSON format selector. No identity emulation or private API is implemented.
+
+## Initial client policy
+
+Keep the supplied URL and existing request settings unchanged. Never append a suffix automatically, probe guessed endpoints, infer providers by host, or impersonate another application. Users may supply their provider's documented format-specific URL. Existing auto-detection already accepts supported Xray JSON returned from ordinary endpoints, including /json. That generic suffix is not universally Xray-specific; it stays AUTO until an explicit preference is introduced.
+
+A user-supplied HTTPS URL whose literal last path segment is v2ray-json selects the strict Xray response expectation (including a trailing slash or query). No second request or fallback occurs. The body must contain actual Xray JSON, plain or Base64, and each independent document must be Xray. The existing parser and AutoSelectValidator remain the semantic authority. Malformed/oversized documents fail; flat links, unrelated JSON or unsupported mixtures are not accepted as Xray JSON. The explicit parser uses the existing bounded JSON envelope validation (8 MiB decoded; 12 MiB encoded characters). This does not yet enforce a transport-level body read limit.
+
+Existing HWID rules, scoped headers, refresh transaction and admission guard are unchanged. A format mismatch is a typed failure before refresh preparation or persistence. User Auto Select import and restore are still gated. A valid Xray response may contain ordinary profiles only, and a loopback URI never proves a balancer. Preserve user routing and DNS; do not assume provider-specific templates are equivalent.
+
+RiseVPN's panel and permission to request an alternate format are not verified. No live subscription was requested. The 27-link response cannot reconstruct the exported 14-member group.
+
+## Remaining stage 5 work
+
+Explicit per-subscription format preference (including ambiguous /json endpoints), transport size bounds and redirect/HTTP integration tests, structured diagnostics, audit of mixed supported formats and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.

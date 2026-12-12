@@ -72,7 +72,14 @@ internal object SubscriptionAcquisition {
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
             proxies = try {
-                SubscriptionFormatParser.parseRaw(response.body, allowAutoSelectDefinitions = true)
+                val body = when (SubscriptionFormatNegotiation.expectation(resolvedLink)) {
+                    SubscriptionFormatNegotiation.Expectation.AUTO -> response.body
+                    SubscriptionFormatNegotiation.Expectation.XRAY_JSON ->
+                        SubscriptionFormatNegotiation.xrayDocument(response.body)
+                            ?.also { Logs.d("Subscription format: requested Xray JSON received") }
+                            ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
+                }
+                SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true)
                     ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
             } catch (e: CancellationException) {
                 throw e
