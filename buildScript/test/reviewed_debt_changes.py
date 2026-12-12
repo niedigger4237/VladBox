@@ -47,6 +47,7 @@ COMMITS = (
     "d32c98a57ae4c87964b243360d8aba833776b40b",  # Kotlin to native integration regressions
     "982238f0002b496ab89e248fbcdeb35218d89754",  # Explicit subscription format expectation and validated response
     "8d1d3c9c06531734914c8545b81ea3d56af26daa",  # Persisted subscription format preference and refresh admission
+    "d7f834d1a35db6376ca50abb98dbf8a5d26c4d88",  # Request-local subscription body bounds and redacted HTTP errors
 )
 
 
