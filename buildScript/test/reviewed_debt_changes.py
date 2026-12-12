@@ -68,6 +68,9 @@ COMMITS = (
     "497a356bfe3b07a10fd5348d3f51fe63245e9cfe",  # Replay exact ZIP caller delta and test archive budget boundaries
     "5c0b45540fcb9a743da5d89236b44f9aff0560ea",  # Report subscription topology and warn about retained loopback profiles after commit
     "00838cd8b6b6f8ad1051f40ce69f258d02a1c424",  # Keep local endpoints out of force resolution and redact lookup failures
+    "ec271a3826be392084eb22ec013f4dfd8c3c1f0d",  # Isolate dormant user groups in Room v8 and verify additive migration and rollback
+    "718b64d192589aa4f65643ed8e830c0a73b1c040",  # Validate versioned user policies, member references and physical eligibility separately from provider imports
+    "182a50d6e7f2408ecba01c3341bbc4afc49f9b39",  # Stage transactional selections and reconcile opt-in additions from admitted subscription inserts
 )
 
 
