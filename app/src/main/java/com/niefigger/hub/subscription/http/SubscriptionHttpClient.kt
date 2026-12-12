@@ -10,6 +10,9 @@ import com.niefigger.hub.subscription.error.SubscriptionFailure
 import java.io.IOException
 import com.niefigger.hub.subscription.error.subscriptionFailure
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import com.niefigger.hub.util.logging.Logs
 import android.os.SystemClock
 import android.os.Build
@@ -29,7 +32,7 @@ internal object SubscriptionHttpClient {
         custom.takeIf { it.isNotBlank() } ?: USER_AGENT
 
     @SuppressLint("Recycle")
-    fun fetch(link: String, subscription: SubscriptionBean): SubscriptionHttpResponse {
+    suspend fun fetch(link: String, subscription: SubscriptionBean): SubscriptionHttpResponse {
         val customUserAgent = subscription.customUserAgent.orEmpty()
         val start = SystemClock.elapsedRealtime()
         Logs.d(SubscriptionDiagnostics.request(customUserAgent.isNotBlank()))
@@ -58,25 +61,43 @@ internal object SubscriptionHttpClient {
             },
             osVersion = { Build.VERSION.RELEASE.orEmpty() }, model = { Build.MODEL.orEmpty() })
         Logs.d("Subscription request options: additionalHeaders=${headers.size} deviceId=${headers.containsKey("X-HWID")} deviceInfo=${headers.containsKey("X-Device-OS")}")
-        val response = Libcore.newHttpClient().apply {
+        currentCoroutineContext().ensureActive()
+        val client = Libcore.newHttpClient().apply {
             trySocks5(DataStore.mixedPort)
             tryH3Direct()
             when (DataStore.appTLSVersion) {
                 "1.3" -> restrictedTLS()
             }
-        }.newRequest().apply {
-            if (insecure) {
-                allowInsecure()
+        }
+        try {
+            val request = client.newRequest().apply {
+                if (insecure) allowInsecure()
+                setURL(link)
+                setResponseLimit(SubscriptionBodyLimit.MAX_BYTES.toLong())
+                setUserAgent(effectiveUserAgent(customUserAgent))
+                headers.forEach { (name, value) -> setScopedHeader(name, value) }
             }
-            setURL(link)
-            setResponseLimit(SubscriptionBodyLimit.MAX_BYTES.toLong())
-            setUserAgent(effectiveUserAgent(customUserAgent))
-            headers.forEach { (name, value) -> setScopedHeader(name, value) }
-        }.execute()
-        SubscriptionHttpResponse(Util.getStringBox(response.contentString)) { header ->
-            Util.getStringBox(response.getHeader(header))
-        }.also {
+            val response = suspendCancellableCoroutine<SubscriptionHttpResponse> { continuation ->
+                // Like the existing SRS download bridge, cancellation can
+                // reach Go while the synchronous gomobile call is blocked.
+                continuation.invokeOnCancellation { request.cancel() }
+                try {
+                    val native = request.execute()
+                    val result = SubscriptionHttpResponse(Util.getStringBox(native.contentString)) { header ->
+                        Util.getStringBox(native.getHeader(header))
+                    }
+                    continuation.resumeWith(Result.success(result))
+                } catch (e: Exception) {
+                    continuation.resumeWith(Result.failure(e))
+                } finally {
+                    request.cancel()
+                }
+            }
+            currentCoroutineContext().ensureActive()
             Logs.d(SubscriptionDiagnostics.transportSuccess(SystemClock.elapsedRealtime() - start))
+            response
+        } finally {
+            client.close()
         }
         } catch (e: CancellationException) {
             throw e

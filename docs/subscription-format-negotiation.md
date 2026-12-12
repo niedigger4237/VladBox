@@ -27,6 +27,10 @@ The subscription blob uses version 4 only for an explicit non-default preference
 
 For subscription acquisition, structured JSON envelopes are validated before tree parsing, including Base64-decoded JSON and escaped keys. Malformed, duplicate-key or oversized JSON cannot fall through to extraction of embedded share links. Non-JSON block YAML and WireGuard INI remain on their existing paths; JSON-looking flow YAML with non-JSON syntax is intentionally not accepted as a structured subscription. Explicit groups and ordinary independent Xray profiles retain their order; malformed routing, missing targets or unsupported documents reject the entire response. The member (4096), definition-byte (8 MiB), document (1024) and profile (4096) budgets apply to the aggregate staged response, not independently to each configuration. No provider route or fallback becomes active.
 
+## Bounded request lifetime
+
+Subscription GETs use a one-shot native cancellation context and a 60-second deadline covering SOCKS-first routing, fallback and full response reads. The existing SOCKS-first and direct ECH/HTTP/3 fallback policy is preserved; no additional format probe is introduced. Parallel direct attempts choose the first complete successful bounded body, cancel and join the remaining workers, and close their transports. Failed SOCKS handshakes close their socket. Native HTTP status/size errors are redacted, and Kotlin cancellation invokes the native request cancel method before publication. Other unbounded HTTP consumers retain their existing response API and fallback path. The host harness tests cancellation, complete bodies, error-body closure and parallel attempt ownership without live subscription endpoints.
+
 ## Remaining stage 5 work
 
-HTTP/3 request lifetime, redirect/HTTP integration tests, structured diagnostics and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.
+Redirect/HTTP integration tests, structured diagnostics and refresh retention; then finish stage 5E. Do not enable public Auto Select import before UI admission is ready.

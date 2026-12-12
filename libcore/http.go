@@ -50,6 +50,7 @@ type HTTPRequest interface {
 	SetHeader(key string, value string)
 	SetScopedHeader(key string, value string)
 	SetResponseLimit(maxBytes int64) error
+	Cancel()
 	SetContent(content []byte)
 	SetContentString(content string)
 	SetUserAgent(userAgent string)
@@ -128,8 +129,17 @@ func (c *httpClient) TrySocks5(port int32) {
 				}
 				break
 			}
+			// SOCKS negotiation does not itself take a context. Close the
+			// socket on cancellation and on every failed handshake.
+			stop := context.AfterFunc(ctx, func() { _ = socksConn.Close() })
 			_, err = socks.ClientHandshake5(socksConn, socks5.CommandConnect, metadata.ParseSocksaddr(addr), "", "")
+			stopped := stop()
+			if !stopped || ctx.Err() != nil {
+				_ = socksConn.Close()
+				return nil, context.Canceled
+			}
 			if err != nil {
+				_ = socksConn.Close()
 				if c.tryH3Direct {
 					return nil, errFailConnectSocks5
 				}
@@ -169,6 +179,8 @@ type httpRequest struct {
 	request http.Request
 	scopedHeaders http.Header
 	responseLimit int64
+	boundedContext context.Context
+	boundedCancel context.CancelFunc
 }
 
 func (r *httpRequest) AllowInsecure() {
@@ -229,7 +241,18 @@ func (r *httpRequest) SetResponseLimit(maxBytes int64) error {
 		return errors.New("invalid HTTP response limit")
 	}
 	r.responseLimit = maxBytes
+	if r.boundedContext == nil {
+		r.boundedContext, r.boundedCancel = context.WithCancel(context.Background())
+	}
 	return nil
+}
+
+// Cancel is safe to call concurrently with execution after request setup.
+// A bounded request is one-shot; cancellation never affects another request.
+func (r *httpRequest) Cancel() {
+	if r.boundedCancel != nil {
+		r.boundedCancel()
+	}
 }
 
 func (r *httpRequest) SetMethod(method string) {
@@ -257,6 +280,9 @@ func (r *httpRequest) SetContentString(content string) {
 
 func (r *httpRequest) Execute() (HTTPResponse, error) {
 	defer device.DeferPanicToError("http execute", func(err error) { log.Println(err) })
+	if r.responseLimit > 0 {
+		return r.executeBounded()
+	}
 	// Keep the redirect policy local to this request, even if the client is reused.
 	client := r.h1h2Client
 	if len(r.scopedHeaders) != 0 {
@@ -284,6 +310,108 @@ func (r *httpRequest) Execute() (HTTPResponse, error) {
 		return nil, errors.New(httpResp.errorString())
 	}
 	return httpResp, nil
+}
+
+// Bounded GETs own the context until the entire response is read. Legacy
+// streaming callers still use Execute's original path.
+func (r *httpRequest) executeBounded() (HTTPResponse, error) {
+	defer r.Cancel()
+	if r.request.Method != http.MethodGet || r.request.Body != nil ||
+		r.request.URL == nil || (r.request.URL.Scheme != "http" && r.request.URL.Scheme != "https") {
+		return nil, errors.New("invalid bounded HTTP request")
+	}
+	ctx, cancel := context.WithTimeout(r.boundedContext, 60*time.Second)
+	defer cancel()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if !sameHTTPSOrigin(r.request.URL, r.request.URL) || r.tls.InsecureSkipVerify {
+		for key := range r.scopedHeaders {
+			r.request.Header.Del(key)
+		}
+	}
+	var result *boundedHTTPResult
+	var err error
+	if r.tryH3Direct && !r.trySocks5 {
+		result, err = r.boundedDirect(ctx)
+	} else {
+		transport := r.h1h2Transport.Clone()
+		defer transport.CloseIdleConnections()
+		dial := transport.DialContext
+		if dial == nil {
+			dial = (&net.Dialer{}).DialContext
+		}
+		// net/http may detach its dial context from a request. Reattach
+		// cancellation explicitly for SOCKS negotiation and TCP dialing.
+		transport.DialContext = func(_ context.Context, network, address string) (net.Conn, error) {
+			return dial(ctx, network, address)
+		}
+		client := &http.Client{Transport: transport, CheckRedirect: r.redirectPolicy}
+		result, err = finishBoundedHTTP(client.Do, r.request.Clone(ctx), r.responseLimit)
+		if r.tryH3Direct && errors.Is(err, errFailConnectSocks5) && ctx.Err() == nil {
+			result, err = r.boundedDirect(ctx)
+		}
+	}
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+	if err != nil {
+		return nil, redactBoundedHTTPError(err)
+	}
+	response := &httpResponse{Response: result.response, maxContentBytes: r.responseLimit}
+	response.getContentOnce.Do(func() { response.content = result.content })
+	return response, nil
+}
+
+func (r *httpRequest) boundedDirect(ctx context.Context) (*boundedHTTPResult, error) {
+	// Each attempt owns and closes its transport. The winner is selected
+	// after a complete bounded body read, not merely on receipt of headers.
+	attempts := []boundedHTTPAttempt{
+		func(attemptCtx context.Context) (*boundedHTTPResult, error) {
+			transport := &http.Transport{
+				TLSClientConfig: r.tls.Clone(),
+				DisableKeepAlives: true,
+				DialContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+					return (&net.Dialer{}).DialContext(attemptCtx, network, addr)
+				},
+				DialTLSContext: func(_ context.Context, network, addr string) (net.Conn, error) {
+					c, err := (&net.Dialer{}).DialContext(attemptCtx, network, addr)
+					if err != nil {
+						return nil, err
+					}
+					domain := addr
+					if host, _, splitErr := net.SplitHostPort(addr); splitErr == nil {
+						domain = host
+					}
+					conn, err := ech.NewECHClientConfig(domain, &r.tls, gLocalDNSTransport).Client(attemptCtx, c)
+					if err == nil {
+						err = conn.HandshakeContext(attemptCtx)
+					}
+					if err != nil {
+						_ = c.Close()
+						return nil, err
+					}
+					return conn, nil
+				},
+			}
+			defer transport.CloseIdleConnections()
+			client := &http.Client{Transport: transport, CheckRedirect: r.redirectPolicy}
+			return finishBoundedHTTP(client.Do, r.request.Clone(attemptCtx), r.responseLimit)
+		},
+		func(attemptCtx context.Context) (*boundedHTTPResult, error) {
+			transport := &http3.Transport{
+				TLSClientConfig: r.tls.Clone(),
+				QUICConfig: &quic.Config{MaxIdleTimeout: time.Second},
+			}
+			defer transport.Close()
+			client := &http.Client{Transport: transport, CheckRedirect: r.redirectPolicy}
+			return finishBoundedHTTP(client.Do, r.request.Clone(attemptCtx), r.responseLimit)
+		},
+	}
+	if r.request.URL.Scheme == "http" {
+		attempts = attempts[:1]
+	}
+	return raceBoundedHTTP(ctx, attempts)
 }
 
 type requestFunc func() (response *http.Response, err error)
