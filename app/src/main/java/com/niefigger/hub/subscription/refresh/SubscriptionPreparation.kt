@@ -1,6 +1,7 @@
 package com.niefigger.hub.subscription.refresh
 
 import com.niefigger.hub.fmt.internal.AutoSelectAdmission
+import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.fmt.AbstractBean
@@ -17,7 +18,8 @@ internal object SubscriptionPreparation {
         proxies.forEach(AutoSelectAdmission::checkProfile)
         proxies.forEach { it.initializeDefaultValues() }
         if (subscription.forceResolve) {
-            val physical = proxies.filterNot { it is com.niefigger.hub.fmt.internal.AutoSelectBean }
+            val physical = if (proxies.none { it is AutoSelectBean }) proxies
+                else proxies.filterNot { it is AutoSelectBean }
             if (physical.isNotEmpty()) forceResolve(physical, proxyGroup.id.takeIf { it != 0L })
         }
         return SubscriptionRefreshPolicy.prepare(proxies, subscription.deduplication)

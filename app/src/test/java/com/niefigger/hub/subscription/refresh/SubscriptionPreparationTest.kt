@@ -79,4 +79,19 @@ class SubscriptionPreparationTest {
         assertEquals("Same", a.name)
         assertEquals("Same", b.name)
     }
+
+    @Test fun mixedResolveOnlyRewritesTheStandaloneProfile() = runBlocking {
+        val fixture = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinitionTest().fixture()
+        val auto = com.niefigger.hub.subscription.parse.XrayAutoSelectDefinition.prepare(fixture).single()
+        val original = auto.definition
+        val regular = profile("standalone")
+        val prepared = SubscriptionPreparation.prepare(listOf(auto, regular), ProxyGroup(id = 7),
+            settings(true, false)) { profiles, _ ->
+            assertSame(regular, profiles.single())
+            profiles.single().serverAddress = "192.0.2.1"
+        }
+        assertSame(auto, prepared.beans.first())
+        assertEquals(original, auto.definition)
+        assertEquals("192.0.2.1", prepared.beans.last().serverAddress)
+    }
 }
