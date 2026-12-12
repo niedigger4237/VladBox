@@ -143,12 +143,17 @@ object RawUpdater : GroupUpdater() {
                 readProfiles = { HubDatabase.proxyDao.getAll() },
                 readGroups = { HubDatabase.groupDao.allGroups() },
             )
+            val inserted = linkedSetOf<Long>()
             mutation.apply(proxyGroup, plan, localChains,
-                addProxy = { HubDatabase.proxyDao.addProxy(it) },
+                addProxy = { HubDatabase.proxyDao.addProxy(it).also(inserted::add) },
                 updateProxy = { HubDatabase.proxyDao.updateProxy(it) },
                 deleteProxy = { HubDatabase.proxyDao.deleteProxy(it) },
                 countByGroup = { HubDatabase.proxyDao.countByGroup(it) },
             )
+
+            if (inserted.isNotEmpty() && plan.removed.isEmpty()) {
+                UserAutoSelectStore(HubDatabase.instance).afterInsert(current, inserted)
+            }
 
             // Keep user edits to group name and settings made during download.
             loaded.metadata?.let { snapshot ->
