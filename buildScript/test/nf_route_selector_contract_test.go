@@ -58,7 +58,7 @@ func TestNFAppRouteSelectorContract(t *testing.T) {
   require.NoError(t,err)
   selector:=raw.(*group.Selector)
   require.NoError(t,selector.Start(adapter.StartStateStart,nil))
-  chain,err:=resolveOutbound(selector,N.NetworkTCP)
+  chain,err:=resolveOutbound(ctx,selector,N.NetworkTCP,false)
   require.NoError(t,err)
   require.Equal(t,[]adapter.Outbound{selector,a},chain)
   closer:=&nfRouteCloser{}
@@ -73,13 +73,13 @@ func TestNFAppRouteSelectorContract(t *testing.T) {
   require.Len(t,callbacks,before+1)
   if interrupt { require.Equal(t,1,closer.closes) } else { require.Zero(t,closer.closes) }
   done(nil)
-  chain,err=resolveOutbound(selector,N.NetworkTCP)
+  chain,err=resolveOutbound(ctx,selector,N.NetworkTCP,false)
   require.NoError(t,err)
   require.Equal(t,[]adapter.Outbound{selector,b},chain)
-  _,err=resolveOutbound(selector,N.NetworkUDP)
+  _,err=resolveOutbound(ctx,selector,N.NetworkUDP,false)
   require.Error(t,err)
   // Explicit route to A bypasses the selector and remains pinned after switch.
-  chain,err=resolveOutbound(a,N.NetworkUDP)
+  chain,err=resolveOutbound(ctx,a,N.NetworkUDP,false)
   require.NoError(t,err)
   require.Equal(t,[]adapter.Outbound{a},chain)
  }
@@ -93,7 +93,7 @@ func TestNFAppRouteFallbackContract(t *testing.T) {
  require.NoError(t,err)
  fallback:=raw.(*group.Fallback)
  require.NoError(t,fallback.Start(adapter.StartStateStart,nil))
- chain,err:=resolveOutbound(fallback,N.NetworkTCP)
+ chain,err:=resolveOutbound(ctx,fallback,N.NetworkTCP,false)
  require.NoError(t,err)
  require.Equal(t,[]adapter.Outbound{fallback},chain)
  conn,err:=chain[0].DialContext(ctx,N.NetworkTCP,M.Socksaddr{})
