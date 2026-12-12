@@ -50,6 +50,7 @@ COMMITS = (
     "d7f834d1a35db6376ca50abb98dbf8a5d26c4d88",  # Request-local subscription body bounds and redacted HTTP errors
     "73ba4023a8337b4e2b5f3f0452934b97b312ce1e",  # Atomic structured subscription parsing and aggregate Auto Select limits
     "c3fb54c53b35a856cca602780dd25497271b6d17",  # Bounded HTTP cancellation and transport ownership
+    "e62956a936a6f2aa4d6d91ae4f297e10ad605b79",  # Subscription redirect privacy and fixed-label Auto Select diagnostics
 )
 
 
