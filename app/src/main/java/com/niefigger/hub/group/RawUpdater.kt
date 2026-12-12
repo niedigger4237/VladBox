@@ -28,6 +28,15 @@ import kotlinx.coroutines.ensureActive
 
 @Suppress("EXPERIMENTAL_API_USAGE")
 object RawUpdater : GroupUpdater() {
+    private fun reportProfiles(beans: List<AbstractBean>): Int {
+        val counts = com.niefigger.hub.subscription.http.SubscriptionTopology.count(beans)
+        try {
+            val snapshot = com.niefigger.hub.subscription.http.SubscriptionSnapshot(app.cacheDir)
+            if (DataStore.logLevel > 0) snapshot.save(counts) else snapshot.clear()
+        } catch (_: Exception) { /* Reporting is independent of persistence. */ }
+        return counts.local
+    }
+
 
     /** First import: do not publish a group until a valid response and its
      * initial profiles can be committed together. Manual empty groups remain
@@ -64,6 +73,7 @@ object RawUpdater : GroupUpdater() {
                 }
             }
         }
+        val loopbackCount = reportProfiles(prepared.beans)
         // No publication or scheduling until the group and profiles commit.
         try { GroupManager.iterator { groupAdd(group) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
@@ -75,7 +85,7 @@ object RawUpdater : GroupUpdater() {
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
         try { ui?.onUpdateSuccess(group, mutation.changed, mutation.added, mutation.updated,
-            mutation.deleted, prepared.duplicates, true) }
+            mutation.deleted, prepared.duplicates, true, loopbackCount) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
     }
@@ -156,6 +166,7 @@ object RawUpdater : GroupUpdater() {
         val (updatedGroup, updatedSettings) = checkNotNull(committed)
         proxyGroup.name = updatedGroup.name
         proxyGroup.subscription = updatedSettings
+        val loopbackCount = reportProfiles(prepared.beans)
         // Only send the event after Room commits and the boot fence is
         // released, so a required restart can capture the new revision.
         if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)
@@ -167,7 +178,7 @@ object RawUpdater : GroupUpdater() {
         // activity must not turn a successful refresh into a second failure.
         try {
             userInterface?.onUpdateSuccess(
-                proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser
+                proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser, loopbackCount
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

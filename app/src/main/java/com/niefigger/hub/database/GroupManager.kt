@@ -27,7 +27,8 @@ object GroupManager {
             updated: Map<String, String>,
             deleted: List<String>,
             duplicate: List<String>,
-            byUser: Boolean
+            byUser: Boolean,
+            loopbackCount: Int = 0
         )
 
         suspend fun onUpdateFailure(group: ProxyGroup, message: String)

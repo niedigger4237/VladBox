@@ -35,6 +35,8 @@ import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import libcore.Libcore
 import com.niefigger.hub.util.diagnostics.SendLog
+import com.niefigger.hub.subscription.http.SubscriptionSnapshot
+import com.niefigger.hub.util.android.app
 
 class LogcatFragment : ToolbarFragment() {
     private val logs = mutableStateOf("")
@@ -144,7 +146,13 @@ class LogcatFragment : ToolbarFragment() {
 
     private fun reloadSession() = viewLifecycleOwner.lifecycleScope.launch {
         busy.value = true
-        try { logs.value = withContext(Dispatchers.IO) { String(SendLog.getHubLog(50 * 1024)) } }
+        try {
+            logs.value = withContext(Dispatchers.IO) {
+                val counts = SubscriptionSnapshot(app.cacheDir).read()
+                val summary = counts?.let { "Last committed subscription: " + it.summary() + "\n" }.orEmpty()
+                summary + String(SendLog.getHubLog(50 * 1024))
+            }
+        }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; snackbar(e.readableMessage).show() }
         finally { busy.value = false }
     }
@@ -153,6 +161,7 @@ class LogcatFragment : ToolbarFragment() {
         busy.value = true
         try {
             withContext(Dispatchers.IO) {
+                SubscriptionSnapshot(app.cacheDir).clear()
                 Libcore.hubLogClear()
                 Runtime.getRuntime().exec("/system/bin/logcat -c")
             }

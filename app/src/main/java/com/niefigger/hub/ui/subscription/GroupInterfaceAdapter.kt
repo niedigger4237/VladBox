@@ -88,11 +88,15 @@ class GroupInterfaceAdapter(context: ThemedActivity) : GroupManager.Interface {
         updated: Map<String, String>,
         deleted: List<String>,
         duplicate: List<String>,
-        byUser: Boolean
+        byUser: Boolean,
+        loopbackCount: Int
     ) = withContext(Dispatchers.Main.immediate) {
         val epoch = publication.capture() ?: return@withContext
-        val status = publishUpdateSummary(epoch, group, changed, added, updated, deleted, duplicate, byUser)
-            ?: return@withContext
+        val changes = publishUpdateSummary(epoch, group, changed, added, updated, deleted, duplicate, byUser)
+        val warning = if (loopbackCount > 0 && (byUser || changes != null))
+            current(epoch)?.getString(R.string.subscription_loopback_warning, loopbackCount) else null
+        if (changes == null && warning == null) return@withContext
+        val status = listOfNotNull(warning, changes).joinToString("\n\n")
         delay(1000L)
         val context = current(epoch) ?: return@withContext
         show(MaterialAlertDialogBuilder(context)

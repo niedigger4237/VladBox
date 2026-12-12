@@ -2,7 +2,6 @@ package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.subscription.error.SubscriptionError
 import com.niefigger.hub.fmt.AbstractBean
-import com.niefigger.hub.fmt.v2ray.VMessBean
 import java.util.Locale
 
 /** Only fixed labels and numbers; never render arbitrary server or user strings. */
@@ -46,15 +45,8 @@ internal object SubscriptionDiagnostics {
             " autoconnectTypeHeader=${present("subscription-autoconnect-type")}"
     }.getOrDefault("Subscription structure: unavailable")
 
-    fun topology(proxies: List<AbstractBean>): String {
-        val loopback = proxies.count { it !is com.niefigger.hub.fmt.internal.AutoSelectBean &&
-            SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty()) }
-        val vlessLoopback = proxies.count {
-            it is VMessBean && it.alterId == -1 &&
-                SubscriptionPayloadShape.isLoopback(it.serverAddress.orEmpty())
-        }
-        return "Subscription topology: loopbackProfiles=$loopback vlessLoopbackProfiles=$vlessLoopback"
-    }
+    fun topology(proxies: List<AbstractBean>): String =
+        "Subscription topology: " + SubscriptionTopology.count(proxies).summary()
 
     /** These profiles are already validated and staged; diagnostics never admit them. */
     fun autoSelect(proxies: List<AbstractBean>): String = runCatching {

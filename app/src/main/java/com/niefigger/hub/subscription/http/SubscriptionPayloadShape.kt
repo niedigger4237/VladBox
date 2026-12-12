@@ -142,7 +142,13 @@ internal object SubscriptionPayloadShape {
 
     fun isLoopback(address: String): Boolean {
         val host = address.trim().removeSurrounding("[", "]")
-        if (host.equals("localhost", true) || host == "::1" || host == "0:0:0:0:0:0:0:1") return true
+        if (host.removeSuffix(".").equals("localhost", true)) return true
+        // Only numeric IPv6 literals reach InetAddress. Never resolve subscription hostnames.
+        if (':' in host) {
+            if (host.length > 45 || !host.all { it in "0123456789abcdefABCDEF:." }) return false
+            return try { java.net.InetAddress.getByName(host).isLoopbackAddress }
+            catch (_: java.net.UnknownHostException) { false }
+        }
         val parts = host.split('.')
         return parts.size == 4 && parts[0] == "127" && parts.all {
             it.isNotEmpty() && it.all { c -> c in '0'..'9' } && (it.toIntOrNull() ?: -1) in 0..255

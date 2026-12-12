@@ -757,7 +757,8 @@
     <string name="subscription_invalid_config">The server returned an invalid or unsupported subscription format.</string>
     <string name="subscription_response_format">Subscription response format</string>
     <string name="subscription_response_format_auto">Automatic</string>
-    <string name="subscription_response_format_summary">Xray JSON requires a provider-supported JSON URL. The app does not change the URL or identity.</string>
+    <string name="subscription_response_format_summary">Xray JSON checks the response only. It does not change the request. Use a JSON URL supplied by your provider.</string>
+    <string name="subscription_loopback_warning">Local profiles kept: %1$d. They connect to this device and may require a local service or the full Xray configuration with a balancer.</string>
     <string name="subscription_response_too_large">The subscription response exceeds the 12 MiB size limit. Existing profiles were preserved.</string>
     <string name="subscription_xray_json_required">Xray JSON was requested, but the provider returned a different format. Existing profiles were preserved.</string>
     <string name="subscription_auto_select_refresh_loss">The response would remove an existing Auto Select profile. Update canceled; existing profiles were preserved. Check the provider format or remove obsolete profiles manually.</string>
