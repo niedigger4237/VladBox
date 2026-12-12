@@ -132,6 +132,16 @@ internal object AutoSelectValidator {
         // No secondary download dialers, endpoint wrappers, local helpers or group dependencies.
         require(source.text("protocol") in setOf("vless", "vmess", "trojan", "http", "socks", "shadowsocks", "hysteria"))
         val bean = XrayJsonImport.parseMember(source)
+        validatePhysical(bean)
+        if (bean is StandardV2RayBean && bean.realityPubKey.isNotBlank()) {
+            val tls = stream.getJSONObject("realitySettings")
+            require(!tls.has("show") || tls.get("show") == false)
+            require(!tls.has("spiderX") || tls.get("spiderX") == "")
+        }
+        return bean
+    }
+
+    internal fun validatePhysical(bean: AbstractBean) {
         host(bean.serverAddress)
         require(bean.serverPort in 1..65535)
         if (bean is HysteriaBean) {
@@ -150,9 +160,6 @@ internal object AutoSelectValidator {
                 require(key.size == 32 && key.any { it != 0.toByte() } &&
                     Base64Codec.encodeUrlWithoutPadding(key) == bean.realityPubKey)
                 require(bean.sni.isNotBlank() && bean.realityShortId.matches(Regex("(?:[0-9a-fA-F]{2}){0,8}")))
-                val tls = stream.getJSONObject("realitySettings")
-                require(!tls.has("show") || tls.get("show") == false)
-                require(!tls.has("spiderX") || tls.get("spiderX") == "")
             }
             if (bean is VMessBean) {
                 require(java.util.UUID.fromString(bean.uuid).toString().equals(bean.uuid, true))
@@ -162,6 +169,5 @@ internal object AutoSelectValidator {
                 } else require(bean.encryption in setOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero"))
             }
         }
-        return bean
     }
 }

@@ -13,7 +13,7 @@ internal object AutoSelectAdmission {
         when (value) {
             is JSONArray -> for (i in 0 until value.length()) check(value.opt(i))
             is JSONObject -> {
-                require(value.opt("type") != "auto_select") { ProxyEntity.AUTO_SELECT_NOT_READY }
+                require(value.opt("type") !in setOf("auto_select", "user_auto_select")) { ProxyEntity.AUTO_SELECT_NOT_READY }
                 for (key in value.keys()) check(value.opt(key))
             }
         }
