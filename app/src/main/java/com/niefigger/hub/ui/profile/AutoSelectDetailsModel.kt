@@ -15,9 +15,10 @@ internal data class AutoSelectDetailsModel(
 ) {
     companion object {
         fun from(entity: ProxyEntity): AutoSelectDetailsModel {
-            require(entity.type == ProxyEntity.TYPE_AUTO_SELECT)
-            val bean = requireNotNull(entity.autoSelectBean)
-            val plan = AutoSelectValidator.validate(bean)
+            require(entity.isAutoGroup())
+            val user = if (entity.type == ProxyEntity.TYPE_USER_AUTO_SELECT)
+                com.niefigger.hub.database.UserAutoSelectStore.runtime(entity) else null
+            val plan = user?.native ?: AutoSelectValidator.validate(requireNotNull(entity.autoSelectBean))
             val settings = plan.observer
             val observer = when (settings?.get("type")) {
                 "observatory" -> "Observatory"
@@ -32,7 +33,7 @@ internal data class AutoSelectDetailsModel(
                 sampling = settings?.get("sampling") as? Int,
                 protocols = plan.members.map { ProxyEntity().putBean(it.proxy).displayType() },
                 liveIdentity = AutoSelectLiveIdentity(entity.id,
-                    com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(bean),
+                    user?.digest ?: com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(requireNotNull(entity.autoSelectBean)),
                     plan.members.map { it.tag }, plan.strategy, settings?.get("type") as? String ?: "none"),
             )
         }

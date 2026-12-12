@@ -13,6 +13,7 @@ internal fun BaseService.Data.readDashboardProfiles(sessionId: Long): String {
         owner.isStartedForProbe() else owner.isInitialized()
     if (!ready) return ""
     val config = owner.config
+    if (!config.selectionsCurrent()) return ""
     val profiles = org.json.JSONObject()
     val tags = if (owner.profile.isRawCoreConfig()) emptyMap()
         else if (config.selectorGroupId >= 0) config.selectorProfileTags
@@ -34,13 +35,15 @@ internal fun BaseService.Data.readDashboardProfiles(sessionId: Long): String {
     if (activeTag != null && tags.values.count { it == activeTag } == 1 &&
         owner.config.managedServiceMode == DataStore.serviceMode) {
         val running = config.trafficMap[activeTag]?.singleOrNull()
-        val bean = running?.autoSelectBean
-        if (running?.id == activeId && running.type == com.niefigger.hub.database.ProxyEntity.TYPE_AUTO_SELECT &&
-            bean != null && DataStore.globalCustomConfig.isBlank() &&
+        val digest = config.userSelectionDigests[activeId] ?: running?.autoSelectBean?.let {
+            com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(it)
+        }
+        if (running?.id == activeId && running.isAutoGroup() &&
+            digest != null && DataStore.globalCustomConfig.isBlank() &&
             owner.profile.requireBean().customConfigJson.isNullOrBlank()) {
             result.put("activeAutoSelect", org.json.JSONObject()
                 .put("profileId", activeId).put("tag", activeTag)
-                .put("definitionDigest", com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(bean)))
+                .put("definitionDigest", digest))
         }
     }
     val snapshot = result.toString()

@@ -11,9 +11,9 @@ internal object AutoSelectRuntime {
     data class Generated(val outbounds: List<SingBoxOption>, val ingress: List<AbstractBean>)
 
     fun checkTopology(entity: ProxyEntity, hops: List<ProxyEntity>) {
-        if (entity.type == ProxyEntity.TYPE_AUTO_SELECT || hops.any { it.type == ProxyEntity.TYPE_AUTO_SELECT }) {
-            require(entity.type == ProxyEntity.TYPE_AUTO_SELECT && hops.singleOrNull()?.id == entity.id &&
-                hops.single().type == ProxyEntity.TYPE_AUTO_SELECT) {
+        if (entity.isAutoGroup() || hops.any { it.isAutoGroup() }) {
+            require(entity.isAutoGroup() && hops.singleOrNull()?.id == entity.id &&
+                hops.single().isAutoGroup()) {
                 "Auto Select cannot be used in a Proxy Chain or with front/landing proxies"
             }
         }
@@ -24,7 +24,14 @@ internal object AutoSelectRuntime {
         forTest: Boolean, forExport: Boolean, domainStrategy: String,
     ): Generated = AutoSelectValidator.checked {
         require(groupTag.isNotBlank() && groupTag.none(Char::isISOControl))
-        val plan = AutoSelectValidator.validate(bean)
+        render(AutoSelectValidator.validate(bean), id, groupTag, reserved, forTest, forExport, domainStrategy)
+    }
+
+    fun render(
+        plan: AutoSelectValidator.Plan, id: Long, groupTag: String, reserved: MutableList<String>,
+        forTest: Boolean, forExport: Boolean, domainStrategy: String,
+    ): Generated = AutoSelectValidator.checked {
+        require(groupTag.isNotBlank() && groupTag.none(Char::isISOControl) && plan.members.isNotEmpty())
         val tags = linkedMapOf<String, String>()
         val occupied = reserved.toMutableSet().apply { add(groupTag) }
         val proxies = plan.members.mapIndexed { index, member ->

@@ -31,7 +31,8 @@ internal fun BaseService.Data.handleSelectorConfigurationChange(service: BaseSer
     val policy = com.niefigger.hub.fmt.SelectorRoutingPolicy
     val changedGroups = groups.toSet()
     val changedProfiles = profiles.toSet()
-    val affected = if (subscriptionRefresh) policy.subscriptionAffected(
+    val affected = config?.userSelectionDigests?.keys?.any { it in changedProfiles } == true ||
+        if (subscriptionRefresh) policy.subscriptionAffected(
         config != null, owner.profile.id, config?.selectorGroupId ?: -1L,
         config?.selectorDependencyIds.orEmpty(), config?.selectorProfileTags?.keys.orEmpty(),
         changedGroups, changedProfiles
@@ -64,6 +65,7 @@ internal fun BaseService.Data.applyManagedOutboundSelection(service: BaseService
         sessionId != selectorSessionId) return -1
     val owner = proxy ?: return -1
     val config = owner.config
+    if (!config.selectionsCurrent()) return -1
     // Only the application-generated top-level selector owns a profile ID.
     if (config.selectorGroupId < 0 || group != com.niefigger.hub.fmt.TAG_PROXY) return 0
     val id = config.selectorProfileTags.entries.singleOrNull { it.value == tag }?.key ?: return -1

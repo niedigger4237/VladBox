@@ -7,6 +7,8 @@ import com.niefigger.hub.net.DefaultNetworkListener
 
 /** Release the existing service's resources without changing its virtual lifecycle hooks. */
 internal fun BaseService.Interface.releaseSessionProcesses() {
+    data.userSelectionJob?.cancel()
+    data.userSelectionJob = null
     data.networkReconnectJob?.cancel()
     data.networkReconnectJob = null
     val listener = data.networkListenerKey
@@ -35,6 +37,8 @@ internal fun BaseService.Interface.releaseDestroyedSession(deferProcessCleanup: 
     data.restartAfterStop = false
     data.nextRootStartWaiting = null
     data.nextRootPolicyHandoff = null
+    data.userSelectionJob?.cancel()
+    data.userSelectionJob = null
     data.networkReconnectJob?.cancel()
     data.networkReconnectJob = null
     data.connectingJob?.cancel()

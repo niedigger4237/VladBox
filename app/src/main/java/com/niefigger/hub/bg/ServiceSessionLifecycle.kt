@@ -50,6 +50,8 @@ internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: Str
     else null
     data.selectorSessionId = 0L
     if (this is VpnService) Logs.i("VPN service stop: state=${data.state}, restart=$restart, error=${msg != null}")
+    data.userSelectionJob?.cancel()
+    data.userSelectionJob = null
     data.networkReconnectJob?.cancel()
     data.networkReconnectJob = null
     if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
@@ -221,6 +223,10 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
                 (proxy.config.managedServiceMode == null || proxy.config.managedServiceMode == requestedMode)) {
                 "Service mode changed during startup; reconnect in the selected mode"
             }
+            if (proxy.config.userSelectionDigests.isNotEmpty()) {
+                check(withContext(Dispatchers.IO) { proxy.config.selectionsCurrent() }) { "Selection changed during setup" }
+                watchUserSelections()
+            }
             markRootStartup("build profile config")
 
             proxy.processes = GuardedProcessPool {
@@ -267,6 +273,10 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
             check(DataStore.serviceMode == requestedMode &&
                 HubConnection.serviceClass == this@startSessionUnlocked.javaClass) {
                 "Service mode changed during startup; reconnect in the selected mode"
+            }
+            if (proxy.config.userSelectionDigests.isNotEmpty()) {
+                check(withContext(Dispatchers.IO) { proxy.config.selectionsCurrent() }) { "Selection changed during startup" }
+                if (data.proxy !== proxy || data.state != State.Connecting || data.destroyed) return@launch
             }
             val latestSelection = DataStore.selectedProxy
             if (latestSelection != profile.id) {

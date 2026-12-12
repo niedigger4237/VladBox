@@ -1568,7 +1568,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 entity = proxyEntity
 
                 val legacyNeko = proxyEntity.type == ProxyEntity.TYPE_NEKO
-                val autoSelect = proxyEntity.type == ProxyEntity.TYPE_AUTO_SELECT
+                val autoSelect = proxyEntity.isAutoGroup()
                 if (legacyNeko) {
                     view.setOnClickListener { alert(ProxyEntity.LEGACY_NEKO_UNSUPPORTED).tryToShow() }
                 } else if (select) {
@@ -1709,7 +1709,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override fun onMenuItemClick(item: MenuItem): Boolean {
-                if (entity.type == ProxyEntity.TYPE_AUTO_SELECT) return false
+                if (entity.isAutoGroup()) return false
                 try {
                     val displayName = entity.displayName()!!
                     when (item.itemId) {

@@ -17,7 +17,7 @@ class UrlTest(private val service: IHubService? = null) {
     private val timeout = LATENCY_TEST_TIMEOUT_MS
 
     suspend fun doTest(profile: ProxyEntity): Int {
-        if (profile.type == ProxyEntity.TYPE_AUTO_SELECT) throw AutoSelectManualTestUnsupportedException()
+        if (profile.isAutoGroup()) throw AutoSelectManualTestUnsupportedException()
         if (ProcessRuntimeState.serviceState.connected && service != null) {
             val session = readService { service.selectorSessionId } ?: 0L
             if (session != 0L) {

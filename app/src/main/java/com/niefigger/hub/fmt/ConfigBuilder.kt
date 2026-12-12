@@ -55,6 +55,7 @@ class ConfigBuildResult(
     val chainTrafficMappings: Map<Long, ChainTrafficMapping> = emptyMap(),
     val routingProfileId: String? = null,
     val managedServiceMode: String? = null,
+    internal val userSelectionDigests: Map<Long, String> = emptyMap(),
 ) {
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -92,6 +93,7 @@ fun buildConfig(
     val globalOutbounds = HashMap<Long, String>()
     val selectorNames = ArrayList<String>()
     var hasAutoSelect = false
+    val userSelectionDigests = linkedMapOf<Long, String>()
     val exportNames = linkedMapOf<String, String>()
     val group = HubDatabase.groupDao.getById(proxy.groupId)
 
@@ -252,13 +254,22 @@ fun buildConfig(
             profileList: List<ProxyEntity> = entity.resolveBuildChain(dependencyIds, dependencyGroups)
         ): String {
             AutoSelectRuntime.checkTopology(entity, profileList)
-            if (entity.type == ProxyEntity.TYPE_AUTO_SELECT) {
+            if (entity.isAutoGroup()) {
                 val tag = SelectorRoutingPolicy.proposedHopTag(chainId, 0, 0, entity.id, buildSelector) {
                     SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames,
                         setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
                 }
-                val groupOptions = AutoSelectRuntime.generate(requireNotNull(entity.autoSelectBean),
-                    entity.id, tag, selectorNames, forTest, forExport, SingBoxOptionsUtil.domainStrategy("server"))
+                val strategy = SingBoxOptionsUtil.domainStrategy("server")
+                val groupOptions = if (entity.type == ProxyEntity.TYPE_USER_AUTO_SELECT) {
+                    require(!forExport) { "Local selection export is unavailable" }
+                    val resolved = com.niefigger.hub.database.UserAutoSelectStore.runtime(entity)
+                    val previous = userSelectionDigests.put(entity.id, resolved.digest)
+                    require(previous == null || previous == resolved.digest)
+                    dependencyGroups.add(resolved.sourceId)
+                    dependencyIds.addAll(resolved.dependencies)
+                    AutoSelectRuntime.render(resolved.native, entity.id, tag, selectorNames, forTest, false, strategy)
+                } else AutoSelectRuntime.generate(requireNotNull(entity.autoSelectBean),
+                    entity.id, tag, selectorNames, forTest, forExport, strategy)
                 hasAutoSelect = true
                 outbounds.addAll(groupOptions.outbounds)
                 bypassDNSBeans.addAll(groupOptions.ingress)
@@ -649,7 +660,8 @@ fun buildConfig(
             dependencyGroups.toSet(),
             ChainTrafficMappingPolicy.finish(chainTrafficDrafts, merged),
             routingInputs?.id,
-            serviceMode
+            serviceMode,
+            userSelectionDigests.toMap()
         )
     }
 

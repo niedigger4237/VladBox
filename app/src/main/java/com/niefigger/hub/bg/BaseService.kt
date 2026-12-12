@@ -53,6 +53,7 @@ class BaseService {
         internal var stoppingJob: Job? = null
         internal var destroyed = false
         var networkListenerKey: Any? = null
+        internal var userSelectionJob: Job? = null
         var networkReconnectJob: Job? = null
         @Volatile var restartAfterStop = false
         var nextRootStartWaiting: Boolean? = null

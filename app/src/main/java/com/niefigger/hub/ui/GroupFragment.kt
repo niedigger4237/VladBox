@@ -156,7 +156,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
     private fun exportGroupProfiles(group: ProxyGroup): String {
         val profiles = HubDatabase.proxyDao.getByGroup(group.id)
-        require(profiles.none { it.type == com.niefigger.hub.database.ProxyEntity.TYPE_AUTO_SELECT }) {
+        require(profiles.none { it.isAutoGroup() }) {
             getString(R.string.auto_select_group_export_unsupported)
         }
         require(group.frontProxy <= 0L && group.landingProxy <= 0L) {

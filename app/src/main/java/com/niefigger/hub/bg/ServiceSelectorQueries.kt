@@ -15,6 +15,7 @@ internal fun BaseService.Data.readSelectorProbeTag(sessionId: Long, profileId: L
         owner.isStartedForProbe() else owner.isInitialized()
     if (!ready) return ""
     val config = owner.config
+    if (!config.selectionsCurrent()) return ""
     val groupId = config.selectorGroupId
     if (groupId < 0) return ""
     val tag = config.selectorProfileTags[profileId] ?: return ""
@@ -45,6 +46,7 @@ internal fun BaseService.Interface.isSelectorReloadEligible(ent: ProxyEntity?): 
     val owner = data.proxy ?: return false
     if (owner is com.niefigger.hub.bg.proto.RootProxyInstance ||
         data.state != State.Connected || !owner.isInitialized()) return false
+    if (!owner.config.selectionsCurrent()) return false
     val groupId = owner.config.selectorGroupId
     if (owner.config.managedServiceMode != DataStore.serviceMode) return false
     if (groupId < 0) return false
