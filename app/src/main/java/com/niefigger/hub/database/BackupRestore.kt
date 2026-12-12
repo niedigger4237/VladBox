@@ -31,6 +31,7 @@ internal object BackupRestore {
             // Read one consistent snapshot of the selected Room tables before
             // the first destructive operation. Unselected tables are untouched.
             var oldProfiles: List<ProxyEntity>? = null
+            var oldSelections = emptyList<UserAutoSelectRow>()
             var oldGroups: List<ProxyGroup>? = null
             var oldRules: List<RuleEntity>? = null
             if (replaceProfiles || replaceRules) {
@@ -38,6 +39,7 @@ internal object BackupRestore {
                     if (replaceProfiles) {
                         oldProfiles = HubDatabase.proxyDao.getAll()
                         oldGroups = HubDatabase.groupDao.allGroups()
+                        oldSelections = UserAutoSelectStore.checkpoint()
                     }
                     if (replaceRules) oldRules = HubDatabase.rulesDao.allRules()
                 }
@@ -55,13 +57,14 @@ internal object BackupRestore {
                 )
             } else emptyList()
 
-            fun replaceDatabase(profiles: List<ProxyEntity>?, groups: List<ProxyGroup>?, rules: List<RuleEntity>?) {
+            fun replaceDatabase(profiles: List<ProxyEntity>?, groups: List<ProxyGroup>?, rules: List<RuleEntity>?, undo: Boolean = false) {
                 HubDatabase.instance.runInTransaction {
                     if (profiles != null && groups != null) {
                         HubDatabase.proxyDao.reset()
                         HubDatabase.groupDao.reset()
                         HubDatabase.groupDao.insert(groups)
                         HubDatabase.proxyDao.insert(profiles)
+                        if (undo) UserAutoSelectStore.undoDetach(oldSelections)
                     }
                     if (rules != null) {
                         HubDatabase.rulesDao.reset()
@@ -80,7 +83,7 @@ internal object BackupRestore {
             val steps = mutableListOf<RestoreStep>()
             if (replaceProfiles || replaceRules) steps.add(RestoreStep(
                 apply = { replaceDatabase(plan.profiles, plan.groups, newRules) },
-                rollback = { replaceDatabase(oldProfiles, oldGroups, oldRules) }
+                rollback = { replaceDatabase(oldProfiles, oldGroups, oldRules, undo = true) }
             ))
             if (changePreferences) steps.add(RestoreStep(
                 apply = { replacePreferences(newSettings) },

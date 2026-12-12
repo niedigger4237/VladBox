@@ -5,7 +5,8 @@ import java.util.UUID
 import java.util.concurrent.Callable
 
 /** Internal staging only. No outbound, intent, public backup decoder or generic profile writer. */
-internal class UserAutoSelectStore(private val db: HubDatabase) {
+internal object UserAutoSelectStore {
+    private val db get() = HubDatabase.instance
     private val dao get() = db.userAutoSelectDao()
 
     private fun <T> write(block: () -> T): T = RouteProfiles.withDependencyFence {
@@ -14,8 +15,8 @@ internal class UserAutoSelectStore(private val db: HubDatabase) {
 
     private fun snapshot(sourceId: Long, identify: Set<Long>? = emptySet()): UserSelectionSnapshot {
         check(db.inTransaction())
-        val source = requireNotNull(db.groupDao().getById(sourceId))
-        val rows = db.proxyDao().getByGroup(sourceId)
+        val source = requireNotNull(HubDatabase.groupDao.getById(sourceId))
+        val rows = HubDatabase.proxyDao.getByGroup(sourceId)
         for (row in rows) {
             if (row.uuid.isEmpty() && (identify == null || row.id in identify)) {
                 val key = UUID.randomUUID().toString()
@@ -84,6 +85,50 @@ internal class UserAutoSelectStore(private val db: HubDatabase) {
     private fun replace(row: UserAutoSelectRow, model: UserAutoSelect) {
         check(row.revision in 1 until Long.MAX_VALUE)
         check(dao.replace(row.uuid, requireNotNull(row.sourceId), row.revision, model.encode()) == 1)
+    }
+
+    /** Local typed checkpoint. Never decode rows from public backup JSON or match a source by name. */
+    fun checkpoint(): List<UserAutoSelectRow> {
+        check(db.inTransaction())
+        return dao.all()
+    }
+
+    fun undoDetach(rows: List<UserAutoSelectRow>) {
+        check(db.inTransaction())
+        for (row in rows) {
+            val source = row.sourceId ?: continue
+            check(dao.undoDetach(row.uuid, row.revision, source) == 1)
+        }
+    }
+
+    /** Restore into an empty logical namespace after the caller has restored physical profiles.
+     * A missing explicit source mapping leaves the profile detached, even on numeric ID reuse. */
+    fun restore(rows: List<UserAutoSelectRow>, sources: Map<Long, Long>) = write {
+        require(dao.all().isEmpty())
+        val restored = validateCheckpoint(rows, sources)
+        val snapshots = mutableMapOf<Long, UserSelectionSnapshot>()
+        for (row in restored) {
+            row.sourceId?.let { source ->
+                val current = snapshots.getOrPut(source) { snapshot(source) }
+                val state = current.resolve(UserAutoSelect.decode(row.definition))
+                require(UserMemberState.AMBIGUOUS !in state.states.values)
+            }
+            check(dao.insert(row) == row.id)
+        }
+    }
+
+    internal fun validateCheckpoint(rows: List<UserAutoSelectRow>, sources: Map<Long, Long>): List<UserAutoSelectRow> {
+        require(sources.keys.all { it > 0 } && sources.values.all { it > 0 })
+        require(sources.values.distinct().size == sources.size)
+        val owners = rows.map { requireNotNull(UserSelectionSnapshot.identity(it.uuid)) }.toSet()
+        require(owners.size == rows.size && rows.distinctBy { it.id }.size == rows.size)
+        return rows.map { row ->
+            require(row.id > 0 && row.revision in 1 until Long.MAX_VALUE && row.tx >= 0 && row.rx >= 0)
+            require(row.sourceId == null || row.sourceId > 0)
+            val model = UserAutoSelect.decode(row.definition)
+            require(model.members.none { it.uuid in owners })
+            row.copy(sourceId = row.sourceId?.let(sources::get), definition = model.encode())
+        }
     }
 
     /** Called inside RawUpdater's admitted Room transaction after the physical rows are final. */

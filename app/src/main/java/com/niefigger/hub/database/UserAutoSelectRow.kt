@@ -27,6 +27,12 @@ internal data class UserAutoSelectRow(
 
 @Dao
 internal interface UserAutoSelectDao {
+    @Query("SELECT * FROM user_auto_select ORDER BY id")
+    fun all(): List<UserAutoSelectRow>
+
+    @Query("UPDATE user_auto_select SET sourceId = :source WHERE uuid = :uuid AND sourceId IS NULL AND revision = :revision")
+    fun undoDetach(uuid: String, revision: Long, source: Long): Int
+
     @Insert fun insert(row: UserAutoSelectRow): Long
 
     @Query("SELECT * FROM user_auto_select WHERE uuid = :uuid")

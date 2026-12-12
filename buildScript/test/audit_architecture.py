@@ -2917,6 +2917,11 @@ def verify_dao_ownership(sources):
         path = entry.removeprefix(ref + ":")
         if path.endswith((".kt", ".java")):
             historical[path] = git("show", ref + ":" + path)
+    # Audit the current storage boundary, including the reviewed v8 owner and declaration.
+    owner = SOURCE + "database/UserAutoSelectStore.kt"
+    current = read_sources(raw=True)
+    sources = dict(sources)
+    sources[owner] = current[owner]
     old_raw = inventory(historical, raw)
     new_raw = inventory(sources, raw)
     if new_raw != old_raw:
@@ -2975,6 +2980,13 @@ def verify_dao_ownership(sources):
     expected_transactions[(SOURCE + "database/ProfileEditorPersistence.kt", "runInTransaction")] += 2  # save and move
     # 12.10f3b: one additional editor-bound deletion transaction.
     expected_transactions[(SOURCE + "database/ProfileRemoval.kt", "runInTransaction")] += 1
+    # 6I: one fenced write entry and one transactional snapshot reader. All existing
+    # group/profile lookups still go through their boot-aware accessors.
+    expected_transactions[(owner, "runInTransaction")] += 2
+    user_access = inventory(current, re.compile(r"\buserAutoSelectDao\s*\("))
+    if user_access != collections.Counter({(owner, "userAutoSelectDao"): 1,
+                                           (SOURCE + "database/HubDatabase.kt", "userAutoSelectDao"): 1}):
+        raise SystemExit("Unexpected user selection DAO consumer")
     if inventory(sources, tx) != expected_transactions:
         raise SystemExit("Explicit Room transaction ownership changed; review the fence and write order")
     print("DAO ownership verified: raw accessor and transaction inventory, mutation wrapper coverage; lexical, not a resolved call graph")

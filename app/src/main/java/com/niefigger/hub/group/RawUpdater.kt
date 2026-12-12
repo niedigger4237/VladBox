@@ -152,7 +152,7 @@ object RawUpdater : GroupUpdater() {
             )
 
             if (inserted.isNotEmpty() && plan.removed.isEmpty()) {
-                UserAutoSelectStore(HubDatabase.instance).afterInsert(current, inserted)
+                UserAutoSelectStore.afterInsert(current, inserted)
             }
 
             // Keep user edits to group name and settings made during download.
