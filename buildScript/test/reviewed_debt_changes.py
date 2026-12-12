@@ -52,6 +52,7 @@ COMMITS = (
     "c3fb54c53b35a856cca602780dd25497271b6d17",  # Bounded HTTP cancellation and transport ownership
     "e62956a936a6f2aa4d6d91ae4f297e10ad605b79",  # Subscription redirect privacy and fixed-label Auto Select diagnostics
     "65114c7d39e2df2b668d977f68b9c7cb387f4d87",  # Auto Select refresh retention and local/HTTP parsing parity
+    "086d537f6a90de28e03787a500a5a3326432ea1a",  # Read-only Auto Select details and profile card admission
 )
 
 
