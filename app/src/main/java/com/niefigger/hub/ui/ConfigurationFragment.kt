@@ -350,19 +350,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                         val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
                         if (fileName?.endsWith(".zip", ignoreCase = true) == true) {
                             ZipInputStream(requireNotNull(resolver.openInputStream(file))).use { zip ->
-                                while (true) {
-                                    val entry = zip.nextEntry ?: break
-                                    try {
-                                        if (!entry.isDirectory) {
-                                            val fileText = zip.bufferedReader().readText()
-                                            val parsed = RawUpdater.parseRaw(fileText, entry.name,
-                                                { xrayChains.addAll(it) }) { xrayProfiles = true }
-                                            require(!parsed.isNullOrEmpty()) { getString(R.string.profile_invalid_definition) }
-                                            proxies.addAll(parsed)
-                                        }
-                                    } finally {
-                                        zip.closeEntry()
-                                    }
+                                com.niefigger.hub.fmt.importing.ProfileZip.read(zip) { name, fileText ->
+                                    val parsed = RawUpdater.parseRaw(fileText, name,
+                                        { xrayChains.addAll(it) }) { xrayProfiles = true }
+                                    require(!parsed.isNullOrEmpty()) { getString(R.string.profile_invalid_definition) }
+                                    proxies.addAll(parsed)
                                 }
                             }
                         } else {

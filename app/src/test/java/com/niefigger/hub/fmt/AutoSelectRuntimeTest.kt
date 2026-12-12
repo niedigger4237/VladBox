@@ -58,8 +58,15 @@ class AutoSelectRuntimeTest {
             Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
         val directory = System.getenv("NF_AUTO_SELECT_FIXTURES")?.let { File(it).apply { mkdirs() } }
         for (strategy in listOf("leastLoad", "leastPing", "roundRobin", "random")) {
-            val bean = XrayAutoSelectDefinition.prepare(fixture(strategy, true)).single()
+
             for ((index, mode) in modes.withIndex()) {
+                val input = fixture(strategy, true)
+                if (index == 0 && strategy == "leastLoad") {
+                    val original = XrayAutoSelectDefinitionTest().fixture()
+                    input.put("routing", original.getJSONObject("routing"))
+                    input.put("burstObservatory", original.getJSONObject("burstObservatory"))
+                }
+                val bean = XrayAutoSelectDefinition.prepare(input).single()
                 val selector = index % 2 == 1
                 val export = index == 4
                 val groupTag = if (selector) "auto" else TAG_PROXY
@@ -116,7 +123,9 @@ class AutoSelectRuntimeTest {
                     assertEquals(if (i == 0) "proxy" else "proxy-${i + 1}", member["tag"].asString)
                     val proxy = nodes.single { it["tag"] == member["outbound"] }
                     assertEquals("vless", proxy["type"].asString)
-                    assertEquals(i % 2 == 1, proxy.has("transport"))
+                    assertEquals(i % 2 == 1 && i < 10, proxy.has("transport"))
+                    if (proxy.has("transport")) assertEquals(if (i == 9) "127.0.0.1:1" else "example.net",
+                        proxy.getAsJsonObject("transport")["authority"].asString)
                     val tls = proxy.getAsJsonObject("tls")
                     assertFalse(tls["insecure"].asBoolean)
                     assertTrue(tls.getAsJsonObject("reality")["enabled"].asBoolean)
@@ -126,11 +135,12 @@ class AutoSelectRuntimeTest {
                     "leastLoad" -> {
                         val load = auto.getAsJsonObject("least_load")
                         assertEquals("3s", load["max_rtt"].asString)
-                        assertEquals(2.5, load.getAsJsonArray("costs")[0].asJsonObject["value"].asDouble, 0.0)
+                        if (index != 0) assertEquals(2.5, load.getAsJsonArray("costs")[0].asJsonObject["value"].asDouble, 0.0)
                         val observer = auto.getAsJsonObject("observer")
                         assertEquals("8h", observer["interval"].asString)
-                        assertEquals("GET", observer["http_method"].asString)
-                        assertEquals(members[1]["outbound"], observer["connectivity_outbound"])
+                        if (index != 0) assertEquals("GET", observer["http_method"].asString)
+                        if (index == 0) assertFalse(observer.has("connectivity_outbound"))
+                        else assertEquals(members[1]["outbound"], observer["connectivity_outbound"])
                     }
                     "leastPing" -> {
                         val observer = auto.getAsJsonObject("observer")

@@ -13,9 +13,11 @@ class XrayAutoSelectDefinitionTest {
         for (i in 1..14) {
             val tag = if (i == 1) "proxy" else "proxy-$i"
             val stream = JSONObject("""{"network":"tcp","security":"reality","realitySettings":{"serverName":"example.net","fingerprint":"firefox","password":"AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA","shortId":"abcd"}}""")
-            if (i % 2 == 0) {
+            if (i == 10) stream.getJSONObject("realitySettings").put("fingerprint", "qq")
+            if (i % 2 == 0 && i <= 10) {
                 stream.put("network", "grpc")
-                stream.put("grpcSettings", JSONObject().put("serviceName", "fixture"))
+                stream.put("grpcSettings", JSONObject().put("serviceName", "fixture")
+                    .put("authority", if (i == 10) "" else "example.net").put("mode", false))
             }
             outbounds.put(JSONObject().put("tag", tag).put("protocol", "vless")
                 .put("settings", JSONObject().put("address", "node$i.example.org").put("port", 443)
