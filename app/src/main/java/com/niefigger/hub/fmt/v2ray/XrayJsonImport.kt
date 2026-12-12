@@ -66,6 +66,7 @@ private class XrayReader(private val strict: Boolean) {
 
     private fun checkKeys(value: JSONObject, allowed: Set<String>, context: String) {
         val unsupported = value.keys().asSequence().filter { it !in allowed && (strict || active(value.opt(it))) }.toList()
+        if (strict && unsupported.isNotEmpty()) throw XrayMemberField(unsupported.first())
         require(unsupported.isEmpty()) { "Unsupported Xray $context: " + unsupported.joinToString() }
     }
 
@@ -606,8 +607,22 @@ private class XrayReader(private val strict: Boolean) {
                 bean.transportHeaders = lines.joinToString("\n")
             }
             "grpc" -> {
-                checkKeys(t, setOf("serviceName", "multiMode", "idle_timeout", "health_check_timeout", "permit_without_stream"), "gRPC")
-                require(!transportBoolean(t, "multiMode")) { "Xray gRPC multiMode is unsupported" }
+                checkKeys(t, setOf("serviceName", "authority", "mode", "multiMode", "idle_timeout", "health_check_timeout", "permit_without_stream"), "gRPC")
+                for (field in listOf("mode", "multiMode")) {
+                    if (t.has(field) && t.opt(field) != false) throw XrayMemberField(field)
+                }
+                val authority = if (t.has("authority")) t.opt("authority") as? String
+                    ?: throw XrayMemberField("authority") else ""
+                // grpc-go uses the passthrough target when Reality has no authority.
+                val address = bean.serverAddress.removeSurrounding("[", "]")
+                bean.grpcAuthority = checkedGrpcAuthority(when {
+                    authority.isNotEmpty() -> authority
+                    !strict && !t.has("authority") -> ""
+                    security == "tls" && bean.sni.isNotEmpty() -> bean.sni
+                    ':' in address -> "[$address]:${bean.serverPort}"
+                    security == "reality" || address.all { it.isDigit() || it == '.' } -> "$address:${bean.serverPort}"
+                    else -> address
+                })
                 bean.path = accountString(t, "serviceName")
                 bean.grpcIdleTimeout = transportSeconds(t, "idle_timeout")
                 bean.grpcPingTimeout = transportSeconds(t, "health_check_timeout")

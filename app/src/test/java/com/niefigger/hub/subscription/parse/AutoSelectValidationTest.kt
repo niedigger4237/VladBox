@@ -22,7 +22,8 @@ class AutoSelectValidationTest {
         fun reject(edit: (JSONObject) -> Unit) {
             bean.definition = JSONObject(valid).apply(edit).toString()
             val e = assertThrows(IllegalArgumentException::class.java) { KryoConverters.serialize(bean) }
-            assertEquals("Invalid or unsupported Auto Select definition", e.message)
+            assertTrue(e.message == "Invalid or unsupported Auto Select definition" || e.message!!.startsWith("Auto Select validation stage=member "))
+            assertFalse(e.message!!.contains("secret"))
             assertNull(e.cause)
         }
         reject { it.put("version", 2) }

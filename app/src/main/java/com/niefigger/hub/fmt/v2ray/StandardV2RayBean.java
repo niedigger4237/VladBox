@@ -82,6 +82,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
     public Boolean tlsRecordFragment;
     public String transportHeaders; // "Name: value" per line
     public String httpMethod;
+    public String grpcAuthority = "";
     public Integer grpcIdleTimeout;
     public Integer grpcPingTimeout;
     public Boolean globalPadding; // VMess
@@ -228,7 +229,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(14);
+        output.writeInt(15);
         super.serialize(output);
         output.writeString(uuid);
         output.writeString(encryption);
@@ -340,12 +341,13 @@ public abstract class StandardV2RayBean extends AbstractBean {
         output.writeBoolean(grpcPermitWithoutStream);
         output.writeString(effectiveRealityHybridMode());
         output.writeString(realityMldsa65Verify == null ? "" : realityMldsa65Verify);
+        output.writeString(grpcAuthority);
     }
 
     @Override
     public void deserialize(ByteBufferInput input) {
         int version = input.readInt();
-        KryoConverters.checkShareVersion(input, version, 14);
+        KryoConverters.checkShareVersion(input, version, 15);
         super.deserialize(input);
         uuid = input.readString();
         encryption = input.readString();
@@ -506,6 +508,7 @@ public abstract class StandardV2RayBean extends AbstractBean {
         if (version >= 13) realityHybridMode = input.readString();
         else realityHybridMode = realityHybrid == null ? "auto" : (realityHybrid ? "enabled" : "disabled");
         realityMldsa65Verify = version >= 14 ? input.readString() : "";
+        grpcAuthority = version >= 15 ? input.readString() : "";
     }
 
     public String effectiveRealityHybridMode() {

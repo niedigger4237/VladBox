@@ -8,6 +8,7 @@ import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.util.encoding.Base64Codec
+import com.niefigger.hub.fmt.v2ray.XrayMemberField
 import org.json.JSONObject
 import java.net.URI
 
@@ -19,8 +20,13 @@ internal object AutoSelectValidator {
         val load: Map<String, Any>?, val observer: Map<String, Any>?,
     )
 
+    private class MemberError(index: Int, transport: String, field: String) :
+        IllegalArgumentException("Auto Select validation stage=member index=$index transport=$transport field=$field")
+
     fun <T> checked(block: () -> T): T = try {
         block()
+    } catch (e: MemberError) {
+        throw e
     } catch (e: MissingConnectivityProxy) {
         throw e
     } catch (_: Exception) {
@@ -78,11 +84,19 @@ internal object AutoSelectValidator {
         val group = d.text("tag")
         if (d.has("sourceFallbackTag")) d.text("sourceFallbackTag")
         val tags = linkedSetOf<String>()
-        val members = d.getJSONArray("members").items(1).map {
-            val source = it as JSONObject
+        val members = d.getJSONArray("members").items(1).mapIndexed { index, item ->
+            val source = item as JSONObject
             val tag = source.text("tag")
             require(tag != group && tags.add(tag))
-            Member(tag, member(source))
+            try {
+                Member(tag, member(source))
+            } catch (e: Exception) {
+                val stream = source.optJSONObject("streamSettings")
+                val transport = (stream?.opt("network") ?: stream?.opt("method") ?: "tcp").takeIf {
+                    it in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria")
+                } as? String ?: "unknown"
+                throw MemberError(index + 1, transport, (e as? XrayMemberField)?.safeName ?: "settings")
+            }
         }
         val options = d.getJSONObject("strategy")
         val strategy = options.text("type")

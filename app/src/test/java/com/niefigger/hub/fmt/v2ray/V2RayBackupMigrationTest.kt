@@ -74,6 +74,7 @@ class V2RayBackupMigrationTest {
         }
         if (version >= 13) b.writeString(if (hybrid) "auto" else "disabled")
         if (version >= 14) b.writeString("mldsa-fixture")
+        if (version >= 15) b.writeString("edge.invalid")
         extras(b)
     }
 
@@ -117,14 +118,15 @@ class V2RayBackupMigrationTest {
     }
 
     @Test fun historicalV2RayVersionsOneThroughFourteen() {
-        for (version in 1..14) for (hybrid in listOf(false, true)) {
+        for (version in 1..15) for (hybrid in listOf(false, true)) {
             val bytes = historical(version, hybrid)
             val backup = KryoConverters.deserializeBackup(VMessBean(), bytes)
             val room = KryoConverters.vmessDeserialize(bytes)
             assertHistorical(version, hybrid, backup)
             assertHistorical(version, hybrid, room)
             assertArrayEquals(KryoConverters.serialize(backup), KryoConverters.serialize(room))
-            if (version == 14) assertArrayEquals(bytes, KryoConverters.serialize(backup))
+            assertEquals(if (version >= 15) "edge.invalid" else "", backup.grpcAuthority)
+            if (version == 15) assertArrayEquals(bytes, KryoConverters.serialize(backup))
         }
     }
 

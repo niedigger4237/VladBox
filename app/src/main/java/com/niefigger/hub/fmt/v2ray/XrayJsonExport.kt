@@ -206,6 +206,7 @@ internal object XrayJsonExport {
         }
         if (bean.type == "grpc") {
             stream.put("grpcSettings", JSONObject().put("serviceName", bean.path).apply {
+                if (bean.grpcAuthority.isNotEmpty()) put("authority", checkedGrpcAuthority(bean.grpcAuthority))
                 if (bean.grpcIdleTimeout > 0) put("idle_timeout", bean.grpcIdleTimeout)
                 if (bean.grpcPingTimeout > 0) put("health_check_timeout", bean.grpcPingTimeout)
                 if (bean.grpcPermitWithoutStream) put("permit_without_stream", true)

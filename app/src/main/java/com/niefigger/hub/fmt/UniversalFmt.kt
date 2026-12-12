@@ -89,7 +89,7 @@ internal object SnProfileSchema {
         "socks" to Entry(3, ::SOCKSBean),
         "http" to Entry(1, ::HttpBean),
         "ss" to Entry(4, ::ShadowsocksBean),
-        "vmess" to Entry(14, ::VMessBean),
+        "vmess" to Entry(15, ::VMessBean),
         "trojan" to Entry(2, ::TrojanBean),
         "trojan-go" to Entry(1, ::TrojanGoBean),
         "mieru" to Entry(0, ::MieruBean),

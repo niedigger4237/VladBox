@@ -146,6 +146,7 @@ fun parseV2Ray(link: String): StandardV2RayBean {
             }
 
             "grpc" -> {
+                bean.grpcAuthority = checkedGrpcAuthority(url.queryParameter("authority").orEmpty())
                 url.queryParameter("serviceName")?.let {
                     bean.path = it
                 }
@@ -296,6 +297,7 @@ fun StandardV2RayBean.parseDuckSoft(url: HttpUrl) {
         }
 
         "grpc" -> {
+            grpcAuthority = checkedGrpcAuthority(url.queryParameter("authority").orEmpty())
             url.queryParameter("serviceName")?.let {
                 path = it
             }
@@ -630,6 +632,7 @@ fun StandardV2RayBean.toUriVMessVLESSTrojan(isTrojan: Boolean): String {
             }
         }
         "grpc" -> {
+            if (grpcAuthority.isNotEmpty()) builder.setQueryParameter("authority", checkedGrpcAuthority(grpcAuthority))
             if (path.isNotBlank()) {
                 builder.setQueryParameter("serviceName", path)
             }
@@ -756,6 +759,7 @@ fun buildSingBoxOutboundStreamSettings(bean: StandardV2RayBean): V2RayTransportO
             return V2RayTransportOptions_GRPCOptions().apply {
                 type = "grpc"
                 service_name = bean.path
+                if (bean.grpcAuthority.isNotEmpty()) _hack_config_map["authority"] = checkedGrpcAuthority(bean.grpcAuthority)
                 if (bean.grpcIdleTimeout > 0) _hack_config_map["idle_timeout"] = "${bean.grpcIdleTimeout}s"
                 if (bean.grpcPingTimeout > 0) _hack_config_map["ping_timeout"] = "${bean.grpcPingTimeout}s"
                 if (bean.grpcPermitWithoutStream) _hack_config_map["permit_without_stream"] = true
