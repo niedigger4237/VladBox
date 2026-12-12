@@ -19,7 +19,7 @@ internal object AutoSelectTopologyPolicy {
         ids.forEach(::enqueue)
         while (pending.isNotEmpty()) {
             val entity = lookup(pending.removeFirst()) ?: continue
-            if (entity.type == ProxyEntity.TYPE_AUTO_SELECT) return true
+            if (entity.isAutoGroup()) return true
             entity.chainBean?.proxies?.forEach(::enqueue)
         }
         return false
@@ -31,7 +31,7 @@ internal object AutoSelectTopologyPolicy {
 
     fun requireGroup(group: ProxyGroup, members: List<AbstractBean>, lookup: (Long) -> ProxyEntity?) {
         val hops = listOf(group.frontProxy, group.landingProxy).filter { it > 0 }
-        if (hops.isNotEmpty() && (members.any { it is AutoSelectBean } ||
+        if (hops.isNotEmpty() && (members.any { it is AutoSelectBean || it is com.niefigger.hub.fmt.internal.UserAutoSelectRef } ||
                 containsAutoSelect(hops, lookup))) throw AutoSelectTopologyConflict()
     }
 }

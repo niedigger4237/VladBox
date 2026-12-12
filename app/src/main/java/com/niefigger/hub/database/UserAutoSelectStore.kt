@@ -30,13 +30,32 @@ internal object UserAutoSelectStore {
     /** One-time lazy backfill of legacy empty UUIDs. No credential or routing field is written. */
     fun candidates(sourceId: Long) = write { snapshot(sourceId, identify = null) }
 
-    fun create(sourceId: Long, definition: UserAutoSelect): UUID = write {
+    fun create(sourceId: Long, definition: UserAutoSelect, destinationId: Long): UUID = write {
         val key = UUID.randomUUID()
         require(definition.members.none { it.choice == UserChoice.AUTOMATIC })
         requireCurrent(snapshot(sourceId), definition, key)
         check(dao.insert(UserAutoSelectRow(uuid = key.toString(), sourceId = sourceId,
             revision = 1, definition = definition.encode())) > 0)
+        attachWithinTransaction(key, destinationId)
         key
+    }
+
+    /** Explicit promotion only. Dormant v8 rows are never auto-published on upgrade. */
+    fun attach(key: UUID, destinationId: Long): Long = write { attachWithinTransaction(key, destinationId) }
+
+    private fun attachWithinTransaction(key: UUID, destinationId: Long): Long {
+        val row = requireNotNull(dao.find(key.toString()))
+        require(row.logicalId == null && row.tx >= 0 && row.rx >= 0)
+        val destination = requireNotNull(HubDatabase.groupDao.getById(destinationId))
+        require(destination.type == com.niefigger.hub.GroupType.BASIC &&
+            destination.frontProxy <= 0 && destination.landingProxy <= 0)
+        requireCurrent(snapshot(requireNotNull(row.sourceId)), UserAutoSelect.decode(row.definition), key)
+        val entity = ProxyEntity(groupId = destinationId, type = ProxyEntity.TYPE_USER_AUTO_SELECT,
+            uuid = key.toString(), tx = row.tx, rx = row.rx,
+            userOrder = HubDatabase.proxyDao.nextOrder(destinationId) ?: 1L)
+        val id = HubDatabase.proxyDao.addProxy(entity)
+        check(id > 0 && dao.attach(row.uuid, id) == 1)
+        return id
     }
 
     private fun requireCurrent(snapshot: UserSelectionSnapshot, definition: UserAutoSelect, key: UUID) {
@@ -52,7 +71,34 @@ internal object UserAutoSelectStore {
     data class View(val row: UserAutoSelectRow, val model: UserAutoSelect, val resolution: UserResolution?)
 
     /** Null resolution denotes an orphan or a source that now uses a selector or proxy hops. */
-    fun read(key: UUID): View = db.runInTransaction(Callable {
+    private fun <T> readSnapshot(block: () -> T): T = db.runInTransaction(Callable { block() })
+
+    fun runtime(profile: ProxyEntity): UserRuntimePlan = readSnapshot { resolveCurrent(profile) }
+
+    private fun resolveCurrent(profile: ProxyEntity): UserRuntimePlan {
+        val current = requireNotNull(HubDatabase.proxyDao.getById(profile.id))
+        require(current.uuid == profile.uuid && current.groupId == profile.groupId &&
+            current.type == profile.type)
+        val owner = requireNotNull(dao.find(current.uuid))
+        val source = requireNotNull(owner.sourceId)
+        return UserRuntimePlan.resolve(current, owner,
+            requireNotNull(HubDatabase.groupDao.getById(current.groupId)),
+            requireNotNull(HubDatabase.groupDao.getById(source)),
+            HubDatabase.proxyDao.getByGroup(source))
+    }
+
+    fun matches(digests: Map<Long, String>): Boolean {
+        if (digests.isEmpty()) return true
+        return try {
+            readSnapshot {
+                digests.all { (id, expected) ->
+                    resolveCurrent(requireNotNull(HubDatabase.proxyDao.getById(id))).digest == expected
+                }
+            }
+        } catch (_: Exception) { false }
+    }
+
+    fun read(key: UUID): View = readSnapshot {
         val row = requireNotNull(dao.find(key.toString()))
         val model = UserAutoSelect.decode(row.definition)
         require(row.revision > 0 && model.members.none { it.uuid == key })
@@ -60,7 +106,7 @@ internal object UserAutoSelectStore {
             try { snapshot(source).resolve(model) } catch (_: IllegalArgumentException) { null }
         }
         View(row, model, resolution)
-    })
+    }
 
     fun edit(key: UUID, revision: Long, definition: UserAutoSelect) = write {
         val row = requireNotNull(dao.find(key.toString()))
@@ -86,7 +132,9 @@ internal object UserAutoSelectStore {
 
     private fun replace(row: UserAutoSelectRow, model: UserAutoSelect) {
         check(row.revision in 1 until Long.MAX_VALUE)
-        check(dao.replace(row.uuid, requireNotNull(row.sourceId), row.revision, model.encode()) == 1)
+        RootBootInputs.change {
+            check(dao.replace(row.uuid, requireNotNull(row.sourceId), row.revision, model.encode()) == 1)
+        }
     }
 
     /** Local typed checkpoint. Never decode rows from public backup JSON or match a source by name. */
@@ -98,6 +146,10 @@ internal object UserAutoSelectStore {
     fun undoDetach(rows: List<UserAutoSelectRow>) {
         check(db.inTransaction())
         for (row in rows) {
+            if (row.logicalId != null) {
+                check(dao.insert(row) == row.id)
+                continue
+            }
             val source = row.sourceId ?: continue
             check(dao.undoDetach(row.uuid, row.revision, source) == 1)
         }
@@ -129,6 +181,7 @@ internal object UserAutoSelectStore {
             require(row.sourceId == null || row.sourceId > 0)
             val model = UserAutoSelect.decode(row.definition)
             require(model.members.none { it.uuid in owners })
+            require(row.logicalId == null) { "Attached selections require their logical profile" }
             row.copy(sourceId = row.sourceId?.let(sources::get), definition = model.encode())
         }
     }

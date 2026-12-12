@@ -20,6 +20,7 @@ internal object AutoSelectAdmission {
     }
 
     fun checkProfile(bean: AbstractBean) {
+        require(bean !is UserAutoSelectRef) { "Local selection cannot be imported" }
         if (bean is AutoSelectBean) {
             AutoSelectValidator.validate(bean)
             return

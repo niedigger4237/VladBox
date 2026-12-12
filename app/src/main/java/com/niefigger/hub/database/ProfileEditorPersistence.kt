@@ -52,7 +52,7 @@ internal object ProfileEditorPersistence {
         write: (ProxyEntity) -> Int,
     ): Edit {
         val latest = read(profileId) ?: throw ProfileEditConflict()
-        if (latest.type == ProxyEntity.TYPE_AUTO_SELECT || latest.id != profileId || latest.groupId != sourceGroupId ||
+        if (latest.isAutoGroup() || latest.id != profileId || latest.groupId != sourceGroupId ||
             sourceGroupId == targetGroupId) throw ProfileEditConflict()
         if (readGroup(sourceGroupId)?.type != GroupType.BASIC ||
             readGroup(targetGroupId)?.type != GroupType.BASIC) throw ProfileEditConflict()
@@ -67,7 +67,7 @@ internal object ProfileEditorPersistence {
         read: (Long) -> ProxyEntity?, write: (ProxyEntity) -> Int,
     ): Edit {
         val latest = read(baseline.id) ?: throw ProfileEditConflict()
-        if (!baseline.matches(latest) || latest.type == ProxyEntity.TYPE_AUTO_SELECT) throw ProfileEditConflict()
+        if (!baseline.matches(latest) || latest.isAutoGroup()) throw ProfileEditConflict()
         com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(editedBean)
         AutoSelectTopologyPolicy.requireChain(editedBean, read)
         val updated = latest.copy().putBean(editedBean)

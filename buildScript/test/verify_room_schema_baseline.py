@@ -72,6 +72,42 @@ def verify_model_migration(previous, current):
     db.close()
 
 
+def verify_linked_owner(schema):
+    import sqlite3
+    db = sqlite3.connect(":memory:")
+    db.execute("PRAGMA foreign_keys=ON")
+    for entity in schema["entities"]:
+        for entry in [entity, *entity.get("indices", [])]:
+            db.execute(entry["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+    proxy = next(e for e in schema["entities"] if e["tableName"] == "proxy_entities")
+    for profile in [1, 42]:
+        values = [profile if f["columnName"] == "id" else dict(TEXT="owner", INTEGER=0).get(f["affinity"])
+                  for f in proxy["fields"]]
+        db.execute("INSERT INTO proxy_entities VALUES (" + ",".join("?" * len(values)) + ")", values)
+    with db:
+        db.execute("INSERT INTO user_auto_select VALUES (1,'owner',NULL,1,X'01',11,22,NULL)")
+        db.execute("UPDATE proxy_entities SET tx=11,rx=22 WHERE id=42")
+        db.execute("UPDATE user_auto_select SET logicalId=42,tx=0,rx=0 WHERE id=1")
+        db.execute("DELETE FROM proxy_entities WHERE id=1")
+    if db.execute("SELECT logicalId,tx,rx FROM user_auto_select").fetchall() != [(42, 0, 0)]:
+        raise SystemExit("Owner ID confused with proxy ID")
+    try:
+        with db:
+            db.execute("INSERT INTO user_auto_select VALUES (2,'second',NULL,1,X'02',0,0,42)")
+    except sqlite3.IntegrityError:
+        pass
+    else:
+        raise SystemExit("Shared logical profile ID accepted")
+    with db:
+        db.execute("UPDATE proxy_entities SET tx=tx+2,rx=rx+3 WHERE id=42")
+        if db.execute("SELECT tx,rx FROM proxy_entities WHERE id=42").fetchone() != (13, 25):
+            raise SystemExit("Logical counters changed")
+        db.execute("DELETE FROM proxy_entities WHERE id=42")
+        if db.execute("SELECT COUNT(*) FROM user_auto_select").fetchone() != (0,):
+            raise SystemExit("Orphaned logical definition")
+    db.close()
+
+
 def main():
     expected = schemas(BASELINE, rename=True)
     actual = schemas("HEAD")
@@ -100,12 +136,19 @@ def main():
         raise SystemExit("Missing or modified reviewed v8 schema")
     latest = json.loads(subprocess.check_output(["git", "show", "HEAD:" + ROOT + model]))
     verify_model_migration(new["database"], latest["database"])
+    linked = extension.replace("/7.json", "/9.json")
+    if actual.pop(linked, None) != ("100644", "blob", "ae51a37a0a3e519ecbb18670ca3800f0f2df1027"):
+        raise SystemExit("Missing or modified reviewed v9 schema")
+    v9 = json.loads(subprocess.check_output(["git", "show", "HEAD:" + ROOT + linked]))["database"]
+    if v9["version"] != 9 or v9["entities"][:-1] != latest["database"]["entities"][:-1]:
+        raise SystemExit("Unexpected changes to profile, group or routing storage")
+    verify_linked_owner(v9)
     if expected != actual:
         for path in sorted(expected.keys() | actual.keys()):
             if expected.get(path) != actual.get(path):
                 print(f"{path}: expected {expected.get(path)}, got {actual.get(path)}", file=sys.stderr)
         raise SystemExit("Room schema baseline mismatch")
-    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and additive schemas v7/v8")
+    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and reviewed schemas v7/v8/v9")
 
 
 if __name__ == "__main__":

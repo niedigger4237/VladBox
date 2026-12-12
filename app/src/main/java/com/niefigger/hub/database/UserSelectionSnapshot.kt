@@ -29,7 +29,7 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         byUuid = rows.mapNotNull { row ->
             val uuid = identity(row.uuid) ?: return@mapNotNull null
             val digest = try { fingerprint(row) } catch (_: Exception) { null }
-            uuid to Candidate(row.id, digest, digest != null && publicIPv4(row.requireBean().serverAddress))
+            uuid to Candidate(row.id, digest, digest != null && automaticAddress(row.requireBean().serverAddress))
         }.groupBy({ it.first }, { it.second })
     }
 
@@ -119,8 +119,21 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
             return digest.digest(KryoConverters.serialize(copy)).joinToString("") { "%02x".format(it) }
         }
 
-        // No DNS queries or address-family guesses. Hostnames and IPv6 need explicit selection
-        // until the runtime can enforce destination scope at dial time.
+        // Only numeric literals. Restrict IPv6 to allocated global unicast space,
+        // excluding transition, protocol-assignment and documentation prefixes.
+        internal fun automaticAddress(host: String): Boolean {
+            if (':' !in host) return publicIPv4(host)
+            if (host.length > 39 || host.any { it !in "0123456789abcdefABCDEF:" }) return false
+            val address = try { java.net.InetAddress.getByName(host) }
+                catch (_: java.net.UnknownHostException) { return false }
+            if (address !is java.net.Inet6Address) return false
+            val bytes = address.address
+            val prefix = java.nio.ByteBuffer.wrap(bytes).int
+            if (prefix ushr 29 != 1 || prefix ushr 16 == 0x2002 || prefix == 0x20010db8 ||
+                (prefix ushr 9) == (0x20010000 ushr 9) || (prefix ushr 12) == (0x3fff0000 ushr 12)) return false
+            return true
+        }
+
         internal fun publicIPv4(host: String): Boolean {
             val parts = host.split('.')
             if (parts.size != 4) return false

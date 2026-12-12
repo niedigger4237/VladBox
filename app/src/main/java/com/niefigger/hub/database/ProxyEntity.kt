@@ -89,6 +89,7 @@ data class ProxyEntity(
         const val TYPE_MIERU = 21
         const val TYPE_ANYTLS = 22
         const val TYPE_AUTO_SELECT = 23
+        const val TYPE_USER_AUTO_SELECT = 24
         const val AUTO_SELECT_NOT_READY = "Unsupported raw Auto Select configuration"
 
         const val TYPE_CONFIG = 998
@@ -161,6 +162,7 @@ data class ProxyEntity(
 
 
     fun putByteArray(byteArray: ByteArray) {
+        require(type != TYPE_USER_AUTO_SELECT) { "Local selection cannot be imported" }
         when (type) {
             TYPE_SOCKS -> socksBean = KryoConverters.socksDeserialize(byteArray)
             TYPE_HTTP -> httpBean = KryoConverters.httpDeserialize(byteArray)
@@ -224,11 +226,13 @@ data class ProxyEntity(
         TYPE_CHAIN -> ProtocolDetails(chainName)
         TYPE_NEKO -> ProtocolDetails("Legacy Neko (unsupported)")
         TYPE_CONFIG -> ProtocolDetails(configBean!!.displayType())
-        TYPE_AUTO_SELECT -> ProtocolDetails("Auto Select")
+        TYPE_USER_AUTO_SELECT, TYPE_AUTO_SELECT -> ProtocolDetails("Auto Select")
         else -> ProtocolDetails("Undefined type $type")
     }
 
     fun displayType(): String = protocolDetails().label()
+
+    fun isAutoGroup() = type == TYPE_AUTO_SELECT || type == TYPE_USER_AUTO_SELECT
 
     fun displayName() = requireBean().displayName()
     fun displayAddress() = requireBean().displayAddress()
@@ -253,13 +257,14 @@ data class ProxyEntity(
             TYPE_NEKO -> nekoBean
             TYPE_CONFIG -> configBean
             TYPE_AUTO_SELECT -> autoSelectBean
+            TYPE_USER_AUTO_SELECT -> com.niefigger.hub.fmt.internal.UserAutoSelectRef(uuid)
             else -> error("Undefined type $type")
         } ?: error("Null ${displayType()} profile")
     }
 
     fun haveLink(): Boolean {
         return when (type) {
-            TYPE_CHAIN, TYPE_NEKO, TYPE_AUTO_SELECT -> false
+            TYPE_CHAIN, TYPE_NEKO, TYPE_AUTO_SELECT, TYPE_USER_AUTO_SELECT -> false
             else -> true
         }
     }

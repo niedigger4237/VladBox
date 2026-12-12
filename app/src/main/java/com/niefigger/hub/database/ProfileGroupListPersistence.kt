@@ -20,6 +20,7 @@ internal object ProfileGroupListPersistence {
     }
 
     fun restoreProfiles(actions: List<Pair<Int, ProxyEntity>>) {
+        require(actions.none { it.second.type == ProxyEntity.TYPE_USER_AUTO_SELECT })
         if (actions.isEmpty()) return
         com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
             HubDatabase.instance.runInTransaction {
@@ -29,7 +30,7 @@ internal object ProfileGroupListPersistence {
                 val groups = HubDatabase.groupDao.allGroups()
                 val groupIds = groups.mapTo(hashSetOf()) { it.id }
                 require(rows.all { it.groupId in groupIds })
-                if (rows.any { it.type == ProxyEntity.TYPE_AUTO_SELECT || it.chainBean != null }) {
+                if (rows.any { it.isAutoGroup() || it.chainBean != null }) {
                     BackupProfileGraph.validate(HubDatabase.proxyDao.getAll() + rows, groups)
                 }
                 restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }

@@ -11,9 +11,11 @@ import androidx.room.Query
 /** Independent ID space. Never expose these IDs to service intents or ProxyEntity.Dao. */
 @Entity(
     tableName = "user_auto_select",
-    indices = [Index("uuid", unique = true), Index("sourceId")],
+    indices = [Index("uuid", unique = true), Index("sourceId"), Index("logicalId", unique = true)],
     foreignKeys = [ForeignKey(entity = ProxyGroup::class, parentColumns = ["id"],
-        childColumns = ["sourceId"], onDelete = ForeignKey.SET_NULL)]
+        childColumns = ["sourceId"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = ProxyEntity::class, parentColumns = ["id"],
+            childColumns = ["logicalId"], onDelete = ForeignKey.CASCADE)]
 )
 internal data class UserAutoSelectRow(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -23,6 +25,7 @@ internal data class UserAutoSelectRow(
     val definition: ByteArray,
     val tx: Long = 0,
     val rx: Long = 0,
+    val logicalId: Long? = null,
 )
 
 @Dao
@@ -34,6 +37,9 @@ internal interface UserAutoSelectDao {
     fun undoDetach(uuid: String, revision: Long, source: Long): Int
 
     @Insert fun insert(row: UserAutoSelectRow): Long
+
+    @Query("UPDATE user_auto_select SET logicalId = :id, tx = 0, rx = 0 WHERE uuid = :uuid AND logicalId IS NULL")
+    fun attach(uuid: String, id: Long): Int
 
     @Query("SELECT * FROM user_auto_select WHERE uuid = :uuid")
     fun find(uuid: String): UserAutoSelectRow?
