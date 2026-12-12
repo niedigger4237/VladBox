@@ -281,6 +281,8 @@ private fun dashboardDirect(path: String, method: String, body: JSONObject?, han
             ?.bufferedReader()?.use { reader ->
                 if (path == "nf/chain-stats")
                     ClashRequestPolicy.readBounded(reader, ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS, handle::checkActive)
+                else if (method == "GET" && path.startsWith("proxies/") && !ClashRequestPolicy.isProbe(path, method))
+                    ClashRequestPolicy.readBounded(reader, AutoSelectStatus.MAX_RESPONSE_CHARS, handle::checkActive)
                 else reader.readText()
             }.orEmpty()
         if (code !in 200..299) {
@@ -319,6 +321,8 @@ private fun dashboardRoot(path: String, method: String, body: JSONObject?, handl
             if (path == "nf/chain-stats")
                 ClashRequestPolicy.readBounded(reader,
                     ChainStatisticsSnapshotPolicy.MAX_RESPONSE_CHARS + 65_536, handle::checkActive)
+            else if (method == "GET" && path.startsWith("proxies/") && !ClashRequestPolicy.isProbe(path, method))
+                ClashRequestPolicy.readBounded(reader, AutoSelectStatus.MAX_RESPONSE_CHARS + 65_536, handle::checkActive)
             else reader.readText()
         }
         val exitCode = process.waitFor()
