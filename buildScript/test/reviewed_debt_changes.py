@@ -105,6 +105,7 @@ COMMITS = (
     "4f3106bd4f1433b948fec8f8ef8aec1e47c62fdc",  # Protect hidden storage, preserve search ordering and support explicit general creation and TV preferences
     "2c7eb8ed6cf32d86e95ac643652beebf4aed35ff",  # Replay exact profile projection deltas in the Parcelable caller audit
     "4871887b4c56ff8e308e6cda52de17e6e27c9322",  # Publish cleanup results in the existing lifecycle-aware refresh summary
+    "a99206c434b11196e8812cb89618dc552c8a1b5c",  # Preserve local overrides on cleanup and retry, enforce global disable and extend TV settings
 )
 
 
