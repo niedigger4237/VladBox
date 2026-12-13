@@ -14,7 +14,7 @@ import java.net.URI
 
 /** The sole admission boundary for untrusted saved definitions. Never attach parser causes to diagnostics. */
 internal object AutoSelectValidator {
-    data class Member(val tag: String, val proxy: AbstractBean)
+    data class Member(val tag: String, val proxy: AbstractBean, val publicServerOnly: Boolean = false)
     data class Plan(
         val members: List<Member>, val strategy: String,
         val load: Map<String, Any>?, val observer: Map<String, Any>?,

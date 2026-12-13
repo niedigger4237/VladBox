@@ -31,7 +31,7 @@
     <string name="ase_replace">Replace with</string>
     <string name="ase_undo">Undo change</string>
     <string name="ase_automatic">Automatically include new servers</string>
-    <string name="ase_hint">Only new compatible public IP addresses are added automatically. Select domain names manually. Unresolved changes pause automatic additions.</string>
+    <string name="ase_hint">New compatible servers can use domains or public IPs. Automatic connections require a public server IP. Unresolved changes pause automatic additions.</string>
     <string name="ase_strategy">Strategy</string>
     <string name="ase_load">Least Load</string>
     <string name="ase_ping">Least Ping</string>

@@ -37,7 +37,8 @@ internal class UserRuntimePlan(
             val members = model.members.filter { state.states[it.uuid] == UserMemberState.PRESENT }.map {
                 val physical = eligible.getValue(it.uuid)
                 require(physical.id != profile.id && ids.add(physical.id))
-                AutoSelectValidator.Member(it.uuid.toString(), physical.requireBean().clone())
+                AutoSelectValidator.Member(it.uuid.toString(), physical.requireBean().clone(),
+                    publicServerOnly = it.choice == UserChoice.AUTOMATIC)
             }
             require(members.isNotEmpty())
             val policy = model.policy

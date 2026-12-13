@@ -43,6 +43,7 @@ internal object AutoSelectRuntime {
             tags[member.tag] = tag
             buildManagedProtocolOptions(member.proxy, forExport, strictTls = true).apply {
                 _hack_config_map["tag"] = tag
+                if (member.publicServerOnly) _hack_config_map["nf_public_server_only"] = true
                 _hack_config_map["domain_resolver"] = ServerResolverPolicy.options(forTest, domainStrategy, null)
             }
         }

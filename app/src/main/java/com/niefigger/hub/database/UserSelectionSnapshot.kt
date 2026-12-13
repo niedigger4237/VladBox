@@ -29,7 +29,7 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         byUuid = rows.mapNotNull { row ->
             val uuid = identity(row.uuid) ?: return@mapNotNull null
             val digest = try { fingerprint(row) } catch (_: Exception) { null }
-            uuid to Candidate(row.id, digest, digest != null && automaticAddress(row.requireBean().serverAddress))
+            uuid to Candidate(row.id, digest, digest != null && automaticServer(row.requireBean()))
         }.groupBy({ it.first }, { it.second })
     }
 
@@ -122,6 +122,26 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
             val digest = MessageDigest.getInstance("SHA-256")
             digest.update(row.type.toByte())
             return digest.digest(KryoConverters.serialize(copy)).joinToString("") { "%02x".format(it) }
+        }
+
+        private fun automaticServer(bean: com.niefigger.hub.fmt.AbstractBean): Boolean {
+            // Realm introduces separate STUN and rendezvous destinations.
+            if (bean is com.niefigger.hub.fmt.hysteria.HysteriaBean && !bean.hy2Realm.isNullOrBlank()) return false
+            return automaticAddress(bean.serverAddress) || automaticDomain(bean.serverAddress)
+        }
+
+        private val label = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+        private val special = setOf("localhost", "local", "localdomain", "lan", "home", "internal",
+            "corp", "private", "intranet", "arpa", "invalid", "test", "example", "onion", "alt",
+            "example.org", "example.com", "example.net")
+
+        // Syntax only. The native dialer must separately enforce the resolved address scope.
+        internal fun automaticDomain(host: String): Boolean {
+            if (host.length !in 3..253 || '.' !in host) return false
+            val parts = host.split('.')
+            if (!parts.all(label::matches) || !parts.last().first().isLetter()) return false
+            val name = host.lowercase()
+            return special.none { name == it || name.endsWith(".$it") }
         }
 
         // Only numeric literals. Restrict IPv6 to allocated global unicast space,
