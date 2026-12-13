@@ -1,4 +1,7 @@
 <resources>
+    <item type="id" name="action_general_selection" />
+    <string name="as_sub_general">Create general Auto Select</string>
+    <string name="as_sub_move_first">Move linked Auto Select profiles to another storage group before deleting this group.</string>
     <string name="as_sub_mode">Auto Select in subscriptions</string>
     <string name="as_sub_options">Auto Select options for this subscription</string>
     <string name="as_sub_remove">Remove loopback profiles from subscriptions</string>

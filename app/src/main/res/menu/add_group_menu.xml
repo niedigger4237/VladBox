@@ -11,4 +11,5 @@
         android:icon="@drawable/ic_av_playlist_add"
         android:title="@string/group_create"
         app:showAsAction="ifRoom" />
+    <item android:id="@+id/action_selection_defaults" android:title="@string/as_sub_mode" app:showAsAction="never" />
 </menu>

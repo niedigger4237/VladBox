@@ -111,6 +111,10 @@ object GroupManager {
 
     suspend fun updateGroup(group: ProxyGroup) {
         if (saveGroup(group) {
+            val latest = HubDatabase.groupDao.getById(group.id)
+            if (group.subscription != null && latest?.subscription != null &&
+                group.subscription?.generalSelection != latest.subscription?.generalSelection)
+                throw AutoSelectTopologyConflict()
             GroupPersistence.update(group,
                 read = { HubDatabase.groupDao.getById(it) },
                 write = { HubDatabase.groupDao.updateGroup(it) },

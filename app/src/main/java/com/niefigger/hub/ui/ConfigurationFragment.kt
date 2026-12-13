@@ -1300,7 +1300,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             var configurationIdList: MutableList<Long> = mutableListOf()
-            val configurationList = HashMap<Long, ProxyEntity>()
+            val configurationList = LinkedHashMap<Long, ProxyEntity>()
 
             private fun getItem(profileId: Long): ProxyEntity {
                 var profile = configurationList[profileId]
@@ -1449,12 +1449,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     runOnDefaultDispatcher { reloadProfiles() }
                     return
                 }
-                if (profile.groupId != proxyGroup.id && (select || profile.id !in configurationList)) return
+                if (profile.groupId != proxyGroup.id && (select || !profile.isAutoGroup())) return
                 configurationListView.post {
                     val index = configurationIdList.indexOf(profile.id)
                     val oldProfile = configurationList[profile.id]
-                    configurationList[profile.id] = profile
                     if (index < 0) return@post
+                    configurationList[profile.id] = profile
                     if (::undoManager.isInitialized) {
                         undoManager.flush()
                     }
@@ -1492,13 +1492,14 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onRemoved(groupId: Long, profileId: Long) {
-                if (groupId != proxyGroup.id && profileId !in configurationList) return
+                if (select && groupId != proxyGroup.id) return
                 configurationListView.post {
                     val index = configurationIdList.indexOf(profileId)
                     configurationList.remove(profileId)
                     if (index >= 0) {
                         configurationIdList.removeAt(index)
                         notifyItemRemoved(index)
+                        if (index < configurationIdList.size) notifyItemChanged(index)
                     }
                 }
             }

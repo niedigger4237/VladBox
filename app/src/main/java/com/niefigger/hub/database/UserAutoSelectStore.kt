@@ -76,6 +76,19 @@ internal object UserAutoSelectStore {
         catch (_: Exception) { throw SelectionRetry() }
     }
 
+    fun createGeneralNow(sourceId: Long): ImportedSelection = write {
+        val source = requireNotNull(HubDatabase.groupDao.getById(sourceId))
+        val settings = requireNotNull(source.subscription)
+        if (settings.generalSelection.isNotEmpty()) return@write ImportedSelection(ImportOutcome.EXISTS)
+        val model = snapshot(sourceId, identify = null).automaticMembers(SelectionImport().policy())
+        if (model.size < 2) return@write ImportedSelection(ImportOutcome.EMPTY)
+        if (model.size > UserAutoSelect.MAX_MEMBERS) return@write ImportedSelection(ImportOutcome.LIMIT)
+        val result = createGeneral(source)
+        resolveCurrent(requireNotNull(result.profile))
+        HubDatabase.groupDao.updateGroup(source)
+        result
+    }
+
     private fun createGeneral(source: ProxyGroup): ImportedSelection {
         val groups = HubDatabase.groupDao
         val sub = requireNotNull(source.subscription)

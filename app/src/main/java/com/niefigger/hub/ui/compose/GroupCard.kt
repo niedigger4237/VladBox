@@ -50,6 +50,8 @@ fun installGroupCard(host: ComposeView, state: StateFlow<GroupCardState?>,
                                 DropdownMenu(menu != 0, { menu = 0 }) {
                                     when (menu) {
                                         1 -> {
+                                            if (group.subscription) DropdownMenuItem(text = { Text(stringResource(R.string.as_sub_general)) },
+                                                onClick = { menu = 0; onAction(R.id.action_general_selection) })
                                             if (group.subscription) DropdownMenuItem(text = { Text(stringResource(R.string.ase_new)) },
                                                 onClick = { menu = 0; onAction(R.id.action_new_auto_select) })
                                             if (group.subscription) DropdownMenuItem(text = { Text(stringResource(R.string.share_subscription)) }, onClick = { menu = 2 })

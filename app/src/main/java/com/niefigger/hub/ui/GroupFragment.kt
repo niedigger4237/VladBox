@@ -133,6 +133,20 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
     fun onGroupAction(actionId: Int): Boolean {
         when (actionId) {
+            R.id.action_selection_defaults -> {
+                val options = SelectionDefaults.read()
+                var choice = options.mode
+                val clean = android.widget.CheckBox(requireContext()).apply {
+                    setText(R.string.as_sub_remove)
+                    isChecked = options.clean
+                }
+                MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.as_sub_mode)
+                    .setSingleChoiceItems(resources.getStringArray(R.array.as_sub_modes).sliceArray(1..3),
+                        choice - 1) { _, position -> choice = position + 1 }
+                    .setView(clean).setNegativeButton(android.R.string.cancel, null)
+                    .setPositiveButton(android.R.string.ok) { _, _ -> SelectionDefaults(choice, clean.isChecked).save() }
+                    .show()
+            }
             R.id.action_new_group -> {
                 startActivity(Intent(context, GroupSettingsActivity::class.java))
             }
@@ -301,7 +315,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                 undoManager.flush()
                 notifyItemInserted(groupList.size - 1)
 
-                if (group.type == GroupType.SUBSCRIPTION) {
+                if (group.type == GroupType.SUBSCRIPTION && (group.subscription?.lastUpdated ?: 0) == 0) {
                     GroupUpdater.startUpdate(group, true)
                 }
             }
@@ -312,7 +326,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             if (index == -1) return
             onMainDispatcher {
                 undoManager.flush()
-                if (HubDatabase.groupDao.allGroups().size <= 2) {
+                if (HubDatabase.groupDao.allGroups().size <= 2 || groupList[index].type == GroupType.SUBSCRIPTION) {
                     runOnDefaultDispatcher {
                         reload()
                     }
@@ -392,6 +406,28 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             when (actionId) {
+                R.id.action_general_selection -> {
+                    val sourceId = proxyGroup.id
+                    runOnDefaultDispatcher {
+                        val result = try { UserAutoSelectStore.createGeneralNow(sourceId) }
+                        catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (_: Exception) { ImportedSelection(ImportOutcome.FAILED) }
+                        result.profile?.let { profile ->
+                            NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
+                            ProfileManager.iterator { onAdd(profile) }
+                            GroupManager.postReload(sourceId)
+                        }
+                        onMainDispatcher {
+                            if (isAdded) snackbar(getString(when (result.outcome) {
+                                ImportOutcome.CREATED -> R.string.asi_created
+                                ImportOutcome.EXISTS -> R.string.asi_exists
+                                ImportOutcome.EMPTY -> R.string.as_sub_kept
+                                ImportOutcome.LIMIT -> R.string.asi_limit
+                                else -> R.string.asi_failed
+                            })).show()
+                        }
+                    }
+                }
                 R.id.action_new_auto_select -> {
                     startActivity(Intent(requireContext(), com.niefigger.hub.ui.profile.AutoSelectDetailsActivity::class.java)
                         .putExtra("selectionEditor", true).putExtra("selectionSource", proxyGroup.id))

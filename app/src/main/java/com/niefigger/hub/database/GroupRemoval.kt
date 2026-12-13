@@ -4,13 +4,19 @@ package com.niefigger.hub.database
 internal object GroupRemoval {
     fun clear(groupId: Long): List<Long> = RouteProfiles.withDependencyFence {
         val profiles = HubDatabase.proxyDao.getByGroup(groupId)
-        ProxyRemovalGuard.check(profiles)
-        HubDatabase.proxyDao.deleteAll(groupId)
-        removedIds(profiles, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })
+        val linked = UserAutoSelectStore.linkedSources()
+        val visible = profiles.filterNot { it.id in linked }
+        ProxyRemovalGuard.check(visible)
+        if (visible.isNotEmpty()) HubDatabase.proxyDao.deleteProxy(visible)
+        removedIds(visible, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })
     }
 
     fun delete(groupId: Long): List<Long> = RouteProfiles.withDependencyFence {
         val profiles = HubDatabase.proxyDao.getByGroup(groupId)
+        val linked = UserAutoSelectStore.linkedSources()
+        require(profiles.none { it.id in linked }) {
+            com.niefigger.hub.util.android.app.getString(com.niefigger.hub.R.string.as_sub_move_first)
+        }
         ProxyRemovalGuard.check(profiles, setOf(groupId))
         com.niefigger.hub.bg.root.RootBootInputs.change {
             HubDatabase.instance.runInTransaction {
@@ -23,6 +29,10 @@ internal object GroupRemoval {
 
     fun delete(group: List<ProxyGroup>, groupIds: List<Long>): List<Long> = RouteProfiles.withDependencyFence {
         val profiles = groupIds.distinct().flatMap { HubDatabase.proxyDao.getByGroup(it) }
+        val linked = UserAutoSelectStore.linkedSources()
+        require(profiles.none { it.id in linked }) {
+            com.niefigger.hub.util.android.app.getString(com.niefigger.hub.R.string.as_sub_move_first)
+        }
         ProxyRemovalGuard.check(profiles, groupIds.toSet())
         com.niefigger.hub.bg.root.RootBootInputs.change {
             HubDatabase.instance.runInTransaction {
