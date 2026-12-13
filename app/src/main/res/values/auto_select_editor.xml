@@ -62,7 +62,8 @@
     <string name="ase_reload">Reload</string>
     <string name="ase_discard">Discard unsaved changes?</string>
     <string name="ase_remove">Delete this Auto Select and its settings permanently?</string>
-    <string name="ase_backup">Profile backup and replacement are unavailable while personal Auto Select profiles exist.</string>
+    <string name="ase_backup">Back up profiles and routing together. Keep the backup private — it contains server credentials.</string>
+    <string name="ase_restore_replace">Restoring profiles replaces all current groups and personal Auto Select profiles, including those absent from this file.</string>
     <string name="ase_accepted">New settings accepted for this draft</string>
     <plurals name="ase_selected">
         <item quantity="one">%d server selected</item>

@@ -62,7 +62,8 @@
     <string name="ase_reload">Обновить</string>
     <string name="ase_discard">Отменить несохранённые изменения?</string>
     <string name="ase_remove">Удалить этот Auto Select и его настройки без возможности восстановления?</string>
-    <string name="ase_backup">Резервное копирование и замена профилей недоступны при наличии пользовательских Auto Select.</string>
+    <string name="ase_backup">Сохраняйте профили вместе с маршрутизацией. Защитите копию — она содержит данные доступа к серверам.</string>
+    <string name="ase_restore_replace">При восстановлении профилей будут заменены все текущие группы и пользовательские Auto Select, включая отсутствующие в файле.</string>
     <string name="ase_accepted">Новые параметры приняты в черновике</string>
     <plurals name="ase_selected">
         <item quantity="one">Выбран %d сервер</item>

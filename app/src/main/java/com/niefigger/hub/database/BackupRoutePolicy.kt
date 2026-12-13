@@ -39,7 +39,7 @@ internal object BackupRoutePolicy {
         }
     }
 
-    private fun sameIdentity(old: ProxyEntity, incoming: ProxyEntity): Boolean {
+    internal fun sameIdentity(old: ProxyEntity, incoming: ProxyEntity): Boolean {
         if (old.type != incoming.type) return false
         if (old.uuid.isNotBlank() && incoming.uuid.isNotBlank()) return old.uuid == incoming.uuid
         return KryoConverters.serialize(old.requireBean())

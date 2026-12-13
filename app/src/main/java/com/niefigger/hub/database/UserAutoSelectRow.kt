@@ -55,6 +55,9 @@ internal interface UserAutoSelectDao {
         WHERE groupId = (SELECT sourceId FROM user_auto_select WHERE logicalId = :id) ORDER BY id""")
     fun sourceInputs(id: Long): android.database.Cursor
 
+    @Query("DELETE FROM user_auto_select")
+    fun clearForRestore()
+
     @Insert fun insert(row: UserAutoSelectRow): Long
 
     @Query("UPDATE user_auto_select SET logicalId = :id, tx = 0, rx = 0 WHERE uuid = :uuid AND logicalId IS NULL")

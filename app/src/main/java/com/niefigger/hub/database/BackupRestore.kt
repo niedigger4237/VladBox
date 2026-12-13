@@ -14,11 +14,13 @@ internal object BackupRestore {
         if (plan.profiles != null || plan.routingBackup != null || plan.legacyRules != null) {
             val currentProfiles = HubDatabase.proxyDao.getAll()
             val currentRoutes = RouteProfiles.backupSnapshot()
-            BackupRoutePolicy.validateReferences(plan, currentProfiles, currentRoutes)
+            BackupRoutePolicy.validateReferences(plan.bindRules(currentProfiles), currentProfiles, currentRoutes)
         }
     }
 
-    fun apply(plan: BackupImportPlan) = RouteProfiles.withDependencyFence {
+    fun apply(incoming: BackupImportPlan, checkActive: () -> Unit = {}) = RouteProfiles.withDependencyFence {
+        val plan = if (incoming.ruleIdentities == null) incoming else incoming.bindRules(HubDatabase.proxyDao.getAll())
+        checkActive()
         BackupAssets.withLock {
         validateDependencies(plan)
         RootBootInputs.change {
@@ -40,7 +42,6 @@ internal object BackupRestore {
                         oldProfiles = HubDatabase.proxyDao.getAll()
                         oldGroups = HubDatabase.groupDao.allGroups()
                         oldSelections = UserAutoSelectStore.checkpoint()
-                        require(oldSelections.none { it.logicalId != null }) { "Backup v1 cannot replace user Auto Select profiles" }
                     }
                     if (replaceRules) oldRules = HubDatabase.rulesDao.allRules()
                 }
@@ -64,8 +65,12 @@ internal object BackupRestore {
                         HubDatabase.proxyDao.reset()
                         HubDatabase.groupDao.reset()
                         HubDatabase.groupDao.insert(groups)
-                        HubDatabase.proxyDao.insert(profiles)
-                        if (undo) UserAutoSelectStore.undoDetach(oldSelections)
+                        val (logical, physical) = profiles.partition { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT }
+                        HubDatabase.proxyDao.insert(physical)
+                        if (!undo) checkActive()
+                        HubDatabase.proxyDao.insert(logical)
+                        UserAutoSelectStore.installCheckpoint(if (undo) oldSelections else plan.selections)
+                        if (!undo) checkActive()
                     }
                     if (rules != null) {
                         HubDatabase.rulesDao.reset()
@@ -98,7 +103,7 @@ internal object BackupRestore {
                 apply = { BackupAssets.replace(plan.assets) },
                 rollback = { BackupAssets.replace(oldAssets) }
             ))
-            RestoreTransaction.run(steps)
+            RestoreTransaction.run(steps, checkActive)
         }
         }
     }
@@ -107,12 +112,14 @@ internal object BackupRestore {
 internal class RestoreStep(val apply: () -> Unit, val rollback: () -> Unit)
 
 internal object RestoreTransaction {
-    fun run(steps: List<RestoreStep>) {
+    fun run(steps: List<RestoreStep>, checkActive: () -> Unit = {}) {
         val attempted = mutableListOf<RestoreStep>()
         try {
             for (step in steps) {
+                checkActive()
                 attempted.add(step)
                 step.apply()
+                checkActive()
             }
         } catch (failure: Exception) {
             var rollbackFailed = false
@@ -127,6 +134,7 @@ internal object RestoreTransaction {
             }
             if (rollbackFailed) throw IllegalStateException(
                 "Backup restore failed and rollback was incomplete; do not reconnect until data is checked", failure)
+            if (failure is java.util.concurrent.CancellationException) throw failure
             throw IllegalStateException("Backup restore failed; previous data restored", failure)
         }
     }

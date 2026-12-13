@@ -270,6 +270,12 @@ internal object UserAutoSelectStore {
         return dao.all()
     }
 
+    fun installCheckpoint(rows: List<UserAutoSelectRow>) {
+        check(db.inTransaction())
+        dao.clearForRestore()
+        rows.forEach { check(dao.insert(it) == it.id) }
+    }
+
     fun undoDetach(rows: List<UserAutoSelectRow>) {
         check(db.inTransaction())
         for (row in rows) {

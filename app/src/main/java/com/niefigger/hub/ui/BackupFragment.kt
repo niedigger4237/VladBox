@@ -55,6 +55,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.*
+import kotlinx.coroutines.ensureActive
 
 class BackupFragment : NamedFragment() {
 
@@ -279,22 +280,27 @@ class BackupFragment : NamedFragment() {
     private fun writeBackup(writer: android.util.JsonWriter, profile: Boolean, rule: Boolean,
                             setting: Boolean, assets: Boolean) = RouteProfiles.withDependencyFence {
         writer.beginObject()
-        writer.name("version").value(1L)
         if (profile) {
             HubDatabase.instance.runInTransaction {
+                val profiles = HubDatabase.proxyDao.getAll()
+                val groups = HubDatabase.groupDao.allGroups()
+                val selections = SelectionBackup.encode(profiles, groups, UserAutoSelectStore.checkpoint())
+                writer.name("version").value(if (selections.isEmpty()) 1L else 2L)
                 writer.name("profiles").beginArray()
-                HubDatabase.proxyDao.getAll().forEach {
-                    require(it.type != com.niefigger.hub.database.ProxyEntity.TYPE_USER_AUTO_SELECT) {
-                        app.getString(R.string.ase_backup)
-                    }
+                profiles.filterNot { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT }.forEach {
                     writer.value(it.toBase64Str())
                 }
                 writer.endArray()
                 writer.name("groups").beginArray()
-                HubDatabase.groupDao.allGroups().forEach { writer.value(it.toBase64Str()) }
+                groups.forEach { writer.value(it.toBase64Str()) }
                 writer.endArray()
+                if (selections.isNotEmpty()) {
+                    writer.name(SelectionBackup.SECTION).beginArray()
+                    selections.forEach { writer.value(it) }
+                    writer.endArray()
+                }
             }
-        }
+        } else writer.name("version").value(1L)
         if (rule) {
             val snapshot = RouteProfiles.backupSnapshot()
             val active = snapshot.profiles.first { it.id == snapshot.selected }
@@ -389,6 +395,7 @@ class BackupFragment : NamedFragment() {
         if (!content.has("settings")) import.backupSettings.isVisible = false
         import.backupAssets.isVisible = content.has("assetsV1")
         importDialog = MaterialAlertDialogBuilder(requireContext()).setTitle(R.string.backup_import)
+            .apply { if (content.has("profiles")) setMessage(R.string.ase_restore_replace) }
             .setView(import.root)
             .setPositiveButton(R.string.backup_import) { _, _ ->
                 if (!canShowResult(origin)) {
@@ -419,9 +426,6 @@ class BackupFragment : NamedFragment() {
                 restoreDialog = dialog
                 runOnDefaultDispatcher {
                     try {
-                        if (selectedProfiles) require(!com.niefigger.hub.database.UserAutoSelectStore.hasAttached()) {
-                            app.getString(R.string.ase_backup)
-                        }
                         val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
                         // Do not interrupt the active VPN for an invalid file.
                         BackupRestore.validateDependencies(plan)
@@ -429,7 +433,8 @@ class BackupFragment : NamedFragment() {
                             ?: error(getString(R.string.backup_restore_already_busy))
                         gate.use {
                             stopBeforeRestore(binder)
-                            BackupRestore.apply(plan)
+                            val job = kotlin.coroutines.coroutineContext[kotlinx.coroutines.Job]
+                            BackupRestore.apply(plan) { job?.ensureActive() }
                             com.niefigger.hub.BootReceiver.enabled =
                                 DataStore.persistAcrossReboot ||
                                     com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()

@@ -22,6 +22,8 @@ internal data class BackupImportPlan(
     val legacyDnsRules: String?,
     val settings: List<KeyValuePair>?,
     val assets: BackupAssets.Snapshot? = null,
+    val selections: List<UserAutoSelectRow> = emptyList(),
+    val ruleIdentities: List<ProxyEntity>? = null,
 ) {
     companion object {
         internal const val MAX_FILE_CHARS = 64 * 1024 * 1024
@@ -41,7 +43,11 @@ internal data class BackupImportPlan(
 
         fun validateEnvelope(content: JSONObject) {
             val version = content.opt("version")
-            require(version is Number && version.toDouble() == 1.0) { "Unsupported backup version" }
+            require(version is Number && version.toDouble() in setOf(1.0, 2.0)) { "Unsupported backup version" }
+            require(content.has(SelectionBackup.SECTION) == (version.toDouble() == 2.0))
+            if (content.has(SelectionBackup.SECTION)) {
+                require(content.has("profiles") && (content.optJSONArray(SelectionBackup.SECTION)?.length() ?: 0) in 1..4096)
+            }
             require(content.has("profiles") || content.has("rules") || content.has("settings") || content.has("assetsV1")) {
                 "Backup contains no supported sections"
             }
@@ -77,10 +83,12 @@ internal data class BackupImportPlan(
                    assets: Boolean = false): BackupImportPlan {
             validateEnvelope(content)
             require(profile || rule || setting || assets) { "Select at least one backup section" }
-            val profiles = if (profile) records(content, "profiles") {
+            val readGraph = profile || (rule && content.has(SelectionBackup.SECTION))
+            var owners = emptyList<UserAutoSelectRow>()
+            var profiles = if (readGraph) records(content, "profiles") {
                 KryoConverters.deserializeBackup(ProxyEntity(), it.createByteArray()).also { p -> p.requireBean() }
             } else null
-            val groups = if (profile) records(content, "groups") {
+            val groups = if (readGraph) records(content, "groups") {
                 KryoConverters.deserializeBackup(ProxyGroup(), it.createByteArray())
             } else null
             if (profiles != null && groups != null) {
@@ -89,6 +97,11 @@ internal data class BackupImportPlan(
                 require(groups.all { it.type == GroupType.BASIC ||
                     (it.type == GroupType.SUBSCRIPTION && it.subscription != null) }) { "Invalid backup group type" }
                 validateRuntimeAdmission(profiles)
+                if (content.has(SelectionBackup.SECTION)) {
+                    val decoded = SelectionBackup.decode(content.getJSONArray(SelectionBackup.SECTION), profiles, groups)
+                    owners = decoded.owners
+                    profiles = profiles + decoded.logical
+                }
                 BackupProfileGraph.validate(profiles, groups)
             }
             val routing = if (rule && content.has("routingProfilesV1"))
@@ -109,8 +122,9 @@ internal data class BackupImportPlan(
                 require(rows.map { it.key }.distinct().size == rows.size) { "Duplicate backup settings" }
                 BackupRuntimePolicy.validate(rows)
             } else null
-            return BackupImportPlan(profiles, groups, legacy, routing, dns, settings,
-                if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null)
+            return BackupImportPlan(profiles.takeIf { profile }, groups.takeIf { profile }, legacy, routing, dns, settings,
+                if (assets) BackupAssets.decode(content.getJSONObject("assetsV1")) else null,
+                if (profile) owners else emptyList(), profiles.takeUnless { profile })
         }
 
         // Validate every decoded row before any restore transaction starts.
