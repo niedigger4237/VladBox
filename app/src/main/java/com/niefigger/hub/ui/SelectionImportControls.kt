@@ -5,6 +5,12 @@ import android.view.View
 import android.widget.*
 import com.niefigger.hub.R
 import com.niefigger.hub.database.SelectionOverride
+import com.niefigger.hub.database.SelectionDefaults
+import com.niefigger.hub.database.SubscriptionBean
+
+internal fun Context.selectionStatus(policy: SelectionDefaults) =
+    getString(R.string.as_effective_status, resources.getStringArray(R.array.as_sub_modes)[policy.mode],
+        resources.getStringArray(R.array.as_sub_cleanup)[if (policy.clean) 1 else 2])
 
 internal class SelectionImportControls(context: Context, message: String, format: CheckBox) {
     private val mode = Spinner(context)
@@ -16,12 +22,9 @@ internal class SelectionImportControls(context: Context, message: String, format
         addView(layout)
         layout.addView(TextView(context).apply { text = message })
         layout.addView(format)
-        val defaults = com.niefigger.hub.database.SelectionDefaults.read()
-        layout.addView(TextView(context).apply {
-            text = context.getString(R.string.as_global_status,
-                resources.getStringArray(R.array.as_sub_modes)[defaults.mode],
-                resources.getStringArray(R.array.as_sub_cleanup)[if (defaults.clean) 1 else 2])
-        })
+        val defaults = SelectionDefaults.read()
+        val status = TextView(context)
+        layout.addView(status)
         val details = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
@@ -34,6 +37,17 @@ internal class SelectionImportControls(context: Context, message: String, format
         }
         option(mode, R.string.as_sub_mode, R.array.as_sub_modes)
         option(cleanup, R.string.as_sub_remove, R.array.as_sub_cleanup)
+        fun updateStatus() {
+            val sub = SubscriptionBean().also { confirm().applyTo(it) }
+            status.text = context.selectionStatus(defaults.effective(sub))
+        }
+        val listener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) = updateStatus()
+            override fun onNothingSelected(parent: AdapterView<*>?) = updateStatus()
+        }
+        mode.onItemSelectedListener = listener
+        cleanup.onItemSelectedListener = listener
+        updateStatus()
         layout.addView(Button(context).apply {
             setText(R.string.as_sub_options)
             setOnClickListener { details.visibility = if (details.visibility == View.VISIBLE) View.GONE else View.VISIBLE }

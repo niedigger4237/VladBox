@@ -170,6 +170,8 @@ class MultiSourceRoomTest {
         val explicit = SubscriptionBean().apply { selectionMode = SelectionDefaults.ALWAYS }
         assertEquals(SelectionDefaults.OFF, SelectionDefaults.read().effective(explicit).mode)
         old.edit().putBoolean("create", true).commit()
+        assertEquals(SelectionDefaults(SelectionDefaults.ALWAYS, true), SelectionDefaults.read())
+        SelectionDefaults(SelectionDefaults.ALWAYS, false).save()
         assertEquals(SelectionDefaults(SelectionDefaults.ALWAYS, false), SelectionDefaults.read())
         SelectionDefaults().save()
         assertEquals(SelectionDefaults(), SelectionDefaults.read())

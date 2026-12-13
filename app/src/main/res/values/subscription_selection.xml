@@ -4,15 +4,15 @@
     <string name="as_sub_move_first">Move linked Auto Select profiles to another storage group before deleting this group.</string>
     <string name="as_sub_mode">Auto Select in subscriptions</string>
     <string name="as_sub_options">Auto Select options for this subscription</string>
-    <string name="as_sub_remove">Remove loopback profiles from subscriptions</string>
+    <string name="as_sub_remove">Remove unused loopback entries when a replacement is available</string>
     <string name="as_sub_section">Automatic selection</string>
     <string name="as_sub_servers">Servers</string>
     <string name="as_sub_open">Open source subscription</string>
     <string name="as_sub_storage">Move storage</string>
-    <string name="as_sub_hint">Automatic requires loopback entries and two compatible servers. Always also works without loopback. Disabled keeps local profiles. Changes apply on the next successful update.</string>
+    <string name="as_sub_hint">Automatic needs a loopback entry and two compatible servers. Always also works without loopback. Cleanup is separate and requires a usable Auto Select in this subscription.</string>
     <string name="as_sub_created">Subscription saved. Auto Select created. Loopback profiles excluded: %1$d.</string>
     <string name="as_sub_cleaned">Loopback profiles removed: %1$d.</string>
-    <string name="as_sub_protected">Local profiles kept because the service is running or they are selected or referenced: %1$d.</string>
+    <string name="as_sub_protected">Local profiles kept due to selection, custom settings or dependencies: %1$d.</string>
     <string name="as_sub_kept">Local profiles kept. No usable replacement or fewer than two compatible servers.</string>
     <string-array name="as_sub_modes">
         <item>Use global setting</item>
@@ -26,13 +26,15 @@
         <item>Remove</item>
         <item>Keep</item>
     </string-array>
-    <string name="as_disabled">Auto Select is disabled in global or subscription settings.</string>
+    <string name="as_disabled">Automatic creation is disabled.</string>
     <string name="as_incompatible">Auto Select cannot use a Selector or a subscription with proxy hops.</string>
     <string name="as_provider">The subscription already includes a provider Auto Select.</string>
     <string name="as_insufficient">Auto Select needs two compatible servers. Found %1$d.</string>
     <string name="as_no_local">Automatic mode found no loopback entries. Choose Always to create Auto Select.</string>
-    <string name="as_runtime_failed">Auto Select validation failed. Original profiles kept.</string>
+    <string name="as_runtime_failed">Auto Select validation failed.</string>
     <string name="as_deferred">Local profiles will be removed after disconnecting and refreshing the subscription.</string>
     <string name="as_keep_local">Local profile removal is disabled.</string>
-    <string name="as_global_status">Global mode: %1$s. Local profiles: %2$s. Global disable takes priority.</string>
+    <string name="as_effective_status">Create Auto Select: %1$s · Loopback: %2$s</string>
+    <string name="as_override_kept">Local profiles with custom JSON were kept.</string>
+    <string name="as_missing_replacement">Local profiles kept. This subscription has no usable Auto Select with remote members.</string>
 </resources>

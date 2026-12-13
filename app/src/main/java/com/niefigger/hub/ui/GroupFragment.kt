@@ -131,6 +131,10 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
     override fun onMenuItemClick(item: MenuItem): Boolean = onGroupAction(item.itemId)
 
+    internal fun refreshSelectionSettings() {
+        if (::groupAdapter.isInitialized && view != null) groupAdapter.notifyDataSetChanged()
+    }
+
     fun onGroupAction(actionId: Int): Boolean {
         when (actionId) {
             R.id.action_selection_defaults -> {
@@ -144,7 +148,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                     .setSingleChoiceItems(resources.getStringArray(R.array.as_sub_modes).sliceArray(1..3),
                         choice - 1) { _, position -> choice = position + 1 }
                     .setView(clean).setNegativeButton(android.R.string.cancel, null)
-                    .setPositiveButton(android.R.string.ok) { _, _ -> SelectionDefaults(choice, clean.isChecked).save() }
+                    .setPositiveButton(android.R.string.ok) { _, _ -> SelectionDefaults(choice, clean.isChecked).save(); refreshSelectionSettings() }
                     .show()
             }
             R.id.action_new_group -> {
@@ -543,6 +547,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
 
             runOnDefaultDispatcher {
                 val size = SubscriptionProjection.read().count(group.id, HubDatabase.proxyDao.countByGroup(group.id))
+                val policy = subscription?.let { SelectionDefaults.read().effective(it) }
                 onMainDispatcher {
                     if (proxyGroup.id != group.id) return@onMainDispatcher
                     @Suppress("DEPRECATION")
@@ -556,7 +561,8 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
                             }
                         else -> ""
                     }
-                    state.value = state.value?.copy(status = status)
+                    state.value = state.value?.copy(status = if (policy == null) status
+                        else status + "\n" + app.selectionStatus(policy))
                 }
 
             }

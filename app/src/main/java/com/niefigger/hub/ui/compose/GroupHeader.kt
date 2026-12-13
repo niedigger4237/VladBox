@@ -16,7 +16,7 @@ fun installGroupHeader(fragment: GroupFragment, host: ComposeView) {
     host.setContent {
         HubTheme {
             var preferences by remember { mutableStateOf(false) }
-            if (preferences) SelectionPreferences { preferences = false }
+            if (preferences) SelectionPreferences(fragment::refreshSelectionSettings) { preferences = false }
             HubTopAppBar(
                 title = stringResource(R.string.menu_group),
                 onNavigation = { fragment.activity.binding.drawerLayout.openDrawer(GravityCompat.START) },
@@ -48,7 +48,7 @@ fun installGroupHeader(fragment: GroupFragment, host: ComposeView) {
 }
 
 @Composable
-private fun SelectionPreferences(close: () -> Unit) {
+private fun SelectionPreferences(updated: () -> Unit, close: () -> Unit) {
     val defaults = remember { com.niefigger.hub.database.SelectionDefaults.read() }
     var mode by remember { mutableIntStateOf(defaults.mode) }
     var clean by remember { mutableStateOf(defaults.clean) }
@@ -62,10 +62,10 @@ private fun SelectionPreferences(close: () -> Unit) {
                     Text("  " + labels[choice])
                 }
                 Text(stringResource(R.string.as_sub_remove))
-                Switch(checked = clean, enabled = mode != 3, onCheckedChange = { clean = it })
+                Switch(checked = clean, onCheckedChange = { clean = it })
             }
         },
-        confirmButton = { TextButton(onClick = { defaults.copy(mode = mode, clean = clean).save(); close() }) {
+        confirmButton = { TextButton(onClick = { defaults.copy(mode = mode, clean = clean).save(); updated(); close() }) {
             Text(stringResource(android.R.string.ok))
         } }, dismissButton = { TextButton(onClick = close) { Text(stringResource(android.R.string.cancel)) } })
 }
