@@ -25,4 +25,13 @@
         <item>Удалять</item>
         <item>Сохранять</item>
     </string-array>
+    <string name="as_disabled">Auto Select выключен в общих настройках или в настройках подписки.</string>
+    <string name="as_incompatible">Auto Select недоступен для Selector и подписок с промежуточными прокси.</string>
+    <string name="as_provider">В подписке уже есть Auto Select провайдера.</string>
+    <string name="as_insufficient">Для Auto Select нужны два совместимых сервера. Найдено: %1$d.</string>
+    <string name="as_no_local">Локальных входов нет. Чтобы создать Auto Select, выберите «Всегда».</string>
+    <string name="as_runtime_failed">Проверка Auto Select не пройдена. Исходные профили сохранены.</string>
+    <string name="as_deferred">Локальные профили будут удалены после остановки подключения и обновления подписки.</string>
+    <string name="as_keep_local">Удаление локальных профилей выключено.</string>
+    <string name="as_global_status">Общий режим: %1$s. Локальные профили: %2$s. Общее отключение имеет приоритет.</string>
 </resources>

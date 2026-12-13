@@ -65,7 +65,7 @@ internal object SubscriptionSelection {
             source.frontProxy <= 0 && source.landingProxy <= 0
         val create = enabled && sub.generalSelection.isEmpty() &&
             (!provider || policy.mode == SelectionDefaults.EXPLICIT) &&
-            (locals > 0 || policy.mode != SelectionDefaults.AUTO) && compatible in 2..UserAutoSelect.MAX_MEMBERS
+            (locals > 0 || previousLocal || policy.mode != SelectionDefaults.AUTO) && compatible in 2..UserAutoSelect.MAX_MEMBERS
         return SelectionDecision(locals, compatible, provider, create,
             enabled && policy.clean && (locals > 0 || previousLocal) && (provider || create || sub.generalSelection.isNotEmpty()))
     }
@@ -74,7 +74,8 @@ internal object SubscriptionSelection {
 internal data class SelectionDecision(val locals: Int, val compatible: Int, val provider: Boolean,
     val create: Boolean, val clean: Boolean)
 
-internal class SelectionRetry : RuntimeException()
+internal enum class SelectionFailure { OWNER_CREATION_FAILED, RUNTIME_VALIDATION_FAILED }
+internal class SelectionRetry(val reason: SelectionFailure) : RuntimeException()
 
 internal data class SelectionOverride(val mode: Int, val cleanup: Int) {
     fun applyTo(sub: SubscriptionBean) {

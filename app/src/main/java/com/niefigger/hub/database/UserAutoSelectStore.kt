@@ -60,26 +60,42 @@ internal object UserAutoSelectStore {
         }
     }
 
+    /** Only a verified owner can suppress creation. Never adopt a similarly named profile. */
+    fun validatedGeneral(source: ProxyGroup): ProxyEntity? {
+        check(db.inTransaction())
+        val sub = requireNotNull(source.subscription)
+        val key = sub.generalSelection
+        if (key.isEmpty()) return null
+        val row = dao.find(key)
+        val profile = row?.takeIf { it.sourceId == source.id }?.logicalId?.let(HubDatabase.proxyDao::getById)
+        if (profile?.uuid == key && profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT) return profile
+        sub.generalSelection = ""
+        return null
+    }
+
     /** Called after applying physical rows, before committing the same Room transaction. */
     fun reconcile(source: ProxyGroup, decision: SelectionDecision): ImportedSelection? {
         check(db.inTransaction())
         val settings = requireNotNull(source.subscription)
         if (!decision.create && (!decision.clean || decision.provider)) return null
+        var reason = SelectionFailure.OWNER_CREATION_FAILED
         try {
             val result = if (decision.create) createGeneral(source) else null
+            reason = SelectionFailure.RUNTIME_VALIDATION_FAILED
             val owner = requireNotNull(dao.find(settings.generalSelection))
             require(owner.sourceId == source.id)
             val entity = requireNotNull(HubDatabase.proxyDao.getById(requireNotNull(owner.logicalId)))
+            require(entity.uuid == owner.uuid)
             resolveCurrent(entity)
             return result
         } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-        catch (_: Exception) { throw SelectionRetry() }
+        catch (_: Exception) { throw SelectionRetry(reason) }
     }
 
     fun createGeneralNow(sourceId: Long): ImportedSelection = write {
         val source = requireNotNull(HubDatabase.groupDao.getById(sourceId))
         val settings = requireNotNull(source.subscription)
-        if (settings.generalSelection.isNotEmpty()) return@write ImportedSelection(ImportOutcome.EXISTS)
+        if (validatedGeneral(source) != null) return@write ImportedSelection(ImportOutcome.EXISTS)
         val model = snapshot(sourceId, identify = null).automaticMembers(SelectionImport().policy())
         if (model.size < 2) return@write ImportedSelection(ImportOutcome.EMPTY)
         if (model.size > UserAutoSelect.MAX_MEMBERS) return@write ImportedSelection(ImportOutcome.LIMIT)

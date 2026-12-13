@@ -26,4 +26,13 @@
         <item>Remove</item>
         <item>Keep</item>
     </string-array>
+    <string name="as_disabled">Auto Select is disabled in global or subscription settings.</string>
+    <string name="as_incompatible">Auto Select cannot use a Selector or a subscription with proxy hops.</string>
+    <string name="as_provider">The subscription already includes a provider Auto Select.</string>
+    <string name="as_insufficient">Auto Select needs two compatible servers. Found %1$d.</string>
+    <string name="as_no_local">Automatic mode found no loopback entries. Choose Always to create Auto Select.</string>
+    <string name="as_runtime_failed">Auto Select validation failed. Original profiles kept.</string>
+    <string name="as_deferred">Local profiles will be removed after disconnecting and refreshing the subscription.</string>
+    <string name="as_keep_local">Local profile removal is disabled.</string>
+    <string name="as_global_status">Global mode: %1$s. Local profiles: %2$s. Global disable takes priority.</string>
 </resources>

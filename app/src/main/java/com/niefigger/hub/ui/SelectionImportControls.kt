@@ -16,6 +16,12 @@ internal class SelectionImportControls(context: Context, message: String, format
         addView(layout)
         layout.addView(TextView(context).apply { text = message })
         layout.addView(format)
+        val defaults = com.niefigger.hub.database.SelectionDefaults.read()
+        layout.addView(TextView(context).apply {
+            text = context.getString(R.string.as_global_status,
+                resources.getStringArray(R.array.as_sub_modes)[defaults.mode],
+                resources.getStringArray(R.array.as_sub_cleanup)[if (defaults.clean) 1 else 2])
+        })
         val details = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
