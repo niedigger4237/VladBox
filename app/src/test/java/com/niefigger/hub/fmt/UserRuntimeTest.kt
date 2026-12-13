@@ -118,7 +118,10 @@ class UserRuntimeTest {
                 val updated = next.applyEdit(UserAutoSelect.decode(owner.definition), SelectionEdit.Include(candidate))
                 owner.copy(revision = 2, definition = updated.encode())
             } else owner
-            val resolved = UserRuntimePlan.resolve(logical, configured, local, source, current)
+            val saved = SelectionBackup.encode(current + logical, listOf(source, local), listOf(configured))
+            val restored = SelectionBackup.decode(org.json.JSONArray(saved), current, listOf(source, local))
+            val resolved = UserRuntimePlan.resolve(restored.logical.single(), restored.owners.single(), local, source, current)
+            assertEquals(UserRuntimePlan.resolve(logical, configured, local, source, current).digest, resolved.digest)
             for ((index, mode) in modes.withIndex()) {
                 val selector = index % 2 == 1
                 val groupTag = if (selector) "auto" else TAG_PROXY
