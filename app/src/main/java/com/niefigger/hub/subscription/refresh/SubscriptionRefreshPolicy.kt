@@ -82,7 +82,9 @@ internal object SubscriptionRefreshPolicy {
         val duplicates = mutableListOf<String>()
         val retained = incoming.filter { bean ->
             if (bean is AutoSelectBean) AutoSelectValidator.validate(bean)
-            val keep = !deduplicate || seen.add(key(bean, false))
+            // Two independent Xray documents may have the same internal tag, settings
+            // and endpoints but different provider labels. Physical dedup is not group identity.
+            val keep = bean is AutoSelectBean || !deduplicate || seen.add(key(bean, false))
             if (!keep) duplicates.add(bean.displayName())
             keep
         }
@@ -135,6 +137,20 @@ internal object SubscriptionRefreshPolicy {
             }
         }
         matchUnique({ oldKeys[it] }, { newKeys[it] })
+        // Tags are document-local. Use them across refreshes only when unique in
+        // the entire source on both sides. Never match an arbitrary array position.
+        fun groupTag(bean: AbstractBean) = (bean as? AutoSelectBean)?.let {
+            org.json.JSONObject(it.definition).getString("tag")
+        }
+        val oldTags = old.map { groupTag(it.requireBean()) }
+        val newTags = incoming.map(::groupTag)
+        val prior = oldTags.indices.filter { oldTags[it] != null }.groupBy { oldTags[it] }
+        val next = newTags.indices.filter { newTags[it] != null }.groupBy { newTags[it] }
+        for ((tag, indices) in next) {
+            val i = indices.singleOrNull() ?: continue
+            val j = prior[tag]?.singleOrNull() ?: continue
+            if (assignments[i] == null && j in available) assign(i, j)
+        }
         // A provider often rotates credentials or endpoint under a stable name.
         // Never transfer IDs/overrides across distinct protocol families.
         // Generated suffixes are order-dependent. Two unmatched entries
@@ -148,7 +164,7 @@ internal object SubscriptionRefreshPolicy {
             if (indices.size != 1 || candidates.size != 1) continue
             val i = indices.single()
             val j = candidates.single()
-            if (newNames[i] == oldNames[j]) assign(i, j)
+            if (newNames[i] == oldNames[j] && newTags[i] == oldTags[j]) assign(i, j)
         }
 
         return Plan(incoming.mapIndexed { index, bean -> Entry(bean, assignments[index]) },

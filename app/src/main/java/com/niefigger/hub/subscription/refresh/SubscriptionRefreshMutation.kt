@@ -12,6 +12,8 @@ internal class SubscriptionRefreshMutation {
     val deleted = mutableListOf<String>()
     val changedIds = mutableListOf<Long>()
     val deletedIds = mutableSetOf<Long>()
+    // Only numeric row IDs and counts are exposed to subscription diagnostics.
+    val providerMembers = linkedMapOf<Long, Int>()
     var changed = 0
     var reordered = false
 
@@ -29,13 +31,19 @@ internal class SubscriptionRefreshMutation {
             val order = index + 1L
             val bean = entry.bean
             val entity = entry.previous
+            val provider = bean as? com.niefigger.hub.fmt.internal.AutoSelectBean
+            val identify = provider != null && entity?.uuid.isNullOrEmpty()
+            val id: Long
             if (entity == null) {
-                val newId = addProxy(
-                    ProxyEntity(groupId = proxyGroup.id, userOrder = order).putBean(bean))
+                val row = ProxyEntity(groupId = proxyGroup.id, userOrder = order).putBean(bean)
+                if (identify) row.uuid = java.util.UUID.randomUUID().toString()
+                id = addProxy(row)
                 changed++
-                changedIds.add(newId)
+                changedIds.add(id)
                 added.add(bean.displayName())
             } else {
+                id = entity.id
+                if (identify) entity.uuid = java.util.UUID.randomUUID().toString()
                 val oldName = entity.displayName()
                 val modified = SubscriptionRefreshPolicy.applyMatchedUpdate(entity, bean)
                 if (modified) {
@@ -43,12 +51,14 @@ internal class SubscriptionRefreshMutation {
                     changedIds.add(entity.id)
                     updated[oldName] = bean.displayName()
                 }
-                if (modified || entity.userOrder != order) {
+                if (modified || identify || entity.userOrder != order) {
                     if (entity.userOrder != order) reordered = true
                     entity.userOrder = order
                     toUpdate.add(entity)
                 }
             }
+            if (provider != null) providerMembers[id] =
+                org.json.JSONObject(provider.definition).getJSONArray("members").length()
         }
         // Local chain definitions are not subscription entries.
         for ((index, entity) in localChains.withIndex()) {

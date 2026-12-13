@@ -63,6 +63,7 @@ internal object XrayAutoSelectDefinition {
             XrayBalancerPlan.MonitorKind.OBSERVATORY -> "observatory"
             XrayBalancerPlan.MonitorKind.BURST -> "burstObservatory"
         }
+        require(monitorKey == null || plan.groups.any { it.monitorCoverageComplete }) { "Unusable Xray monitor" }
         val sourceName = listOf("remarks", "name").firstNotNullOfOrNull {
             (config.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty)
         } ?: fileName.substringAfterLast('/').substringAfterLast('\\')
@@ -82,6 +83,10 @@ internal object XrayAutoSelectDefinition {
                 members.put(outbound)
                 if (memberIndex in plan.observedIndices) observedTags.put(outbound.getString("tag"))
             }
+            // A document-level Observatory may target only a different group. A
+            // disjoint random/roundRobin group has no probes. Partial coverage
+            // remains invalid because the native observer covers every member.
+            val monitored = observedTags.length() > 0
             val strategy = definitions.getJSONObject(index).optJSONObject("strategy")
                 ?.let { JSONObject(it.toString()) } ?: JSONObject()
             strategy.put("type", group.strategy)
@@ -90,10 +95,10 @@ internal object XrayAutoSelectDefinition {
                 .put("tag", group.tag)
                 .put("members", members)
                 .put("strategy", strategy)
-                .put("monitorKind", plan.monitorKind.name)
+                .put("monitorKind", if (monitored) plan.monitorKind.name else "NONE")
                 .put("observedTags", observedTags)
                 .put("fallbackPolicy", "fail-closed")
-            if (monitorKey != null) {
+            if (monitorKey != null && monitored) {
                 val monitor = JSONObject(config.getJSONObject(monitorKey).toString())
                 monitor.remove("subjectSelector")
                 definition.put("monitorSettings", monitor)
