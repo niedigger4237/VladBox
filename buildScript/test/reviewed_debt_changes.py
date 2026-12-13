@@ -80,6 +80,7 @@ COMMITS = (
     "03f00cc4a614deb109620012c7d77652d6c657fd",  # Reconcile mixed refreshes per owner and require fresh candidate receipts for explicit edits
     "b13bb6c874ab3af442f389ca0909c9b2e6468795",  # Reuse successful session validation across traffic, latency and unrelated Room writes
     "aeded5e643cd3ab8b475361ba7f56d40e9244c45",  # Exercise mixed refresh, confirmation races, Room projections and 60 native configurations
+    "2e308018a66fc8f017102e5eb556b93522419893",  # Check cancellation and session ownership before acting on conflated invalidations
 )
 
 
