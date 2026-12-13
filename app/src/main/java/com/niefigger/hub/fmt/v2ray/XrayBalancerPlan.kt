@@ -1,6 +1,7 @@
 package com.niefigger.hub.fmt.v2ray
 
 import org.json.JSONArray
+import com.niefigger.hub.fmt.internal.DefinitionProblem
 import org.json.JSONObject
 
 /**
@@ -29,7 +30,7 @@ internal object XrayBalancerPlan {
     private fun objects(parent: JSONObject, key: String): List<JSONObject> {
         if (!parent.has(key)) return emptyList()
         val array = parent.optJSONArray(key) ?: error("Invalid Xray array")
-        require(array.length() <= LIMIT) { "Xray array exceeds limit" }
+        if (array.length() > LIMIT) DefinitionProblem.LIMIT_EXCEEDED.reject()
         return (0 until array.length()).map { array.optJSONObject(it) ?: error("Invalid Xray object") }
     }
 
@@ -89,7 +90,7 @@ internal object XrayBalancerPlan {
         var remainingComparisons = 4 * LIMIT * LIMIT
         fun match(selectors: List<String>): List<Int> {
             remainingComparisons -= selectors.size * tags.size
-            require(remainingComparisons >= 0) { "Xray selector complexity exceeds limit" }
+            if (remainingComparisons < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
             return tags.mapIndexedNotNull { i, tag ->
                 if (tag != null && selectors.any { tag.startsWith(it) }) i else null
             }
@@ -97,7 +98,7 @@ internal object XrayBalancerPlan {
 
         val ordinary = optionalObject(config, "observatory")
         val burst = optionalObject(config, "burstObservatory")
-        require(ordinary == null || burst == null) { "Ambiguous Xray monitoring mode" }
+        if (ordinary != null && burst != null) DefinitionProblem.UNSUPPORTED_OBSERVER.reject()
         val monitor = when {
             ordinary != null -> MonitorKind.OBSERVATORY
             burst != null -> MonitorKind.BURST
@@ -111,7 +112,7 @@ internal object XrayBalancerPlan {
         val references = linkedMapOf<String, MutableList<Int>>()
         for ((index, rule) in objects(routing, "rules").withIndex()) {
             val target = text(rule, "balancerTag")?.takeIf(String::isNotBlank) ?: continue
-            require(target in groupTags) { "Missing Xray balancer target" }
+            if (target !in groupTags) DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             require(text(rule, "outboundTag").isNullOrBlank()) { "Ambiguous Xray route target" }
             references.getOrPut(target) { mutableListOf() }.add(index)
         }
@@ -119,11 +120,11 @@ internal object XrayBalancerPlan {
             val tag = groupTags[index]
             val strategy = optionalObject(definition, "strategy")?.let { text(it, "type") }
                 ?.takeIf(String::isNotBlank) ?: "random"
-            require(strategy in supportedStrategies) { "Unsupported Xray balancing strategy" }
+            if (strategy !in supportedStrategies) DefinitionProblem.UNSUPPORTED_STRATEGY.reject()
             val members = match(prefixes(definition, "selector"))
-            require(members.isNotEmpty()) { "Empty Xray balancing group" }
+            if (members.isEmpty()) DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             val fallback = text(definition, "fallbackTag")?.takeIf(String::isNotBlank)?.let {
-                byTag[it] ?: error("Missing Xray fallback target")
+                byTag[it] ?: DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             }
             Group(tag, strategy, members, fallback, references[tag].orEmpty().toList(),
                 members.all { it in observedSet })

@@ -21,10 +21,15 @@ internal object AutoSelectValidator {
     )
 
     private class MemberError(index: Int, transport: String, field: String) :
-        IllegalArgumentException("Auto Select validation stage=member index=$index transport=$transport field=$field")
+        IllegalArgumentException("Auto Select validation stage=member index=$index transport=$transport field=$field") {
+        val problem = if (transport == "unknown") DefinitionProblem.UNSUPPORTED_TRANSPORT
+            else DefinitionProblem.UNSUPPORTED_TRANSPORT_SETTINGS
+    }
 
     fun <T> checked(block: () -> T): T = try {
         block()
+    } catch (e: DefinitionFailure) {
+        throw e
     } catch (e: MemberError) {
         throw e
     } catch (e: MissingConnectivityProxy) {
@@ -33,14 +38,21 @@ internal object AutoSelectValidator {
         throw IllegalArgumentException("Invalid or unsupported Auto Select definition")
     }
 
+    fun problem(error: Exception): DefinitionProblem = when (error) {
+        is DefinitionFailure -> error.problem
+        is MissingConnectivityProxy -> DefinitionProblem.UNSUPPORTED_OBSERVER
+        is MemberError -> error.problem
+        else -> DefinitionProblem.INVALID_DEFINITION
+    }
+
     /** Check the stream before constructing a recursive JSON tree. Android JSONObject accepts duplicate keys. */
     fun checkJson(source: String, envelope: Boolean = false) = checked {
         val limit = AutoSelectBean.MAX_DEFINITION_LENGTH * (if (envelope) 2 else 1)
-        require(source.length in 1..limit && source.toByteArray().size <= limit)
+        if (!(source.length in 1..limit && source.toByteArray().size <= limit)) DefinitionProblem.LIMIT_EXCEEDED.reject()
         var budget = 100000
         JsonReader(source.reader()).use { reader ->
             fun visit(depth: Int) {
-                require(depth <= 24 && --budget >= 0)
+                if (!(depth <= 24 && --budget >= 0)) DefinitionProblem.LIMIT_EXCEEDED.reject()
                 when (reader.peek()) {
                     JsonToken.BEGIN_OBJECT -> {
                         val seen = hashSetOf<String>()
@@ -57,8 +69,8 @@ internal object AutoSelectValidator {
                         while (reader.hasNext()) visit(depth + 1)
                         reader.endArray()
                     }
-                    JsonToken.STRING -> require(reader.nextString().length <= 65536)
-                    JsonToken.NUMBER -> require(reader.nextString().length <= 64)
+                    JsonToken.STRING -> if (!(reader.nextString().length <= 65536)) DefinitionProblem.LIMIT_EXCEEDED.reject()
+                    JsonToken.NUMBER -> if (!(reader.nextString().length <= 64)) DefinitionProblem.LIMIT_EXCEEDED.reject()
                     JsonToken.BOOLEAN -> reader.nextBoolean()
                     JsonToken.NULL -> {
                         require(envelope)
@@ -100,7 +112,8 @@ internal object AutoSelectValidator {
         }
         val options = d.getJSONObject("strategy")
         val strategy = options.text("type")
-        val load = AutoSelectSettings.load(options)
+        val load = try { AutoSelectSettings.load(options) }
+        catch (_: Exception) { DefinitionProblem.UNSUPPORTED_STRATEGY_SETTINGS.reject() }
         val observed = d.getJSONArray("observedTags").items()
         val kind = d.text("monitorKind")
         val observer = if (kind == "NONE") {
@@ -108,7 +121,9 @@ internal object AutoSelectValidator {
             null
         } else {
             require(observed.size == tags.size && observed.toSet() == tags)
-            AutoSelectSettings.observer(kind, d.getJSONObject("monitorSettings"), tags)
+            try { AutoSelectSettings.observer(kind, d.getJSONObject("monitorSettings"), tags) }
+            catch (e: MissingConnectivityProxy) { throw e }
+            catch (_: Exception) { DefinitionProblem.UNSUPPORTED_OBSERVER.reject() }
         }
         Plan(members, strategy, load, observer)
     }

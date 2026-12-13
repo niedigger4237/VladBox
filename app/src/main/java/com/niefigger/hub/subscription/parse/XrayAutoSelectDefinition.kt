@@ -6,6 +6,7 @@ import com.niefigger.hub.fmt.internal.only
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import org.json.JSONArray
+import com.niefigger.hub.fmt.internal.DefinitionProblem
 import org.json.JSONObject
 
 /**
@@ -29,13 +30,13 @@ internal object XrayAutoSelectDefinition {
 
     private fun parseExplicit(value: Any, fileName: String, budget: Budget): List<com.niefigger.hub.fmt.AbstractBean> {
         if (value is JSONArray && XrayBalancerPlan.hasDefinitions(value)) {
-            require(value.length() in 1..1024)
+            if (value.length() !in 1..1024) DefinitionProblem.LIMIT_EXCEEDED.reject()
             return (0 until value.length()).flatMap { index ->
                 parseExplicit(value.get(index), if (value.length() == 1) fileName else "", budget)
             }
         }
         budget.documents -= if (value is JSONArray) value.length() else 1
-        require(budget.documents >= 0)
+        if (budget.documents < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
         val beans = if (XrayBalancerPlan.hasDefinitions(value)) {
             require(value is JSONObject)
             prepare(value, fileName, budget).also {
@@ -46,7 +47,7 @@ internal object XrayAutoSelectDefinition {
             XrayJsonImport.parse(value, fileName)
         }
         budget.profiles -= beans.size
-        require(budget.profiles >= 0)
+        if (budget.profiles < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
         return beans
     }
 
@@ -63,17 +64,17 @@ internal object XrayAutoSelectDefinition {
             XrayBalancerPlan.MonitorKind.OBSERVATORY -> "observatory"
             XrayBalancerPlan.MonitorKind.BURST -> "burstObservatory"
         }
-        require(monitorKey == null || plan.groups.any { it.monitorCoverageComplete }) { "Unusable Xray monitor" }
+        if (monitorKey != null && plan.groups.none { it.monitorCoverageComplete }) DefinitionProblem.INCOMPLETE_MONITOR_COVERAGE.reject()
         val sourceName = com.niefigger.hub.fmt.ProfileJsonNames.metadata(config)?.trim()
             ?: fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("(?i)\\.json$"), "").trim()
         budget.members -= plan.groups.sumOf { it.memberIndices.size }
-        require(budget.members >= 0)
+        if (budget.members < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
         plan.groups.mapIndexed { index, group ->
             definitions.getJSONObject(index).only("tag", "selector", "strategy", "fallbackTag")
-            require(group.ruleIndices.isNotEmpty()) { "Unreferenced Xray balancer" }
+            if (group.ruleIndices.isEmpty()) DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             if (group.strategy in setOf("leastPing", "leastLoad")) {
-                require(group.monitorCoverageComplete) { "Incomplete Xray balancer monitoring" }
+                if (!group.monitorCoverageComplete) DefinitionProblem.INCOMPLETE_MONITOR_COVERAGE.reject()
             }
             val members = JSONArray()
             val observedTags = JSONArray()
@@ -86,6 +87,7 @@ internal object XrayAutoSelectDefinition {
             // disjoint random/roundRobin group has no probes. Partial coverage
             // remains invalid because the native observer covers every member.
             val monitored = observedTags.length() > 0
+            if (monitored && !group.monitorCoverageComplete) DefinitionProblem.INCOMPLETE_MONITOR_COVERAGE.reject()
             val strategy = definitions.getJSONObject(index).optJSONObject("strategy")
                 ?.let { JSONObject(it.toString()) } ?: JSONObject()
             strategy.put("type", group.strategy)
@@ -107,7 +109,7 @@ internal object XrayAutoSelectDefinition {
             }
             val encoded = definition.toString()
             budget.definitionBytes -= encoded.toByteArray().size
-            require(budget.definitionBytes >= 0) { "Auto Select definition exceeds limit" }
+            if (budget.definitionBytes < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
             AutoSelectBean().apply {
                 initializeDefaultValues()
                 name = when {
