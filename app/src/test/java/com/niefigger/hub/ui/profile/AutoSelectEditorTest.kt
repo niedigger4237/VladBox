@@ -26,6 +26,39 @@ class AutoSelectEditorTest {
     private fun draft() = AutoSelectDraft(SelectionForm(0, null, "", null, emptyList(), emptyList(),
         null, 8, snapshot.choices().map { SelectionLine(it.id, "Node", "VLESS", it, null, it.uuid) }))
 
+    @Test fun observerDefaultsAndSpecificSaveIssues() {
+        val d = draft()
+        assertEquals(SelectionImport().policy().strategy, d.strategy)
+        assertEquals("https://www.gstatic.com/generate_204", d.url)
+        assertEquals("3m", d.interval)
+        assertEquals("3s", d.timeout)
+        assertEquals("4", d.parallel)
+        assertTrue(d.concurrent)
+        assertEquals(DraftIssue.DESTINATION, d.issue())
+        d.destination = 11L
+        assertEquals(DraftIssue.MEMBERS, d.issue())
+        d.toggle(key(3), true)
+        assertNull(d.issue())
+        d.parallel = "33"
+        assertEquals(DraftIssue.PARALLEL, d.issue())
+        d.parallel = "4"
+        d.timeout = "wrong"
+        assertEquals(DraftIssue.OBSERVER, d.issue())
+        d.timeout = "3s"
+        d.monitor = UserMonitor.BURST
+        d.connectivity = "https://control.invalid"
+        assertEquals(DraftIssue.CONTROL, d.issue())
+        d.control = key(3)
+        d.sampling = "0"
+        assertEquals(DraftIssue.SAMPLES, d.issue())
+        d.sampling = "1"
+        d.strategy = UserStrategy.leastLoad
+        d.tolerance = "2"
+        assertEquals(DraftIssue.LOAD, d.issue())
+        d.name = " "
+        assertEquals(DraftIssue.NAME, d.issue())
+    }
+
     @Test fun manualDomainChoicesRemainPrivateUntilCommit() {
         val d = draft()
         assertEquals(25, d.candidates.size)
