@@ -88,6 +88,7 @@ COMMITS = (
     "cf72e8af3eb908fee365d28ace1dfa2c4bb955cd",  # Duplicate and move local selections under profile fences and scope candidate conflicts
     "63f21dbb323d0b8c9cedd3c02c1538b0c7c9cc52",  # Bound single profile and WireGuard streams before parsing
     "21ef5425327cee5ad4009394933dd804afb4f91e",  # Refresh visible logical traffic from VPN ledger and ROOT credits and replay bounded file import
+    "275e927f54d0d33ee80246b0529452e5f68258c4",  # Exercise portable selection graphs, ID remapping and restored Kotlin plans against NF Core
 )
 
 
