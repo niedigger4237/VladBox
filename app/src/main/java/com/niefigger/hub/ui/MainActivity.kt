@@ -204,6 +204,10 @@ class MainActivity : ThemedActivity(),
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.getBooleanExtra("openSelectionSource", false)) {
+            displayFragmentWithId(R.id.nav_configuration)
+            return
+        }
         intent.data?.let(::enqueueIntentImport)
     }
 

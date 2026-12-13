@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.profile.list.SubscriptionProjection
+
 import androidx.core.content.ContextCompat
 import com.niefigger.hub.ui.qr.QrFailure
 import com.niefigger.hub.ui.reorder.DragCommitQueue
@@ -979,6 +981,12 @@ class ConfigurationFragment @JvmOverloads constructor(
                     countByGroup = { HubDatabase.proxyDao.countByGroup(it) },
                 )
 
+                if (!select) {
+                    val visible = SubscriptionProjection.read().visible(newGroupList) { HubDatabase.proxyDao.countByGroup(it) }
+                    newGroupList.retainAll(visible.toSet())
+                    if (newGroupList.isNotEmpty() && newGroupList.none { it.id == DataStore.selectedGroup })
+                        DataStore.selectedGroup = newGroupList.first().id
+                }
                 val set = GroupPagerSelectionPolicy.selectPage(
                     newGroupList,
                     readSelected = { selectedItem?.groupId ?: DataStore.currentGroupId() },
@@ -1047,6 +1055,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         }
 
         override suspend fun groupRemoved(groupId: Long) {
+            if (!select) { groupPager.post { reload() }; return }
             val index = groupList.indexOfFirst { it.id == groupId }
             if (index == -1) return
 
@@ -1070,6 +1079,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         override suspend fun groupUpdated(groupId: Long) = Unit
 
         override suspend fun onAdd(profile: ProxyEntity) {
+            if (!select && profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT) {
+                groupPager.post { reload() }
+                return
+            }
             if (groupList.find { it.id == profile.groupId } == null) {
                 DataStore.selectedGroup = profile.groupId
                 reload()
@@ -1318,7 +1331,14 @@ class ConfigurationFragment @JvmOverloads constructor(
 
             override fun onBindViewHolder(holder: ConfigurationHolder, position: Int) {
                 try {
-                    holder.bind(getItemAt(position))
+                    val item = getItemAt(position)
+                    holder.heading.value = when {
+                        select || proxyGroup.type != GroupType.SUBSCRIPTION -> 0
+                        position == 0 && item.isAutoGroup() -> R.string.as_sub_section
+                        position > 0 && !item.isAutoGroup() && getItemAt(position - 1).isAutoGroup() -> R.string.as_sub_servers
+                        else -> 0
+                    }
+                    holder.bind(item)
                 } catch (ignored: NullPointerException) { // when group deleted
                 }
             }
@@ -1342,6 +1362,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun move(from: Int, to: Int) {
+                if (getItemAt(from).groupId != proxyGroup.id || getItemAt(to).groupId != proxyGroup.id) return
                 DragOrderPolicy.move(from, to,
                     itemAt = { getItemAt(it) },
                     placeAt = { index, item -> configurationIdList[index] = item.id },
@@ -1406,6 +1427,10 @@ class ConfigurationFragment @JvmOverloads constructor(
             override fun commit(actions: List<Pair<Int, ProxyEntity>>) = Unit
 
             override suspend fun onAdd(profile: ProxyEntity) {
+                if (!select && profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT) {
+                    runOnDefaultDispatcher { reloadProfiles() }
+                    return
+                }
                 if (profile.groupId != proxyGroup.id) return
 
                 configurationListView.post {
@@ -1420,7 +1445,11 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onUpdated(profile: ProxyEntity, noTraffic: Boolean) {
-                if (profile.groupId != proxyGroup.id) return
+                if (!select && profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT && !noTraffic) {
+                    runOnDefaultDispatcher { reloadProfiles() }
+                    return
+                }
+                if (profile.groupId != proxyGroup.id && (select || profile.id !in configurationList)) return
                 configurationListView.post {
                     val index = configurationIdList.indexOf(profile.id)
                     val oldProfile = configurationList[profile.id]
@@ -1463,7 +1492,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun onRemoved(groupId: Long, profileId: Long) {
-                if (groupId != proxyGroup.id) return
+                if (groupId != proxyGroup.id && profileId !in configurationList) return
                 configurationListView.post {
                     val index = configurationIdList.indexOf(profileId)
                     configurationList.remove(profileId)
@@ -1475,7 +1504,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             override suspend fun groupAdd(group: ProxyGroup) = Unit
-            override suspend fun groupRemoved(groupId: Long) = Unit
+            override suspend fun groupRemoved(groupId: Long) {
+                if (!select && proxyGroup.id != groupId) runOnDefaultDispatcher { reloadProfiles() }
+            }
 
             override suspend fun groupUpdated(group: ProxyGroup) {
                 if (group.id != proxyGroup.id) return
@@ -1490,13 +1521,15 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun reloadProfiles() {
-                val newProfiles = ProfileListPresentationPolicy.sorted(
-                    HubDatabase.proxyDao.getByGroup(proxyGroup.id), proxyGroup.order,
+                val stored = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
+                val rows = if (select) stored else SubscriptionProjection.read().profiles(proxyGroup.id, stored)
+                val ordered = ProfileListPresentationPolicy.sorted(
+                    rows, proxyGroup.order,
                     { it.displayName() }, { it.status }, { it.ping }
                 )
 
-                configurationList.clear()
-                configurationList.putAll(newProfiles.associateBy { it.id })
+                val newProfiles = if (!select && proxyGroup.type == GroupType.SUBSCRIPTION)
+                    ordered.sortedBy { !it.isAutoGroup() } else ordered
                 val newProfileIds = newProfiles.map { it.id }
 
                 var selectedProfileIndex = -1
@@ -1507,6 +1540,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 configurationListView.post {
+                    configurationList.clear()
+                    configurationList.putAll(newProfiles.associateBy { it.id })
                     configurationIdList.clear()
                     configurationIdList.addAll(newProfileIds)
                     notifyDataSetChanged()
@@ -1526,6 +1561,7 @@ class ConfigurationFragment @JvmOverloads constructor(
         inner class ConfigurationHolder(val view: View) : RecyclerView.ViewHolder(view),
             PopupMenu.OnMenuItemClickListener {
 
+            val heading = androidx.compose.runtime.mutableIntStateOf(0)
             lateinit var entity: ProxyEntity
 
             private val cardState = kotlinx.coroutines.flow.MutableStateFlow<com.niefigger.hub.ui.compose.ProfileUiState?>(null)
@@ -1540,6 +1576,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val pending = (parentFragment as? ConfigurationFragment)?.urlTestPending?.collectAsState()?.value.orEmpty()
                     if (state != null) {
                         com.niefigger.hub.ui.compose.HubTheme {
+                            androidx.compose.foundation.layout.Column {
+                            if (heading.intValue != 0) androidx.compose.material3.Text(
+                                androidx.compose.ui.res.stringResource(heading.intValue),
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
                             com.niefigger.hub.ui.compose.ProfileCard(
                                 name = state.name, protocol = state.protocol, address = state.address,
                                 status = state.status, selected = state.selected,
@@ -1559,6 +1600,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 },
                                 onStatus = state.errorDetail?.let { detail -> { alert(detail).tryToShow(); Unit } }
                             )
+                            }
                         }
                     }
                 }

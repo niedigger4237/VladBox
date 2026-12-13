@@ -35,6 +35,7 @@ class AutoSelectDetailsActivity : ThemedActivity() {
     private val transfer get() = com.niefigger.hub.database.SelectionTransfer.values()
         .firstOrNull { it.name == intent.getStringExtra("selectionTransfer") }
     private val editing get() = intent.getBooleanExtra("selectionEditor", false) || transfer != null
+    private var sourceId by mutableStateOf<Long?>(null)
     private var personal by mutableStateOf(false)
     private var issue by mutableStateOf<com.niefigger.hub.database.SelectionIssue?>(null)
     private var totalsJob: Job? = null
@@ -81,13 +82,24 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                             Text(stringResource(R.string.auto_select_details), style = MaterialTheme.typography.headlineSmall)
                             if (!loading && personal) {
                                 Text(titleText, maxLines = 2)
+                                sourceId?.let { source ->
+                                    TextButton(onClick = {
+                                        DataStore.selectedGroup = source
+                                        DataStore.editingGroup = source
+                                        startActivity(android.content.Intent(this@AutoSelectDetailsActivity,
+                                            com.niefigger.hub.ui.MainActivity::class.java)
+                                            .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                            .putExtra("openSelectionSource", true))
+                                        finish()
+                                    }) { Text(stringResource(R.string.as_sub_open)) }
+                                }
                                 Text(traffic)
                                 Row(Modifier.fillMaxWidth()) {
                                     com.niefigger.hub.database.SelectionTransfer.values().forEach { action ->
                                         TextButton(modifier = Modifier.weight(1f), onClick = {
                                             startActivity(android.content.Intent(intent).putExtra("selectionTransfer", action.name))
                                         }) { Text(stringResource(if (action == com.niefigger.hub.database.SelectionTransfer.COPY)
-                                            R.string.ase_copy else R.string.ase_move)) }
+                                            R.string.ase_copy else if (sourceId != null) R.string.as_sub_storage else R.string.ase_move)) }
                                     }
                                 }
                                 issue?.let { Text(stringResource(issueText(it)), color = MaterialTheme.colorScheme.error) }
@@ -180,8 +192,12 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                                 }
                         }
                     }
-                    if (personal) issue = withContext(Dispatchers.IO) {
-                        com.niefigger.hub.database.UserAutoSelectStore.details(java.util.UUID.fromString(entity.uuid)).issue
+                    if (personal) {
+                        val info = withContext(Dispatchers.IO) {
+                        com.niefigger.hub.database.UserAutoSelectStore.details(java.util.UUID.fromString(entity.uuid))
+                        }
+                        sourceId = info.source
+                        issue = info.issue
                     }
                     details = withContext(Dispatchers.IO) { AutoSelectDetailsModel.from(entity) }
                 }

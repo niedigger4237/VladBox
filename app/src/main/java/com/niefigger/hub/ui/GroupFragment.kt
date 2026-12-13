@@ -1,5 +1,7 @@
 package com.niefigger.hub.ui
 
+import com.niefigger.hub.ui.profile.list.SubscriptionProjection
+
 import com.niefigger.hub.ui.reorder.DragCommitQueue
 import com.niefigger.hub.ui.reorder.DragOrderPolicy
 import android.content.Intent
@@ -197,8 +199,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         val groupList = ArrayList<ProxyGroup>()
 
         suspend fun reload() {
-            val groups = HubDatabase.groupDao.allGroups().toMutableList()
-            if (groups.size > 1 && HubDatabase.proxyDao.countByGroup(groups.find { it.ungrouped }!!.id) == 0L) groups.removeAll { it.ungrouped }
+            val groups = SubscriptionProjection.read().visible(HubDatabase.groupDao.allGroups()) {
+                HubDatabase.proxyDao.countByGroup(it)
+            }
             groupList.clear()
             groupList.addAll(groups)
             groupListView.post {
@@ -501,7 +504,7 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             )
 
             runOnDefaultDispatcher {
-                val size = HubDatabase.proxyDao.countByGroup(group.id)
+                val size = SubscriptionProjection.read().count(group.id, HubDatabase.proxyDao.countByGroup(group.id))
                 onMainDispatcher {
                     if (proxyGroup.id != group.id) return@onMainDispatcher
                     @Suppress("DEPRECATION")
