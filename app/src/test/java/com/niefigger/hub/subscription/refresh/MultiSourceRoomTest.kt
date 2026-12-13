@@ -434,4 +434,38 @@ class MultiSourceRoomTest {
         assertEquals(0, receipt.excluded)
         assertEquals(4L, HubDatabase.proxyDao.countByGroup(group.id))
     }
+
+    @Test fun variableDocumentCountsStayIndependentAcrossEncodingChanges() = runBlocking {
+        val storage = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+        val seen = mutableSetOf<Long>()
+        for ((index, count) in listOf(3, 5, 1).withIndex()) {
+            val group = source(index)
+            val docs = (0 until count).map { item ->
+                val doc = document(index, 0).put("remarks", "Variant $item")
+                val routing = doc.getJSONObject("routing")
+                val tag = "pool-${item % 2}"
+                for (field in listOf("rules", "balancers")) {
+                    val entries = routing.getJSONArray(field)
+                    while (entries.length() > 1) entries.remove(1)
+                    entries.getJSONObject(0).put(if (field == "rules") "balancerTag" else "tag", tag)
+                }
+                doc
+            }
+            val raw = JSONArray(docs).toString()
+            val encoded = Base64.getEncoder().encodeToString(raw.toByteArray())
+            importBody(group, Base64.getEncoder().encodeToString(encoded.toByteArray()))
+            val before = SubscriptionProjection.rows(group.id).associate { it.displayName() to it.id }
+            assertEquals(count, before.size)
+            assertTrue(before.values.all(seen::add))
+            importBody(group, JSONArray(docs.reversed()).toString())
+            val rows = SubscriptionProjection.rows(group.id)
+            assertEquals(before, rows.associate { it.displayName() to it.id })
+            for (row in rows) {
+                val plan = AutoSelectValidator.validate(requireNotNull(row.autoSelectBean))
+                assertTrue(plan.members.all { it.proxy.serverAddress.endsWith(".s$index.nf-fixture.net") })
+            }
+        }
+        assertEquals(9, seen.size)
+        assertTrue(SubscriptionProjection.rows(storage).isEmpty())
+    }
 }
