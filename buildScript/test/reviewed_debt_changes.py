@@ -96,6 +96,7 @@ COMMITS = (
     "6eb4319e9738ff6f7de45b97bdafeb90a6bf6f03",  # Create guarded local Auto Select from committed initial subscription rows
     "46555622f11d45c3ab418c135f71f993bee123c1",  # Offer optional creation at import, remember consent settings and explain editor validation errors
     "a0c216679830cc6496b674692acb5e796378cdd9",  # Exercise subscription import, selection defaults, restore, runtime and editor feedback
+    "4bf776a8da56bebb816d11837cbcf089c23efd40",  # Share automatic admission across initial import and refresh and require TCP for observers
 )
 
 
