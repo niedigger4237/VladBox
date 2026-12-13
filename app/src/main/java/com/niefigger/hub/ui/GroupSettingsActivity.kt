@@ -76,6 +76,8 @@ class GroupSettingsActivity(
         DataStore.subscriptionUpdateWhenConnectedOnly = subscription.updateWhenConnectedOnly
         DataStore.subscriptionUserAgent = subscription.customUserAgent
         DataStore.subscriptionRequestHeaders = subscription.requestHeaders.orEmpty()
+        DataStore.subscriptionSelection = subscription.selectionMode
+        DataStore.subscriptionCleanup = subscription.loopbackMode
         DataStore.subscriptionResponseFormat = subscription.responseFormat ?: SubscriptionBean.FORMAT_AUTO
         DataStore.subscriptionSendDeviceId = subscription.sendDeviceId == true
         DataStore.subscriptionSendDeviceInfo = subscription.sendDeviceInfo == true
@@ -102,6 +104,8 @@ class GroupSettingsActivity(
                 updateWhenConnectedOnly = DataStore.subscriptionUpdateWhenConnectedOnly
                 customUserAgent = DataStore.subscriptionUserAgent
                 requestHeaders = DataStore.subscriptionRequestHeaders
+                selectionMode = DataStore.subscriptionSelection
+                loopbackMode = DataStore.subscriptionCleanup
                 responseFormat = DataStore.subscriptionResponseFormat
                 sendDeviceId = DataStore.subscriptionSendDeviceId
                 sendDeviceInfo = DataStore.subscriptionSendDeviceInfo

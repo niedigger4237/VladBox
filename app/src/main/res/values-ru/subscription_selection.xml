@@ -1,0 +1,26 @@
+<resources>
+    <string name="as_sub_mode">Auto Select в подписках</string>
+    <string name="as_sub_options">Auto Select для этой подписки</string>
+    <string name="as_sub_remove">Удалять локальные профили из подписок</string>
+    <string name="as_sub_section">Автоматический выбор</string>
+    <string name="as_sub_servers">Серверы</string>
+    <string name="as_sub_open">Открыть исходную подписку</string>
+    <string name="as_sub_storage">Переместить хранение</string>
+    <string name="as_sub_hint">Автоматический режим требует локальных записей и двух совместимых серверов. «Всегда» работает и без локальных записей. «Выключено» сохраняет локальные профили. Изменения применяются при следующем успешном обновлении.</string>
+    <string name="as_sub_created">Подписка сохранена. Создан Auto Select. Исключено локальных профилей: %1$d.</string>
+    <string name="as_sub_cleaned">Удалено локальных профилей: %1$d.</string>
+    <string name="as_sub_protected">Сохранено локальных профилей: %1$d. Служба запущена, профиль выбран или используется в правилах либо цепочках.</string>
+    <string name="as_sub_kept">Локальные профили сохранены. Нет пригодной замены или недостаточно совместимых серверов.</string>
+    <string-array name="as_sub_modes">
+        <item>Как в общих настройках</item>
+        <item>Автоматически</item>
+        <item>Всегда</item>
+        <item>Выключено</item>
+        <item>Создать даже при наличии Auto Select провайдера</item>
+    </string-array>
+    <string-array name="as_sub_cleanup">
+        <item>Как в общих настройках</item>
+        <item>Удалять</item>
+        <item>Сохранять</item>
+    </string-array>
+</resources>

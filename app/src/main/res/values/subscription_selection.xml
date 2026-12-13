@@ -1,0 +1,26 @@
+<resources>
+    <string name="as_sub_mode">Auto Select in subscriptions</string>
+    <string name="as_sub_options">Auto Select options for this subscription</string>
+    <string name="as_sub_remove">Remove loopback profiles from subscriptions</string>
+    <string name="as_sub_section">Automatic selection</string>
+    <string name="as_sub_servers">Servers</string>
+    <string name="as_sub_open">Open source subscription</string>
+    <string name="as_sub_storage">Move storage</string>
+    <string name="as_sub_hint">Automatic requires loopback entries and two compatible servers. Always also works without loopback. Disabled keeps local profiles. Changes apply on the next successful update.</string>
+    <string name="as_sub_created">Subscription saved. Auto Select created. Loopback profiles excluded: %1$d.</string>
+    <string name="as_sub_cleaned">Loopback profiles removed: %1$d.</string>
+    <string name="as_sub_protected">Local profiles kept because the service is running or they are selected or referenced: %1$d.</string>
+    <string name="as_sub_kept">Local profiles kept. No usable replacement or fewer than two compatible servers.</string>
+    <string-array name="as_sub_modes">
+        <item>Use global setting</item>
+        <item>Automatic</item>
+        <item>Always</item>
+        <item>Disabled</item>
+        <item>Create even alongside provider Auto Select</item>
+    </string-array>
+    <string-array name="as_sub_cleanup">
+        <item>Use global setting</item>
+        <item>Remove</item>
+        <item>Keep</item>
+    </string-array>
+</resources>

@@ -35,6 +35,8 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
             var connected by remember { mutableStateOf(DataStore.subscriptionUpdateWhenConnectedOnly) }
             var agent by remember { mutableStateOf(DataStore.subscriptionUserAgent) }
             var headers by remember { mutableStateOf(DataStore.subscriptionRequestHeaders) }
+            var selection by remember { mutableStateOf(DataStore.subscriptionSelection) }
+            var cleanup by remember { mutableStateOf(DataStore.subscriptionCleanup) }
             var responseFormat by remember { mutableStateOf(DataStore.subscriptionResponseFormat) }
             var sendId by remember { mutableStateOf(DataStore.subscriptionSendDeviceId) }
             var sendInfo by remember { mutableStateOf(DataStore.subscriptionSendDeviceInfo) }
@@ -92,6 +94,15 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
                                 responseFormat = it; DataStore.subscriptionResponseFormat = it
                             }
                             Text(stringResource(R.string.subscription_response_format_summary), style = MaterialTheme.typography.bodySmall)
+                            EditorChoice(R.string.as_sub_mode, activity.resources.getStringArray(R.array.as_sub_modes),
+                                arrayOf("0","1","2","3","4"), selection) {
+                                selection = it; DataStore.subscriptionSelection = it
+                            }
+                            EditorChoice(R.string.as_sub_remove, activity.resources.getStringArray(R.array.as_sub_cleanup),
+                                arrayOf("0","1","2"), cleanup) {
+                                cleanup = it; DataStore.subscriptionCleanup = it
+                            }
+                            Text(stringResource(R.string.as_sub_hint), style = MaterialTheme.typography.bodySmall)
                             EditorSwitch(R.string.force_resolve, resolve, R.string.force_resolve_sum) { resolve = it; DataStore.subscriptionForceResolve = it }
                             EditorSwitch(R.string.deduplication, dedup, R.string.deduplication_sum) { dedup = it; DataStore.subscriptionDeduplication = it }
                             Text(stringResource(R.string.update_settings), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
