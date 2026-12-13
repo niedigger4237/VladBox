@@ -37,6 +37,11 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         rows.singleOrNull()?.takeIf { it.digest != null }?.let { it.id to key }
     }.toMap()
 
+    fun choices(): List<SelectionCandidate> = byUuid.mapNotNull { (uuid, rows) ->
+        val row = rows.singleOrNull() ?: return@mapNotNull null
+        SelectionCandidate(row.id, uuid, row.digest ?: return@mapNotNull null, row.automatic)
+    }
+
     fun select(policy: UserPolicy, selected: List<UUID>, excluded: Set<UUID> = emptySet()): UserAutoSelect {
         require(selected.isNotEmpty() && selected.size + excluded.size <= UserAutoSelect.MAX_MEMBERS)
         require(selected.none { it in excluded })
@@ -67,10 +72,10 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         })
     }
 
-    /** Only INSERTs from an unambiguous additive refresh. Never backfill previously ignored rows. */
+    /** Only actual INSERTs, even during mixed refreshes. Ambiguity is scoped to one owner. */
     fun additions(definition: UserAutoSelect, inserted: Set<Long>): UserAutoSelect {
         definition.validate()
-        if (!definition.policy.includeNew || inserted.isEmpty()) return definition
+        if (!definition.policy.includeNew || inserted.isEmpty() || definition.members.none { it.choice != UserChoice.EXCLUDED }) return definition
         // An unresolved prior identity might be returning under a fresh UUID, including an exclusion.
         if (definition.members.any { byUuid[it.uuid]?.singleOrNull()?.digest != it.digest }) return definition
         val used = definition.members.mapTo(hashSetOf()) { it.uuid }

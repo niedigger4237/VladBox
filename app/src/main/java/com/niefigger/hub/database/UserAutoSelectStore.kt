@@ -113,6 +113,42 @@ internal object UserAutoSelectStore {
         View(row, model, resolution)
     }
 
+    fun sources(): List<SelectionSource> = readSnapshot {
+        HubDatabase.groupDao.allGroups().filter {
+            it.type == com.niefigger.hub.GroupType.SUBSCRIPTION && it.subscription != null &&
+                !it.isSelector && it.frontProxy <= 0 && it.landingProxy <= 0
+        }.map { SelectionSource(it.id, it.name.orEmpty()) }
+    }
+
+    fun details(key: UUID): SelectionDetails = readSnapshot {
+        val row = requireNotNull(dao.find(key.toString()))
+        val model = UserAutoSelect.decode(row.definition)
+        val current = row.sourceId?.let {
+            try { snapshot(it) } catch (_: IllegalArgumentException) { null }
+        }
+        val result = current?.resolve(model)
+        val issue = when {
+            row.sourceId == null -> SelectionIssue.SOURCE_REMOVED
+            result == null -> SelectionIssue.SOURCE_INCOMPATIBLE
+            result.missingControl -> SelectionIssue.CONTROL_MISSING
+            result.empty -> SelectionIssue.NO_MEMBERS
+            else -> null
+        }
+        val states = result?.states ?: model.members.associate {
+            it.uuid to if (it.choice == UserChoice.EXCLUDED) UserMemberState.EXCLUDED else UserMemberState.MISSING
+        }
+        SelectionDetails(row.revision, row.sourceId, model.policy, states, current?.choices().orEmpty(), issue)
+    }
+
+    fun apply(key: UUID, revision: Long, edit: SelectionEdit) = write {
+        val row = requireNotNull(dao.find(key.toString()))
+        require(row.revision == revision)
+        val previous = UserAutoSelect.decode(row.definition)
+        val next = snapshot(requireNotNull(row.sourceId)).applyEdit(previous, edit)
+        require(next.members.none { it.uuid == key })
+        if (next != previous) replace(row, next)
+    }
+
     fun edit(key: UUID, revision: Long, definition: UserAutoSelect) = write {
         val row = requireNotNull(dao.find(key.toString()))
         val source = requireNotNull(row.sourceId)
@@ -192,14 +228,18 @@ internal object UserAutoSelectStore {
     }
 
     /** Called inside RawUpdater's admitted Room transaction after the physical rows are final. */
-    fun afterInsert(source: ProxyGroup, inserted: Set<Long>) {
+    fun afterRefresh(source: ProxyGroup, inserted: Set<Long>) {
         check(db.inTransaction())
-        if (inserted.isEmpty() || source.isSelector || source.frontProxy > 0 || source.landingProxy > 0) return
+        if (source.isSelector || source.frontProxy > 0 || source.landingProxy > 0) return
         val updates = dao.subscribers(source.id).map { requireNotNull(dao.find(it)) }
-            .map { it to UserAutoSelect.decode(it.definition) }.filter { it.second.policy.includeNew }
+            .map { it to UserAutoSelect.decode(it.definition) }
         if (updates.isEmpty()) return
-        val current = snapshot(source.id, inserted)
+        // Include legacy rows when counting duplicate connection identities. Only this
+        // transaction's INSERTs may expand a group, never an update or a backfill.
+        val current = snapshot(source.id, identify = null)
         for ((row, previous) in updates) {
+            // Removal and rotation are resolved dynamically from the committed rows.
+            // Never rewrite a missing reference or approve an updated digest on refresh.
             val next = current.additions(previous, inserted)
             if (next != previous) replace(row, next)
         }

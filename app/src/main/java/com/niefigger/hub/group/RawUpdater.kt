@@ -151,9 +151,7 @@ object RawUpdater : GroupUpdater() {
                 countByGroup = { HubDatabase.proxyDao.countByGroup(it) },
             )
 
-            if (inserted.isNotEmpty() && plan.removed.isEmpty()) {
-                UserAutoSelectStore.afterInsert(current, inserted)
-            }
+            UserAutoSelectStore.afterRefresh(current, inserted)
 
             // Keep user edits to group name and settings made during download.
             loaded.metadata?.let { snapshot ->
