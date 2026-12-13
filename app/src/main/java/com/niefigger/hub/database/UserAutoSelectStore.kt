@@ -47,6 +47,20 @@ internal object UserAutoSelectStore {
         }.toMap()
     }
 
+    class LinkedProfiles(val links: Map<Long, Long>, val owners: List<ProxyEntity>, val stored: List<ProxyEntity>)
+
+    fun linkedProfiles(source: Long? = null) = readSnapshot {
+        val attached = dao.all()
+            .filter { it.logicalId != null && it.sourceId != null }.associateBy { requireNotNull(it.logicalId) }
+        val owners = attached.keys.chunked(500).flatMap { HubDatabase.proxyDao.getEntities(it) }
+            .filter { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT && it.uuid == attached[it.id]?.uuid }
+            .sortedBy { it.id }
+        val links = owners.associate { it.id to requireNotNull(attached.getValue(it.id).sourceId) }
+        for (id in attached.keys - links.keys) com.niefigger.hub.util.logging.Logs.w(
+            "UI_PROJECTION_MISSING sourceId=${attached.getValue(id).sourceId} logicalId=$id")
+        LinkedProfiles(links, owners, source?.let(HubDatabase.proxyDao::getByGroup).orEmpty())
+    }
+
     fun markDeleted(profiles: List<ProxyEntity>) {
         check(db.inTransaction())
         for (profile in profiles.filter { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT }) {
