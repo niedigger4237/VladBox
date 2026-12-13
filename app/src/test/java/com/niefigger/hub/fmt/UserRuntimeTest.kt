@@ -97,22 +97,62 @@ class UserRuntimeTest {
     @Test fun userKotlinToNativeContract() = renderContract(false)
     @Test fun refreshedKotlinToNativeContract() = renderContract(true)
 
-    private fun renderContract(refreshed: Boolean) {
-        val prefix = if (refreshed) "refreshed" else "user"
+    @Test fun automaticKotlinToNativeContract() = renderContract(false, true)
+
+    @Test fun localAndAmbiguousNamesAreNeverAutomatic() {
+        for (name in listOf("intranet", "node.local", "x.LOCALHOST", "home.arpa", "x.invalid",
+            "10.0.0.1", "127.1", "0x7f.0x1", "node.net.", "a..net", "a.-net", "::ffff:127.0.0.1"))
+            assertFalse(name, UserSelectionSnapshot.automaticDomain(name))
+        assertTrue(UserSelectionSnapshot.automaticDomain("edge-4.tunnel.NET"))
+    }
+
+    private fun domainRows(): List<ProxyEntity> {
+        val beans = listOf(
+            VMessBean().apply { alterId = -1; uuid = key(4).toString(); type = "grpc"; grpcAuthority = "auth.invalid" },
+            VMessBean().apply { uuid = key(5).toString() },
+            com.niefigger.hub.fmt.trojan.TrojanBean().apply { password = "fixture" },
+            com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean().apply { method = "aes-128-gcm"; password = "fixture" },
+            com.niefigger.hub.fmt.hysteria.HysteriaBean().apply { authPayload = "fixture" },
+            com.niefigger.hub.fmt.socks.SOCKSBean(),
+            com.niefigger.hub.fmt.http.HttpBean(),
+        )
+        return beans.mapIndexed { index, bean ->
+            val i = index + 4
+            bean.serverAddress = "node$i.nf-fixture.net"
+            bean.serverPort = 443
+            bean.initializeDefaultValues()
+            ProxyEntity(id = i.toLong(), groupId = 8, uuid = key(i).toString()).putBean(bean)
+        }
+    }
+
+    @Test fun auxiliaryRealmIsNotAutomaticallyTrusted() {
+        val extra = domainRows().single { it.id == 8L }
+        (extra.requireBean() as com.niefigger.hub.fmt.hysteria.HysteriaBean).hy2Realm = "{}"
+        assertFalse(UserSelectionSnapshot(source, listOf(extra)).choices().single().automatic)
+    }
+
+    private fun renderContract(refreshed: Boolean, automatic: Boolean = false) {
+        val prefix = if (automatic) "automatic" else if (refreshed) "refreshed" else "user"
         // One rotation, one removal and a new manual candidate. Keep probes on TEST-NET.
         fun replacement(i: Int) = ProxyEntity(id = i.toLong(), groupId = 8,
             uuid = key(i).toString()).putBean(rows[3].requireBean().clone().apply {
                 serverAddress = "198.51.100.$i"
             })
-        val current = if (refreshed) rows.filterNot { it.id in setOf(4L, 27L) }.reversed() +
+        val current = if (automatic) rows.take(3) + domainRows() else if (refreshed) rows.filterNot { it.id in setOf(4L, 27L) }.reversed() +
             replacement(4) + replacement(28) else rows
-        val expectedKeys = if (refreshed) listOf(3) + (5..26) + 28 else (3..27).toList()
+        val expectedKeys = if (automatic) (3..10).toList() else if (refreshed) listOf(3) + (5..26) + 28 else (3..27).toList()
         val modes = listOf(Key.MODE_VPN, Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
             Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
         val directory = System.getenv("NF_AUTO_SELECT_FIXTURES")?.let { File(it).apply { mkdirs() } }
         for (strategy in UserStrategy.values()) {
             val owner = model(strategy)
-            val configured = if (refreshed) {
+            val configured = if (automatic) {
+                val base = UserAutoSelect.decode(model(strategy, 3..3).definition)
+                val next = UserSelectionSnapshot(source, current)
+                val updated = next.additions(base.copy(policy = base.policy.copy(includeNew = true)), (4L..10L).toSet())
+                assertEquals(7, updated.members.count { it.choice == UserChoice.AUTOMATIC })
+                owner.copy(revision = 2, definition = updated.encode())
+            } else if (refreshed) {
                 val next = UserSelectionSnapshot(source, current)
                 val candidate = next.choices().single { it.id == 28L }
                 val updated = next.applyEdit(UserAutoSelect.decode(owner.definition), SelectionEdit.Include(candidate))
@@ -149,7 +189,11 @@ class UserRuntimeTest {
                         server_port = 1
                     })
                     dns = DNSOptions().apply {
-                        servers = listOf(DNSServerOptions().apply { tag = "dns-direct"; type = "local" })
+                        servers = listOf(DNSServerOptions().apply { tag = "dns-direct"
+                            type = if (automatic) "hosts" else "local"
+                            if (automatic) _hack_config_map["predefined"] =
+                                (4..10).associate { "node$it.nf-fixture.net" to listOf("127.0.0.1", "fd00::1") }
+                        })
                         final_ = "dns-direct"
                     }
                     route = RouteOptions().apply {
@@ -173,6 +217,11 @@ class UserRuntimeTest {
                 val nodes = root.getAsJsonArray("outbounds").map { it.asJsonObject }
                 val auto = nodes.single { it["type"].asString == "auto_select" }
                 val members = auto.getAsJsonArray("members").map { it.asJsonObject }
+                val guarded = if (automatic) members.drop(1).map { it["outbound"].asString } else emptyList()
+                for (node in nodes) {
+                    if (node["tag"].asString in guarded) assertTrue(node["nf_public_server_only"].asBoolean)
+                    else assertFalse(node.has("nf_public_server_only"))
+                }
                 assertEquals(expectedKeys.size, members.size)
                 assertEquals(expectedKeys.map { key(it).toString() }, members.map { it["tag"].asString })
                 assertFalse(nodes.any { it["type"].asString == "direct" || it["tag"].asString == "nf-member-42-1" })

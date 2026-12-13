@@ -22,13 +22,18 @@ func TestKotlinAutoSelect(t *testing.T) {
 	if dir == "" {
 		t.Fatal("missing Kotlin fixture directory")
 	}
-	for _, prefix := range []string{"", "user-", "refreshed-"} {
+	for _, prefix := range []string{"", "user-", "refreshed-", "automatic-"} {
 		expected := 14
 		if prefix != "" {
 			expected = 25
 			if prefix == "refreshed-" {
 				expected = 24
 			}
+		}
+		automatic := prefix == "automatic-"
+		types := []string{C.TypeVLESS, C.TypeVLESS, C.TypeVMess, C.TypeTrojan, C.TypeShadowsocks, C.TypeHysteria2, C.TypeSOCKS, C.TypeHTTP}
+		if automatic {
+			expected = len(types)
 		}
 		for _, strategy := range []string{"leastLoad", "leastPing", "random", "roundRobin"} {
 			for mode := 0; mode < 5; mode++ {
@@ -84,11 +89,33 @@ func TestKotlinAutoSelect(t *testing.T) {
 					if err != nil || status.Strategy != strategy || len(status.Members) != expected || status.State != "running" {
 						t.Fatal("unexpected status", err)
 					}
-					for _, m := range status.Members {
+					guarded := make(map[string]bool)
+					for _, o := range options.Outbounds {
+						if opts, ok := o.Options.(option.DialerOptionsWrapper); ok && opts.TakeDialerOptions().NFPublicServerOnly {
+							guarded[o.Tag] = true
+						}
+					}
+					selected := make(map[string]string)
+					for index, m := range status.Members {
+						want := C.TypeVLESS
+						if automatic {
+							want = types[index]
+						}
+						if guarded[m.Outbound] != (automatic && index > 0) {
+							t.Fatal("wrong transport scope", index)
+						}
+						delete(guarded, m.Outbound)
+						selected[m.Outbound] = want
 						proxy, found := b.Outbound().Outbound(m.Outbound)
-						if !found || proxy.Type() != C.TypeVLESS {
+						if !found || proxy.Type() != want {
 							t.Fatal("unsafe member")
 						}
+					}
+					if len(guarded) != 0 {
+						t.Fatal("policy outside group")
+					}
+					if automatic {
+						auto.InterfaceUpdated(ctx)
 					}
 					for _, network := range []string{"tcp", "udp"} {
 						member, err := auto.SelectForConnection(ctx, network)
@@ -96,7 +123,7 @@ func TestKotlinAutoSelect(t *testing.T) {
 							if member != nil || !errors.Is(err, group.ErrNoEligibleMember) {
 								t.Fatal("unverified route")
 							}
-						} else if err != nil || member.Type() != C.TypeVLESS {
+						} else if err != nil || member == nil || member.Type() != selected[member.Tag()] || (network == "udp" && member.Type() == C.TypeHTTP) {
 							t.Fatal("dispatch failed", err)
 						}
 					}
