@@ -81,6 +81,9 @@ COMMITS = (
     "b13bb6c874ab3af442f389ca0909c9b2e6468795",  # Reuse successful session validation across traffic, latency and unrelated Room writes
     "aeded5e643cd3ab8b475361ba7f56d40e9244c45",  # Exercise mixed refresh, confirmation races, Room projections and 60 native configurations
     "2e308018a66fc8f017102e5eb556b93522419893",  # Check cancellation and session ownership before acting on conflated invalidations
+    "a4ed0971cc099e13c77619f5cf1ccdda345d4d9a",  # Persist local selection names in Room 10 and commit reviewed membership and policy together
+    "b81d21d00e58033e84e006483a6b0d276c7b22d1",  # Open the protected Material Auto Select editor, preserve provider details and guard deletion and backup
+    "78ba11e24303db7d85d0d1e710165477251e0174",  # Connect handheld and subscription menus, test the editor and replay the exact profile menu delta
 )
 
 
