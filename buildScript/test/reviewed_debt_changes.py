@@ -106,6 +106,11 @@ COMMITS = (
     "2c7eb8ed6cf32d86e95ac643652beebf4aed35ff",  # Replay exact profile projection deltas in the Parcelable caller audit
     "4871887b4c56ff8e308e6cda52de17e6e27c9322",  # Publish cleanup results in the existing lifecycle-aware refresh summary
     "a99206c434b11196e8812cb89618dc552c8a1b5c",  # Preserve local overrides on cleanup and retry, enforce global disable and extend TV settings
+    "2aa0c0b70f4a4d52eea736768ff3bf18fa3db27e",  # Read linked owners and source rows atomically and discard stale list publications
+    "0efbebdd8be8e5ef0b02cf30f202ea24d4506b60",  # Scope owner validation to source, retain retry reasons and report effective import and cleanup decisions
+    "c9d6c9ec19adbbe0f10d35b625b8793d4ed95cae",  # Keep transactional projection and owner DAO access inside UserAutoSelectStore
+    "76a1e0a4dc6b0c9f1f859fe405a74cb398de5b8b",  # Recover fully missing automatic membership without replacing the logical owner or manual choices
+    "e23927dcfa7d69b589048cb7a775992a3c20ddd1",  # Exercise parsed multi-source subscriptions, rollback, cleanup and backup through Room on Robolectric
 )
 
 
