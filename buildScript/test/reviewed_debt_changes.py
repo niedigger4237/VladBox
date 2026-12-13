@@ -89,6 +89,9 @@ COMMITS = (
     "63f21dbb323d0b8c9cedd3c02c1538b0c7c9cc52",  # Bound single profile and WireGuard streams before parsing
     "21ef5425327cee5ad4009394933dd804afb4f91e",  # Refresh visible logical traffic from VPN ledger and ROOT credits and replay bounded file import
     "275e927f54d0d33ee80246b0529452e5f68258c4",  # Exercise portable selection graphs, ID remapping and restored Kotlin plans against NF Core
+    "01d2bd13dbf013345200b16673d6ba64ec7354a2",  # Pin VPN and ROOT to the verified public server dialer
+    "40a8dcbfcde79635554644628d6540d12587075a",  # Admit compatible subscription domains and scope only automatic physical transports
+    "db29bc686c8f2a83ec97976ba4fcfef8bde48f06",  # Exercise seven domain transports after backup restore in all 20 strategy and service combinations
 )
 
 
