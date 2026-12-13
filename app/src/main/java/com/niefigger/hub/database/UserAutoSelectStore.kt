@@ -87,11 +87,33 @@ internal object UserAutoSelectStore {
         return null
     }
 
+    /** A missing automatic cohort may be rebuilt from this source only. Never approve
+     * changed identities or override manual membership, exclusions or disabled expansion. */
+    fun recoverMissingGeneral(source: ProxyGroup): Boolean {
+        check(db.inTransaction())
+        val profile = validatedGeneral(source) ?: return false
+        val owner = requireNotNull(dao.find(profile.uuid))
+        val previous = UserAutoSelect.decode(owner.definition)
+        if (!previous.policy.includeNew || previous.members.any { it.choice != UserChoice.AUTOMATIC }) return false
+        val current = snapshot(source.id, identify = null)
+        if (!current.resolve(previous).states.values.all { it == UserMemberState.MISSING }) return false
+        val members = current.automaticMembers(previous.policy)
+        if (members.size !in 2..UserAutoSelect.MAX_MEMBERS) return false
+        val repaired = previous.copy(members = members)
+        try {
+            repaired.validate()
+        } catch (_: IllegalArgumentException) {
+            return false
+        }
+        replace(owner, repaired)
+        return true
+    }
+
     /** Called after applying physical rows, before committing the same Room transaction. */
-    fun reconcile(source: ProxyGroup, decision: SelectionDecision): ImportedSelection? {
+    fun reconcile(source: ProxyGroup, decision: SelectionDecision, recovered: Boolean = false): ImportedSelection? {
         check(db.inTransaction())
         val settings = requireNotNull(source.subscription)
-        if (!decision.create && (!decision.clean || decision.provider)) return null
+        if (!recovered && !decision.create && (!decision.clean || decision.provider)) return null
         var reason = SelectionFailure.OWNER_CREATION_FAILED
         try {
             val result = if (decision.create) createGeneral(source) else null

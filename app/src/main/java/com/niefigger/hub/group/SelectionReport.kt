@@ -14,6 +14,7 @@ internal class SelectionReport(defaults: SelectionDefaults, source: ProxyGroup, 
     private val received = prepared.beans.size
     private val providers = prepared.beans.count { it is AutoSelectBean }
     var existing: Long? = null
+    var recovered = false
     var invalid = false
     var active = false
     var failure: SelectionFailure? = null
@@ -30,6 +31,7 @@ internal class SelectionReport(defaults: SelectionDefaults, source: ProxyGroup, 
         r.result != null -> "CREATED"
         policy.mode == SelectionDefaults.OFF -> "POLICY_DISABLED"
         incompatible -> "SOURCE_INCOMPATIBLE"
+        recovered -> "RECOVERED"
         existing != null -> "EXISTING"
         r.decision.provider && policy.mode != SelectionDefaults.EXPLICIT -> "PROVIDER_PRESENT"
         r.decision.compatible < 2 -> "INSUFFICIENT_MEMBERS"
@@ -58,7 +60,7 @@ internal class SelectionReport(defaults: SelectionDefaults, source: ProxyGroup, 
     fun notice(r: RawUpdater.Receipt): String? {
         val creation = when (result(r)) {
             "CREATED" -> app.getString(R.string.as_sub_created, r.excluded)
-            "EXISTING" -> null
+            "EXISTING", "RECOVERED" -> null
             "POLICY_DISABLED" -> app.getString(R.string.as_disabled)
             "SOURCE_INCOMPATIBLE" -> app.getString(R.string.as_incompatible)
             "PROVIDER_PRESENT" -> app.getString(R.string.as_provider)

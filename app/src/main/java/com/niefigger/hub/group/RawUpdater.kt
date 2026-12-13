@@ -264,7 +264,11 @@ object RawUpdater : GroupUpdater() {
 
             UserAutoSelectStore.afterRefresh(current, inserted)
             if (!fallback) try {
-                result = UserAutoSelectStore.reconcile(current, decision)
+                if (report.existing != null && decision.compatible >= 2 &&
+                    defaults.effective(settings).mode != SelectionDefaults.OFF && !decision.provider) {
+                    report.recovered = UserAutoSelectStore.recoverMissingGeneral(current)
+                }
+                result = UserAutoSelectStore.reconcile(current, decision, report.recovered)
             } catch (e: SelectionRetry) {
                 plan.entries.zip(originalOverrides).forEach { (entry, original) ->
                     entry.bean.customConfigJson = original.first
@@ -286,6 +290,7 @@ object RawUpdater : GroupUpdater() {
         }
         try { applyRefresh() } catch (e: SelectionRetry) {
             report.failure = e.reason
+            report.recovered = false
             fallback = true
             mutation = SubscriptionRefreshMutation()
             applyRefresh()
