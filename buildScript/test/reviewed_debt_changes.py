@@ -93,6 +93,9 @@ COMMITS = (
     "40a8dcbfcde79635554644628d6540d12587075a",  # Admit compatible subscription domains and scope only automatic physical transports
     "db29bc686c8f2a83ec97976ba4fcfef8bde48f06",  # Exercise seven domain transports after backup restore in all 20 strategy and service combinations
     "f66cd6dfdff5bf3ad1b7edf3526088a420cc9b2f",  # Require native scope rejection across all seven transports and document device verification
+    "6eb4319e9738ff6f7de45b97bdafeb90a6bf6f03",  # Create guarded local Auto Select from committed initial subscription rows
+    "46555622f11d45c3ab418c135f71f993bee123c1",  # Offer optional creation at import, remember consent settings and explain editor validation errors
+    "a0c216679830cc6496b674692acb5e796378cdd9",  # Exercise subscription import, selection defaults, restore, runtime and editor feedback
 )
 
 
