@@ -359,7 +359,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             }
                         } else {
                             val fileText = requireNotNull(resolver.openInputStream(file)).use {
-                                it.bufferedReader().readText()
+                                com.niefigger.hub.fmt.importing.ProfileFile.read(it)
                             }
                             RawUpdater.parseRaw(fileText, fileName ?: "", { xrayChains.addAll(it) }) { xrayProfiles = true }
                                 ?.let { proxies.addAll(it) }

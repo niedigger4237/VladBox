@@ -169,7 +169,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             return@registerForActivityResult
         }
         try {
-            val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } ?: throw java.io.IOException("Cannot read file")
+            val text = contentResolver.openInputStream(uri)?.use { com.niefigger.hub.fmt.importing.ProfileFile.read(it) } ?: throw java.io.IOException("Cannot read file")
             val result = com.niefigger.hub.fmt.wireguard.WireGuardConf.parseWithWarnings(text)
             val bean = result.bean
             val current = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
