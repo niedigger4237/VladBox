@@ -1,5 +1,7 @@
 package com.niefigger.hub.subscription.http
 
+import com.niefigger.hub.fmt.internal.AutoSelectBean
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
 import com.niefigger.hub.util.encoding.Base64Codec
 import kotlinx.coroutines.runBlocking
@@ -86,6 +88,35 @@ class SubscriptionAuditTest {
             val log = inspect(bad)
             assertTrue(log, log.contains("LIMIT_EXCEEDED"))
         }
+    }
+
+    @Test fun observerSpellingAndRepeatedCostsHaveExplicitSemantics() = runBlocking {
+        val doc = JSONObject(group)
+        val costs = JSONArray("""[{"match":"relay","value":3},{"match":"relay","value":7}]""")
+        doc.getJSONObject("routing").getJSONArray("balancers").getJSONObject(0)
+            .put("strategy", JSONObject().put("type","leastLoad").put("settings",JSONObject().put("costs",costs)))
+        val monitor = JSONObject().put("subjectSelector",JSONArray().put("relay"))
+            .put("probeURL","https://probe.example.org/204")
+        doc.put("observatory", monitor)
+        val bean = requireNotNull(SubscriptionFormatParser.parseRaw(doc.toString(),
+            allowAutoSelectDefinitions = true)).single() as AutoSelectBean
+        val plan = AutoSelectValidator.validate(bean)
+        assertEquals("https://probe.example.org/204", plan.observer?.get("destination"))
+        val rules = plan.load?.get("costs") as List<*>
+        assertEquals(listOf(3.0,7.0), rules.map { (it as Map<*,*>)["value"] })
+        monitor.put("probeUrl", monitor.remove("probeURL"))
+        assertTrue(inspect(doc.toString()).contains("UNSUPPORTED_OBSERVER"))
+        monitor.put("probeURL", "https://other.example.org/204")
+        assertTrue(inspect(doc.toString()).contains("UNSUPPORTED_OBSERVER"))
+    }
+
+    @Test fun genericJsonRejectsErrorObjectsAndUnknownSiblings() {
+        val ss = """{"server":"secret.example.org","server_port":443,"method":"aes-128-gcm","password":"private"}"""
+        val error = """{"method":"GET","error":"private"}"""
+        assertTrue(inspect(ss).contains("physicalProfiles=1"))
+        assertTrue(inspect(error).contains("result=REJECTED"))
+        assertTrue(inspect("[$ss,$error]").contains("result=REJECTED"))
+        assertTrue(inspect("[$ss,{}]").contains("result=REJECTED"))
     }
 
     @Test fun clashYamlUsesSameParserAfterDecoding() {
