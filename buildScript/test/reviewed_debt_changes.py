@@ -97,6 +97,11 @@ COMMITS = (
     "46555622f11d45c3ab418c135f71f993bee123c1",  # Offer optional creation at import, remember consent settings and explain editor validation errors
     "a0c216679830cc6496b674692acb5e796378cdd9",  # Exercise subscription import, selection defaults, restore, runtime and editor feedback
     "4bf776a8da56bebb816d11837cbcf089c23efd40",  # Share automatic admission across initial import and refresh and require TCP for observers
+    "82df1b91435c99fa3b09c9697a576aa3ee94734a",  # Version local subscription policy and general owner UUID without changing Room or shared links
+    "fef9eaf20c18c9b48bc30dae66f225e63e514200",  # Reconcile general selections and guarded loopback cleanup inside initial and refresh transactions
+    "d353cf84df739c0a8488ecccc9594722ea286832",  # Project linked selections onto their source tabs and keep physical storage IDs for operations
+    "256d7bb7fa47ac3114ddb0af02d427c8d0a76edb",  # Expose global and per-subscription policy and cleanup settings in English and Russian
+    "5f9a72077c11b4356a50ff9643cddcd4c2008fb1",  # Cover subscription cleanup, 27-row import, projection, owner identity and backup policy
 )
 
 
