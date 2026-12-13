@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal fun ConfigBuildResult.selectionsCurrent() = UserAutoSelectStore.matches(userSelectionDigests)
+internal fun ConfigBuildResult.selectionsCurrent() = UserAutoSelectStore.matches(userSelectionDigests, selectionValidation)
 
 /** Catch committed changes even when a broadcast was missed or an inactive Selector entry changed. */
 internal fun BaseService.Interface.watchUserSelections() {

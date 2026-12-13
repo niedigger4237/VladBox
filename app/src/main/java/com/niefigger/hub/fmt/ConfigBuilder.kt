@@ -57,6 +57,7 @@ class ConfigBuildResult(
     val managedServiceMode: String? = null,
     internal val userSelectionDigests: Map<Long, String> = emptyMap(),
 ) {
+    internal val selectionValidation = com.niefigger.hub.database.SelectionValidation()
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
 

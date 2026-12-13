@@ -92,12 +92,18 @@ internal object UserAutoSelectStore {
             HubDatabase.proxyDao.getByGroup(source))
     }
 
-    fun matches(digests: Map<Long, String>): Boolean {
+    fun matches(digests: Map<Long, String>, validation: SelectionValidation? = null): Boolean {
         if (digests.isEmpty()) return true
         return try {
             readSnapshot {
                 digests.all { (id, expected) ->
-                    resolveCurrent(requireNotNull(HubDatabase.proxyDao.getById(id))).digest == expected
+                    fun resolve() = resolveCurrent(requireNotNull(HubDatabase.proxyDao.getById(id))).digest
+                    if (validation == null) resolve() == expected else {
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        dao.ownerInputs(id).selectionStamp(digest)
+                        dao.sourceInputs(id).selectionStamp(digest)
+                        validation.matches(id, expected, digest.digest(), ::resolve)
+                    }
                 }
             }
         } catch (_: Exception) { false }

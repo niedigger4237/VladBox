@@ -40,6 +40,21 @@ internal interface UserAutoSelectDao {
         "AND EXISTS (SELECT 1 FROM user_auto_select WHERE logicalId = :id AND uuid = :uuid)")
     fun credit(id: Long, uuid: String, type: Int, rx: Long, tx: Long): Int
 
+    // Project configuration only. A traffic or URL-test write must not rebuild a plan.
+    @Query("""SELECT o.uuid, o.revision, o.definition, o.sourceId, p.uuid AS profileUuid,
+        p.type AS profileType, p.groupId, d.type AS destinationType,
+        d.frontProxy, d.landingProxy, s.type AS sourceType, s.subscription IS NOT NULL AS subscribed,
+        s.isSelector, s.frontProxy AS sourceFront, s.landingProxy AS sourceLanding
+        FROM user_auto_select o JOIN proxy_entities p ON p.id = o.logicalId AND p.uuid = o.uuid
+        JOIN proxy_groups d ON d.id = p.groupId JOIN proxy_groups s ON s.id = o.sourceId
+        WHERE p.id = :id""")
+    fun ownerInputs(id: Long): android.database.Cursor
+
+    @Query("""SELECT id, uuid, type, socksBean, httpBean, ssBean, vmessBean, trojanBean, hysteriaBean,
+        chainBean, configBean, autoSelectBean FROM proxy_entities
+        WHERE groupId = (SELECT sourceId FROM user_auto_select WHERE logicalId = :id) ORDER BY id""")
+    fun sourceInputs(id: Long): android.database.Cursor
+
     @Insert fun insert(row: UserAutoSelectRow): Long
 
     @Query("UPDATE user_auto_select SET logicalId = :id, tx = 0, rx = 0 WHERE uuid = :uuid AND logicalId IS NULL")
