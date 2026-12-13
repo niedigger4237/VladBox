@@ -159,6 +159,17 @@ class GroupSettingsActivity(
 
         val groupType = findPreference<SimpleMenuPreference>(Key.GROUP_TYPE)!!
         val groupSubscription = findPreference<PreferenceCategory>(Key.GROUP_SUBSCRIPTION)!!
+        fun addSelectionOption(prefKey: String, titleId: Int, arrayId: Int) {
+            groupSubscription.addPreference(ListPreference(requireContext()).apply {
+                key = prefKey
+                setTitle(titleId)
+                entries = resources.getStringArray(arrayId)
+                entryValues = Array(entries.size) { it.toString() }
+                summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
+            })
+        }
+        addSelectionOption("subscriptionSelection", R.string.as_sub_mode, R.array.as_sub_modes)
+        addSelectionOption("subscriptionCleanup", R.string.as_sub_remove, R.array.as_sub_cleanup)
         val subscriptionUpdate = findPreference<PreferenceCategory>(Key.SUBSCRIPTION_UPDATE)!!
 
         fun updateGroupType(groupType: Int = DataStore.groupType) {

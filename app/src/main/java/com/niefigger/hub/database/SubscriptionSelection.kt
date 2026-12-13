@@ -29,22 +29,25 @@ internal data class SelectionDefaults(val mode: Int = AUTO, val clean: Boolean =
     fun save() = DataStore.configurationStore.putString(KEY, "$mode/" + if (clean) "1" else "0")
 
     fun effective(sub: SubscriptionBean) = SelectionDefaults(
-        sub.selectionMode.takeUnless { it == 0 } ?: mode,
+        if (mode == OFF) OFF else sub.selectionMode.takeUnless { it == 0 } ?: mode,
         when (sub.loopbackMode) { 1 -> true; 2 -> false; else -> clean })
 }
 
 internal object SubscriptionSelection {
     // Restrict removal to plain, managed proxy transports. Never inspect inner JSON or tunnel destinations.
-    fun local(bean: AbstractBean): Boolean = when (bean) {
+    fun localTransport(bean: AbstractBean): Boolean = when (bean) {
         is VMessBean, is com.niefigger.hub.fmt.trojan.TrojanBean,
         is com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean,
         is com.niefigger.hub.fmt.hysteria.HysteriaBean ->
-            bean.customConfigJson.isNullOrBlank() && bean.customOutboundJson.isNullOrBlank() &&
-                SubscriptionPayloadShape.isLoopback(bean.serverAddress.orEmpty())
+            SubscriptionPayloadShape.isLoopback(bean.serverAddress.orEmpty())
         else -> false
     }
 
-    fun decide(source: ProxyGroup, beans: List<AbstractBean>, defaults: SelectionDefaults): SelectionDecision {
+    fun local(bean: AbstractBean) = localTransport(bean) &&
+        bean.customConfigJson.isNullOrBlank() && bean.customOutboundJson.isNullOrBlank()
+
+    fun decide(source: ProxyGroup, beans: List<AbstractBean>, defaults: SelectionDefaults,
+               previousLocal: Boolean = false): SelectionDecision {
         val sub = requireNotNull(source.subscription)
         val policy = defaults.effective(sub)
         val locals = beans.count(::local)
@@ -64,7 +67,7 @@ internal object SubscriptionSelection {
             (!provider || policy.mode == SelectionDefaults.EXPLICIT) &&
             (locals > 0 || policy.mode != SelectionDefaults.AUTO) && compatible in 2..UserAutoSelect.MAX_MEMBERS
         return SelectionDecision(locals, compatible, provider, create,
-            enabled && policy.clean && locals > 0 && (provider || create || sub.generalSelection.isNotEmpty()))
+            enabled && policy.clean && (locals > 0 || previousLocal) && (provider || create || sub.generalSelection.isNotEmpty()))
     }
 }
 

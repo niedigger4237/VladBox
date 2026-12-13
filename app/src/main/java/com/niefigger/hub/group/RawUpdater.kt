@@ -153,7 +153,6 @@ object RawUpdater : GroupUpdater() {
         var retained = 0
         var excluded = 0
         var compatible = 0
-        val defaults = SelectionDefaults.read()
         var committed: Pair<ProxyGroup, SubscriptionBean>? = null
         // Route profiles and subscription removals share a process-wide file
         // fence before the Room transaction; inactive snapshots are fresh.
@@ -174,7 +173,8 @@ object RawUpdater : GroupUpdater() {
             AutoSelectTopologyPolicy.requireGroup(current, prepared.beans) { HubDatabase.proxyDao.getById(it) }
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
-            val decision = SubscriptionSelection.decide(current, prepared.beans, defaults)
+            val decision = SubscriptionSelection.decide(current, prepared.beans, SelectionDefaults.read(),
+                exists.any { SubscriptionSelection.localTransport(it.requireBean()) })
             compatible = decision.compatible
             val clean = decision.clean && !fallback
             val dependencies by lazy { HubDatabase.proxyDao.getAll() }
@@ -190,6 +190,10 @@ object RawUpdater : GroupUpdater() {
                         listOf(row), dependencies, groups, rules).isNotEmpty()
             }
             val plan = cleanup.plan
+            // Do not retry a failed general selection with overrides from a different name match.
+            val originalOverrides = if (decision.create || clean) plan.entries.map {
+                it.bean.customConfigJson to it.bean.customOutboundJson
+            } else emptyList()
             excluded = if (clean) decision.locals else 0
             removed = cleanup.removed
             retained = cleanup.retained.size
@@ -217,7 +221,15 @@ object RawUpdater : GroupUpdater() {
             )
 
             UserAutoSelectStore.afterRefresh(current, inserted)
-            if (!fallback) result = UserAutoSelectStore.reconcile(current, decision)
+            if (!fallback) try {
+                result = UserAutoSelectStore.reconcile(current, decision)
+            } catch (e: SelectionRetry) {
+                plan.entries.zip(originalOverrides).forEach { (entry, original) ->
+                    entry.bean.customConfigJson = original.first
+                    entry.bean.customOutboundJson = original.second
+                }
+                throw e
+            }
             refreshContext.ensureActive()
 
             // Keep user edits to group name and settings made during download.

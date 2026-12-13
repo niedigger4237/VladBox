@@ -113,6 +113,19 @@ class SubscriptionSelectionTest {
         assertFalse(SubscriptionSelection.local(bean("localhost").apply { customConfigJson = "{}" }))
     }
 
+    @Test fun disabledGlobalWinsAndLocalOverridesSurviveCleanup() {
+        SelectionOverride(4,1).applyTo(sub)
+        val off = SubscriptionSelection.decide(source,all,SelectionDefaults(3))
+        assertFalse(off.clean || off.create)
+        val previous = rows(all)
+        previous.first().requireBean().customOutboundJson = "{}"
+        val cleanup = LoopbackCleanup.prepare(previous,all,true) { false }
+        assertEquals(1L,cleanup.retained.single().id)
+        assertEquals(2L,cleanup.plan.removed.single().id)
+        sub.generalSelection = UUID(5,53).toString()
+        assertTrue(SubscriptionSelection.decide(source,remote,SelectionDefaults(),true).clean)
+    }
+
     @Test fun thematicAndDetachedOwnersKeepTheirStorageIdentity() {
         val owners = (1L..3L).map { ProxyEntity(id = it,groupId = 8,type = ProxyEntity.TYPE_USER_AUTO_SELECT) }
         val view = SubscriptionProjection(mapOf(1L to 7L,2L to 7L),owners.take(2))

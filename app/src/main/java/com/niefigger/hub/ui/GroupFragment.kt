@@ -216,9 +216,9 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             val groups = SubscriptionProjection.read().visible(HubDatabase.groupDao.allGroups()) {
                 HubDatabase.proxyDao.countByGroup(it)
             }
-            groupList.clear()
-            groupList.addAll(groups)
             groupListView.post {
+                groupList.clear()
+                groupList.addAll(groups)
                 notifyDataSetChanged()
             }
         }
@@ -308,12 +308,14 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
         }
 
         override suspend fun groupAdd(group: ProxyGroup) {
-            groupList.add(group)
             delay(300L)
 
             onMainDispatcher {
                 undoManager.flush()
-                notifyItemInserted(groupList.size - 1)
+                if (groupList.none { it.id == group.id }) {
+                    groupList.add(group)
+                    notifyItemInserted(groupList.size - 1)
+                }
 
                 if (group.type == GroupType.SUBSCRIPTION && (group.subscription?.lastUpdated ?: 0) == 0) {
                     GroupUpdater.startUpdate(group, true)

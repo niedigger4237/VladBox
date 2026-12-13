@@ -12,8 +12,8 @@ internal class LoopbackCleanup(
         fun prepare(old: List<ProxyEntity>, incoming: List<AbstractBean>, clean: Boolean,
                     protected: (ProxyEntity) -> Boolean): LoopbackCleanup {
             if (!clean) return LoopbackCleanup(SubscriptionRefreshPolicy.match(old, incoming), emptyList(), 0)
-            val (local, physical) = old.partition { SubscriptionSelection.local(it.requireBean()) }
-            val (keep, remove) = local.partition(protected)
+            val (local, physical) = old.partition { SubscriptionSelection.localTransport(it.requireBean()) }
+            val (keep, remove) = local.partition { !SubscriptionSelection.local(it.requireBean()) || protected(it) }
             val matched = SubscriptionRefreshPolicy.match(physical, incoming.filterNot(SubscriptionSelection::local))
             return LoopbackCleanup(matched.copy(removed = matched.removed + remove), keep, remove.size)
         }
