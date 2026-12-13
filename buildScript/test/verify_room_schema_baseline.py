@@ -72,6 +72,53 @@ def verify_model_migration(previous, current):
     db.close()
 
 
+def verify_selection_inputs(db, schema):
+    """Exercise the actual Room projections with traffic, probes and mixed refreshes."""
+    import re
+    from pathlib import Path
+    dao = Path("app/src/main/java/com/niefigger/hub/database/UserAutoSelectRow.kt").read_text()
+    queries = re.findall(r'@Query\("""([^"]+)"""\)\s+fun (?:ownerInputs|sourceInputs)\(', dao)
+    if len(queries) != 2:
+        raise SystemExit("Review selection input projections")
+    def read():
+        return [db.execute(q, {"id": 42}).fetchall() for q in queries]
+    group = next(e for e in schema["entities"] if e["tableName"] == "proxy_groups")
+    for group_id in [8, 9, 10]:
+        values = [group_id if f["columnName"] == "id" else dict(TEXT="group", INTEGER=0).get(f["affinity"])
+                  for f in group["fields"]]
+        db.execute("INSERT INTO proxy_groups VALUES (" + ",".join("?" * len(values)) + ")", values)
+    db.execute("UPDATE proxy_entities SET groupId=9,type=24 WHERE id=42")
+    db.execute("UPDATE user_auto_select SET sourceId=8")
+    for member, source in [(3, 8), (4, 10)]:
+        db.execute("INSERT INTO proxy_entities(id, groupId, uuid, type, userOrder, tx, rx, status, ping, vmessBean) "
+                   "VALUES (?, ?, 'physical', 4, 1, 0, 0, 0, 0, X'01')", (member, source))
+    original = read()
+    if not all(original):
+        raise SystemExit("Empty session projection")
+    db.execute("UPDATE proxy_entities SET tx=tx+1, rx=rx+2 WHERE id=3")
+    db.execute("UPDATE proxy_entities SET ping=50, status=1, error='test', userOrder=7")
+    db.execute("UPDATE proxy_entities SET vmessBean=X'02' WHERE id=4")
+    if read() != original:
+        raise SystemExit("Unrelated writes invalidated selection")
+    for statement in [
+        "UPDATE proxy_entities SET vmessBean=X'02' WHERE id=3",
+        "UPDATE proxy_entities SET uuid='different' WHERE id=3",
+        "UPDATE proxy_groups SET isSelector=1 WHERE id=8",
+        "UPDATE proxy_groups SET frontProxy=2 WHERE id=9",
+        "UPDATE user_auto_select SET revision=revision+1",
+        "UPDATE user_auto_select SET definition=X'02'",
+        "UPDATE proxy_entities SET groupId=8 WHERE id=4",
+        "DELETE FROM proxy_entities WHERE id=3",
+        "DELETE FROM proxy_groups WHERE id=8",
+    ]:
+        db.execute("SAVEPOINT scenario")
+        db.execute(statement)
+        if read() == original:
+            raise SystemExit("Stale selection projection: " + statement)
+        db.execute("ROLLBACK TO scenario")
+        db.execute("RELEASE scenario")
+
+
 def verify_linked_owner(schema):
     import sqlite3
     db = sqlite3.connect(":memory:")
@@ -102,6 +149,7 @@ def verify_linked_owner(schema):
         db.execute("UPDATE proxy_entities SET tx=tx+2,rx=rx+3 WHERE id=42")
         if db.execute("SELECT tx,rx FROM proxy_entities WHERE id=42").fetchone() != (13, 25):
             raise SystemExit("Logical counters changed")
+        verify_selection_inputs(db, schema)
         db.execute("DELETE FROM proxy_entities WHERE id=42")
         if db.execute("SELECT COUNT(*) FROM user_auto_select").fetchone() != (0,):
             raise SystemExit("Orphaned logical definition")

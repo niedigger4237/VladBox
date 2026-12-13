@@ -94,18 +94,37 @@ class UserRuntimeTest {
             assertFalse(host, UserSelectionSnapshot.automaticAddress(host))
     }
 
-    @Test fun userKotlinToNativeContract() {
+    @Test fun userKotlinToNativeContract() = renderContract(false)
+    @Test fun refreshedKotlinToNativeContract() = renderContract(true)
+
+    private fun renderContract(refreshed: Boolean) {
+        val prefix = if (refreshed) "refreshed" else "user"
+        // One rotation, one removal and a new manual candidate. Keep probes on TEST-NET.
+        fun replacement(i: Int) = ProxyEntity(id = i.toLong(), groupId = 8,
+            uuid = key(i).toString()).putBean(rows[3].requireBean().clone().apply {
+                serverAddress = "198.51.100.$i"
+            })
+        val current = if (refreshed) rows.filterNot { it.id in setOf(4L, 27L) }.reversed() +
+            replacement(4) + replacement(28) else rows
+        val expectedKeys = if (refreshed) listOf(3) + (5..26) + 28 else (3..27).toList()
         val modes = listOf(Key.MODE_VPN, Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
             Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
         val directory = System.getenv("NF_AUTO_SELECT_FIXTURES")?.let { File(it).apply { mkdirs() } }
         for (strategy in UserStrategy.values()) {
-            val resolved = UserRuntimePlan.resolve(logical, model(strategy), local, source, rows)
+            val owner = model(strategy)
+            val configured = if (refreshed) {
+                val next = UserSelectionSnapshot(source, current)
+                val candidate = next.choices().single { it.id == 28L }
+                val updated = next.applyEdit(UserAutoSelect.decode(owner.definition), SelectionEdit.Include(candidate))
+                owner.copy(revision = 2, definition = updated.encode())
+            } else owner
+            val resolved = UserRuntimePlan.resolve(logical, configured, local, source, current)
             for ((index, mode) in modes.withIndex()) {
                 val selector = index % 2 == 1
                 val groupTag = if (selector) "auto" else TAG_PROXY
                 val group = AutoSelectRuntime.render(resolved.native, logical.id, groupTag,
                     mutableListOf("nf-member-42-1"), false, false, "prefer_ipv4")
-                assertEquals(25, group.ingress.size)
+                assertEquals(expectedKeys.size, group.ingress.size)
                 val plan = ManagedInboundPolicy.plan(mode, false, 1081, 1082, 1083)
                 val options = MyOptions().apply {
                     inbounds = managedInbounds(plan, LOCALHOST, { include_interface = listOf("lo") }) {
@@ -151,15 +170,15 @@ class UserRuntimeTest {
                 val nodes = root.getAsJsonArray("outbounds").map { it.asJsonObject }
                 val auto = nodes.single { it["type"].asString == "auto_select" }
                 val members = auto.getAsJsonArray("members").map { it.asJsonObject }
-                assertEquals(25, members.size)
-                assertEquals((3..27).map { key(it).toString() }, members.map { it["tag"].asString })
+                assertEquals(expectedKeys.size, members.size)
+                assertEquals(expectedKeys.map { key(it).toString() }, members.map { it["tag"].asString })
                 assertFalse(nodes.any { it["type"].asString == "direct" || it["tag"].asString == "nf-member-42-1" })
                 assertEquals(strategy.name, auto["strategy"].asString)
                 if (strategy == UserStrategy.leastLoad)
                     assertEquals(members.first()["outbound"], auto.getAsJsonObject("observer")["connectivity_outbound"])
                 assertFalse(RootServiceControlCyclePolicy.requiresFullCycle(true, true, json))
                 assertNull(RootNativeDnsCachePolicy.scope(json, "tun", "a".repeat(64), "1", true, true, true, selector, false))
-                directory?.resolve("user-$strategy-$index.json")?.writeText(json)
+                directory?.resolve("$prefix-$strategy-$index.json")?.writeText(json)
             }
         }
     }

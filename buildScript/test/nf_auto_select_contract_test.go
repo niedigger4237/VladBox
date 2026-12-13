@@ -22,10 +22,13 @@ func TestKotlinAutoSelect(t *testing.T) {
 	if dir == "" {
 		t.Fatal("missing Kotlin fixture directory")
 	}
-	for _, prefix := range []string{"", "user-"} {
+	for _, prefix := range []string{"", "user-", "refreshed-"} {
 		expected := 14
 		if prefix != "" {
 			expected = 25
+			if prefix == "refreshed-" {
+				expected = 24
+			}
 		}
 		for _, strategy := range []string{"leastLoad", "leastPing", "random", "roundRobin"} {
 			for mode := 0; mode < 5; mode++ {
