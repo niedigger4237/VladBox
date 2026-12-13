@@ -28,8 +28,13 @@ internal data class UserAutoSelectRow(
     val logicalId: Long? = null,
 )
 
+internal data class SelectionTotals(val tx: Long, val rx: Long)
+
 @Dao
 internal interface UserAutoSelectDao {
+    @Query("SELECT tx, rx FROM proxy_entities WHERE id = :id AND uuid = :uuid AND type = :type")
+    fun totals(id: Long, uuid: String, type: Int): kotlinx.coroutines.flow.Flow<SelectionTotals?>
+
     @Query("SELECT * FROM user_auto_select ORDER BY id")
     fun all(): List<UserAutoSelectRow>
 

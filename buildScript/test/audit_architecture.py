@@ -6185,6 +6185,7 @@ def verify_parcelable_extension_layout(sources):
             expected = replay_reviewed_commit(expected, path, "8ccbb16cc283b232dce84fcf04d2039ca28c2921")
             expected = replay_reviewed_commit(expected, path, "3bdcb88456c1cb3caed38ff5fb10d10255f4ec45")
             expected = replay_reviewed_commit(expected, path, "b81d21d00e58033e84e006483a6b0d276c7b22d1")
+            expected = replay_reviewed_commit(expected, path, "63f21dbb323d0b8c9cedd3c02c1538b0c7c9cc52")
         if not source_matches((ROOT / path).read_text(encoding="utf-8"), expected, path):
             raise SystemExit("Parcelable compatibility caller changed beyond import: " + path)
     for path in (new, *callers):

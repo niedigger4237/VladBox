@@ -19,6 +19,8 @@ import com.niefigger.hub.ui.compose.HubTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import com.niefigger.hub.Key
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
@@ -35,6 +37,11 @@ class AutoSelectDetailsActivity : ThemedActivity() {
     private val editing get() = intent.getBooleanExtra("selectionEditor", false) || transfer != null
     private var personal by mutableStateOf(false)
     private var issue by mutableStateOf<com.niefigger.hub.database.SelectionIssue?>(null)
+    private var totalsJob: Job? = null
+    private fun displayTotals(tx: Long, rx: Long) {
+        traffic = getString(R.string.traffic, android.text.format.Formatter.formatFileSize(this, tx),
+            android.text.format.Formatter.formatFileSize(this, rx))
+    }
     private var traffic by mutableStateOf("")
     private var titleText by mutableStateOf("")
     private var details by mutableStateOf<AutoSelectDetailsModel?>(null)
@@ -163,8 +170,16 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                 if (entity != null) {
                     personal = entity.type == com.niefigger.hub.database.ProxyEntity.TYPE_USER_AUTO_SELECT
                     titleText = entity.displayName()
-                    traffic = getString(R.string.traffic, android.text.format.Formatter.formatFileSize(this@AutoSelectDetailsActivity, entity.tx),
-                        android.text.format.Formatter.formatFileSize(this@AutoSelectDetailsActivity, entity.rx))
+                    displayTotals(entity.tx, entity.rx)
+                    if (personal && DataStore.serviceMode in listOf(Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
+                            Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)) {
+                        totalsJob = lifecycleScope.launch {
+                            com.niefigger.hub.database.UserAutoSelectStore.totals(id, entity.uuid)
+                                .distinctUntilChanged().collect { totals ->
+                                    if (totals != null && isActive) displayTotals(totals.tx, totals.rx)
+                                }
+                        }
+                    }
                     if (personal) issue = withContext(Dispatchers.IO) {
                         com.niefigger.hub.database.UserAutoSelectStore.details(java.util.UUID.fromString(entity.uuid)).issue
                     }
@@ -203,6 +218,11 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                     if (connection !== current) return
                     stopLive()
                     if (state.connected) restartLive()
+                }
+
+                override fun cbTrafficUpdate(data: com.niefigger.hub.aidl.TrafficData) {
+                    if (resumed && connection === current && personal && boundMode == DataStore.serviceMode &&
+                        details?.liveIdentity?.profileId == data.id) displayTotals(data.tx, data.rx)
                 }
 
                 override fun cbSelectorUpdate(id: Long) {
@@ -271,6 +291,8 @@ class AutoSelectDetailsActivity : ThemedActivity() {
     }
 
     override fun onStop() {
+        totalsJob?.cancel()
+        totalsJob = null
         loadJob?.cancel()
         details = null
         super.onStop()

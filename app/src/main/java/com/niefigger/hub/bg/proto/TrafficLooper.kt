@@ -126,16 +126,19 @@ class TrafficLooper(val data: BaseService.Data, private val sc: CoroutineScope) 
             }
             if (screen.value == sampleScreen && data.state == BaseService.State.Connected && sessionId != 0L &&
                 data.selectorSessionId == sessionId && data.proxy === preparedOwner &&
-                data.binder.callbackIdMap.containsValue(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND)) {
-                // The full per-profile totals are only consumed by the foreground
-                // activity. Final persistence drains native counters even when asleep.
+                (data.binder.callbackIdMap.containsValue(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) ||
+                    data.binder.callbackIdMap.containsValue(HubConnection.CONNECTION_ID_AUTO_SELECT_DETAILS))) {
+                // Reuse the same ledger sample. Details receives only logical owner totals.
                 val profileTotals = if (DataStore.profileTrafficStatistics) activeLedger.profileTotals(bytes) else emptyMap()
                 data.binder.broadcast { callback ->
                     if (screen.value == sampleScreen && data.selectorSessionId == sessionId && data.state == BaseService.State.Connected &&
                         data.proxy === preparedOwner &&
-                        data.binder.callbackIdMap[callback] == HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND) {
-                        callback.cbSpeedUpdate(speed)
+                        data.binder.callbackIdMap[callback] in setOf(HubConnection.CONNECTION_ID_MAIN_ACTIVITY_FOREGROUND,
+                            HubConnection.CONNECTION_ID_AUTO_SELECT_DETAILS)) {
+                        val details = data.binder.callbackIdMap[callback] == HubConnection.CONNECTION_ID_AUTO_SELECT_DETAILS
+                        if (!details) callback.cbSpeedUpdate(speed)
                         profileTotals.forEach { (id, total) ->
+                            if (details && preparedOwner?.config?.userSelectionDigests?.containsKey(id) != true) return@forEach
                             callback.cbTrafficUpdate(TrafficData(id = id, rx = total.rx, tx = total.tx))
                         }
                     }
