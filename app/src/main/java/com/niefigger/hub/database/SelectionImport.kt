@@ -26,11 +26,7 @@ internal data class SelectionImport(
             return ImportPlan(ImportOutcome.PROVIDER)
         if (source.isSelector || source.frontProxy > 0 || source.landingProxy > 0)
             return ImportPlan(ImportOutcome.SOURCE)
-        val choices = UserSelectionSnapshot(source, rows).choices().filter { it.automatic }
-        val unique = choices.groupingBy { it.digest }.eachCount()
-        val members = choices.filter { unique[it.digest] == 1 }.map {
-            UserMember(it.uuid, it.digest, UserChoice.AUTOMATIC)
-        }
+        val members = UserSelectionSnapshot(source, rows).automaticMembers(policy())
         if (members.isEmpty()) return ImportPlan(ImportOutcome.EMPTY)
         if (members.size > UserAutoSelect.MAX_MEMBERS) return ImportPlan(ImportOutcome.LIMIT)
         return ImportPlan(ImportOutcome.CREATED, UserAutoSelect(policy(), members).also { it.validate() })

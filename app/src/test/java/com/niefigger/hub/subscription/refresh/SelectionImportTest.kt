@@ -64,6 +64,19 @@ class SelectionImportTest {
         }
     }
 
+    @Test fun observedSelectionsSkipUdpOnlyAtCreationAndRefresh() = runBlocking {
+        val rows = importRows()
+        rows[3].vmessBean!!.vlessNetwork = "udp"
+        val enabled = request.copy(includeNew = true)
+        val model = requireNotNull(enabled.plan(source, rows, false).model)
+        assertEquals(rows[0].uuid, model.members.single().uuid.toString())
+        assertEquals(model, UserSelectionSnapshot(source, rows).additions(model, setOf(rows[3].id)))
+        rows[3].vmessBean!!.vlessNetwork = "tcp"
+        val refreshed = UserSelectionSnapshot(source, rows).additions(model, setOf(rows[3].id))
+        assertEquals(2, refreshed.members.size)
+        assertEquals(refreshed, UserSelectionSnapshot(source, rows).additions(refreshed, setOf(rows[3].id)))
+    }
+
     @Test fun skipProviderDuplicateIncompatibleOrEmpty() = runBlocking {
         val rows = importRows()
         val mixed = rows + ProxyEntity(id = 42, groupId = source.id, type = ProxyEntity.TYPE_AUTO_SELECT)

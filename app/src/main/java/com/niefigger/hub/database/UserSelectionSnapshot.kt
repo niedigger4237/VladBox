@@ -19,7 +19,7 @@ internal data class UserResolution(val states: Map<UUID, UserMemberState>, val m
 
 /** Scalar observations detached from mutable Room objects. All rows must come from one read. */
 internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>) {
-    private data class Candidate(val id: Long, val digest: String?, val automatic: Boolean)
+    private data class Candidate(val id: Long, val digest: String?, val automatic: Boolean, val tcp: Boolean)
     private val byUuid: Map<UUID, List<Candidate>>
 
     init {
@@ -29,7 +29,8 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         byUuid = rows.mapNotNull { row ->
             val uuid = identity(row.uuid) ?: return@mapNotNull null
             val digest = try { fingerprint(row) } catch (_: Exception) { null }
-            uuid to Candidate(row.id, digest, digest != null && automaticServer(row.requireBean()))
+            uuid to Candidate(row.id, digest, digest != null && automaticServer(row.requireBean()),
+                digest != null && supportsProbe(row.requireBean()))
         }.groupBy({ it.first }, { it.second })
     }
 
@@ -79,12 +80,7 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         // An unresolved prior identity might be returning under a fresh UUID, including an exclusion.
         if (definition.members.any { byUuid[it.uuid]?.singleOrNull()?.digest != it.digest }) return definition
         val used = definition.members.mapTo(hashSetOf()) { it.uuid }
-        val frequencies = byUuid.values.flatten().groupingBy { it.digest }.eachCount()
-        val add = byUuid.mapNotNull { (uuid, matches) ->
-            val row = matches.singleOrNull() ?: return@mapNotNull null
-            if (uuid in used || row.id !in inserted || !row.automatic || frequencies[row.digest] != 1) null
-            else UserMember(uuid, requireNotNull(row.digest), UserChoice.AUTOMATIC)
-        }
+        val add = automaticMembers(definition.policy, inserted, used)
         if (definition.members.size + add.size > UserAutoSelect.MAX_MEMBERS) return definition
         val next = definition.copy(members = definition.members + add)
         // A larger group can exceed the sampling budget. Preserve the previous choice
@@ -92,7 +88,32 @@ internal class UserSelectionSnapshot(source: ProxyGroup, rows: List<ProxyEntity>
         return try { next.validate(); next } catch (_: IllegalArgumentException) { definition }
     }
 
+    fun automaticMembers(policy: UserPolicy, inserted: Set<Long>? = null, used: Set<UUID> = emptySet()): List<UserMember> {
+        val frequencies = byUuid.values.flatten().groupingBy { it.digest }.eachCount()
+        return byUuid.mapNotNull { (uuid, matches) ->
+            val row = matches.singleOrNull() ?: return@mapNotNull null
+            if (uuid in used || (inserted != null && row.id !in inserted) || !row.automatic ||
+                (policy.monitor != UserMonitor.NONE && !row.tcp) || frequencies[row.digest] != 1) null
+            else UserMember(uuid, requireNotNull(row.digest), UserChoice.AUTOMATIC)
+        }
+    }
+
     companion object {
+        // Observatory opens TCP through every member, even for random and roundRobin.
+        private fun supportsProbe(bean: com.niefigger.hub.fmt.AbstractBean): Boolean {
+            val network = when (bean) {
+                is com.niefigger.hub.fmt.http.HttpBean -> "tcp"
+                is StandardV2RayBean -> bean.vlessNetwork
+                is com.niefigger.hub.fmt.hysteria.HysteriaBean -> bean.hy2Network
+                is com.niefigger.hub.fmt.shadowsocks.ShadowsocksBean -> bean.outboundNetwork
+                is com.niefigger.hub.fmt.socks.SOCKSBean ->
+                    if (bean.protocol < com.niefigger.hub.fmt.socks.SOCKSBean.PROTOCOL_SOCKS5) "tcp" else bean.outboundNetwork
+                else -> return false
+            }
+            return network.orEmpty().trim() in setOf("", "tcp")
+        }
+
+
         fun identity(value: String): UUID? = try {
             UUID.fromString(value).takeIf { it.toString().equals(value, true) && it != UUID(0, 0) }
         } catch (_: IllegalArgumentException) { null }
