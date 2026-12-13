@@ -15,6 +15,21 @@ import org.json.JSONObject
 
 /** JSON profile parsing independent of subscription download and persistence. */
 internal object SubscriptionJsonParser {
+    /** A generic array is one response. Do not silently discard an unknown sibling. */
+    fun parseSubscription(json: Any, fileName: String): List<AbstractBean> {
+        if (json is JSONArray) return (0 until json.length()).flatMap { index ->
+            parseSubscription(json.get(index), if (json.length() == 1) fileName else "")
+                .also { require(it.isNotEmpty()) }
+        }
+        require(json is JSONObject)
+        if (json.has("method") && !json.has("outbounds") && !json.has("type")) {
+            // An HTTP error document may also contain a method field.
+            require(listOf("server", "method", "password").all { (json.opt(it) as? String)?.isNotBlank() == true })
+            require(json.optInt("server_port") in 1..65535)
+        }
+        return parseJSON(json, fileName)
+    }
+
     fun parseJSON(json: Any, fileName: String = ""): List<AbstractBean> {
         AutoSelectAdmission.check(json)
         require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(json)) {

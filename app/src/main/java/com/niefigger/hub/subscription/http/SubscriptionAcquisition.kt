@@ -1,6 +1,8 @@
 package com.niefigger.hub.subscription.http
 
 import com.niefigger.hub.subscription.parse.SubscriptionFormatParser
+import com.niefigger.hub.fmt.internal.DefinitionFailure
+import com.niefigger.hub.fmt.internal.DefinitionProblem
 import com.niefigger.hub.subscription.resolve.SubscriptionResolver
 import com.niefigger.hub.subscription.parse.SubscriptionResponsePolicy
 import com.niefigger.hub.subscription.parse.SubscriptionResponseClassifier
@@ -52,7 +54,20 @@ internal object SubscriptionAcquisition {
     private suspend fun loadResolved(
         proxyGroup: ProxyGroup, subscription: SubscriptionBean, resolvedLink: String,
     ): Loaded {
-        var proxies: List<AbstractBean>
+        val audit = SubscriptionAudit(proxyGroup.id, subscription.responseFormat, resolvedLink.startsWith("content://"))
+        return try {
+            readResponse(proxyGroup, subscription, resolvedLink, audit).also { audit.accepted(it.proxies) }
+        } catch (e: Exception) {
+            audit.failed(e)
+            throw e
+        } finally {
+            Logs.i(audit.summary())
+        }
+    }
+
+    private suspend fun readResponse(proxyGroup: ProxyGroup, subscription: SubscriptionBean,
+        resolvedLink: String, audit: SubscriptionAudit): Loaded {
+        val proxies: List<AbstractBean>
         var metadata: SubscriptionResponseMetadata.Snapshot? = null
         if (resolvedLink.startsWith("content://")) {
             val context = currentCoroutineContext()
@@ -65,7 +80,7 @@ internal object SubscriptionAcquisition {
             }
 
             proxies = parseResponse(contentText ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES),
-                resolvedLink, subscription)
+                resolvedLink, subscription, audit, "")
             requireUsable(proxies)
         } else {
 
@@ -74,27 +89,33 @@ internal object SubscriptionAcquisition {
             Logs.d(SubscriptionDiagnostics.response(response))
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
-            proxies = parseResponse(response.body, resolvedLink, subscription)
+            proxies = parseResponse(response.body, resolvedLink, subscription, audit, response.header("Content-Type"))
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
         return Loaded(proxies, metadata)
     }
 
-    private suspend fun parseResponse(body: String, link: String, subscription: SubscriptionBean): List<AbstractBean> {
+    private suspend fun parseResponse(body: String, link: String, subscription: SubscriptionBean,
+        audit: SubscriptionAudit, media: String): List<AbstractBean> {
         val proxies = try {
+            audit.response(body, media)
             SubscriptionResponseClassifier.problem(body)?.let { throw subscriptionFailure(it) }
-            val validated = validatedBody(body, link, subscription)
-            SubscriptionFormatParser.parseRaw(validated, allowAutoSelectDefinitions = true)
+            val expected = SubscriptionFormatNegotiation.expectation(link, subscription.responseFormat)
+            SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true, audit = audit,
+                requireXray = expected == SubscriptionFormatNegotiation.Expectation.XRAY_JSON)
                 ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
         } catch (e: CancellationException) {
             throw e
         } catch (e: com.niefigger.hub.subscription.error.SubscriptionFailure) {
             Logs.w(SubscriptionDiagnostics.rejected(e.kind))
             throw e
-        } catch (_: Exception) {
-            Logs.w(SubscriptionDiagnostics.rejected(SubscriptionError.INVALID_CONFIG))
-            throw subscriptionFailure(SubscriptionError.INVALID_CONFIG)
+        } catch (e: Exception) {
+            val kind = if (e is DefinitionFailure && e.problem == DefinitionProblem.FORMAT_MISMATCH)
+                SubscriptionError.XRAY_JSON_REQUIRED else SubscriptionError.INVALID_CONFIG
+            Logs.w(SubscriptionDiagnostics.rejected(kind))
+            audit.failed(e)
+            throw subscriptionFailure(kind)
         }
         currentCoroutineContext().ensureActive()
         Logs.d(SubscriptionDiagnostics.parsed(proxies.size,
@@ -103,16 +124,6 @@ internal object SubscriptionAcquisition {
         Logs.d(SubscriptionDiagnostics.autoSelect(proxies))
         return proxies
     }
-
-    private fun validatedBody(body: String, link: String, subscription: SubscriptionBean): String =
-        when (SubscriptionFormatNegotiation.expectation(link, subscription.responseFormat)) {
-            SubscriptionFormatNegotiation.Expectation.AUTO -> body
-            SubscriptionFormatNegotiation.Expectation.XRAY_JSON -> {
-                val document = SubscriptionFormatNegotiation.xrayDocument(body)
-                Logs.d(SubscriptionDiagnostics.format(SubscriptionFormatNegotiation.Expectation.XRAY_JSON, document != null))
-                document ?: throw subscriptionFailure(SubscriptionError.XRAY_JSON_REQUIRED)
-            }
-        }
 
     private fun requireUsable(proxies: List<AbstractBean>) {
         if (proxies.isEmpty()) throw subscriptionFailure(SubscriptionError.NO_PROFILES)

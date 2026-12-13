@@ -1,6 +1,5 @@
 package com.niefigger.hub.subscription.http
 
-import com.niefigger.hub.util.encoding.Base64Codec
 import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,7 +10,6 @@ internal object SubscriptionPayloadShape {
     private const val MAX_CHARS = 262144
     private const val MAX_ENTRIES = 1024
     private val linkStart = Regex("(?i)^(?:vless|vmess|trojan|ss|ssr|hysteria2|hy2|tuic|socks5?|wireguard|awg|naive\\+https|ssh|anytls|sn)://")
-    private val base64Chars = Regex("[A-Za-z0-9+/_=\\-]+")
 
     data class Shape(
         val format: String,
@@ -39,15 +37,8 @@ internal object SubscriptionPayloadShape {
     fun inspect(body: String): Shape {
         if (body.length > MAX_CHARS) return Shape("oversize")
         val text = body.trim().removePrefix("\uFEFF").trim()
-        inspectText(text, "")?.let { return it }
-        val compact = text.filterNot { it.isWhitespace() }
-        if (compact.isNotEmpty() && base64Chars.matches(compact)) {
-            val decoded = runCatching { Base64Codec.decode(compact) }.getOrElse {
-                runCatching { Base64Codec.decodeUrl(compact) }.getOrNull() ?: return Shape("unknown")
-            }.toString(Charsets.UTF_8).trim().removePrefix("\uFEFF").trim()
-            inspectText(decoded, "base64-")?.let { return it }
-        }
-        return Shape("unknown")
+        val input = runCatching { SubscriptionEnvelope.read(text) }.getOrNull() ?: return Shape("unknown")
+        return inspectText(input.text, "base64-".repeat(input.layers)) ?: Shape("unknown")
     }
 
     private fun inspectText(text: String, prefix: String): Shape? {
@@ -82,7 +73,7 @@ internal object SubscriptionPayloadShape {
             var members = 0
             for (config in configs) {
                 val outbounds = config.optJSONArray("outbounds")
-                if (outbounds != null && config.optJSONArray("inbounds") != null) full++
+                if (outbounds != null && (config.optJSONArray("inbounds") != null || XrayBalancerPlan.hasDefinitions(config))) full++
                 out += outbounds?.length() ?: 0
                 if (config.optJSONObject("observatory") != null) obs++
                 if (config.optJSONObject("burstObservatory") != null) burst++

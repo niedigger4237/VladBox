@@ -1,5 +1,9 @@
 package com.niefigger.hub.subscription.parse
 
+import com.niefigger.hub.subscription.http.SubscriptionAudit
+import com.niefigger.hub.subscription.http.SubscriptionEnvelope
+import com.niefigger.hub.subscription.http.SubscriptionFormatNegotiation
+import com.niefigger.hub.fmt.internal.DefinitionProblem
 import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.AbstractBean
@@ -21,11 +25,19 @@ import com.niefigger.hub.util.logging.Logs
 /** Format dispatch shared by subscription refresh and manual profile import. */
 internal object SubscriptionFormatParser {
     @Suppress("UNCHECKED_CAST")
-    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null, allowAutoSelectDefinitions: Boolean = false): List<AbstractBean>? {
+    suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null, allowAutoSelectDefinitions: Boolean = false,
+        audit: SubscriptionAudit? = null, requireXray: Boolean = false): List<AbstractBean>? {
 
         val proxies = mutableListOf<AbstractBean>()
 
-        val normalized = text.trim().removePrefix("\uFEFF").trim()
+        val normalized = if (allowAutoSelectDefinitions) {
+            val input = SubscriptionEnvelope.read(text)
+            audit?.envelope(input)
+            require(!input.text.startsWith("<")) { "Invalid subscription content" }
+            if (requireXray && (!input.text.startsWith("{") && !input.text.startsWith("[") ||
+                    input.text.startsWith("[Interface]", true))) DefinitionProblem.FORMAT_MISMATCH.reject()
+            input.text
+        } else text.trim().removePrefix("\uFEFF").trim()
         if (normalized.startsWith(com.niefigger.hub.fmt.PortableChainBundle.PREFIX)) {
             require(onXrayChains != null) { "SN chain bundles require managed profile import" }
             val bundle = com.niefigger.hub.fmt.PortableChainBundle.parse(normalized)
@@ -70,6 +82,9 @@ internal object SubscriptionFormatParser {
             else runCatching { reader.nextValue() }.getOrNull()
         val jsonReader = structuredReader(normalized)
         val jsonCandidate = jsonReader?.let(::readCandidate)
+        if (jsonCandidate != null) audit?.structured(jsonCandidate)
+        if (requireXray && !SubscriptionFormatNegotiation.isXray(jsonCandidate))
+            DefinitionProblem.FORMAT_MISMATCH.reject()
         AutoSelectAdmission.check(jsonCandidate)
         if (XrayBalancerPlan.hasDefinitions(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
@@ -82,25 +97,32 @@ internal object SubscriptionFormatParser {
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
         }
 
-        if (text.contains("proxies:")) {
+        if (allowAutoSelectDefinitions && jsonReader != null) {
+            // A JSON string containing YAML keywords or share links is never another document.
+            val root = requireNotNull(jsonCandidate)
+            return SubscriptionJsonParser.parseSubscription(root, fileName).takeIf { it.isNotEmpty() }
+        }
+        if (normalized.contains("proxies:")) {
 
             // clash & meta
 
             try {
 
-                return SubscriptionClashParser.parse(text, proxies)
+                return SubscriptionClashParser.parse(normalized, proxies)
             } catch (e: YAMLException) {
+                if (allowAutoSelectDefinitions) throw e
                 Logs.w(e)
             }
-        } else if (text.contains("[Interface]", ignoreCase = true)) {
+        } else if (normalized.contains("[Interface]", ignoreCase = true)) {
             // wireguard
             try {
-                proxies.addAll(parseWireGuard(text).map {
+                proxies.addAll(parseWireGuard(normalized).map {
                     if (it.name.isNullOrBlank()) it.name = ProfileJsonNames.fileName(fileName).orEmpty()
                     it
                 })
                 return proxies
             } catch (e: Exception) {
+                if (allowAutoSelectDefinitions) throw e
                 Logs.w(e)
             }
         }
@@ -112,14 +134,11 @@ internal object SubscriptionFormatParser {
             }
         }
 
-        // Once a subscription was identified as structured JSON, do not
-        // recover embedded share links from unknown or invalid JSON objects.
-        if (allowAutoSelectDefinitions && jsonReader != null) return null
-
         // Plain share links must not depend on Base64 decoding. Only try
         // decoding when the original text did not contain importable links.
         parseProxies(normalized).takeIf { it.isNotEmpty() }?.let { return it }
 
+        if (allowAutoSelectDefinitions) return null // already unwrapped within the layer budget
         val compact = normalized.filterNot { it.isWhitespace() }
         val decoded = runCatching { Base64Codec.decode(compact) }
             .recoverCatching { Base64Codec.decodeUrl(compact) }
@@ -142,14 +161,6 @@ internal object SubscriptionFormatParser {
                     require(reader.nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
                     return XrayJsonImport.parse(requireNotNull(candidate), fileName, onXrayChains)
                         .also { onXrayProfiles?.invoke() }
-                }
-                if (allowAutoSelectDefinitions) {
-                    // The validated envelope is also usable by the existing
-                    // generic JSON importer; never scan its strings for URIs.
-                    if (candidate is JSONObject || candidate is JSONArray) {
-                        return SubscriptionJsonParser.parseJSON(candidate, fileName).takeIf { it.isNotEmpty() }
-                    }
-                    return null
                 }
             }
             parseProxies(decodedText)

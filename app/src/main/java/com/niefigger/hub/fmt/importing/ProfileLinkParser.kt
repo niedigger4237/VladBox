@@ -36,7 +36,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             runCatching {
                 entities.add(parseUniversal(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("socks://") || startsWith("socks4://") || startsWith("socks4a://") || startsWith(
                 "socks5://"
@@ -45,7 +45,7 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             runCatching {
                 entities.add(parseSOCKS(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (matches("(http|https)://.*".toRegex())) {
             runCatching {
@@ -59,67 +59,67 @@ suspend fun parseProxies(text: String): List<AbstractBean> {
             runCatching {
                 entities.add(parseV2Ray(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("vless://", ignoreCase = true)) {
             runCatching {
                 entities.add(parseV2Ray(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("trojan://")) {
             runCatching {
                 entities.add(parseTrojan(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("trojan-go://")) {
             runCatching {
                 entities.add(parseTrojanGo(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("ss://")) {
             runCatching {
                 entities.add(parseShadowsocks(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("mierus://")) {
             runCatching {
                 entities.add(parseMieruSimple(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("naive+")) {
             runCatching {
                 entities.add(parseNaive(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("hysteria://")) {
             runCatching {
                 entities.add(parseHysteria1(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("hysteria2://") || startsWith("hy2://")) {
             runCatching {
                 entities.add(parseHysteria2(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("tuic://")) {
             runCatching {
                 entities.add(parseTuic(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         } else if (startsWith("anytls://")) {
             runCatching {
                 entities.add(parseAnytls(this))
             }.onFailure {
-                Logs.w(it)
+                Logs.w("Invalid profile link")
             }
         }
     }

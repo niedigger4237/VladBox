@@ -15,7 +15,7 @@ internal object SubscriptionDiagnostics {
     fun transportFailure(kind: SubscriptionError, elapsedMs: Long): String =
         "Subscription transport: failure kind=${kind.name} elapsedMs=${elapsedMs.coerceAtLeast(0L)}"
 
-    private fun mediaType(value: String): String = when (value.substringBefore(';').trim().lowercase(Locale.ROOT)) {
+    fun mediaType(value: String): String = when (value.substringBefore(';').trim().lowercase(Locale.ROOT)) {
         "text/html", "application/xhtml+xml" -> "html"
         "application/json" -> "json"
         "application/yaml", "text/yaml", "application/x-yaml", "text/x-yaml" -> "yaml"

@@ -735,7 +735,7 @@
     <string name="subscription_response_format_summary">Выбор Xray JSON только проверяет ответ и не меняет запрос. Используйте ссылку на JSON от провайдера.</string>
     <string name="subscription_loopback_warning">Сохранено локальных профилей: %1$d. Они подключаются к этому устройству. Для работы может потребоваться локальный сервис или полная конфигурация Xray с балансировщиком.</string>
     <string name="subscription_response_too_large">Размер ответа подписки превышает ограничение в 12 МиБ. Существующие профили сохранены.</string>
-    <string name="subscription_xray_json_required">Запрошен Xray JSON, но провайдер вернул другой формат. Существующие профили сохранены.</string>
+    <string name="subscription_xray_json_required">Для подписки выбран Xray JSON. Получен ответ в другом формате. Существующие профили сохранены.</string>
     <string name="subscription_auto_select_refresh_loss">Ответ приведёт к удалению существующего профиля автовыбора серверов. Обновление отменено, существующие профили сохранены. Проверьте формат подписки или удалите устаревшие профили вручную.</string>
     <string name="auto_select_details">Сведения об автовыборе серверов</string>
     <string name="auto_select_profile_summary">Автоматический выбор сервера</string>
