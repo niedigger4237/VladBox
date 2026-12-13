@@ -77,6 +77,9 @@ COMMITS = (
     "3bdcb88456c1cb3caed38ff5fb10d10255f4ec45",  # Render checked provider and user plans together and invalidate stale service sessions
     "562700981a21875d95aea3ccc2738db261505bde",  # Check both Kotlin plan adapters against NF Core and replay the reviewed read-only UI guard
     "c6892cb16c9a0f77ef06d1e27caa2feee3857e66",  # Credit logical VPN and bundled ROOT routes and guard legacy backup replacement
+    "03f00cc4a614deb109620012c7d77652d6c657fd",  # Reconcile mixed refreshes per owner and require fresh candidate receipts for explicit edits
+    "b13bb6c874ab3af442f389ca0909c9b2e6468795",  # Reuse successful session validation across traffic, latency and unrelated Room writes
+    "aeded5e643cd3ab8b475361ba7f56d40e9244c45",  # Exercise mixed refresh, confirmation races, Room projections and 60 native configurations
 )
 
 
