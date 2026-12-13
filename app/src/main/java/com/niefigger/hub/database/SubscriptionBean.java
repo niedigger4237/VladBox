@@ -17,6 +17,10 @@ public class SubscriptionBean extends Serializable {
 
     public Integer type;
     public Integer responseFormat;
+    // Local subscription state only. Never accepted from share links.
+    public int selectionMode;
+    public int loopbackMode;
+    public String generalSelection = "";
     public String link;
     public String token;
     public Boolean forceResolve;
@@ -55,10 +59,11 @@ public class SubscriptionBean extends Serializable {
     public void serializeToBuffer(ByteBufferOutput output) {
         int format = responseFormat == null ? FORMAT_AUTO : responseFormat;
         if (format != FORMAT_AUTO && format != FORMAT_XRAY_JSON) throw new IllegalArgumentException("Invalid subscription response format");
-        boolean extended = format != FORMAT_AUTO || (requestHeaders != null && !requestHeaders.isEmpty())
+        boolean managed = selectionMode != 0 || loopbackMode != 0 || !generalSelection.isEmpty();
+        boolean extended = managed || format != FORMAT_AUTO || (requestHeaders != null && !requestHeaders.isEmpty())
                 || Boolean.TRUE.equals(sendDeviceId) || Boolean.TRUE.equals(sendDeviceInfo)
                 || Boolean.TRUE.equals(legacyDeviceId);
-        output.writeInt(format != FORMAT_AUTO ? 4 : extended ? 3 : 1);
+        output.writeInt(managed ? 5 : format != FORMAT_AUTO ? 4 : extended ? 3 : 1);
 
         output.writeInt(type);
 
@@ -79,7 +84,12 @@ public class SubscriptionBean extends Serializable {
             output.writeBoolean(Boolean.TRUE.equals(sendDeviceInfo));
             output.writeBoolean(Boolean.TRUE.equals(legacyDeviceId));
         }
-        if (format != FORMAT_AUTO) output.writeInt(format);
+        if (managed || format != FORMAT_AUTO) output.writeInt(format);
+        if (managed) {
+            output.writeInt(selectionMode);
+            output.writeInt(loopbackMode);
+            output.writeString(generalSelection);
+        }
     }
 
     public void serializeForShare(ByteBufferOutput output) {
@@ -98,7 +108,7 @@ public class SubscriptionBean extends Serializable {
     @Override
     public void deserializeFromBuffer(ByteBufferInput input) {
         int version = input.readInt();
-        if (version < 0 || version > 4) throw new IllegalArgumentException("Unsupported subscription version");
+        if (version < 0 || version > 5) throw new IllegalArgumentException("Unsupported subscription version");
 
         type = input.readInt();
         link = input.readString();
@@ -122,6 +132,13 @@ public class SubscriptionBean extends Serializable {
             legacyDeviceId = false;
         }
         responseFormat = version >= 4 ? input.readInt() : FORMAT_AUTO;
+        selectionMode = version >= 5 ? input.readInt() : 0;
+        loopbackMode = version >= 5 ? input.readInt() : 0;
+        generalSelection = version >= 5 ? input.readString() : "";
+        if (selectionMode < 0 || selectionMode > 4 || loopbackMode < 0 || loopbackMode > 2 ||
+                generalSelection == null || (!generalSelection.isEmpty() &&
+                !java.util.UUID.fromString(generalSelection).toString().equals(generalSelection)))
+            throw new IllegalArgumentException("Invalid local selection settings");
         if (responseFormat != FORMAT_AUTO && responseFormat != FORMAT_XRAY_JSON) throw new IllegalArgumentException("Invalid subscription response format");
     }
 
