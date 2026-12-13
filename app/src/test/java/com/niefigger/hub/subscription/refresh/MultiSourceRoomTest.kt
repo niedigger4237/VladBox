@@ -7,7 +7,12 @@ import android.content.Context
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.*
+import com.niefigger.hub.fmt.AutoSelectRuntime
+import com.niefigger.hub.fmt.KryoConverters
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.v2ray.VMessBean
+import org.json.JSONArray
+import org.json.JSONObject
 import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.subscription.http.SubscriptionAcquisition
 import com.niefigger.hub.ui.profile.list.SubscriptionProjection
@@ -94,7 +99,7 @@ class MultiSourceRoomTest {
             HubDatabase.proxyDao.insert(restored.logical)
             UserAutoSelectStore.installCheckpoint(restored.owners)
         }
-        repeat(2) { pass ->
+        repeat(11) { pass ->
             val projection = SubscriptionProjection.read()
             assertTrue(projection.profiles(storage, HubDatabase.proxyDao.getByGroup(storage)).isEmpty())
             val ids = mutableSetOf<Long>()
@@ -114,9 +119,32 @@ class MultiSourceRoomTest {
                 val runtime = UserAutoSelectStore.runtime(visible.first())
                 assertEquals(rows.map { it.id }.toSet(), runtime.dependencies)
                 assertTrue(runtime.dependencies.all { ids.add(it) })
-                if (pass == 0) assertNull(save(n, source).result)
+                if (pass < 10) {
+                    val update = save(n, source)
+                    assertNull(update.result)
+                    assertFalse(update.fallback)
+                    assertEquals(local[n].size, update.excluded)
+                    assertEquals(0, update.removed)
+                }
             }
             assertEquals(75, ids.size)
+        }
+        // A fresh Room instance must reconstruct the full plan without any in-memory links.
+        val reopened = androidx.room.Room.databaseBuilder(NieFiggerHub.application, HubDatabase::class.java, path)
+            .allowMainThreadQueries().setJournalMode(androidx.room.RoomDatabase.JournalMode.TRUNCATE).build()
+        try {
+            val recovered = reopened.userAutoSelectDao().all()
+            assertEquals(owners.map { it.uuid }, recovered.map { it.uuid })
+            for ((n, owner) in recovered.withIndex()) {
+                val source = requireNotNull(reopened.groupDao().getById(requireNotNull(owner.sourceId)))
+                val profile = requireNotNull(reopened.proxyDao().getById(requireNotNull(owner.logicalId)))
+                val destination = requireNotNull(reopened.groupDao().getById(profile.groupId))
+                assertEquals(owner.uuid, source.subscription!!.generalSelection)
+                val runtime = UserRuntimePlan.resolve(profile, owner, destination, source, reopened.proxyDao().getByGroup(source.id))
+                assertEquals(sizes[n], runtime.dependencies.size)
+            }
+        } finally {
+            reopened.close()
         }
     }
     @Test fun rollbackSecondOwnerThenCleanAfterStop() = runBlocking {
@@ -198,5 +226,212 @@ class MultiSourceRoomTest {
         assertEquals(6, updates.sumOf { it.removed })
         assertEquals(3, updates.map { requireNotNull(it.result?.profile).id }.distinct().size)
         assertEquals(75, groups.sumOf { HubDatabase.proxyDao.countByGroup(it.id).toInt() })
+    }
+
+    private fun source(n: Int) = ProxyGroup(name = "Same", type = GroupType.SUBSCRIPTION,
+        subscription = SubscriptionBean().apply {
+            initializeDefaultValues()
+            link = "https://fixture.invalid/$n"
+            deduplication = true
+        })
+
+    private val noCreate = SelectionDefaults(SelectionDefaults.OFF, true)
+
+    private suspend fun importBody(group: ProxyGroup, body: String, policy: SelectionDefaults = noCreate): RawUpdater.Receipt {
+        val sub = requireNotNull(group.subscription)
+        val beans = requireNotNull(RawUpdater.parseRaw(body))
+        val loaded = SubscriptionAcquisition.Loaded(beans, null)
+        val prepared = SubscriptionPreparation.prepare(beans, group, sub) { _, _ -> error("Unexpected DNS") }
+        return if (group.id == 0L) RawUpdater.persistNew(group, loaded, prepared, null, policy)
+        else RawUpdater.persistRefresh(group, sub, loaded, prepared, true, group.name, sub.link, policy)
+    }
+
+    private fun outbound(tag: String, host: String, port: Int = 443) = JSONObject()
+        .put("protocol", "vless").put("tag", tag)
+        .put("settings", JSONObject().put("address", host).put("port", port)
+            .put("id", "00000000-0000-4000-8000-000000000001").put("encryption", "none"))
+
+    private fun document(n: Int, round: Int): JSONObject {
+        val members = JSONArray()
+        for (tag in listOf("lte-1","lte-2","nl-1","nl-2","de-1"))
+            members.put(outbound(tag, "$tag.s$n.nf-fixture.net", 443 + round))
+        val groups = JSONArray()
+        val rules = JSONArray()
+        val selectors = linkedMapOf("LTE" to "lte-", "Netherlands" to "nl-", "Germany" to "de-")
+        val names = selectors.keys.toList()
+        for (name in if (round % 2 == 0) names else names.reversed()) {
+            groups.put(JSONObject().put("tag", name).put("selector", JSONArray().put(selectors.getValue(name)))
+                .put("strategy", JSONObject().put("type", when (name) {
+                    "LTE" -> "leastPing"
+                    "Netherlands" -> "roundRobin"
+                    else -> "random"
+                })))
+            rules.put(JSONObject().put("balancerTag", name))
+        }
+        return JSONObject().put("outbounds", members)
+            .put("routing", JSONObject().put("balancers", groups).put("rules", rules))
+            .put("observatory", JSONObject().put("subjectSelector", JSONArray().put("lte-"))
+                .put("probeURL", "https://www.gstatic.com/generate_204"))
+    }
+
+    private fun providerBody(n: Int, round: Int): String {
+        val localHost = listOf("127.12.7.8","::1","::ffff:127.0.0.1","LocalHost.")[round % 4]
+        val body = JSONArray().put(document(n, round))
+            .put(outbound("loop-$round", localHost, 9000 + round).put("remarks", "Renamed $round"))
+            .put(outbound("regular", "ordinary.s$n.nf-fixture.net")).toString()
+        return if (n == 1) Base64.getEncoder().encodeToString(body.toByteArray()) else body
+    }
+
+    private fun verifyProvider(sourceId: Long, n: Int, round: Int): Map<String, Pair<Long, String>> {
+        val rows = SubscriptionProjection.rows(sourceId)
+        assertTrue(rows.all { it.groupId == sourceId })
+        assertEquals(4, rows.size)
+        assertEquals("ordinary.s$n.nf-fixture.net", rows.single { !it.isAutoGroup() }.requireBean().serverAddress)
+        val memberships = mapOf("LTE" to listOf("lte-1","lte-2"), "Netherlands" to listOf("nl-1","nl-2"),
+            "Germany" to listOf("de-1"))
+        val profiles = rows.filter { it.type == ProxyEntity.TYPE_AUTO_SELECT }
+        assertEquals(memberships.keys, profiles.map { it.displayName() }.toSet())
+        return profiles.associate { profile ->
+            val name = profile.displayName()
+            val bean = requireNotNull(profile.autoSelectBean)
+            val plan = AutoSelectValidator.validate(bean)
+            assertEquals(memberships.getValue(name), plan.members.map { it.tag })
+            assertEquals(name == "LTE", plan.observer != null)
+            val native = AutoSelectRuntime.generate(bean, profile.id, "proxy", mutableListOf(), false, false, "")
+            assertEquals(memberships.getValue(name).map { "$it.s$n.nf-fixture.net" },
+                native.ingress.map { it.serverAddress })
+            assertTrue(native.ingress.all { it.serverPort == 443 + round })
+            assertNotNull(UserSelectionSnapshot.identity(profile.uuid))
+            if (round > 0) assertEquals(profile.id * 10, profile.rx)
+            name to (profile.id to profile.uuid)
+        }
+    }
+
+    private fun restoreProviderBackup() {
+        val profiles = HubDatabase.proxyDao.getAll().map { KryoConverters.deserializeBackup(ProxyEntity(), KryoConverters.serialize(it)) }
+        val groups = HubDatabase.groupDao.allGroups().map { KryoConverters.deserializeBackup(ProxyGroup(), KryoConverters.serialize(it)) }
+        HubDatabase.instance.runInTransaction {
+            HubDatabase.proxyDao.reset()
+            HubDatabase.groupDao.reset()
+            HubDatabase.groupDao.insert(groups)
+            HubDatabase.proxyDao.insert(profiles)
+        }
+    }
+
+    @Test fun threeProvidersKeepDistinctXrayGroupsAcrossTenRefreshes() = runBlocking {
+        val storage = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+        val groups = sizes.indices.map { n ->
+            val group = source(n)
+            val receipt = importBody(group, providerBody(n, 0))
+            assertEquals(1, receipt.excluded)
+            assertNull(receipt.result)
+            assertEquals(3, receipt.mutation.providerMembers.size)
+            group.id
+        }
+        val original = groups.mapIndexed { n, id -> verifyProvider(id, n, 0) }
+        val identities = original.flatMap { it.values }
+        assertEquals(9, identities.distinctBy { it.first }.size)
+        assertEquals(9, identities.distinctBy { it.second }.size)
+        for ((id, _) in identities) HubDatabase.proxyDao.addTraffic(id, id * 10, 0)
+        for (round in 1..10) {
+            if (round == 5) restoreProviderBackup()
+            groups.forEachIndexed { n, id ->
+                val group = requireNotNull(HubDatabase.groupDao.getById(id))
+                val receipt = importBody(group, providerBody(n, round))
+                assertEquals(1, receipt.excluded)
+                assertEquals(0, receipt.removed)
+                assertFalse(receipt.fallback)
+                assertEquals(original[n], verifyProvider(id, n, round))
+                if (round == 10) println(receipt.report.summary(id, receipt))
+            }
+            assertTrue(SubscriptionProjection.rows(storage).isEmpty())
+            assertTrue(HubDatabase.instance.userAutoSelectDao().all().isEmpty())
+        }
+    }
+
+    @Test fun separateDocumentsWithIdenticalSettingsKeepProviderNames() = runBlocking {
+        val group = source(0)
+        val doc = document(0, 0)
+        val routing = doc.getJSONObject("routing")
+        for (field in listOf("balancers", "rules")) {
+            val array = routing.getJSONArray(field)
+            while (array.length() > 1) array.remove(1)
+        }
+        val a = doc.put("remarks", "Primary")
+        val b = JSONObject(a.toString()).apply { remove("remarks"); put("ps", "Alternate") }
+        importBody(group, JSONArray().put(a).put(b).toString())
+        val before = SubscriptionProjection.rows(group.id).associate { it.displayName() to it.id }
+        assertEquals(setOf("Primary","Alternate"), before.keys)
+        importBody(group, JSONArray().put(b).put(a).toString())
+        assertEquals(before, SubscriptionProjection.rows(group.id).associate { it.displayName() to it.id })
+        for (id in before.values) HubDatabase.proxyDao.addTraffic(id, id * 3, 0)
+        fun changePort(doc: JSONObject, port: Int) {
+            doc.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings").put("port", port)
+        }
+        changePort(b, 8443)
+        importBody(group, JSONArray().put(a).put(b).toString())
+        changePort(a, 8443)
+        changePort(b, 443)
+        importBody(group, JSONArray().put(b).put(a).toString())
+        for (row in SubscriptionProjection.rows(group.id)) {
+            val name = row.displayName()
+            assertEquals(before.getValue(name), row.id)
+            assertEquals(row.id * 3, row.rx)
+            val member = AutoSelectValidator.validate(requireNotNull(row.autoSelectBean)).members.first()
+            assertEquals(if (name == "Primary") 8443 else 443, member.proxy.serverPort)
+        }
+    }
+
+    @Test fun legacyThematicOwnerCleansOnlyItsOwnSourceAndRetainsExclusions() = runBlocking {
+        val storage = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+        val group = source(2)
+        val other = source(1)
+        fun links(round: Int) = (listOf("127.0.0.1:${443 + round}#LTE$round","localhost:${8443 + round}#Netherlands$round") +
+            (1..(3 + round)).map { "remote$it.nf-fixture.net:443#Server$it" }).joinToString("\n") {
+            "vless://00000000-0000-4000-8000-000000000001@$it"
+        }
+        importBody(group, links(0))
+        assertEquals(5L, HubDatabase.proxyDao.countByGroup(group.id))
+        val snapshot = UserAutoSelectStore.candidates(group.id)
+        val ids = snapshot.eligible().entries.sortedBy { it.key }
+        val model = snapshot.select(SelectionImport().policy(), ids.take(2).map { it.value }, setOf(ids.last().value))
+        val owner = UserAutoSelectStore.create(group.id, model, storage)
+        val first = importBody(group, links(1))
+        assertEquals(2, first.removed)
+        assertEquals(2, first.excluded)
+        assertTrue(group.subscription!!.generalSelection.isEmpty())
+        assertNull(first.result)
+        val unrelated = importBody(other, links(0))
+        assertEquals(0, unrelated.excluded)
+        assertTrue(unrelated.report.summary(other.id, unrelated).contains("cleanup=NO_USABLE_REPLACEMENT"))
+        assertEquals(5L, HubDatabase.proxyDao.countByGroup(other.id))
+        for (round in 2..10) {
+            val receipt = importBody(group, links(round))
+            assertEquals(2, receipt.excluded)
+            assertEquals(0, receipt.removed)
+            assertEquals(3L + round, HubDatabase.proxyDao.countByGroup(group.id))
+            val profile = SubscriptionProjection.rows(group.id).single { it.isAutoGroup() }
+            assertEquals(owner.toString(), profile.uuid)
+            assertEquals(ids.take(2).map { it.key }.toSet(), UserAutoSelectStore.runtime(profile).dependencies)
+            assertTrue(SubscriptionProjection.rows(storage).isEmpty())
+        }
+        assertEquals(model, UserAutoSelectStore.read(owner).model)
+        importBody(group, links(10), noCreate.copy(clean = false))
+        assertEquals(15L, HubDatabase.proxyDao.countByGroup(group.id))
+        val broken = importBody(group, links(10).replace("remote", "rotated"))
+        assertTrue(broken.fallback)
+        assertEquals(0, broken.removed)
+        assertEquals(15L, HubDatabase.proxyDao.countByGroup(group.id))
+        assertEquals(model, UserAutoSelectStore.read(owner).model)
+    }
+
+    @Test fun providerThatOnlyPointsAtLoopbackCannotAuthorizeCleanup() = runBlocking {
+        val doc = document(0,0)
+        val array = doc.getJSONArray("outbounds")
+        for (i in 0 until array.length()) array.getJSONObject(i).getJSONObject("settings").put("address","127.0.0.1")
+        val group = source(0)
+        val receipt = importBody(group, JSONArray().put(doc).put(outbound("local","127.0.0.1")).toString())
+        assertEquals(0, receipt.excluded)
+        assertEquals(4L, HubDatabase.proxyDao.countByGroup(group.id))
     }
 }
