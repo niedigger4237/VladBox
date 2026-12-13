@@ -84,6 +84,10 @@ COMMITS = (
     "a4ed0971cc099e13c77619f5cf1ccdda345d4d9a",  # Persist local selection names in Room 10 and commit reviewed membership and policy together
     "b81d21d00e58033e84e006483a6b0d276c7b22d1",  # Open the protected Material Auto Select editor, preserve provider details and guard deletion and backup
     "78ba11e24303db7d85d0d1e710165477251e0174",  # Connect handheld and subscription menus, test the editor and replay the exact profile menu delta
+    "6bc1197c61c870e30cfacbe716ee490864a6a6e3",  # Add versioned linked backups, validate owner graphs and restore in two transactional phases
+    "cf72e8af3eb908fee365d28ace1dfa2c4bb955cd",  # Duplicate and move local selections under profile fences and scope candidate conflicts
+    "63f21dbb323d0b8c9cedd3c02c1538b0c7c9cc52",  # Bound single profile and WireGuard streams before parsing
+    "21ef5425327cee5ad4009394933dd804afb4f91e",  # Refresh visible logical traffic from VPN ledger and ROOT credits and replay bounded file import
 )
 
 
