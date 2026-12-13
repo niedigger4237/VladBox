@@ -263,6 +263,8 @@ internal object UserAutoSelectStore {
     }
 
     /** Local typed checkpoint. Never decode rows from public backup JSON or match a source by name. */
+    fun hasAttached() = readSnapshot { dao.all().any { it.logicalId != null } }
+
     fun checkpoint(): List<UserAutoSelectRow> {
         check(db.inTransaction())
         return dao.all()

@@ -519,6 +519,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                 startActivity(Intent(requireActivity(), ConfigSettingActivity::class.java))
             }
 
+            R.id.action_new_auto_select -> {
+                startActivity(Intent(requireActivity(), com.niefigger.hub.ui.profile.AutoSelectDetailsActivity::class.java)
+                    .putExtra("selectionEditor", true).putExtra("selectionSource", DataStore.currentGroupId()))
+            }
+
             R.id.action_new_chain -> {
                 startActivity(Intent(requireActivity(), ChainSettingsActivity::class.java))
             }
@@ -588,6 +593,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                     val toClear = mutableListOf<ProxyEntity>()
                     val uniqueProxies = LinkedHashSet<Protocols.Deduplication>()
                     for (pf in profiles) {
+                        if (pf.type == ProxyEntity.TYPE_USER_AUTO_SELECT) continue
                         val proxy = Protocols.Deduplication(pf.requireBean(), pf.displayType())
                         if (!uniqueProxies.add(proxy)) {
                             toClear += pf
@@ -1605,7 +1611,11 @@ class ConfigurationFragment @JvmOverloads constructor(
                     R.string.traffic, Formatter.formatFileSize(view.context, tx),
                     Formatter.formatFileSize(view.context, rx)
                 ) else ""
-                val address = if (autoSelect) getString(R.string.auto_select_profile_summary) else proxyEntity.displayAddress()
+                val address = when (proxyEntity.type) {
+                    ProxyEntity.TYPE_USER_AUTO_SELECT -> getString(R.string.ase_mine)
+                    ProxyEntity.TYPE_AUTO_SELECT -> getString(R.string.ase_provider)
+                    else -> proxyEntity.displayAddress()
+                }
                 val errorDetail = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else if (proxyEntity.status == 3) proxyEntity.error ?: "<?>" else null
                 val status = if (legacyNeko) ProxyEntity.LEGACY_NEKO_UNSUPPORTED else when (proxyEntity.status) {
                     1 -> getString(R.string.available, proxyEntity.ping)
@@ -1620,6 +1630,26 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
                 removeAction = remove@{
                     if (DataStore.selectedProxy == proxyEntity.id || (ProcessRuntimeState.serviceState.started && DataStore.currentProfile == proxyEntity.id)) return@remove
+                    if (proxyEntity.type == ProxyEntity.TYPE_USER_AUTO_SELECT) {
+                        MaterialAlertDialogBuilder(requireContext()).setMessage(R.string.ase_remove)
+                            .setNegativeButton(android.R.string.cancel, null)
+                            .setPositiveButton(R.string.delete) { _, _ ->
+                                runOnDefaultDispatcher {
+                                    try {
+                                        if (DataStore.selectedProxy != proxyEntity.id &&
+                                            !(ProcessRuntimeState.serviceState.started && DataStore.currentProfile == proxyEntity.id))
+                                            ProfileManager.deleteEditedProfile(proxyEntity.groupId, proxyEntity.id)
+                                    } catch (_: Exception) {
+                                        onMainDispatcher {
+                                            if (isAdded) MaterialAlertDialogBuilder(requireContext())
+                                                .setMessage(R.string.profile_delete_single_failed)
+                                                .setPositiveButton(android.R.string.ok, null).show()
+                                        }
+                                    }
+                                }
+                            }.show()
+                        return@remove
+                    }
                     adapter?.let {
                         val index = it.configurationIdList.indexOf(proxyEntity.id)
                         if (index < 0) return@let

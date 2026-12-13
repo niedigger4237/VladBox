@@ -285,7 +285,7 @@ class BackupFragment : NamedFragment() {
                 writer.name("profiles").beginArray()
                 HubDatabase.proxyDao.getAll().forEach {
                     require(it.type != com.niefigger.hub.database.ProxyEntity.TYPE_USER_AUTO_SELECT) {
-                        "Local Auto Select is not portable in backup v1"
+                        app.getString(R.string.ase_backup)
                     }
                     writer.value(it.toBase64Str())
                 }
@@ -419,6 +419,9 @@ class BackupFragment : NamedFragment() {
                 restoreDialog = dialog
                 runOnDefaultDispatcher {
                     try {
+                        if (selectedProfiles) require(!com.niefigger.hub.database.UserAutoSelectStore.hasAttached()) {
+                            app.getString(R.string.ase_backup)
+                        }
                         val plan = BackupImportPlan.decode(content, selectedProfiles, selectedRules, selectedSettings, selectedAssets)
                         // Do not interrupt the active VPN for an invalid file.
                         BackupRestore.validateDependencies(plan)

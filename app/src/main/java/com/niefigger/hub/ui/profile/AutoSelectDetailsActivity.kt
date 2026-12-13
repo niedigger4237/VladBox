@@ -30,6 +30,11 @@ import com.niefigger.hub.database.DataStore
 
 /** Separate from the mutable profile-editor cache; safe to open during a connection. */
 class AutoSelectDetailsActivity : ThemedActivity() {
+    private val editing get() = intent.getBooleanExtra("selectionEditor", false)
+    private var personal by mutableStateOf(false)
+    private var issue by mutableStateOf<com.niefigger.hub.database.SelectionIssue?>(null)
+    private var traffic by mutableStateOf("")
+    private var titleText by mutableStateOf("")
     private var details by mutableStateOf<AutoSelectDetailsModel?>(null)
     private var loading by mutableStateOf(true)
     private var loadJob: Job? = null
@@ -46,10 +51,26 @@ class AutoSelectDetailsActivity : ThemedActivity() {
             setContent {
                 HubTheme {
                     Surface {
+                        if (editing) {
+                            AutoSelectEditor(androidx.lifecycle.ViewModelProvider(this@AutoSelectDetailsActivity)[SelectionEditorModel::class.java],
+                                intent.getLongExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, 0L),
+                                intent.getLongExtra("selectionSource", 0L).takeIf { it > 0 }) { finish() }
+                            return@Surface
+                        }
                         Column(Modifier.fillMaxSize().systemBarsPadding().padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            TextButton(onClick = { finish() }) { Text(stringResource(android.R.string.cancel)) }
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick = { finish() }) { Text(stringResource(android.R.string.cancel)) }
+                                if (!loading && personal) Button(onClick = {
+                                    startActivity(android.content.Intent(intent).putExtra("selectionEditor", true))
+                                }) { Text(stringResource(R.string.edit)) }
+                            }
                             Text(stringResource(R.string.auto_select_details), style = MaterialTheme.typography.headlineSmall)
+                            if (!loading && personal) {
+                                Text(titleText, maxLines = 2)
+                                Text(traffic)
+                                issue?.let { Text(stringResource(issueText(it)), color = MaterialTheme.colorScheme.error) }
+                            }
                             val model = details
                             if (loading) {
                                 CircularProgressIndicator()
@@ -59,7 +80,8 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                                 LazyColumn(Modifier.weight(1f).fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     item {
-                                        Text(stringResource(R.string.auto_select_read_only))
+                                        Text(stringResource(if (personal) R.string.ase_mine else R.string.ase_provider))
+                                        if (!personal) Text(stringResource(R.string.auto_select_read_only))
                                         Text(stringResource(R.string.auto_select_strategy, model.strategy))
                                         Text(stringResource(R.string.auto_select_observer,
                                             model.observer.ifEmpty { stringResource(R.string.auto_select_observer_none) }))
@@ -114,14 +136,25 @@ class AutoSelectDetailsActivity : ThemedActivity() {
 
     override fun onStart() {
         super.onStart()
+        if (editing) return
+        personal = false
+        issue = null
         loadJob?.cancel()
         details = null
         loading = true
         val id = intent.getLongExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, 0L)
         loadJob = lifecycleScope.launch {
             try {
-                details = withContext(Dispatchers.IO) {
-                    if (id <= 0) null else HubDatabase.proxyDao.getById(id)?.let(AutoSelectDetailsModel::from)
+                val entity = withContext(Dispatchers.IO) { if (id <= 0) null else HubDatabase.proxyDao.getById(id) }
+                if (entity != null) {
+                    personal = entity.type == com.niefigger.hub.database.ProxyEntity.TYPE_USER_AUTO_SELECT
+                    titleText = entity.displayName()
+                    traffic = getString(R.string.traffic, android.text.format.Formatter.formatFileSize(this@AutoSelectDetailsActivity, entity.tx),
+                        android.text.format.Formatter.formatFileSize(this@AutoSelectDetailsActivity, entity.rx))
+                    if (personal) issue = withContext(Dispatchers.IO) {
+                        com.niefigger.hub.database.UserAutoSelectStore.details(java.util.UUID.fromString(entity.uuid)).issue
+                    }
+                    details = withContext(Dispatchers.IO) { AutoSelectDetailsModel.from(entity) }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -135,6 +168,7 @@ class AutoSelectDetailsActivity : ThemedActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (editing) return
         resumed = true
         attachLive()
     }
