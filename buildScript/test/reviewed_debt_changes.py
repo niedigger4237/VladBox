@@ -103,6 +103,7 @@ COMMITS = (
     "256d7bb7fa47ac3114ddb0af02d427c8d0a76edb",  # Expose global and per-subscription policy and cleanup settings in English and Russian
     "5f9a72077c11b4356a50ff9643cddcd4c2008fb1",  # Cover subscription cleanup, 27-row import, projection, owner identity and backup policy
     "4f3106bd4f1433b948fec8f8ef8aec1e47c62fdc",  # Protect hidden storage, preserve search ordering and support explicit general creation and TV preferences
+    "2c7eb8ed6cf32d86e95ac643652beebf4aed35ff",  # Replay exact profile projection deltas in the Parcelable caller audit
 )
 
 
