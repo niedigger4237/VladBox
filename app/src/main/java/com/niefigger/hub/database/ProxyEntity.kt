@@ -69,6 +69,7 @@ data class ProxyEntity(
     var nekoBean: LegacyPluginBean? = null,
     var configBean: ConfigBean? = null,
     var autoSelectBean: AutoSelectBean? = null,
+    var selectionName: String? = null,
 ) : Serializable() {
 
     companion object {
@@ -257,7 +258,7 @@ data class ProxyEntity(
             TYPE_NEKO -> nekoBean
             TYPE_CONFIG -> configBean
             TYPE_AUTO_SELECT -> autoSelectBean
-            TYPE_USER_AUTO_SELECT -> com.niefigger.hub.fmt.internal.UserAutoSelectRef(uuid)
+            TYPE_USER_AUTO_SELECT -> com.niefigger.hub.fmt.internal.UserAutoSelectRef(uuid, selectionName)
             else -> error("Undefined type $type")
         } ?: error("Null ${displayType()} profile")
     }

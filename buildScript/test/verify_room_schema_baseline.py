@@ -191,12 +191,22 @@ def main():
     if v9["version"] != 9 or v9["entities"][:-1] != latest["database"]["entities"][:-1]:
         raise SystemExit("Unexpected changes to profile, group or routing storage")
     verify_linked_owner(v9)
+    named = linked.replace("/9.json", "/10.json")
+    if actual.pop(named, None) != ("100644", "blob", "bd19c80c8441bcb1beac5a83690d044c08e522e1"):
+        raise SystemExit("Missing or modified reviewed v10 schema")
+    v10 = json.loads(subprocess.check_output(["git", "show", "HEAD:" + ROOT + named]))["database"]
+    proxy = next(e for e in v9["entities"] if e["tableName"] == "proxy_entities")
+    proxy["createSql"] = proxy["createSql"][:-1] + ", `selectionName` TEXT)"
+    proxy["fields"].append(dict(fieldPath="selectionName", columnName="selectionName", affinity="TEXT", notNull=False))
+    if v10["version"] != 10 or v10["entities"] != v9["entities"]:
+        raise SystemExit("Unexpected v10 schema changes")
+    verify_linked_owner(v10)
     if expected != actual:
         for path in sorted(expected.keys() | actual.keys()):
             if expected.get(path) != actual.get(path):
                 print(f"{path}: expected {expected.get(path)}, got {actual.get(path)}", file=sys.stderr)
         raise SystemExit("Room schema baseline mismatch")
-    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and reviewed schemas v7/v8/v9")
+    print(f"Room baseline verified: {len(actual)} unchanged schema blobs and reviewed schemas v7/v8/v9/v10")
 
 
 if __name__ == "__main__":

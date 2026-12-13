@@ -119,6 +119,84 @@ internal object UserAutoSelectStore {
         View(row, model, resolution)
     }
 
+    fun form(id: Long, requested: Long? = null): SelectionForm = write {
+        val entity = if (id == 0L) null else requireNotNull(HubDatabase.proxyDao.getById(id)).also {
+            require(it.type == ProxyEntity.TYPE_USER_AUTO_SELECT)
+        }
+        val owner = entity?.let { UUID.fromString(it.uuid) }
+        val row = owner?.let { requireNotNull(dao.find(it.toString())).also { r -> require(r.logicalId == id) } }
+        val sources = sources()
+        val source = row?.sourceId ?: requested?.takeIf { key -> sources.any { it.id == key } }
+        val destinations = HubDatabase.groupDao.allGroups().filter {
+            it.type == com.niefigger.hub.GroupType.BASIC && it.frontProxy <= 0 && it.landingProxy <= 0
+        }.map { SelectionSource(it.id, it.name.orEmpty()) }
+        val lines = if (source == null || sources.none { it.id == source }) emptyList() else {
+            val candidates = snapshot(source, identify = null).choices().associateBy { it.id }
+            val rows = HubDatabase.proxyDao.getByGroup(source)
+            val counts = rows.groupingBy { UserSelectionSnapshot.identity(it.uuid) }.eachCount()
+            rows.map { profile ->
+                val key = UserSelectionSnapshot.identity(profile.uuid)
+                val candidate = candidates[profile.id]
+                val bean = runCatching { profile.requireBean() }.getOrNull()
+                val block = when {
+                    candidate != null -> null
+                    counts[key] != 1 -> SelectionBlock.DUPLICATE
+                    com.niefigger.hub.subscription.http.SubscriptionPayloadShape.isLoopback(
+                        bean?.serverAddress.orEmpty()) -> SelectionBlock.LOOPBACK
+                    else -> SelectionBlock.INCOMPATIBLE
+                }
+                SelectionLine(profile.id, safeSelectionLabel(bean?.name.orEmpty()),
+                    runCatching { profile.protocolDetails().protocol }.getOrDefault("—"), candidate, block, key)
+            }
+        }
+        SelectionForm(id, owner, entity?.displayName().orEmpty(), entity?.groupId, sources, destinations,
+            owner?.let { details(it) }, source, lines)
+    }
+
+    fun saveForm(form: SelectionForm, label: String, destination: Long, policy: UserPolicy,
+                 edits: List<SelectionEdit>): ProxyEntity = write {
+        val name = label.trim()
+        require(name.length in 1..128 && name.none { it.isISOControl() })
+        val source = requireNotNull(form.source)
+        val current = snapshot(source)
+        val owner = form.owner ?: UUID.randomUUID()
+        val row = dao.find(owner.toString())
+        if (form.owner != null && (row == null || row.logicalId != form.id ||
+                row.revision != form.details?.revision || row.sourceId != form.details?.source ||
+                form.destination != destination)) throw SelectionConflict()
+        val previous = if (row?.sourceId != null) UserAutoSelect.decode(row.definition)
+            else UserAutoSelect(UserPolicy(UserStrategy.random), emptyList())
+        if (row?.sourceId != null && current.resolve(previous).states != form.details?.members)
+            throw SelectionConflict()
+        val before = form.lines.mapNotNull { it.candidate }.associateBy { it.id }
+        val now = current.choices()
+        if (now.size != before.size || now.any { before[it.id]?.matches(it) != true }) throw SelectionConflict()
+        val next = current.commitChoices(previous, edits, policy)
+        require(next.members.none { it.uuid == owner })
+        val id = if (form.owner == null) {
+            require(row == null && form.id == 0L)
+            check(dao.insert(UserAutoSelectRow(uuid = owner.toString(), sourceId = source,
+                revision = 1, definition = next.encode())) > 0)
+            attachWithinTransaction(owner, destination)
+        } else {
+            val prior = requireNotNull(row)
+            if (prior.sourceId == null) {
+                requireCurrent(current, next, owner)
+                check(dao.undoDetach(prior.uuid, prior.revision, source) == 1)
+            }
+            replace(prior.copy(sourceId = source), next)
+            form.id
+        }
+        val profile = requireNotNull(HubDatabase.proxyDao.getById(id))
+        require(profile.uuid == owner.toString() && profile.type == ProxyEntity.TYPE_USER_AUTO_SELECT &&
+            profile.groupId == destination)
+        val group = requireNotNull(HubDatabase.groupDao.getById(destination))
+        require(group.type == com.niefigger.hub.GroupType.BASIC && group.frontProxy <= 0 && group.landingProxy <= 0)
+        profile.selectionName = name
+        check(HubDatabase.proxyDao.updateProxy(profile) == 1)
+        profile
+    }
+
     fun sources(): List<SelectionSource> = readSnapshot {
         HubDatabase.groupDao.allGroups().filter {
             it.type == com.niefigger.hub.GroupType.SUBSCRIPTION && it.subscription != null &&
