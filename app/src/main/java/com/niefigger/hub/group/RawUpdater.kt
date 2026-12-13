@@ -42,7 +42,7 @@ object RawUpdater : GroupUpdater() {
      * initial profiles can be committed together. Manual empty groups remain
      * a separate editor operation. */
     internal suspend fun importNew(group: ProxyGroup, allowDeviceRetry: Boolean = false,
-        selection: SelectionImport? = null): ImportOutcome? {
+        selection: SelectionOverride? = null): String? {
         require(group.id == 0L && group.type == GroupType.SUBSCRIPTION)
         group.initializeDefaultValues()
         val subscription = requireNotNull(group.subscription)
@@ -57,44 +57,49 @@ object RawUpdater : GroupUpdater() {
         }
         val context = currentCoroutineContext()
         context.ensureActive()
-        val mutation = SubscriptionRefreshMutation()
+        selection?.applyTo(subscription)
+        val decision = SubscriptionSelection.decide(group, prepared.beans, SelectionDefaults.read())
+        var mutation = SubscriptionRefreshMutation()
+        var result: ImportedSelection? = null
+        var fallback = false
+        fun insert() {
+            val admitted = if (decision.clean && !fallback)
+                prepared.copy(beans = prepared.beans.filterNot(SubscriptionSelection::local)) else prepared
+            HubDatabase.instance.runInTransaction {
+                context.ensureActive()
+                AutoSelectTopologyPolicy.requireGroup(group, prepared.beans) { HubDatabase.proxyDao.getById(it) }
+                loaded.metadata?.let { SubscriptionResponseMetadata.apply(it, group, subscription) }
+                subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
+                SubscriptionInitialPersistence.insert(group, admitted, mutation,
+                    nextOrder = { HubDatabase.groupDao.nextOrder() },
+                    insertGroup = { HubDatabase.groupDao.createGroup(it) },
+                    insertProfile = { HubDatabase.proxyDao.addProxy(it) },
+                    countByGroup = { HubDatabase.proxyDao.countByGroup(it) })
+                if (!fallback) result = UserAutoSelectStore.reconcile(group, decision)
+                if (result != null) HubDatabase.groupDao.updateGroup(group)
+                context.ensureActive()
+            }
+        }
         RouteProfiles.withDependencyFence {
-            context.ensureActive()
             com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
-                HubDatabase.instance.runInTransaction {
-                    context.ensureActive()
-                    AutoSelectTopologyPolicy.requireGroup(group, prepared.beans) { HubDatabase.proxyDao.getById(it) }
-                    loaded.metadata?.let { SubscriptionResponseMetadata.apply(it, group, subscription) }
-                    subscription.lastUpdated = (System.currentTimeMillis() / 1000).toInt()
-                    SubscriptionInitialPersistence.insert(group, prepared, mutation,
-                        nextOrder = { HubDatabase.groupDao.nextOrder() },
-                        insertGroup = { HubDatabase.groupDao.createGroup(it) },
-                        insertProfile = { HubDatabase.proxyDao.addProxy(it) },
-                        countByGroup = { HubDatabase.proxyDao.countByGroup(it) })
+                try { insert() } catch (_: SelectionRetry) {
+                    fallback = true
+                    group.id = 0
+                    subscription.generalSelection = ""
+                    mutation = SubscriptionRefreshMutation()
+                    insert()
                 }
             }
         }
-        val result = selection?.let {
-            try { UserAutoSelectStore.createImported(group, mutation.changedIds, it) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { ImportedSelection(ImportOutcome.FAILED) }
-        }
-        val loopbackCount = reportProfiles(prepared.beans)
+        val excluded = if (decision.clean && !fallback) decision.locals else 0
+        val loopbackCount = (reportProfiles(prepared.beans) - excluded).coerceAtLeast(0)
+        val physical = prepared.beans.count { it !is com.niefigger.hub.fmt.internal.AutoSelectBean }
+        Logs.i("Subscription processing received=$physical loopbackDetected=${decision.locals} excluded=$excluded physicalProfiles=${physical-excluded} compatible=${decision.compatible} created=${result != null} fallback=$fallback")
         // No publication or scheduling until the group and profiles commit.
         try { GroupManager.iterator { groupAdd(group) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
-        if (result != null) {
-            Logs.i("Auto Select import: ${result.outcome}, members=${result.count}")
-            result.profile?.let { profile ->
-                try {
-                    result.newGroup?.let { target -> GroupManager.iterator { groupAdd(target) } }
-                    NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
-                    ProfileManager.iterator { onAdd(profile) }
-                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                catch (_: Exception) { Logs.w("Auto Select import: notification failed") }
-            }
-        }
+        publishSelection(result)
         try { SubscriptionUpdater.reconfigureUpdater() }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
@@ -105,7 +110,24 @@ object RawUpdater : GroupUpdater() {
             mutation.deleted, prepared.duplicates, true, loopbackCount) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
-        return result?.outcome
+        return when {
+            fallback -> app.getString(R.string.asi_failed)
+            result != null -> app.getString(R.string.as_sub_created, excluded)
+            excluded > 0 -> app.getString(R.string.as_sub_cleaned, excluded)
+            !decision.provider && (decision.locals > 0 || selection?.mode == SelectionDefaults.EXPLICIT) &&
+                SelectionDefaults.read().effective(subscription).mode != SelectionDefaults.OFF ->
+                app.getString(R.string.as_sub_kept)
+            else -> null
+        }
+    }
+
+    private suspend fun publishSelection(result: ImportedSelection?) {
+        val profile = result?.profile ?: return
+        try {
+            NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
+            ProfileManager.iterator { onAdd(profile) }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { Logs.w("Auto Select notification failed") }
     }
 
     override suspend fun doUpdate(
@@ -124,7 +146,14 @@ object RawUpdater : GroupUpdater() {
         }
         val duplicate = prepared.duplicates
 
-        val mutation = SubscriptionRefreshMutation()
+        var mutation = SubscriptionRefreshMutation()
+        var fallback = false
+        var result: ImportedSelection? = null
+        var removed = 0
+        var retained = 0
+        var excluded = 0
+        var compatible = 0
+        val defaults = SelectionDefaults.read()
         var committed: Pair<ProxyGroup, SubscriptionBean>? = null
         // Route profiles and subscription removals share a process-wide file
         // fence before the Room transaction; inactive snapshots are fresh.
@@ -135,7 +164,7 @@ object RawUpdater : GroupUpdater() {
         // Individual DAO leases end before Room commits. Keep a single
         // outer boot lease over the entire transaction and selection cleanup.
         com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
-        HubDatabase.instance.runInTransaction {
+        fun applyRefresh() = HubDatabase.instance.runInTransaction {
             refreshContext.ensureActive()
             // Re-read after network I/O. Do not resurrect a deleted group or
             // overwrite settings edited while the refresh was in progress.
@@ -145,7 +174,25 @@ object RawUpdater : GroupUpdater() {
             AutoSelectTopologyPolicy.requireGroup(current, prepared.beans) { HubDatabase.proxyDao.getById(it) }
             val exists = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
             val localChains = exists.filter { it.chainBean != null }
-            val plan = SubscriptionRefreshPolicy.match(exists.filter { it.chainBean == null }, prepared.beans)
+            val decision = SubscriptionSelection.decide(current, prepared.beans, defaults)
+            compatible = decision.compatible
+            val clean = decision.clean && !fallback
+            val dependencies by lazy { HubDatabase.proxyDao.getAll() }
+            val groups by lazy { HubDatabase.groupDao.allGroups() }
+            val rules by lazy { RouteProfiles.backupSnapshot().profiles.flatMap { route ->
+                route.rules.map { route.name to it }
+            } }
+            val cleanup = com.niefigger.hub.subscription.refresh.LoopbackCleanup.prepare(
+                exists.filter { it.chainBean == null }, prepared.beans, clean) { row ->
+                row.id == DataStore.selectedProxy || row.id == DataStore.currentProfile ||
+                    ProcessRuntimeState.serviceState.started ||
+                    com.niefigger.hub.subscription.refresh.SubscriptionDependencyPolicy.conflicts(
+                        listOf(row), dependencies, groups, rules).isNotEmpty()
+            }
+            val plan = cleanup.plan
+            excluded = if (clean) decision.locals else 0
+            removed = cleanup.removed
+            retained = cleanup.retained.size
             if (plan.removesAutoSelect) {
                 throw com.niefigger.hub.subscription.error.subscriptionFailure(
                     com.niefigger.hub.subscription.error.SubscriptionError.AUTO_SELECT_REFRESH_LOSS)
@@ -162,7 +209,7 @@ object RawUpdater : GroupUpdater() {
                 readGroups = { HubDatabase.groupDao.allGroups() },
             )
             val inserted = linkedSetOf<Long>()
-            mutation.apply(proxyGroup, plan, localChains,
+            mutation.apply(proxyGroup, plan, localChains + cleanup.retained,
                 addProxy = { HubDatabase.proxyDao.addProxy(it).also(inserted::add) },
                 updateProxy = { HubDatabase.proxyDao.updateProxy(it) },
                 deleteProxy = { HubDatabase.proxyDao.deleteProxy(it) },
@@ -170,6 +217,8 @@ object RawUpdater : GroupUpdater() {
             )
 
             UserAutoSelectStore.afterRefresh(current, inserted)
+            if (!fallback) result = UserAutoSelectStore.reconcile(current, decision)
+            refreshContext.ensureActive()
 
             // Keep user edits to group name and settings made during download.
             loaded.metadata?.let { snapshot ->
@@ -181,13 +230,33 @@ object RawUpdater : GroupUpdater() {
             HubDatabase.groupDao.updateGroup(current)
             committed = current to settings
         }
+        try { applyRefresh() } catch (_: SelectionRetry) {
+            fallback = true
+            mutation = SubscriptionRefreshMutation()
+            applyRefresh()
+        }
         if (DataStore.selectedProxy in mutation.deletedIds) DataStore.selectedProxy = 0L
         }
         }
         val (updatedGroup, updatedSettings) = checkNotNull(committed)
         proxyGroup.name = updatedGroup.name
         proxyGroup.subscription = updatedSettings
-        val loopbackCount = reportProfiles(prepared.beans)
+        val loopbackCount = (reportProfiles(prepared.beans) - excluded).coerceAtLeast(0)
+        publishSelection(result)
+        val physical = prepared.beans.count { it !is com.niefigger.hub.fmt.internal.AutoSelectBean }
+        Logs.i("Subscription refresh received=$physical detected=${prepared.beans.count(SubscriptionSelection::local)} excluded=$excluded removed=$removed protected=$retained compatible=$compatible created=${result != null} fallback=$fallback")
+        if (byUser) {
+            val warning = when {
+                retained > 0 -> app.getString(R.string.as_sub_protected, retained)
+                fallback -> app.getString(R.string.as_sub_kept)
+                result != null -> app.getString(R.string.as_sub_created, excluded)
+                removed > 0 -> app.getString(R.string.as_sub_cleaned, removed)
+                else -> null
+            }
+            if (warning != null) try { userInterface?.alert(warning) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { Logs.w("Subscription notice unavailable") }
+        }
         // Only send the event after Room commits and the boot fence is
         // released, so a required restart can capture the new revision.
         if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)

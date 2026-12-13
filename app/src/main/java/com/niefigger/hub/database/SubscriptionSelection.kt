@@ -72,3 +72,11 @@ internal data class SelectionDecision(val locals: Int, val compatible: Int, val 
     val create: Boolean, val clean: Boolean)
 
 internal class SelectionRetry : RuntimeException()
+
+internal data class SelectionOverride(val mode: Int, val cleanup: Int) {
+    fun applyTo(sub: SubscriptionBean) {
+        require(mode in 0..4 && cleanup in 0..2)
+        sub.selectionMode = mode
+        sub.loopbackMode = cleanup
+    }
+}

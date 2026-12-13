@@ -9,6 +9,7 @@ internal object ProfileRemoval {
             deleteTransaction = { existing ->
                 com.niefigger.hub.bg.root.RootBootInputs.change {
                     HubDatabase.instance.runInTransaction {
+                        UserAutoSelectStore.markDeleted(existing)
                         requireDeletedCount(existing, HubDatabase.proxyDao.deleteProxy(existing))
                     }
                 }
@@ -25,7 +26,7 @@ internal object ProfileRemoval {
                 removeBoundWithinTransaction(profileId, groupId,
                     read = { HubDatabase.proxyDao.getById(it) },
                     checkDependencies = { ProxyRemovalGuard.check(it) },
-                    delete = { HubDatabase.proxyDao.deleteProxy(it) },
+                    delete = { UserAutoSelectStore.markDeleted(it); HubDatabase.proxyDao.deleteProxy(it) },
                 )
             })
         }

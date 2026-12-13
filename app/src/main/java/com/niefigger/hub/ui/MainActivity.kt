@@ -239,7 +239,7 @@ class MainActivity : ThemedActivity(),
         val subscription: Boolean = false,
         val options: SubscriptionBean? = null,
         val count: Int? = null,
-        val apply: suspend (com.niefigger.hub.database.SelectionImport?) -> com.niefigger.hub.database.ImportOutcome?,
+        val apply: suspend (com.niefigger.hub.database.SelectionOverride?) -> String?,
     )
 
     private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
@@ -363,7 +363,7 @@ class MainActivity : ThemedActivity(),
     }
 
     private fun applyConfirmedImport(prepared: PreparedImport, ticket: MainImportResultPublication.Ticket,
-        selection: com.niefigger.hub.database.SelectionImport?) {
+        selection: com.niefigger.hub.database.SelectionOverride?) {
         // Confirmed storage work keeps its existing non-Activity-scoped lifetime.
         runOnDefaultDispatcher {
             try {
@@ -372,7 +372,7 @@ class MainActivity : ThemedActivity(),
                 onMainDispatcher {
                     val current = importResults.consume(ticket)
                     if (outcome != null && canPresentImport()) {
-                        snackbar(getString(outcome.messageId())).setDuration(Snackbar.LENGTH_LONG).show()
+                        snackbar(outcome).setDuration(Snackbar.LENGTH_LONG).show()
                     }
                     if (count != null && canPresentImport()) {
                         // A newer destination or confirmation owns navigation now.

@@ -40,23 +40,49 @@ internal object UserAutoSelectStore {
         key
     }
 
-    // Separate fenced transaction: a failed optional selection cannot roll back the subscription.
-    fun createImported(source: ProxyGroup, inserted: List<Long>, request: SelectionImport) = write {
-        val groups = HubDatabase.groupDao
-        val current = requireNotNull(groups.getById(source.id))
-        require(current.type == com.niefigger.hub.GroupType.SUBSCRIPTION &&
-            current.subscription?.link == source.subscription?.link)
-        val rows = HubDatabase.proxyDao.getByGroup(source.id)
-        require(rows.map { it.id }.toSet() == inserted.toSet())
-        val assigned = mutableListOf<ProxyEntity>()
-        for (row in rows) if (row.uuid.isEmpty()) {
-            row.uuid = UUID.randomUUID().toString()
-            assigned.add(row)
+    fun linkedSources(): Map<Long, Long> = readSnapshot {
+        dao.all().mapNotNull { row ->
+            val id = row.logicalId ?: return@mapNotNull null
+            id to (row.sourceId ?: return@mapNotNull null)
+        }.toMap()
+    }
+
+    fun markDeleted(profiles: List<ProxyEntity>) {
+        check(db.inTransaction())
+        for (profile in profiles.filter { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT }) {
+            val source = dao.find(profile.uuid)?.sourceId?.let { HubDatabase.groupDao.getById(it) } ?: continue
+            val sub = source.subscription ?: continue
+            if (sub.generalSelection == profile.uuid) {
+                sub.generalSelection = ""
+                sub.selectionMode = SelectionDefaults.OFF
+                HubDatabase.groupDao.updateGroup(source)
+            }
         }
-        val plan = request.plan(current, rows, existing = dao.subscribers(source.id).isNotEmpty())
-        val model = plan.model ?: return@write ImportedSelection(plan.outcome)
-        val chosen = model.members.mapTo(hashSetOf()) { it.uuid.toString() }
-        for (row in assigned) if (row.uuid in chosen) check(dao.identify(source.id, row.id, row.uuid) == 1)
+    }
+
+    /** Called after applying physical rows, before committing the same Room transaction. */
+    fun reconcile(source: ProxyGroup, decision: SelectionDecision): ImportedSelection? {
+        check(db.inTransaction())
+        val settings = requireNotNull(source.subscription)
+        if (!decision.create && (!decision.clean || decision.provider)) return null
+        try {
+            val result = if (decision.create) createGeneral(source) else null
+            val owner = requireNotNull(dao.find(settings.generalSelection))
+            require(owner.sourceId == source.id)
+            val entity = requireNotNull(HubDatabase.proxyDao.getById(requireNotNull(owner.logicalId)))
+            resolveCurrent(entity)
+            return result
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (_: Exception) { throw SelectionRetry() }
+    }
+
+    private fun createGeneral(source: ProxyGroup): ImportedSelection {
+        val groups = HubDatabase.groupDao
+        val sub = requireNotNull(source.subscription)
+        require(sub.generalSelection.isEmpty())
+        val request = SelectionImport(includeNew = true, alongsideProvider = true)
+        val model = UserAutoSelect(request.policy(), snapshot(source.id, identify = null).automaticMembers(request.policy()))
+        require(model.members.size in 2..UserAutoSelect.MAX_MEMBERS)
         val existing = request.destination(groups.allGroups())
         val target = existing ?: ProxyGroup(name = "Auto Select").also {
             com.niefigger.hub.data.group.GroupPersistence.create(it, groups::nextOrder, groups::createGroup)
@@ -66,9 +92,10 @@ internal object UserAutoSelectStore {
             revision = 1, definition = model.encode())) > 0)
         val id = attachWithinTransaction(key, target.id)
         val profile = requireNotNull(HubDatabase.proxyDao.getById(id))
-        profile.selectionName = request.label(current)
+        profile.selectionName = "Auto Select"
+        sub.generalSelection = key.toString()
         check(HubDatabase.proxyDao.updateProxy(profile) == 1)
-        ImportedSelection(ImportOutcome.CREATED, profile, target.takeIf { existing == null }, chosen.size)
+        return ImportedSelection(ImportOutcome.CREATED, profile, target.takeIf { existing == null }, model.members.size)
     }
 
     /** Explicit promotion only. Dormant v8 rows are never auto-published on upgrade. */
