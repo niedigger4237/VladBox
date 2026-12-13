@@ -92,6 +92,7 @@ COMMITS = (
     "01d2bd13dbf013345200b16673d6ba64ec7354a2",  # Pin VPN and ROOT to the verified public server dialer
     "40a8dcbfcde79635554644628d6540d12587075a",  # Admit compatible subscription domains and scope only automatic physical transports
     "db29bc686c8f2a83ec97976ba4fcfef8bde48f06",  # Exercise seven domain transports after backup restore in all 20 strategy and service combinations
+    "f66cd6dfdff5bf3ad1b7edf3526088a420cc9b2f",  # Require native scope rejection across all seven transports and document device verification
 )
 
 
