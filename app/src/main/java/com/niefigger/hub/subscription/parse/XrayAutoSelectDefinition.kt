@@ -64,9 +64,8 @@ internal object XrayAutoSelectDefinition {
             XrayBalancerPlan.MonitorKind.BURST -> "burstObservatory"
         }
         require(monitorKey == null || plan.groups.any { it.monitorCoverageComplete }) { "Unusable Xray monitor" }
-        val sourceName = listOf("remarks", "name").firstNotNullOfOrNull {
-            (config.opt(it) as? String)?.trim()?.takeIf(String::isNotEmpty)
-        } ?: fileName.substringAfterLast('/').substringAfterLast('\\')
+        val sourceName = com.niefigger.hub.fmt.ProfileJsonNames.metadata(config)?.trim()
+            ?: fileName.substringAfterLast('/').substringAfterLast('\\')
             .replace(Regex("(?i)\\.json$"), "").trim()
         budget.members -= plan.groups.sumOf { it.memberIndices.size }
         require(budget.members >= 0)

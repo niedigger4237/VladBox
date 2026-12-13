@@ -136,7 +136,6 @@ internal object SubscriptionRefreshPolicy {
                 if (indices.size == 1 && candidates.size == 1) assign(indices.single(), candidates.single())
             }
         }
-        matchUnique({ oldKeys[it] }, { newKeys[it] })
         // Tags are document-local. Use them across refreshes only when unique in
         // the entire source on both sides. Never match an arbitrary array position.
         fun groupTag(bean: AbstractBean) = (bean as? AutoSelectBean)?.let {
@@ -147,10 +146,23 @@ internal object SubscriptionRefreshPolicy {
         val prior = oldTags.indices.filter { oldTags[it] != null }.groupBy { oldTags[it] }
         val next = newTags.indices.filter { newTags[it] != null }.groupBy { newTags[it] }
         for ((tag, indices) in next) {
-            val i = indices.singleOrNull() ?: continue
-            val j = prior[tag]?.singleOrNull() ?: continue
-            if (assignments[i] == null && j in available) assign(i, j)
+            val previous = prior[tag] ?: continue
+            if (indices.size == 1 && previous.size == 1) {
+                val i = indices.single()
+                val j = previous.single()
+                if (assignments[i] == null && j in available) assign(i, j)
+                continue
+            }
+            // Different documents often reuse a generic balancer tag. When two
+            // named groups exchange endpoints, counters stay with their groups.
+            val byName = previous.groupBy { family(old[it].requireBean(), oldNames[it]) }
+            for ((name, entries) in indices.groupBy { family(incoming[it], newNames[it]) }) {
+                val i = entries.singleOrNull() ?: continue
+                val j = byName[name]?.singleOrNull() ?: continue
+                if (assignments[i] == null && j in available && newNames[i] == oldNames[j]) assign(i, j)
+            }
         }
+        matchUnique({ oldKeys[it] }, { newKeys[it] })
         // A provider often rotates credentials or endpoint under a stable name.
         // Never transfer IDs/overrides across distinct protocol families.
         // Generated suffixes are order-dependent. Two unmatched entries
