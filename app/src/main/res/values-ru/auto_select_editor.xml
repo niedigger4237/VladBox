@@ -57,7 +57,7 @@
     <string name="ase_check">URL проверки связи (необязательно)</string>
     <string name="ase_via">Проверять связь через</string>
     <string name="ase_optional">Пустые поля используют значения ядра. Для времени укажите ms, s, m или h. Интервал Burst — от 10s.</string>
-    <string name="ase_invalid">Проверьте имя, группы, состав, стратегию, лимиты наблюдателя и сервер проверки связи.</string>
+    <string name="ase_invalid">Не удалось завершить операцию. Обновите данные редактора и повторите.</string>
     <string name="ase_conflict">Профиль или подписка изменились. Обновите данные и проверьте выбор.</string>
     <string name="ase_reload">Обновить</string>
     <string name="ase_discard">Отменить несохранённые изменения?</string>
@@ -73,4 +73,25 @@
     </plurals>
     <string name="ase_copy">Дублировать</string>
     <string name="ase_move">Переместить</string>
+    <string name="asi_create">Создать Auto Select</string>
+    <string name="asi_remember">Запомнить настройки для следующих импортов</string>
+    <string name="asi_alongside">Создать даже при наличии Auto Select провайдера (только для этого импорта)</string>
+    <string name="asi_defaults">Все совместимые публичные серверы. Observatory проверяет www.gstatic.com каждые 3 мин. Тайм-аут 3 с, до 4 проверок одновременно.</string>
+    <string name="asi_created">Подписка сохранена. Auto Select создан в локальной группе.</string>
+    <string name="asi_provider">Подписка сохранена с Auto Select провайдера. Дополнительная группа не создана.</string>
+    <string name="asi_exists">У этой подписки уже есть локальный Auto Select.</string>
+    <string name="asi_empty">Подписка сохранена. Нет совместимых публичных серверов для Auto Select.</string>
+    <string name="asi_source">Подписка сохранена. Для Auto Select нужна подписка без Selector и цепочек.</string>
+    <string name="asi_limit">Подписка сохранена. Выберите вручную до 1024 серверов.</string>
+    <string name="asi_failed">Подписка сохранена. Не удалось сохранить Auto Select. Повторите в редакторе.</string>
+    <string name="ase_error_name">Введите имя от 1 до 128 символов без управляющих знаков.</string>
+    <string name="ase_error_source">Выберите исходную подписку.</string>
+    <string name="ase_error_destination">Выберите локальную группу назначения.</string>
+    <string name="ase_error_members">Выберите хотя бы один совместимый сервер.</string>
+    <string name="ase_error_control">Выберите участника для проверки связи.</string>
+    <string name="ase_error_observer">Проверьте URL, метод и длительность проверок. Интервал Burst должен быть не меньше 10 с.</string>
+    <string name="ase_error_load">Проверьте лимиты Least Load, базовые задержки, веса и шаблоны.</string>
+    <string name="ase_error_limit">Выберите не более 1024 участников.</string>
+    <string name="ase_error_parallel">Укажите параллельность от 1 до 32.</string>
+    <string name="ase_error_samples">Укажите от 1 до 1024 проб, всего не более 65536.</string>
 </resources>

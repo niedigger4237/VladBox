@@ -9,7 +9,7 @@ import java.util.UUID
 internal class SelectionCost(val target: UUID?, val pattern: String, val regex: Boolean, val value: String)
 
 internal class AutoSelectDraft(val form: SelectionForm) {
-    private val initial = form.details?.policy ?: UserPolicy(UserStrategy.leastPing, UserMonitor.OBSERVATORY)
+    private val initial = form.details?.policy ?: SelectionImport().policy()
     private val load = JSONObject(initial.loadSettings)
     private val observer = JSONObject(initial.observerSettings)
     private val ping = observer.optJSONObject("pingConfig") ?: observer
@@ -114,3 +114,27 @@ internal class AutoSelectDraft(val form: SelectionForm) {
 }
 
 internal fun SelectionLine.title() = "#$id · $label"
+
+internal enum class DraftIssue { NAME, SOURCE, DESTINATION, MEMBERS, CONTROL, OBSERVER, LOAD, LIMIT, PARALLEL, SAMPLES }
+
+internal fun AutoSelectDraft.issue(): DraftIssue? {
+    if (name.trim().length !in 1..128 || name.trim().any(Char::isISOControl)) return DraftIssue.NAME
+    if (form.source == null) return DraftIssue.SOURCE
+    if (destination == null) return DraftIssue.DESTINATION
+    val tags = candidates.keys.filter(::selected).mapTo(hashSetOf()) { it.toString() }
+    if (tags.isEmpty() && original.isEmpty()) return DraftIssue.MEMBERS
+    if (tags.size > UserAutoSelect.MAX_MEMBERS) return DraftIssue.LIMIT
+    if (monitor != UserMonitor.NONE && parallel.isNotBlank() && parallel.trim().toIntOrNull() !in 1..32)
+        return DraftIssue.PARALLEL
+    if (monitor == UserMonitor.BURST) {
+        if (connectivity.isNotBlank() && control?.toString() !in tags) return DraftIssue.CONTROL
+        val probes = if (sampling.isBlank()) 10 else sampling.trim().toIntOrNull()
+        if (probes == null || probes !in 1..1024 || probes * tags.size > 65536) return DraftIssue.SAMPLES
+    }
+    val policy = try { policy() } catch (_: Exception) { return DraftIssue.LOAD }
+    if (strategy == UserStrategy.leastLoad) {
+        try { policy.copy(observerSettings = "{}", monitor = UserMonitor.OBSERVATORY).validate(tags) }
+        catch (_: Exception) { return DraftIssue.LOAD }
+    }
+    return try { policy.validate(tags); null } catch (_: Exception) { DraftIssue.OBSERVER }
+}

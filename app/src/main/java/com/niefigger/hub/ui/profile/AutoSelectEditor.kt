@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
+import com.niefigger.hub.util.logging.Logs
 
 /** Keep unsaved choices in memory across rotation. No connection data in saved state. */
 internal class SelectionEditorModel : ViewModel() {
@@ -38,8 +39,8 @@ internal class SelectionEditorModel : ViewModel() {
         viewModelScope.launch {
             try { block() }
             catch (e: CancellationException) { throw e }
-            catch (_: SelectionConflict) { error = R.string.ase_conflict }
-            catch (_: Exception) { error = R.string.ase_invalid }
+            catch (_: SelectionConflict) { error = R.string.ase_conflict; Logs.w("Auto Select: revision conflict") }
+            catch (_: Exception) { error = R.string.ase_invalid; Logs.w("Auto Select: storage operation failed") }
             finally { busy = false }
         }
     }
@@ -69,6 +70,22 @@ internal class SelectionEditorModel : ViewModel() {
     }
 
     fun save(d: AutoSelectDraft) = submit {
+        d.issue()?.let { issue ->
+            error = when (issue) {
+                DraftIssue.NAME -> R.string.ase_error_name
+                DraftIssue.SOURCE -> R.string.ase_error_source
+                DraftIssue.DESTINATION -> R.string.ase_error_destination
+                DraftIssue.MEMBERS -> R.string.ase_error_members
+                DraftIssue.CONTROL -> R.string.ase_error_control
+                DraftIssue.OBSERVER -> R.string.ase_error_observer
+                DraftIssue.LOAD -> R.string.ase_error_load
+                DraftIssue.LIMIT -> R.string.ase_error_limit
+                DraftIssue.PARALLEL -> R.string.ase_error_parallel
+                DraftIssue.SAMPLES -> R.string.ase_error_samples
+            }
+            Logs.w("Auto Select save: validation=$issue")
+            return@submit
+        }
         val policy = d.policy()
         val edits = d.orderedEdits()
         val destination = requireNotNull(d.destination)
@@ -76,6 +93,7 @@ internal class SelectionEditorModel : ViewModel() {
         val profile = withContext(Dispatchers.IO) {
             UserAutoSelectStore.saveForm(d.form, name, destination, policy, edits)
         }
+        Logs.i("Auto Select save: committed, strategy=${policy.strategy}, edits=${edits.size}")
         // The transaction has committed. Do not offer a second create if a listener exits.
         try {
             withContext(Dispatchers.IO) {

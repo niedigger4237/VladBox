@@ -239,7 +239,7 @@ class MainActivity : ThemedActivity(),
         val subscription: Boolean = false,
         val options: SubscriptionBean? = null,
         val count: Int? = null,
-        val apply: suspend () -> Unit,
+        val apply: suspend (com.niefigger.hub.database.SelectionImport?) -> com.niefigger.hub.database.ImportOutcome?,
     )
 
     private suspend fun prepareImport(request: MainImportInbox.Request): PreparedImport? {
@@ -269,7 +269,7 @@ class MainActivity : ThemedActivity(),
                 (if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else "") +
                 (if (offerDeviceRetry) "\n\n" + getString(R.string.subscription_hwid_retry_notice) else "")
             return PreparedImport(R.string.subscription_import, message, subscription = true, options = group.subscription) {
-                RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry)
+                RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry, selection = it)
             }
         }
         if (uri.scheme == "sn" && uri.host == "bundle") {
@@ -278,12 +278,14 @@ class MainActivity : ThemedActivity(),
             return PreparedImport(R.string.profile_import,
                 resources.getQuantityString(R.plurals.added, count, count), count = count) {
                 ProfileManager.createImportedChains(DataStore.selectedGroupForImport(), bundle.beans, bundle.chains)
+                null
             }
         }
         val profile = parseProxies(uri.toString()).getOrNull(0) ?: error(getString(R.string.no_proxies_found))
         return PreparedImport(R.string.profile_import,
             getString(R.string.profile_import_message, profile.displayName()), count = 1) {
             ProfileManager.createProfile(DataStore.selectedGroupForImport(), profile)
+            null
         }
     }
 
@@ -304,12 +306,13 @@ class MainActivity : ThemedActivity(),
                     pumpImports()
                 } else {
                     if (prepared.subscription) displayFragmentWithId(R.id.nav_group)
+                    var controls: SelectionImportControls? = null
                     val dialog = MaterialAlertDialogBuilder(this@MainActivity)
                         .setTitle(prepared.title)
-                        .setMessage(prepared.message)
+                        .setMessage(if (prepared.options == null) prepared.message else null)
                         .apply {
                             prepared.options?.let { options ->
-                                setView(android.widget.CheckBox(this@MainActivity).apply {
+                                controls = SelectionImportControls(context, prepared.message, android.widget.CheckBox(context).apply {
                                     text = "Xray JSON"
                                     isChecked = options.responseFormat == SubscriptionBean.FORMAT_XRAY_JSON
                                     setOnCheckedChangeListener { _, checked ->
@@ -317,11 +320,12 @@ class MainActivity : ThemedActivity(),
                                             else SubscriptionBean.FORMAT_AUTO
                                     }
                                 })
+                                setView(controls!!.view)
                             }
                         }
                         .setPositiveButton(R.string.yes) { _, _ ->
                             if (canPresentImport() && importInbox.complete(owner, request))
-                                applyConfirmedImport(prepared, importResults.begin())
+                                applyConfirmedImport(prepared, importResults.begin(), controls?.confirm())
                         }
                         .setNegativeButton(android.R.string.cancel, null)
                         .create()
@@ -358,14 +362,18 @@ class MainActivity : ThemedActivity(),
         dialog.show()
     }
 
-    private fun applyConfirmedImport(prepared: PreparedImport, ticket: MainImportResultPublication.Ticket) {
+    private fun applyConfirmedImport(prepared: PreparedImport, ticket: MainImportResultPublication.Ticket,
+        selection: com.niefigger.hub.database.SelectionImport?) {
         // Confirmed storage work keeps its existing non-Activity-scoped lifetime.
         runOnDefaultDispatcher {
             try {
-                prepared.apply()
+                val outcome = prepared.apply(selection)
                 val count = prepared.count
                 onMainDispatcher {
                     val current = importResults.consume(ticket)
+                    if (outcome != null && canPresentImport()) {
+                        snackbar(getString(outcome.messageId())).setDuration(Snackbar.LENGTH_LONG).show()
+                    }
                     if (count != null && canPresentImport()) {
                         // A newer destination or confirmation owns navigation now.
                         if (current && importDialog == null) displayFragmentWithId(R.id.nav_configuration)

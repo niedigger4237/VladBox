@@ -57,7 +57,7 @@
     <string name="ase_check">Connectivity URL (optional)</string>
     <string name="ase_via">Check connectivity through</string>
     <string name="ase_optional">Blank fields use core defaults. Use ms, s, m or h for durations. Burst interval must be at least 10s.</string>
-    <string name="ase_invalid">Check the name, groups, members, strategy, observer limits and connectivity server.</string>
+    <string name="ase_invalid">Could not complete the operation. Reload the editor and retry.</string>
     <string name="ase_conflict">The profile or subscription changed. Reload and review your choices.</string>
     <string name="ase_reload">Reload</string>
     <string name="ase_discard">Discard unsaved changes?</string>
@@ -71,4 +71,25 @@
     </plurals>
     <string name="ase_copy">Duplicate</string>
     <string name="ase_move">Move</string>
+    <string name="asi_create">Create Auto Select</string>
+    <string name="asi_remember">Remember these settings for future imports</string>
+    <string name="asi_alongside">Create even if the provider supplies Auto Select (this import only)</string>
+    <string name="asi_defaults">All compatible public servers. Observatory checks www.gstatic.com every 3 min with a 3 s timeout and 4 parallel checks.</string>
+    <string name="asi_created">Subscription saved. Auto Select created in a local group.</string>
+    <string name="asi_provider">Subscription saved with provider Auto Select. No additional group was created.</string>
+    <string name="asi_exists">This subscription already has a local Auto Select.</string>
+    <string name="asi_empty">Subscription saved. No compatible public servers for Auto Select.</string>
+    <string name="asi_source">Subscription saved. Auto Select requires a subscription without Selector or chained proxies.</string>
+    <string name="asi_limit">Subscription saved. Select up to 1024 servers manually.</string>
+    <string name="asi_failed">Subscription saved. Could not save Auto Select. Retry in the editor.</string>
+    <string name="ase_error_name">Enter a name of 1–128 characters without control characters.</string>
+    <string name="ase_error_source">Select a source subscription.</string>
+    <string name="ase_error_destination">Select a local destination group.</string>
+    <string name="ase_error_members">Select at least one compatible server.</string>
+    <string name="ase_error_control">Select a participating server for the connectivity check.</string>
+    <string name="ase_error_observer">Check the probe URL, method and durations. Burst interval must be at least 10 s.</string>
+    <string name="ase_error_load">Check Least Load limits, baselines, costs and patterns.</string>
+    <string name="ase_error_limit">Select at most 1024 members.</string>
+    <string name="ase_error_parallel">Enter parallelism from 1 to 32.</string>
+    <string name="ase_error_samples">Use 1–1024 samples and at most 65536 probes in total.</string>
 </resources>
