@@ -58,18 +58,20 @@ internal class SelectionEditorModel : ViewModel() {
 
     fun save(d: AutoSelectDraft) = submit {
         val policy = d.policy()
-        val edits = d.edits.values.toList()
+        val edits = d.orderedEdits()
         val destination = requireNotNull(d.destination)
         val name = d.name
         val profile = withContext(Dispatchers.IO) {
             UserAutoSelectStore.saveForm(d.form, name, destination, policy, edits)
         }
-        saved = true
-        withContext(Dispatchers.IO) {
-            NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
-            if (d.form.id == 0L) ProfileManager.iterator { onAdd(profile) }
-            else ProfileManager.postUpdate(profile)
-        }
+        // The transaction has committed. Do not offer a second create if a listener exits.
+        try {
+            withContext(Dispatchers.IO) {
+                NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
+                if (d.form.id == 0L) ProfileManager.iterator { onAdd(profile) }
+                else ProfileManager.postUpdate(profile)
+            }
+        } finally { saved = true }
     }
 }
 
@@ -246,6 +248,7 @@ private fun MemberRow(d: AutoSelectDraft, line: SelectionLine?, key: UUID?) {
                 Text(stringResource(stateText(state)))
                 val edit = d.edits[key]
                 if (edit != null) {
+                    if (edit is SelectionEdit.Confirm) Text(stringResource(R.string.ase_accepted))
                     if (edit is SelectionEdit.Replace) Text(d.labels[edit.candidate.uuid].orEmpty())
                     TextButton(onClick = { d.edits.remove(key) }) { Text(stringResource(R.string.ase_undo)) }
                 } else if (state != UserMemberState.PRESENT && (state != UserMemberState.EXCLUDED || line?.candidate == null)) {

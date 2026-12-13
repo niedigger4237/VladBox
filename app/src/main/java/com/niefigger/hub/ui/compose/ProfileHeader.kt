@@ -103,6 +103,7 @@ private val profileAddMenu = listOf(
     entry(R.id.action_scan_qr_code, R.string.add_profile_methods_scan_qr_code),
     entry(R.id.action_import_clipboard, R.string.action_import),
     entry(R.id.action_import_file, R.string.action_import_file),
+    entry(R.id.action_new_auto_select, R.string.ase_new),
     ProfileMenuEntry(0, R.string.add_profile_methods_manual_settings, listOf(
         entry(R.id.action_new_socks, R.string.action_socks),
         entry(R.id.action_new_http, R.string.action_http),

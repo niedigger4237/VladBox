@@ -53,6 +53,9 @@ internal class AutoSelectDraft(val form: SelectionForm) {
         }
     }
 
+    // Keep new round-robin entries in subscription order, independent of hash iteration.
+    fun orderedEdits(): List<SelectionEdit> = (original.keys + candidates.keys).mapNotNull { edits[it] }
+
     fun selected(key: UUID): Boolean = when (edits[key]) {
         is SelectionEdit.Include, is SelectionEdit.Confirm -> true
         is SelectionEdit.Exclude, is SelectionEdit.Replace -> false

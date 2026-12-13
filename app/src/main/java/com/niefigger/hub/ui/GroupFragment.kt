@@ -389,6 +389,11 @@ class GroupFragment : ToolbarFragment(R.layout.layout_group),
             }
 
             when (actionId) {
+                R.id.action_new_auto_select -> {
+                    startActivity(Intent(requireContext(), com.niefigger.hub.ui.profile.AutoSelectDetailsActivity::class.java)
+                        .putExtra("selectionEditor", true).putExtra("selectionSource", proxyGroup.id))
+                }
+
                 R.id.action_universal_qr -> {
                     QRCodeDialog(
                         proxyGroup.toUniversalLink(), proxyGroup.displayName()

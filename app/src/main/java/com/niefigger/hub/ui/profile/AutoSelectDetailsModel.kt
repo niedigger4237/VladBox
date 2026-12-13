@@ -31,7 +31,12 @@ internal data class AutoSelectDetailsModel(
                 interval = settings?.get("interval") as? String,
                 timeout = settings?.get("timeout") as? String,
                 sampling = settings?.get("sampling") as? Int,
-                protocols = plan.members.map { ProxyEntity().putBean(it.proxy).displayType() },
+                protocols = plan.members.map {
+                    val protocol = ProxyEntity().putBean(it.proxy).displayType()
+                    if (user == null) protocol else listOf(
+                        com.niefigger.hub.database.safeSelectionLabel(it.proxy.name.orEmpty()), protocol
+                    ).filter { label -> label.isNotBlank() }.joinToString(" · ")
+                },
                 liveIdentity = AutoSelectLiveIdentity(entity.id,
                     user?.digest ?: com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(requireNotNull(entity.autoSelectBean)),
                     plan.members.map { it.tag }, plan.strategy, settings?.get("type") as? String ?: "none"),

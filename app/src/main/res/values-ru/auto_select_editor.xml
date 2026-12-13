@@ -63,6 +63,7 @@
     <string name="ase_discard">Отменить несохранённые изменения?</string>
     <string name="ase_remove">Удалить этот Auto Select и его настройки без возможности восстановления?</string>
     <string name="ase_backup">Резервное копирование и замена профилей недоступны при наличии пользовательских Auto Select.</string>
+    <string name="ase_accepted">Новые параметры приняты в черновике</string>
     <plurals name="ase_selected">
         <item quantity="one">Выбран %d сервер</item>
         <item quantity="few">Выбрано %d сервера</item>
