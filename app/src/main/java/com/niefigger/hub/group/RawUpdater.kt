@@ -70,11 +70,12 @@ object RawUpdater : GroupUpdater() {
         try { NieFiggerHub.notifySelectorChanged(listOf(group.id), mutation.changedIds) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
+        val notice = receipt.report.notice(receipt)
         try { ui?.onUpdateSuccess(group, mutation.changed, mutation.added, mutation.updated,
-            mutation.deleted, prepared.duplicates, true, loopbackCount) }
+            mutation.deleted, prepared.duplicates, true, loopbackCount, notice?.takeIf { loopbackCount > 0 }) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
-        return receipt.report.notice(receipt)
+        return notice
     }
 
     internal data class Receipt(val mutation: SubscriptionRefreshMutation, val result: ImportedSelection?,
@@ -96,7 +97,7 @@ object RawUpdater : GroupUpdater() {
         var result: ImportedSelection? = null
         var fallback = false
         fun insert() {
-            val admitted = if (decision.clean && !fallback)
+            val admitted = if (decision.clean && (!fallback || decision.providerReady))
                 prepared.copy(beans = prepared.beans.filterNot(SubscriptionSelection::local)) else prepared
             HubDatabase.instance.runInTransaction {
                 context.ensureActive()
@@ -125,7 +126,7 @@ object RawUpdater : GroupUpdater() {
                 }
             }
         }
-        val excluded = if (decision.clean && !fallback) decision.locals else 0
+        val excluded = if (decision.clean && (!fallback || decision.providerReady)) decision.locals else 0
         return Receipt(mutation, result, excluded, decision, fallback, report)
     }
 
@@ -216,9 +217,12 @@ object RawUpdater : GroupUpdater() {
             report.existing = UserAutoSelectStore.validatedGeneral(current)?.id
             report.invalid = hadReference && report.existing == null
             report.active = ProcessRuntimeState.serviceState.started
+            report.previousLocal = exists.count { SubscriptionSelection.localTransport(it.requireBean()) }
+            val linked = UserAutoSelectStore.hasSubscribers(current.id)
             decision = SubscriptionSelection.decide(current, prepared.beans, defaults,
-                exists.any { SubscriptionSelection.localTransport(it.requireBean()) })
-            val clean = decision.clean && !fallback
+                previousLocal = report.previousLocal > 0, linked = linked)
+            val clean = decision.clean && (!fallback || decision.providerReady ||
+                (linked && report.failure != SelectionFailure.NO_USABLE_REPLACEMENT))
             val dependencies by lazy { HubDatabase.proxyDao.getAll() }
             val groups by lazy { HubDatabase.groupDao.allGroups() }
             val rules by lazy { RouteProfiles.backupSnapshot().profiles.flatMap { route ->
@@ -263,12 +267,15 @@ object RawUpdater : GroupUpdater() {
             )
 
             UserAutoSelectStore.afterRefresh(current, inserted)
-            if (!fallback) try {
-                if (report.existing != null && decision.compatible >= 2 &&
+            try {
+                if (!fallback && report.existing != null && decision.compatible >= 2 &&
                     defaults.effective(settings).mode != SelectionDefaults.OFF && !decision.provider) {
                     report.recovered = UserAutoSelectStore.recoverMissingGeneral(current)
                 }
-                result = UserAutoSelectStore.reconcile(current, decision, report.recovered)
+                if (!fallback) result = UserAutoSelectStore.reconcile(current, decision, report.recovered)
+                if (clean && !decision.providerReady && result == null) {
+                    report.userReplacement = UserAutoSelectStore.cleanupReplacement(current)
+                }
             } catch (e: SelectionRetry) {
                 plan.entries.zip(originalOverrides).forEach { (entry, original) ->
                     entry.bean.customConfigJson = original.first
@@ -288,12 +295,21 @@ object RawUpdater : GroupUpdater() {
             HubDatabase.groupDao.updateGroup(current)
             committed = current to settings
         }
-        try { applyRefresh() } catch (e: SelectionRetry) {
-            report.failure = e.reason
-            report.recovered = false
-            fallback = true
-            mutation = SubscriptionRefreshMutation()
-            applyRefresh()
+        // At most one retry without creation, then one without filtering if
+        // an independent replacement also fails validation. Never publish rolled-back IDs.
+        while (true) {
+            try {
+                applyRefresh()
+                break
+            } catch (e: SelectionRetry) {
+                if (fallback && (report.failure == SelectionFailure.NO_USABLE_REPLACEMENT ||
+                        e.reason != SelectionFailure.NO_USABLE_REPLACEMENT)) throw e
+                report.failure = e.reason
+                report.recovered = false
+                fallback = true
+                result = null
+                mutation = SubscriptionRefreshMutation()
+            }
         }
         if (DataStore.selectedProxy in mutation.deletedIds) DataStore.selectedProxy = 0L
         }

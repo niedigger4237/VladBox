@@ -109,11 +109,36 @@ internal object UserAutoSelectStore {
         return true
     }
 
+    fun hasSubscribers(sourceId: Long): Boolean {
+        check(db.inTransaction())
+        return dao.subscribers(sourceId).isNotEmpty()
+    }
+
+    /** Read only this source, after the physical mutation. Neither a name nor a saved
+     * marker is proof that a logical profile can actually use the refreshed rows. */
+    fun cleanupReplacement(source: ProxyGroup): Pair<Long, Int> {
+        check(db.inTransaction())
+        val rows = HubDatabase.proxyDao.getByGroup(source.id)
+        for (key in dao.subscribers(source.id)) {
+            val owner = dao.find(key) ?: continue
+            if (owner.sourceId != source.id) continue
+            val profile = owner.logicalId?.let(HubDatabase.proxyDao::getById) ?: continue
+            if (profile.type != ProxyEntity.TYPE_USER_AUTO_SELECT || profile.uuid != key) continue
+            val destination = HubDatabase.groupDao.getById(profile.groupId) ?: continue
+            val resolved = try {
+                UserRuntimePlan.resolve(profile, owner, destination, source, rows)
+            } catch (_: IllegalArgumentException) { continue }
+            if (resolved.sourceId == source.id && resolved.dependencies.isNotEmpty())
+                return profile.id to resolved.dependencies.size
+        }
+        throw SelectionRetry(SelectionFailure.NO_USABLE_REPLACEMENT)
+    }
+
     /** Called after applying physical rows, before committing the same Room transaction. */
     fun reconcile(source: ProxyGroup, decision: SelectionDecision, recovered: Boolean = false): ImportedSelection? {
         check(db.inTransaction())
         val settings = requireNotNull(source.subscription)
-        if (!recovered && !decision.create && (!decision.clean || decision.provider)) return null
+        if (!recovered && !decision.create) return null
         var reason = SelectionFailure.OWNER_CREATION_FAILED
         try {
             val result = if (decision.create) createGeneral(source) else null

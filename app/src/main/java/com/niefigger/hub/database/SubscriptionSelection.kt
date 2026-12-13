@@ -2,6 +2,7 @@ package com.niefigger.hub.database
 
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.internal.AutoSelectBean
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
 import com.niefigger.hub.fmt.v2ray.VMessBean
 import com.niefigger.hub.subscription.http.SubscriptionPayloadShape
 import com.niefigger.hub.util.android.app
@@ -18,8 +19,10 @@ internal data class SelectionDefaults(val mode: Int = AUTO, val clean: Boolean =
             if (raw == null) {
                 val old = app.getSharedPreferences("selection_import", 0)
                 if (!old.contains("create")) return SelectionDefaults()
-                // Old consent did not cover removal of local endpoints.
-                return SelectionDefaults(if (old.getBoolean("create", false)) ALWAYS else OFF, false)
+                // 7A.1 stored creation only. A remembered opt-in inherits the normal
+                // guarded cleanup default. Keep refusals and explicit later settings.
+                return if (old.getBoolean("create", false)) SelectionDefaults(ALWAYS)
+                    else SelectionDefaults(OFF, false)
             }
             return SelectionDefaults(raw.substringBefore('/').toIntOrNull()?.takeIf { it in AUTO..OFF } ?: OFF,
                 raw.substringAfter('/') == "1")
@@ -47,13 +50,13 @@ internal object SubscriptionSelection {
         bean.customConfigJson.isNullOrBlank() && bean.customOutboundJson.isNullOrBlank()
 
     fun decide(source: ProxyGroup, beans: List<AbstractBean>, defaults: SelectionDefaults,
-               previousLocal: Boolean = false): SelectionDecision {
+               previousLocal: Boolean = false, linked: Boolean = false): SelectionDecision {
         val sub = requireNotNull(source.subscription)
         val policy = defaults.effective(sub)
         val locals = beans.count(::local)
         val provider = beans.any { it is AutoSelectBean }
-        val compatible = if (policy.mode == SelectionDefaults.OFF || source.isSelector ||
-            source.frontProxy > 0 || source.landingProxy > 0) 0 else {
+        val supported = !source.isSelector && source.frontProxy <= 0 && source.landingProxy <= 0
+        val compatible = if (!supported) 0 else {
             val preview = if (source.id == 0L) source.copy(id = 1L) else source
             val rows = beans.mapIndexed { i, bean ->
                 val id = i + 1L
@@ -61,20 +64,31 @@ internal object SubscriptionSelection {
             }
             UserSelectionSnapshot(preview, rows).automaticMembers(SelectionImport().policy()).size
         }
-        val enabled = policy.mode != SelectionDefaults.OFF && !source.isSelector &&
-            source.frontProxy <= 0 && source.landingProxy <= 0
+        val enabled = policy.mode != SelectionDefaults.OFF && supported
         val create = enabled && sub.generalSelection.isEmpty() &&
             (!provider || policy.mode == SelectionDefaults.EXPLICIT) &&
             (locals > 0 || previousLocal || policy.mode != SelectionDefaults.AUTO) && compatible in 2..UserAutoSelect.MAX_MEMBERS
+        val requested = supported && policy.clean && (locals > 0 || previousLocal)
+        // Only a self-contained, admitted group from this response may replace local
+        // entries. An embedded loopback or unspecified endpoint is not a replacement.
+        val providerReady = requested && beans.filterIsInstance<AutoSelectBean>().any { bean ->
+            val plan = try { AutoSelectValidator.validate(bean) } catch (_: IllegalArgumentException) { return@any false }
+            plan.members.all {
+                val host = it.proxy.serverAddress
+                !SubscriptionPayloadShape.isLoopback(host) && host !in setOf("0.0.0.0", "::")
+            }
+        }
+        // Linked owners still have to resolve against the final rows before commit.
+        val existing = linked || sub.generalSelection.isNotEmpty()
         return SelectionDecision(locals, compatible, provider, create,
-            enabled && policy.clean && (locals > 0 || previousLocal) && (provider || create || sub.generalSelection.isNotEmpty()))
+            requested && (providerReady || create || existing), providerReady)
     }
 }
 
 internal data class SelectionDecision(val locals: Int, val compatible: Int, val provider: Boolean,
-    val create: Boolean, val clean: Boolean)
+    val create: Boolean, val clean: Boolean, val providerReady: Boolean = false)
 
-internal enum class SelectionFailure { OWNER_CREATION_FAILED, RUNTIME_VALIDATION_FAILED }
+internal enum class SelectionFailure { OWNER_CREATION_FAILED, RUNTIME_VALIDATION_FAILED, NO_USABLE_REPLACEMENT }
 internal class SelectionRetry(val reason: SelectionFailure) : RuntimeException()
 
 internal data class SelectionOverride(val mode: Int, val cleanup: Int) {
