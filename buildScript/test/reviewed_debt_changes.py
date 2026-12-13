@@ -116,6 +116,11 @@ COMMITS = (
     "2dcd4e578fbae7440f50bc473d718a210639b051",  # Display effective creation and cleanup preferences and preserve explicit refusals
     "819cacd3b6f34c8ca2a6c141b23266160ffc1828",  # Keep same-tag document identities when provider endpoints trade places
     "d9f148d6f6f5989b7f19bdf35e1fe64774aebdb8",  # Exercise three providers through ten Room refreshes and document subscription boundaries
+    "290b6e9f4f246a96035d36f3f2082540ee0442d7",  # Classify provider admission failures without exposing configuration values
+    "aa4d9f1da726c65b70945eff83212e5e717d9cc2",  # Inspect bounded subscription envelopes consistently and report actual response capabilities
+    "357f593740eba80699be6b410a9e8192e07faafb",  # Verify wrapped subscription content and independent three five and one document sources in Room
+    "b1376d39eff804de40a2b05f393eaf518bc2ef49",  # Cover ambiguous JSON errors, observer spelling and ordered cost rules
+    "5d7465e847f076e07579350cd201ff561594abe2",  # Document subscription delivery contracts, compatibility boundaries and evidence for 7B.1
 )
 
 
