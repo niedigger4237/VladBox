@@ -3,11 +3,14 @@
 package integration
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	box "github.com/sagernet/sing-box"
 	C "github.com/sagernet/sing-box/constant"
@@ -15,6 +18,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common/json"
+	M "github.com/sagernet/sing/common/metadata"
 )
 
 func TestKotlinAutoSelect(t *testing.T) {
@@ -109,6 +113,23 @@ func TestKotlinAutoSelect(t *testing.T) {
 						proxy, found := b.Outbound().Outbound(m.Outbound)
 						if !found || proxy.Type() != want {
 							t.Fatal("unsafe member")
+						}
+						// The synthetic hosts resolver supplies only loopback and ULA.
+						// A public target behind the proxy must not affect this decision.
+						if automatic && index > 0 && mode == 0 && strategy == "random" {
+							probe, cancel := context.WithTimeout(ctx, 2*time.Second)
+							conn, dialErr := proxy.DialContext(probe, "tcp", M.ParseSocksaddr("8.8.8.8:443"))
+							// gRPC returns a stream before its HTTP/2 handshake completes.
+							if dialErr == nil && want == C.TypeVLESS {
+								_, dialErr = conn.Read(make([]byte, 1))
+							}
+							cancel()
+							if conn != nil {
+								conn.Close()
+							}
+							if dialErr == nil || !strings.Contains(dialErr.Error(), "no permitted public transport server address") {
+								t.Fatalf("%s did not enforce server scope: %v", want, dialErr)
+							}
 						}
 					}
 					if len(guarded) != 0 {
