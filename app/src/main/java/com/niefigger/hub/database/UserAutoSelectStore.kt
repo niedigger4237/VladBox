@@ -40,6 +40,37 @@ internal object UserAutoSelectStore {
         key
     }
 
+    // Separate fenced transaction: a failed optional selection cannot roll back the subscription.
+    fun createImported(source: ProxyGroup, inserted: List<Long>, request: SelectionImport) = write {
+        val groups = HubDatabase.groupDao
+        val current = requireNotNull(groups.getById(source.id))
+        require(current.type == com.niefigger.hub.GroupType.SUBSCRIPTION &&
+            current.subscription?.link == source.subscription?.link)
+        val rows = HubDatabase.proxyDao.getByGroup(source.id)
+        require(rows.map { it.id }.toSet() == inserted.toSet())
+        val assigned = mutableListOf<ProxyEntity>()
+        for (row in rows) if (row.uuid.isEmpty()) {
+            row.uuid = UUID.randomUUID().toString()
+            assigned.add(row)
+        }
+        val plan = request.plan(current, rows, existing = dao.subscribers(source.id).isNotEmpty())
+        val model = plan.model ?: return@write ImportedSelection(plan.outcome)
+        val chosen = model.members.mapTo(hashSetOf()) { it.uuid.toString() }
+        for (row in assigned) if (row.uuid in chosen) check(dao.identify(source.id, row.id, row.uuid) == 1)
+        val existing = request.destination(groups.allGroups())
+        val target = existing ?: ProxyGroup(name = "Auto Select").also {
+            com.niefigger.hub.data.group.GroupPersistence.create(it, groups::nextOrder, groups::createGroup)
+        }
+        val key = UUID.randomUUID()
+        check(dao.insert(UserAutoSelectRow(uuid = key.toString(), sourceId = source.id,
+            revision = 1, definition = model.encode())) > 0)
+        val id = attachWithinTransaction(key, target.id)
+        val profile = requireNotNull(HubDatabase.proxyDao.getById(id))
+        profile.selectionName = request.label(current)
+        check(HubDatabase.proxyDao.updateProxy(profile) == 1)
+        ImportedSelection(ImportOutcome.CREATED, profile, target.takeIf { existing == null }, chosen.size)
+    }
+
     /** Explicit promotion only. Dormant v8 rows are never auto-published on upgrade. */
     fun attach(key: UUID, destinationId: Long): Long = write { attachWithinTransaction(key, destinationId) }
 

@@ -41,14 +41,15 @@ object RawUpdater : GroupUpdater() {
     /** First import: do not publish a group until a valid response and its
      * initial profiles can be committed together. Manual empty groups remain
      * a separate editor operation. */
-    internal suspend fun importNew(group: ProxyGroup, allowDeviceRetry: Boolean = false) {
+    internal suspend fun importNew(group: ProxyGroup, allowDeviceRetry: Boolean = false,
+        selection: SelectionImport? = null): ImportOutcome? {
         require(group.id == 0L && group.type == GroupType.SUBSCRIPTION)
         group.initializeDefaultValues()
         val subscription = requireNotNull(group.subscription)
         val ui = GroupManager.userInterface
         if ((subscription.updateWhenConnectedOnly || SubscriptionResolver.isCleartext(subscription.link)) &&
             !ProcessRuntimeState.serviceState.connected) {
-            if (ui == null || !ui.confirm(app.getString(R.string.update_subscription_warning))) return
+            if (ui == null || !ui.confirm(app.getString(R.string.update_subscription_warning))) return null
         }
         val loaded = SubscriptionAcquisition.loadForImport(group, subscription, allowDeviceRetry)
         val prepared = SubscriptionPreparation.prepare(loaded.proxies, group, subscription) { profiles, groupId ->
@@ -73,11 +74,27 @@ object RawUpdater : GroupUpdater() {
                 }
             }
         }
+        val result = selection?.let {
+            try { UserAutoSelectStore.createImported(group, mutation.changedIds, it) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: Exception) { ImportedSelection(ImportOutcome.FAILED) }
+        }
         val loopbackCount = reportProfiles(prepared.beans)
         // No publication or scheduling until the group and profiles commit.
         try { GroupManager.iterator { groupAdd(group) } }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
+        if (result != null) {
+            Logs.i("Auto Select import: ${result.outcome}, members=${result.count}")
+            result.profile?.let { profile ->
+                try {
+                    result.newGroup?.let { target -> GroupManager.iterator { groupAdd(target) } }
+                    NieFiggerHub.notifySelectorChanged(listOf(profile.groupId), listOf(profile.id))
+                    ProfileManager.iterator { onAdd(profile) }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (_: Exception) { Logs.w("Auto Select import: notification failed") }
+            }
+        }
         try { SubscriptionUpdater.reconfigureUpdater() }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
@@ -88,6 +105,7 @@ object RawUpdater : GroupUpdater() {
             mutation.deleted, prepared.duplicates, true, loopbackCount) }
         catch (e: kotlinx.coroutines.CancellationException) { throw e }
         catch (e: Exception) { Logs.w(e) }
+        return result?.outcome
     }
 
     override suspend fun doUpdate(
