@@ -111,6 +111,11 @@ COMMITS = (
     "c9d6c9ec19adbbe0f10d35b625b8793d4ed95cae",  # Keep transactional projection and owner DAO access inside UserAutoSelectStore
     "76a1e0a4dc6b0c9f1f859fe405a74cb398de5b8b",  # Recover fully missing automatic membership without replacing the logical owner or manual choices
     "e23927dcfa7d69b589048cb7a775992a3c20ddd1",  # Exercise parsed multi-source subscriptions, rollback, cleanup and backup through Room on Robolectric
+    "88cb93759529a17d3fb5bf2e3ab207b9b5141260",  # Preserve distinct Xray groups and source-local tag identity through deduplication and refresh
+    "c1fde227a2b4c959c8f1dfdaf00f4f216e75c4b4",  # Decouple guarded loopback cleanup from creation and resolve same-source users after refresh
+    "2dcd4e578fbae7440f50bc473d718a210639b051",  # Display effective creation and cleanup preferences and preserve explicit refusals
+    "819cacd3b6f34c8ca2a6c141b23266160ffc1828",  # Keep same-tag document identities when provider endpoints trade places
+    "d9f148d6f6f5989b7f19bdf35e1fe64774aebdb8",  # Exercise three providers through ten Room refreshes and document subscription boundaries
 )
 
 
