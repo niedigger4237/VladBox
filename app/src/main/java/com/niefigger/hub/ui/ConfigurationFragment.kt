@@ -968,7 +968,10 @@ class ConfigurationFragment @JvmOverloads constructor(
         var groupList: ArrayList<ProxyGroup> = ArrayList()
         var groupFragments: HashMap<Long, GroupFragment> = HashMap()
 
+        private val pageRevision = java.util.concurrent.atomic.AtomicLong()
+
         fun reload(now: Boolean = false) {
+            val ticket = pageRevision.incrementAndGet()
 
             if (!select) {
                 groupPager.unregisterOnPageChangeCallback(updateSelectedCallback)
@@ -998,7 +1001,8 @@ class ConfigurationFragment @JvmOverloads constructor(
 
                 val runFunc = if (now) activity?.let { it::runOnUiThread } else groupPager::post
                 if (runFunc != null) {
-                    runFunc {
+                    runFunc publish@{
+                        if (ticket != pageRevision.get()) return@publish
                         groupList = newGroupList
                         notifyDataSetChanged()
                         if (set) groupPager.setCurrentItem(selectedGroupIndex, false)
@@ -1043,6 +1047,7 @@ class ConfigurationFragment @JvmOverloads constructor(
 
         override suspend fun groupAdd(group: ProxyGroup) {
             groupPager.post {
+                if (groupList.any { it.id == group.id }) return@post
                 groupList.add(group)
 
                 if (groupList.any { !it.ungrouped }) groupPager.post {
@@ -1294,6 +1299,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             ProfileManager.Listener,
             GroupManager.Listener,
             UndoSnackbarManager.Interface<ProxyEntity> {
+            private val listRevision = java.util.concurrent.atomic.AtomicLong()
 
             init {
                 setHasStableIds(true)
@@ -1522,8 +1528,9 @@ class ConfigurationFragment @JvmOverloads constructor(
             }
 
             fun reloadProfiles() {
-                val stored = HubDatabase.proxyDao.getByGroup(proxyGroup.id)
-                val rows = if (select) stored else SubscriptionProjection.read().profiles(proxyGroup.id, stored)
+                val ticket = listRevision.incrementAndGet()
+                val rows = if (select) HubDatabase.proxyDao.getByGroup(proxyGroup.id)
+                    else SubscriptionProjection.rows(proxyGroup.id)
                 val ordered = ProfileListPresentationPolicy.sorted(
                     rows, proxyGroup.order,
                     { it.displayName() }, { it.status }, { it.ping }
@@ -1541,6 +1548,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 }
 
                 configurationListView.post {
+                    if (ticket != listRevision.get()) return@post
                     configurationList.clear()
                     configurationList.putAll(newProfiles.associateBy { it.id })
                     configurationIdList.clear()

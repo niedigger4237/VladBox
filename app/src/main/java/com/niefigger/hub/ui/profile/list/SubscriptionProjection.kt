@@ -5,12 +5,21 @@ import com.niefigger.hub.database.*
 /** Main lists only. Route pickers, storage operations and runtime use the original group. */
 internal class SubscriptionProjection(private val links: Map<Long, Long>, private val owners: List<ProxyEntity>) {
     companion object {
-        fun read(): SubscriptionProjection {
-            val links = UserAutoSelectStore.linkedSources()
-            val owners = links.keys.chunked(500).flatMap { HubDatabase.proxyDao.getEntities(it) }
-                .filter { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT }.sortedBy { it.id }
-            return SubscriptionProjection(links, owners)
-        }
+        fun read(): SubscriptionProjection = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+            val attached = HubDatabase.instance.userAutoSelectDao().all()
+                .filter { it.logicalId != null && it.sourceId != null }.associateBy { requireNotNull(it.logicalId) }
+            val owners = attached.keys.chunked(500).flatMap { HubDatabase.proxyDao.getEntities(it) }
+                .filter { it.type == ProxyEntity.TYPE_USER_AUTO_SELECT && it.uuid == attached[it.id]?.uuid }
+                .sortedBy { it.id }
+            val links = owners.associate { it.id to requireNotNull(attached.getValue(it.id).sourceId) }
+            for (id in attached.keys - links.keys) com.niefigger.hub.util.logging.Logs.w(
+                "UI_PROJECTION_MISSING sourceId=${attached.getValue(id).sourceId} logicalId=$id")
+            SubscriptionProjection(links, owners)
+        })
+
+        fun rows(source: Long): List<ProxyEntity> = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+            read().profiles(source, HubDatabase.proxyDao.getByGroup(source))
+        })
     }
 
     fun profiles(id: Long, stored: List<ProxyEntity>): List<ProxyEntity> =
