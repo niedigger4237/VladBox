@@ -245,18 +245,15 @@ object RawUpdater : GroupUpdater() {
         publishSelection(result)
         val physical = prepared.beans.count { it !is com.niefigger.hub.fmt.internal.AutoSelectBean }
         Logs.i("Subscription refresh received=$physical detected=${prepared.beans.count(SubscriptionSelection::local)} excluded=$excluded removed=$removed protected=$retained compatible=$compatible created=${result != null} fallback=$fallback")
-        if (byUser) {
-            val warning = when {
+        val notice = if (byUser) {
+            when {
                 retained > 0 -> app.getString(R.string.as_sub_protected, retained)
                 fallback -> app.getString(R.string.as_sub_kept)
                 result != null -> app.getString(R.string.as_sub_created, excluded)
                 removed > 0 -> app.getString(R.string.as_sub_cleaned, removed)
                 else -> null
             }
-            if (warning != null) try { userInterface?.alert(warning) }
-            catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (_: Exception) { Logs.w("Subscription notice unavailable") }
-        }
+        } else null
         // Only send the event after Room commits and the boot fence is
         // released, so a required restart can capture the new revision.
         if (mutation.changed > 0 || mutation.reordered || previousGroupName != proxyGroup.name)
@@ -268,7 +265,7 @@ object RawUpdater : GroupUpdater() {
         // activity must not turn a successful refresh into a second failure.
         try {
             userInterface?.onUpdateSuccess(
-                proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser, loopbackCount
+                proxyGroup, mutation.changed, mutation.added, mutation.updated, mutation.deleted, duplicate, byUser, loopbackCount, notice
             )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e

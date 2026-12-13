@@ -28,7 +28,8 @@ object GroupManager {
             deleted: List<String>,
             duplicate: List<String>,
             byUser: Boolean,
-            loopbackCount: Int = 0
+            loopbackCount: Int = 0,
+            selectionNotice: String? = null
         )
 
         suspend fun onUpdateFailure(group: ProxyGroup, message: String)
