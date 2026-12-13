@@ -30,7 +30,9 @@ import com.niefigger.hub.database.DataStore
 
 /** Separate from the mutable profile-editor cache; safe to open during a connection. */
 class AutoSelectDetailsActivity : ThemedActivity() {
-    private val editing get() = intent.getBooleanExtra("selectionEditor", false)
+    private val transfer get() = com.niefigger.hub.database.SelectionTransfer.values()
+        .firstOrNull { it.name == intent.getStringExtra("selectionTransfer") }
+    private val editing get() = intent.getBooleanExtra("selectionEditor", false) || transfer != null
     private var personal by mutableStateOf(false)
     private var issue by mutableStateOf<com.niefigger.hub.database.SelectionIssue?>(null)
     private var traffic by mutableStateOf("")
@@ -52,7 +54,11 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                 HubTheme {
                     Surface {
                         if (editing) {
-                            AutoSelectEditor(androidx.lifecycle.ViewModelProvider(this@AutoSelectDetailsActivity)[SelectionEditorModel::class.java],
+                            val operation = transfer
+                            if (operation != null) SelectionPlacement(
+                                androidx.lifecycle.ViewModelProvider(this@AutoSelectDetailsActivity)[SelectionEditorModel::class.java],
+                                intent.getLongExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, 0L), operation) { finish() }
+                            else AutoSelectEditor(androidx.lifecycle.ViewModelProvider(this@AutoSelectDetailsActivity)[SelectionEditorModel::class.java],
                                 intent.getLongExtra(ProfileSettingsActivity.EXTRA_PROFILE_ID, 0L),
                                 intent.getLongExtra("selectionSource", 0L).takeIf { it > 0 }) { finish() }
                             return@Surface
@@ -69,6 +75,14 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                             if (!loading && personal) {
                                 Text(titleText, maxLines = 2)
                                 Text(traffic)
+                                Row(Modifier.fillMaxWidth()) {
+                                    com.niefigger.hub.database.SelectionTransfer.values().forEach { action ->
+                                        TextButton(modifier = Modifier.weight(1f), onClick = {
+                                            startActivity(android.content.Intent(intent).putExtra("selectionTransfer", action.name))
+                                        }) { Text(stringResource(if (action == com.niefigger.hub.database.SelectionTransfer.COPY)
+                                            R.string.ase_copy else R.string.ase_move)) }
+                                    }
+                                }
                                 issue?.let { Text(stringResource(issueText(it)), color = MaterialTheme.colorScheme.error) }
                             }
                             val model = details

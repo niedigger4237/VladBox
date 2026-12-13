@@ -56,6 +56,18 @@ internal class SelectionEditorModel : ViewModel() {
         page = 0
     }
 
+    fun transfer(d: AutoSelectDraft, target: Long, action: SelectionTransfer, name: String) = submit {
+        val original = requireNotNull(d.form.destination)
+        val profile = withContext(Dispatchers.IO) { UserAutoSelectStore.transfer(d.form, target, action, name) }
+        try {
+            withContext(Dispatchers.IO) {
+                val groups = if (action == SelectionTransfer.MOVE) listOf(original, target) else listOf(target)
+                NieFiggerHub.notifySelectorChanged(groups, listOf(profile.id))
+                groups.forEach { GroupManager.postReload(it) }
+            }
+        } finally { saved = true }
+    }
+
     fun save(d: AutoSelectDraft) = submit {
         val policy = d.policy()
         val edits = d.orderedEdits()
@@ -329,6 +341,36 @@ private fun Observer(d: AutoSelectDraft, selected: List<UUID>) {
                 if (d.connectivity.isNotBlank())
                     Pick(R.string.ase_via, d.control, selected.map { it to d.labels.getValue(it) }) { d.control = it }
             }
+        }
+    }
+}
+
+@Composable
+internal fun SelectionPlacement(vm: SelectionEditorModel, id: Long, action: SelectionTransfer, finish: () -> Unit) {
+    LaunchedEffect(Unit) { if (vm.draft == null) vm.load(id, null) }
+    LaunchedEffect(vm.saved) { if (vm.saved) finish() }
+    BackHandler { if (!vm.busy) finish() }
+    val copy = action == SelectionTransfer.COPY
+    val title = stringResource(if (copy) R.string.ase_copy else R.string.ase_move)
+    LazyColumn(Modifier.fillMaxSize().systemBarsPadding().imePadding().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            TextButton(onClick = finish, enabled = !vm.busy) { Text(stringResource(android.R.string.cancel)) }
+            Text(title, style = MaterialTheme.typography.headlineSmall)
+            if (vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (vm.error != 0) Text(stringResource(vm.error), color = MaterialTheme.colorScheme.error)
+        }
+        val d = vm.draft
+        if (d != null) item {
+            val fallback = stringResource(R.string.group_default)
+            val options = d.form.destinations.filter { copy || it.id != d.form.destination }
+                .map { it.id to it.name.ifBlank { fallback } }
+            if (copy) Field(stringResource(R.string.profile_name), d.name) { d.name = it.take(128) }
+            else Text(d.name)
+            if (options.isEmpty()) Text(stringResource(R.string.ase_empty_target))
+            Pick(R.string.ase_target, d.destination, options) { d.destination = it }
+            Button(onClick = { vm.transfer(d, requireNotNull(d.destination), action, d.name) },
+                enabled = !vm.busy && options.any { it.first == d.destination } && d.name.isNotBlank()) { Text(title) }
         }
     }
 }

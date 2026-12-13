@@ -71,4 +71,6 @@
         <item quantity="many">Выбрано %d серверов</item>
         <item quantity="other">Выбрано %d сервера</item>
     </plurals>
+    <string name="ase_copy">Дублировать</string>
+    <string name="ase_move">Переместить</string>
 </resources>

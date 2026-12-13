@@ -62,3 +62,11 @@ internal fun UserSelectionSnapshot.commitChoices(
 private val sensitiveLabel = Regex("""(?i)(?:[a-z][a-z0-9+.-]*://\S+|[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|[a-z0-9_+/=-]{32,}|(?:password|token|key|uuid)\s*[:=]\s*\S+)""")
 internal fun safeSelectionLabel(value: String) =
     sensitiveLabel.replace(value.take(512).filterNot { it.isISOControl() }, "…").take(160)
+
+internal fun UserSelectionSnapshot.verifySelected(details: SelectionDetails?, lines: List<SelectionLine>) {
+    val selected = details?.members?.filterValues { it == UserMemberState.PRESENT }?.keys.orEmpty()
+    if (selected.isEmpty()) return
+    val before = lines.mapNotNull { it.candidate }.associateBy { it.uuid }
+    val now = choices().associateBy { it.uuid }
+    if (selected.any { key -> now[key]?.let { before[key]?.matches(it) } != true }) throw SelectionConflict()
+}

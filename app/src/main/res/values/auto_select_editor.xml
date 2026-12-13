@@ -69,4 +69,6 @@
         <item quantity="one">%d server selected</item>
         <item quantity="other">%d servers selected</item>
     </plurals>
+    <string name="ase_copy">Duplicate</string>
+    <string name="ase_move">Move</string>
 </resources>

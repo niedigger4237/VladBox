@@ -168,9 +168,9 @@ internal object UserAutoSelectStore {
             else UserAutoSelect(UserPolicy(UserStrategy.random), emptyList())
         if (row?.sourceId != null && current.resolve(previous).states != form.details?.members)
             throw SelectionConflict()
-        val before = form.lines.mapNotNull { it.candidate }.associateBy { it.id }
-        val now = current.choices()
-        if (now.size != before.size || now.any { before[it.id]?.matches(it) != true }) throw SelectionConflict()
+        // Unselected inserts cannot invalidate a draft. New or changed choices
+        // carry their own receipts checked by commitChoices.
+        current.verifySelected(form.details, form.lines)
         val next = current.commitChoices(previous, edits, policy)
         require(next.members.none { it.uuid == owner })
         val id = if (form.owner == null) {
@@ -195,6 +195,21 @@ internal object UserAutoSelectStore {
         profile.selectionName = name
         check(HubDatabase.proxyDao.updateProxy(profile) == 1)
         profile
+    }
+
+    fun transfer(form: SelectionForm, target: Long, action: SelectionTransfer, copyName: String) = write {
+        val profile = requireNotNull(HubDatabase.proxyDao.getById(form.id))
+        val row = requireNotNull(dao.find(requireNotNull(form.owner).toString()))
+        if (row.revision != form.details?.revision || profile.groupId != form.destination ||
+            row.sourceId != form.details?.source) throw SelectionConflict()
+        val destination = requireNotNull(HubDatabase.groupDao.getById(target))
+        val (result, next) = transferSelection(profile, row, destination,
+            HubDatabase.proxyDao.nextOrder(target) ?: 1L, action, copyName) {
+            HubDatabase.proxyDao.addProxy(it)
+        }
+        if (action == SelectionTransfer.COPY) check(dao.insert(next) > 0)
+        else check(HubDatabase.proxyDao.updateProxy(result) == 1)
+        result
     }
 
     fun sources(): List<SelectionSource> = readSnapshot {
