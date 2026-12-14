@@ -29,6 +29,145 @@ import java.util.Base64
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], manifest = Config.NONE, application = Application::class)
 class MultiSourceRoomTest {
+    private val owners get() = HubDatabase.instance.userAutoSelectDao()
+    private fun subscription(profile: ProxyEntity) =
+        HubDatabase.groupDao.getById(owners.find(profile.uuid)!!.sourceId!!)!!
+
+    @Test fun movedGeneralAndDetachedCopies() = runBlocking {
+        val basic = HubDatabase.groupDao.createGroup(ProxyGroup(name = "Original"))
+        val profile = save(0).result!!.profile!!
+        assertEquals(basic, profile.groupId)
+        val source = subscription(profile)
+        val target = HubDatabase.groupDao.createGroup(ProxyGroup(name = "Moved"))
+        val copy = UserAutoSelectStore.transfer(UserAutoSelectStore.form(profile.id),
+            basic, SelectionTransfer.COPY, profile.displayName())
+        val snapshot = UserAutoSelectStore.candidates(source.id)
+        val model = snapshot.select(SelectionImport().policy(), snapshot.eligible().values.take(2), emptySet())
+        val manual = UserAutoSelectStore.create(source.id, model, basic).toString()
+        UserAutoSelectStore.transfer(UserAutoSelectStore.form(profile.id), target, SelectionTransfer.MOVE, "")
+        val deleted = GroupRemoval.delete(source.id)
+        assertEquals(setOf(basic, target), deleted.reload)
+        assertEquals(1, deleted.ids.count { it == profile.id })
+        assertNull(owners.find(profile.uuid))
+        for (key in listOf(copy.uuid, manual)) {
+            val row = owners.find(key)!!
+            assertNull(row.sourceId)
+            assertEquals(key, HubDatabase.proxyDao.getById(row.logicalId!!)!!.uuid)
+        }
+        val path = HubDatabase.instance.openHelper.readableDatabase.path!!
+        android.database.sqlite.SQLiteDatabase.openDatabase(path, null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY).use { db ->
+            for (table in listOf("proxy_entities", "user_auto_select")) {
+                db.rawQuery("SELECT uuid FROM $table WHERE uuid=?", arrayOf(profile.uuid)).use {
+                    assertFalse(it.moveToFirst())
+                }
+            }
+        }
+    }
+
+    @Test fun batchWithSharedStorageAndOtherSource() = runBlocking {
+        val (a,b,c) = sizes.indices.map { save(it).result!!.profile!! }
+        val storage = HubDatabase.groupDao.getById(a.groupId)!!
+        val groups = listOf(subscription(a), subscription(b))
+        assertTrue(runCatching {
+            val unsafe = groups + storage
+            GroupRemoval.delete(unsafe, unsafe.map { it.id })
+        }.isFailure)
+        DataStore.selectedProxy = c.id
+        val deleted = GroupRemoval.delete(groups, groups.map { it.id })
+        assertEquals(setOf(storage.id), deleted.reload)
+        assertEquals(listOf(c.uuid), owners.all().map { it.uuid })
+        assertEquals(c.id, DataStore.selectedProxy)
+        val both = listOf(storage, subscription(c), storage)
+        val final = GroupRemoval.delete(both, both.map { it.id })
+        assertEquals(1, final.ids.count { it == c.id })
+        assertTrue(final.reload.isEmpty())
+        assertTrue(owners.all().isEmpty())
+        assertTrue(HubDatabase.proxyDao.getAll().isEmpty())
+        assertEquals(0L, DataStore.selectedProxy)
+    }
+
+    @Test fun foreignOrMissingOwnerCannotAuthorizeDeletion() = runBlocking {
+        val (a,b,c) = sizes.indices.map { save(it).result!!.profile!! }
+        for ((profile, key) in listOf(a to c.uuid, b to java.util.UUID.randomUUID().toString())) {
+            val source = subscription(profile)
+            source.subscription!!.generalSelection = key
+            HubDatabase.groupDao.updateGroup(source)
+            GroupRemoval.delete(source.id)
+            assertNull(owners.find(profile.uuid)!!.sourceId)
+            assertNotNull(HubDatabase.proxyDao.getById(profile.id))
+            assertNotNull(subscription(c))
+        }
+        assertEquals(3, owners.all().size)
+    }
+
+    @Test fun routeConflictAndFailedDeletePreserveWholeGraph() = runBlocking {
+        val profile = save(0).result!!.profile!!
+        val source = subscription(profile)
+        val db = HubDatabase.instance
+        val before = HubDatabase.proxyDao.getAll().map { it.id }.toSet()
+        DataStore.selectedProxy = profile.id
+        fun preserved() {
+            assertEquals(before, HubDatabase.proxyDao.getAll().map { it.id }.toSet())
+            assertEquals(profile.uuid, subscription(profile).subscription!!.generalSelection)
+            assertEquals(profile.id, DataStore.selectedProxy)
+        }
+        val rule = HubDatabase.rulesDao.createRule(RuleEntity(name = "Dependency", enabled = true, outbound = profile.id))
+        try {
+            val error = runCatching { GroupRemoval.delete(source.id) }.exceptionOrNull()
+            assertTrue(error is IllegalArgumentException && error.message.orEmpty().contains("Dependency"))
+            preserved()
+        } finally { HubDatabase.rulesDao.deleteById(rule) }
+        db.openHelper.writableDatabase.execSQL("""CREATE TRIGGER deny_delete BEFORE DELETE ON proxy_groups
+            BEGIN SELECT RAISE(ABORT, 'rollback'); END""")
+        try {
+            assertTrue(runCatching { GroupRemoval.delete(source.id) }.isFailure)
+            preserved()
+        } finally { db.openHelper.writableDatabase.execSQL("DROP TRIGGER deny_delete") }
+        GroupRemoval.delete(source.id)
+        assertNull(owners.find(profile.uuid))
+    }
+
+    @Test fun clearPreservesGeneralAndLateRefreshCannotResurrectSource() = runBlocking {
+        val profile = save(0).result!!.profile!!
+        val source = subscription(profile)
+        assertTrue(GroupRemoval.clear(profile.groupId).isEmpty())
+        assertEquals(sizes[0], GroupRemoval.clear(source.id).size)
+        assertEquals(source.id, subscription(profile).id)
+        val sub = source.subscription!!
+        val beans = requireNotNull(RawUpdater.parseRaw("socks://example.invalid:1080#Late"))
+        val loaded = SubscriptionAcquisition.Loaded(beans, null)
+        val prepared = SubscriptionPreparation.prepare(beans, source, sub) { _, _ -> }
+        val ready = CompletableDeferred<Unit>()
+        val proceed = CompletableDeferred<Unit>()
+        val late = async(Dispatchers.Default) {
+            ready.complete(Unit)
+            proceed.await()
+            runCatching {
+                RawUpdater.persistRefresh(source, sub, loaded, prepared, true, source.name, sub.link, noCreate)
+            }
+        }
+        ready.await()
+        GroupRemoval.delete(source.id)
+        proceed.complete(Unit)
+        assertEquals("Subscription group no longer exists", late.await().exceptionOrNull()?.message)
+        assertNull(HubDatabase.groupDao.getById(source.id))
+        assertTrue(owners.all().isEmpty())
+        assertTrue(HubDatabase.proxyDao.getAll().isEmpty())
+    }
+
+    @Test fun removeGeneralFromUngrouped() = runBlocking {
+        val storage = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
+        val profile = save(0).result!!.profile!!
+        val dao = HubDatabase.instance.userAutoSelectDao()
+        val source = dao.find(profile.uuid)!!.sourceId!!
+        assertEquals(storage, profile.groupId)
+        DataStore.selectedProxy = profile.id
+        GroupRemoval.delete(source)
+        assertNull(HubDatabase.proxyDao.getById(profile.id))
+        assertNull(dao.find(profile.uuid))
+        assertEquals(0L, DataStore.selectedProxy)
+        assertNotNull(HubDatabase.groupDao.getById(storage))
+    }
     @Before fun setup() {
         ReflectionHelpers.callInstanceMethod<Unit>(NieFiggerHub(), "attachBaseContext",
             ReflectionHelpers.ClassParameter.from(Context::class.java, RuntimeEnvironment.getApplication()))

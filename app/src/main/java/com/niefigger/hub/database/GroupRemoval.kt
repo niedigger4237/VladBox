@@ -11,36 +11,44 @@ internal object GroupRemoval {
         removedIds(visible, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })
     }
 
-    fun delete(groupId: Long): List<Long> = RouteProfiles.withDependencyFence {
-        val profiles = HubDatabase.proxyDao.getByGroup(groupId)
-        val linked = UserAutoSelectStore.linkedSources()
-        require(profiles.none { it.id in linked }) {
-            com.niefigger.hub.util.android.app.getString(com.niefigger.hub.R.string.as_sub_move_first)
-        }
-        ProxyRemovalGuard.check(profiles, setOf(groupId))
-        com.niefigger.hub.bg.root.RootBootInputs.change {
-            HubDatabase.instance.runInTransaction {
-                HubDatabase.groupDao.deleteById(groupId)
-                HubDatabase.proxyDao.deleteByGroup(groupId)
-            }
-        }
-        removedIds(profiles, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })
+    data class Deletion(val ids: List<Long>, val reload: Set<Long>)
+
+    fun delete(groupId: Long) = deleteGroups(setOf(groupId))
+
+    fun delete(group: List<ProxyGroup>, groupIds: List<Long>): Deletion {
+        val ids = groupIds.toSet()
+        require(ids == group.map { it.id }.toSet())
+        return deleteGroups(ids)
     }
 
-    fun delete(group: List<ProxyGroup>, groupIds: List<Long>): List<Long> = RouteProfiles.withDependencyFence {
-        val profiles = groupIds.distinct().flatMap { HubDatabase.proxyDao.getByGroup(it) }
-        val linked = UserAutoSelectStore.linkedSources()
-        require(profiles.none { it.id in linked }) {
-            com.niefigger.hub.util.android.app.getString(com.niefigger.hub.R.string.as_sub_move_first)
-        }
-        ProxyRemovalGuard.check(profiles, groupIds.toSet())
+    private fun deleteGroups(ids: Set<Long>): Deletion = RouteProfiles.withDependencyFence {
         com.niefigger.hub.bg.root.RootBootInputs.change {
-            HubDatabase.instance.runInTransaction {
-                HubDatabase.groupDao.deleteGroup(group)
-                HubDatabase.proxyDao.deleteByGroup(groupIds.toLongArray())
-            }
+            val (profiles, reload) = HubDatabase.instance.runInTransaction(java.util.concurrent.Callable {
+                // Re-read the stored owner pointers under the same fence as refresh.
+                val managed = ids.mapNotNull { id ->
+                    val source = HubDatabase.groupDao.getById(id) ?: return@mapNotNull null
+                    if (source.type != com.niefigger.hub.GroupType.SUBSCRIPTION || source.subscription == null)
+                        return@mapNotNull null
+                    UserAutoSelectStore.validatedGeneral(source)
+                }.associateBy { it.id }
+                val stored = ids.flatMap { HubDatabase.proxyDao.getByGroup(it) }
+                // Keep the storage deletion guard for independent copies and manual owners.
+                val attached = UserAutoSelectStore.linkedSources()
+                require(stored.none { it.id in attached && it.id !in managed }) {
+                    com.niefigger.hub.util.android.app.getString(com.niefigger.hub.R.string.as_sub_move_first)
+                }
+                val removed = (stored + managed.values).distinctBy { it.id }
+                ProxyRemovalGuard.check(removed, ids)
+                // Detached manual owners become visible in their storage groups too.
+                val changed = attached.filterValues { it in ids }.keys.chunked(500)
+                    .flatMap { HubDatabase.proxyDao.getEntities(it) }
+                    .map { it.groupId }.toSet() - ids
+                if (removed.isNotEmpty()) check(HubDatabase.proxyDao.deleteProxy(removed) == removed.size)
+                ids.forEach { HubDatabase.groupDao.deleteById(it) }
+                removed to changed
+            })
+            Deletion(removedIds(profiles, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L }), reload)
         }
-        removedIds(profiles, { DataStore.selectedProxy }, { DataStore.selectedProxy = 0L })
     }
 
     /** The selection is read once after the deletion, including for an empty group. */

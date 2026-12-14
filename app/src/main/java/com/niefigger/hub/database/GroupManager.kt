@@ -128,18 +128,21 @@ object GroupManager {
     }
 
     suspend fun deleteGroup(groupId: Long) {
-        val removed = GroupRemoval.delete(groupId)
-        NieFiggerHub.notifySelectorChanged(listOf(groupId), removed)
-        iterator { groupRemoved(groupId) }
-        SubscriptionUpdater.reconfigureUpdater()
+        publishDeletion(setOf(groupId), GroupRemoval.delete(groupId))
     }
 
     suspend fun deleteGroup(group: List<ProxyGroup>) {
-        val groupIds = group.map { it.id }
-        val removed = GroupRemoval.delete(group, groupIds)
-        NieFiggerHub.notifySelectorChanged(groupIds, removed)
-        for (proxyGroup in group) iterator { groupRemoved(proxyGroup.id) }
-        SubscriptionUpdater.reconfigureUpdater()
+        val ids = group.map { it.id }
+        publishDeletion(ids.toSet(), GroupRemoval.delete(group, ids))
     }
 
+    private suspend fun publishDeletion(groups: Set<Long>, removed: GroupRemoval.Deletion) {
+        try {
+            NieFiggerHub.notifySelectorChanged(groups + removed.reload, removed.ids)
+            for (id in groups) iterator { groupRemoved(id) }
+            for (id in removed.reload) postReload(id)
+        } finally {
+            SubscriptionUpdater.reconfigureUpdater()
+        }
+    }
 }
