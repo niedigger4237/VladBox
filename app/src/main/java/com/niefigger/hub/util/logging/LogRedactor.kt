@@ -4,11 +4,11 @@ package com.niefigger.hub.util.logging
 object LogRedactor {
     private const val REDACTED = "[redacted]"
     private val sensitive = Regex(
-        """(?i)(?:private[\s_-]*key|pre[\s_-]*shared[\s_-]*key|password|passwd|passphrase|secret|(?:access|refresh|auth|flow[\s_-]*metadata|api|registration)[\s_-]*token|authorization|cookie|api[\s_-]*key|license[\s_-]*key|credential|subscription[\s_-]*(?:url|link)|token|psk|uuid|auth|user[\s_-]*id|auth[\s_-]*str|auth[\s_-]*string|username|user[\s_-]*info|short[\s_-]*id|authentication|auth[\s_-]*key|access[\s_-]*key|registration[\s_-]*key|license|obfs[\s_-]*password)\s*(?:\\?["'])?\s*(?:[:=]|->|\s+["'])"""
+        """(?i)(?:x-hwid|x-device-(?:model|os)|private[\s_-]*key|pre[\s_-]*shared[\s_-]*key|password|passwd|passphrase|secret|(?:access|refresh|auth|flow[\s_-]*metadata|api|registration)[\s_-]*token|authorization|cookie|api[\s_-]*key|license[\s_-]*key|credential|subscription[\s_-]*(?:url|link)|token|psk|uuid|auth|user[\s_-]*id|auth[\s_-]*str|auth[\s_-]*string|username|user[\s_-]*info|short[\s_-]*id|authentication|auth[\s_-]*key|access[\s_-]*key|registration[\s_-]*key|license|obfs[\s_-]*password)\s*(?:\\?["'])?\s*(?:[:=]|->|\s+["'])"""
     )
     private val bearer = Regex("""(?i)\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+""")
     private val splitBearer = Regex("""(?i)\b(?:Bearer|Basic)\s*["']?\s*$""")
-    private val uri = Regex("""(?i)\b(?:https?|vless|vmess|ss|ssr|trojan(?:-go)?|hysteria2?|hy2|tuic|socks(?:4a?|5h?)?|wireguard|wg|awg|amneziawg|ssh|naive(?:\+(?:https|quic))?|shadowtls|mierus?|anytls):(?:\\?/){2}[^\s<>"']+""")
+    private val uri = Regex("""(?i)\b(?:happ|incy|https?|vless|vmess|ss|ssr|trojan(?:-go)?|hysteria2?|hy2|tuic|socks(?:4a?|5h?)?|wireguard|wg|awg|amneziawg|ssh|naive(?:\+(?:https|quic))?|shadowtls|mierus?|anytls):(?:\\?/){2}[^\s<>"']+""")
     private val uuid = Regex("""(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b""")
     private val opaque = Regex("""(?<![A-Za-z0-9_+/=-])[A-Za-z0-9_+/-]{32,}={0,2}(?![A-Za-z0-9_+/=-])""")
     private val pemBegin = Regex("""-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----""")

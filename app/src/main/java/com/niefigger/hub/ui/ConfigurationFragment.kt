@@ -377,7 +377,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             (activity as? MainActivity)?.takeUnless { it.isFinishing || it.isDestroyed }?.importSubscription(e.link.toUri())
                         }
                     } catch (e: Exception) {
-                        Logs.w(e)
+                        Logs.w("Profile import failed")
                         onMainDispatcher {
                             showImportMessage(e.readableMessage)
                         }
@@ -446,7 +446,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                             (activity as? MainActivity)?.takeUnless { it.isFinishing || it.isDestroyed }?.importSubscription(e.link.toUri())
                         }
                     } catch (e: Exception) {
-                        Logs.w(e)
+                        Logs.w("Profile import failed")
                         onMainDispatcher {
                             showImportMessage(e.readableMessage)
                         }

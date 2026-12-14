@@ -4,6 +4,14 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class LogRedactorTest {
+    @Test fun encodedSubscriptionWrappersAndDeviceHeaders() {
+        for (value in listOf("happ://add/https%3A%2F%2Fexample.invalid%2Fsentinel",
+            "INCY://import/https%3a%2f%2fexample.invalid%2fsentinel", "happ://crypt5/sentinel",
+            "X-HWID: sentinel", "X-Device-Model: sentinel", "X-HWID:\nsentinel")) {
+            assertFalse(LogRedactor.text("Failed: $value").contains("sentinel"))
+        }
+    }
+
     @Test fun hidesCredentialAssignmentsAndOpaqueValues() {
         val secret = "example-secret-123"
         for (key in listOf("private_key", "PrivateKey", "PresharedKey", "flowMetadataToken", "password", "secret", "Authorization", "client_secret", "refreshToken", "short_id")) {
