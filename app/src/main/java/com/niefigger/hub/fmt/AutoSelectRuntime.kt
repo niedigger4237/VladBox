@@ -55,6 +55,7 @@ internal object AutoSelectRuntime {
                 mapOf("tag" to original, "outbound" to runtime)
             }
             plan.policy?.native()?.let { _hack_config_map["least_load"] = it }
+            plan.weights?.let { _hack_config_map["weights"] = it.native() }
             plan.monitor.native()?.let { settings ->
                 _hack_config_map["observer"] = settings.mapValues { (field, value) ->
                     if (field == "connectivity_outbound") tags.getValue(value as String) else value

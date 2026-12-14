@@ -139,3 +139,26 @@ internal object AutoSelectSettings {
         if (options.has("parallelism")) put("parallelism", options.integer("parallelism", 1..32))
     })
 }
+
+/** Only native v2 definitions may express weights. Order follows original members. */
+internal class SelectionWeights private constructor(val entries: List<Entry>) {
+    class Entry(val tag: String, val weight: Int)
+
+    fun native() = entries.map { mapOf("tag" to it.tag, "weight" to it.weight) }
+
+    companion object {
+        fun read(source: JSONArray, tags: Set<String>): SelectionWeights {
+            val explicit = mutableMapOf<String, Int>()
+            for (item in source.items(1)) {
+                val row = item as JSONObject
+                row.only("tag", "weight")
+                val tag = row.text("tag")
+                require(tag in tags && tag !in explicit)
+                explicit[tag] = row.integer("weight", 1..1_000_000)
+            }
+            val entries = tags.map { Entry(it, explicit[it] ?: 1) }
+            require(entries.sumOf { it.weight.toLong() } <= 1_000_000_000L)
+            return SelectionWeights(entries)
+        }
+    }
+}

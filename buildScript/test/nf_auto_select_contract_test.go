@@ -39,7 +39,11 @@ func TestKotlinAutoSelect(t *testing.T) {
 		if automatic {
 			expected = len(types)
 		}
-		for _, strategy := range []string{"leastLoad", "leastPing", "random", "roundRobin"} {
+		strategies := []string{"leastLoad", "leastPing", "random", "roundRobin"}
+		if prefix == "" {
+			strategies = append(strategies, "weightedRandom", "weightedRoundRobin")
+		}
+		for _, strategy := range strategies {
 			for mode := 0; mode < 5; mode++ {
 				name := prefix + fmt.Sprintf("%s-%d", strategy, mode)
 				t.Run(name, func(t *testing.T) {
@@ -139,6 +143,27 @@ func TestKotlinAutoSelect(t *testing.T) {
 						auto.InterfaceUpdated(ctx)
 					}
 					for _, network := range []string{"tcp", "udp"} {
+						if strategy == "weightedRoundRobin" {
+							counts := map[string]int{}
+							for range 19 {
+								chosen, e := auto.SelectForConnection(ctx, network)
+								if e != nil {
+									t.Fatal(e)
+								}
+								counts[chosen.Tag()]++
+							}
+							for i, m := range status.Members {
+								want := 1
+								if i == 0 {
+									want = 5
+								} else if i == 1 {
+									want = 2
+								}
+								if counts[m.Outbound] != want {
+									t.Fatal("incorrect member share", network, i)
+								}
+							}
+						}
 						member, err := auto.SelectForConnection(ctx, network)
 						if strategy == "leastLoad" || strategy == "leastPing" {
 							if member != nil || !errors.Is(err, group.ErrNoEligibleMember) {

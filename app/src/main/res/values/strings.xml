@@ -765,6 +765,9 @@
     <string name="auto_select_details">Auto Select details</string>
     <string name="auto_select_profile_summary">Automatic server selection</string>
     <string name="auto_select_read_only">Provider-defined profile. Settings are read-only; refresh the subscription to update the configuration.</string>
+    <string name="as_weighted_random">Weighted Random</string>
+    <string name="as_weighted_round">Smooth Weighted Round Robin</string>
+    <string name="as_member_weight">Weight %1$d</string>
     <string name="auto_select_strategy">Strategy: %1$s</string>
     <string name="auto_select_observer">Monitoring: %1$s</string>
     <string name="auto_select_observer_none">Disabled</string>

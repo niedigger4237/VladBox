@@ -63,7 +63,7 @@ internal object DashboardProxyPolicy {
             groups += DashboardProxyGroup(name, type, if (auto) "" else item.optString("now"), nodes,
                 synthetic = name == "GLOBAL" && type.equals("Fallback", true),
                 autoSelect = frame, autoStrategy = status?.strategy?.takeIf {
-                    it in setOf("leastPing", "leastLoad", "random", "roundRobin")
+                    it in setOf("leastPing", "leastLoad", "random", "roundRobin", "weightedRandom", "weightedRoundRobin")
                 }, autoObserver = status?.observer?.takeIf {
                     it in setOf("none", "observatory", "burstObservatory")
                 })

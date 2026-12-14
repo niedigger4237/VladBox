@@ -115,7 +115,11 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                                     item {
                                         Text(stringResource(if (personal) R.string.ase_mine else R.string.ase_provider))
                                         if (!personal) Text(stringResource(R.string.auto_select_read_only))
-                                        Text(stringResource(R.string.auto_select_strategy, model.strategy))
+                                        Text(stringResource(R.string.auto_select_strategy, when (model.strategy) {
+                                            "weightedRandom" -> stringResource(R.string.as_weighted_random)
+                                            "weightedRoundRobin" -> stringResource(R.string.as_weighted_round)
+                                            else -> model.strategy
+                                        }))
                                         Text(stringResource(R.string.auto_select_observer,
                                             model.observer.ifEmpty { stringResource(R.string.auto_select_observer_none) }))
                                         if (model.observer.isNotEmpty()) {
@@ -145,6 +149,9 @@ class AutoSelectDetailsActivity : ThemedActivity() {
                                             Column(Modifier.padding(12.dp)) {
                                                 Text(stringResource(R.string.auto_select_member_index, index + 1))
                                                 Text(protocol, style = MaterialTheme.typography.bodySmall)
+                                                model.weights?.get(index)?.let { weight ->
+                                                    Text(stringResource(R.string.as_member_weight, weight))
+                                                }
                                                 live?.members?.getOrNull(index)?.let { member ->
                                                     Text(stringResource(liveStateLabel(member.state)))
                                                     member.delayMs?.let { Text(stringResource(R.string.auto_select_delay_ms, it)) }

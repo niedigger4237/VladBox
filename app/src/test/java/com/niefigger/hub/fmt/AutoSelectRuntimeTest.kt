@@ -53,20 +53,48 @@ class AutoSelectRuntimeTest {
         assertFalse(SelectorRoutingPolicy.subscriptionAffected(true, 42, -1, setOf(42L), emptySet(), emptySet(), setOf(43L)))
     }
 
+    private fun nativeDefinition(strategy: String, weights: String) =
+        XrayAutoSelectDefinition.prepare(fixture("random", true)).single().apply {
+            definition = JSONObject(definition).put("version", 2)
+                .put("strategy", JSONObject().put("type", strategy))
+                .put("weights", JSONArray(weights)).toString()
+        }
+
+    @Test fun rejectAmbiguousOrInvalidWeights() {
+        for (value in listOf("0", "-1", "1.5", "1000001", "2147483648", "\"1\"")) {
+            val invalid = nativeDefinition("weightedRandom", """[{"tag":"proxy","weight":$value}]""")
+            assertThrows(IllegalArgumentException::class.java) { invalid.clone() }
+        }
+        for (rows in listOf("[]", """[{"tag":"absent","weight":1}]""",
+            """[{"tag":"proxy","weight":1},{"tag":"proxy","weight":2}]""")) {
+            val invalid = nativeDefinition("weightedRoundRobin", rows)
+            assertThrows(IllegalArgumentException::class.java) { invalid.clone() }
+        }
+        for (name in listOf("weightedRoundRobin", "weightedRandom", "random", "roundRobin")) {
+            val source = fixture(name, true)
+            source.getJSONObject("routing").getJSONArray("balancers").getJSONObject(0)
+                .getJSONObject("strategy").put("settings", JSONObject("""{"weights":[{"tag":"proxy","weight":5}]}"""))
+            assertThrows(Exception::class.java) { XrayAutoSelectDefinition.prepare(source) }
+        }
+    }
+
     @Test fun kotlinToNativeContract() {
         val modes = listOf(Key.MODE_VPN, Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
             Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
         val directory = System.getenv("NF_AUTO_SELECT_FIXTURES")?.let { File(it).apply { mkdirs() } }
-        for (strategy in listOf("leastLoad", "leastPing", "roundRobin", "random")) {
+        for (strategy in listOf("leastLoad", "leastPing", "roundRobin", "random", "weightedRoundRobin", "weightedRandom")) {
 
             for ((index, mode) in modes.withIndex()) {
-                val input = fixture(strategy, true)
+                val weighted = strategy.startsWith("weighted")
+                val input = fixture(if (weighted) "random" else strategy, true)
                 if (index == 0 && strategy == "leastLoad") {
                     val original = XrayAutoSelectDefinitionTest().fixture()
                     input.put("routing", original.getJSONObject("routing"))
                     input.put("burstObservatory", original.getJSONObject("burstObservatory"))
                 }
-                val bean = XrayAutoSelectDefinition.prepare(input).single()
+                val bean = if (weighted) nativeDefinition(strategy,
+                    """[{"tag":"proxy-2","weight":2},{"tag":"proxy","weight":5}]""").clone()
+                else XrayAutoSelectDefinition.prepare(input).single()
                 val selector = index % 2 == 1
                 val export = index == 4
                 val groupTag = if (selector) "auto" else TAG_PROXY
@@ -131,6 +159,12 @@ class AutoSelectRuntimeTest {
                     assertTrue(tls.getAsJsonObject("reality")["enabled"].asBoolean)
                 }
                 assertEquals(strategy, auto["strategy"].asString)
+                assertEquals(weighted, auto.has("weights"))
+                if (weighted) {
+                    val rows = auto.getAsJsonArray("weights")
+                    assertEquals(members.map { it["tag"] }, rows.map { it.asJsonObject["tag"] })
+                    assertEquals(listOf(5, 2) + List(12) { 1 }, rows.map { it.asJsonObject["weight"].asInt })
+                }
                 when (strategy) {
                     "leastLoad" -> {
                         val load = auto.getAsJsonObject("least_load")

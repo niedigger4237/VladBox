@@ -20,11 +20,14 @@ internal object AutoSelectValidator {
     class Plan(
         val members: List<Member>, val algorithm: SelectionStrategy, val policy: LoadPolicy?, observer: Observation?,
         val providerTag: String? = null,
+        val weights: SelectionWeights? = null,
     ) {
         val monitor = observer ?: Observation(null)
         init {
             require((algorithm == SelectionStrategy.leastLoad) == (policy != null))
-            require(monitor.kind != ObservationKind.NONE ||
+            require(algorithm.weighted == (weights != null))
+            weights?.let { require(it.entries.map { e -> e.tag } == members.map { m -> m.tag }) }
+            require(algorithm.weighted || monitor.kind != ObservationKind.NONE ||
                 algorithm == SelectionStrategy.random || algorithm == SelectionStrategy.roundRobin)
         }
         val strategy get() = algorithm.name
@@ -103,8 +106,8 @@ internal object AutoSelectValidator {
         checkJson(encoded)
         val d = JSONObject(encoded)
         d.only("version", "tag", "fallbackPolicy", "sourceFallbackTag", "members", "strategy",
-            "monitorKind", "monitorSettings", "observedTags")
-        require(d.get("version") == 1 && d.text("fallbackPolicy") == "fail-closed")
+            "monitorKind", "monitorSettings", "observedTags", "weights")
+        require(d.text("fallbackPolicy") == "fail-closed")
         val group = d.text("tag")
         if (d.has("sourceFallbackTag")) d.text("sourceFallbackTag")
         val tags = linkedSetOf<String>()
@@ -124,12 +127,19 @@ internal object AutoSelectValidator {
         }
         val options = d.getJSONObject("strategy")
         val strategy = options.text("type")
-        val load = try { AutoSelectSettings.load(options) }
+        val algorithm = SelectionStrategy.valueOf(strategy)
+        require(d.get("version") == (if (algorithm.weighted) 2 else 1))
+        require(d.has("weights") == algorithm.weighted)
+        val weights = if (algorithm.weighted) {
+            options.only("type")
+            SelectionWeights.read(d.getJSONArray("weights"), tags)
+        } else null
+        val load = try { if (algorithm.weighted) null else AutoSelectSettings.load(options) }
         catch (_: Exception) { DefinitionProblem.UNSUPPORTED_STRATEGY_SETTINGS.reject() }
         val observed = d.getJSONArray("observedTags").items()
         val kind = d.text("monitorKind")
         val observer = if (kind == "NONE") {
-            require(strategy in setOf("random", "roundRobin") && observed.isEmpty() && !d.has("monitorSettings"))
+            require((algorithm.weighted || strategy in setOf("random", "roundRobin")) && observed.isEmpty() && !d.has("monitorSettings"))
             null
         } else {
             require(observed.size == tags.size && observed.toSet() == tags)
@@ -137,7 +147,7 @@ internal object AutoSelectValidator {
             catch (e: MissingConnectivityProxy) { throw e }
             catch (_: Exception) { DefinitionProblem.UNSUPPORTED_OBSERVER.reject() }
         }
-        Plan(members, SelectionStrategy.valueOf(strategy), load, observer, group)
+        Plan(members, algorithm, load, observer, group, weights)
     }
 
     private fun host(text: String) {

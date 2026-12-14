@@ -9,7 +9,9 @@ import com.niefigger.hub.fmt.socks.SOCKSBean
 import com.niefigger.hub.fmt.v2ray.StandardV2RayBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
 
-internal enum class SelectionStrategy { leastPing, leastLoad, random, roundRobin }
+internal enum class SelectionStrategy { leastPing, leastLoad, random, roundRobin, weightedRandom, weightedRoundRobin;
+    val weighted get() = this == weightedRandom || this == weightedRoundRobin
+}
 internal enum class ObservationKind { NONE, observatory, burstObservatory }
 
 internal class LoadPolicy(options: Map<String, Any>) {

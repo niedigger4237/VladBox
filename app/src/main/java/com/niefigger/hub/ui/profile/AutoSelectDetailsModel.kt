@@ -11,6 +11,7 @@ internal data class AutoSelectDetailsModel(
     val timeout: String?,
     val sampling: Int?,
     val protocols: List<String>,
+    val weights: List<Int>?,
     internal val liveIdentity: AutoSelectLiveIdentity,
 ) {
     companion object {
@@ -27,6 +28,7 @@ internal data class AutoSelectDetailsModel(
             }
             return AutoSelectDetailsModel(
                 strategy = plan.strategy,
+                weights = plan.weights?.entries?.map { it.weight },
                 observer = observer,
                 interval = settings.interval,
                 timeout = settings.timeout,
