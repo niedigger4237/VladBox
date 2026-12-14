@@ -137,6 +137,7 @@ COMMITS = (
     "10bc9d726df82036844fa1a94854e9d365144e16",  # Exercise published Room 6 upgrade and legacy subscription backup restore
     "710939e0320c0573a3875d70348ae74197b7957f",  # Document 1.0.2 audit, upgrade checks, device acceptance and bilingual release notes
     "00db9671db497ece3d400f3cbab6241aaddc0e95",  # Pin exact Android Parcel upgrade fixture in Kryo helper audit
+    "816fc5abd6dc3e48860969451e6cd1e4ec037c6b",  # Delete verified subscription-owned general selection with its source under one dependency fence
 )
 
 
