@@ -135,6 +135,8 @@ COMMITS = (
     "8a542388c92cf6564301cb6c5879efd40f120d22",  # Replay exact import logging patch in fragment layout audit
     "dd70845d0d973f2829ad16381fe092ede3cb95b1",  # Check exact reviewed redactor and regression against relocation baseline
     "10bc9d726df82036844fa1a94854e9d365144e16",  # Exercise published Room 6 upgrade and legacy subscription backup restore
+    "710939e0320c0573a3875d70348ae74197b7957f",  # Document 1.0.2 audit, upgrade checks, device acceptance and bilingual release notes
+    "00db9671db497ece3d400f3cbab6241aaddc0e95",  # Pin exact Android Parcel upgrade fixture in Kryo helper audit
 )
 
 
