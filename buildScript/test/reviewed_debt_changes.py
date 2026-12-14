@@ -127,6 +127,10 @@ COMMITS = (
     "8568cbf5a5a3f4244252d98107ab344b39b0833d",  # Bind native weighted Auto Select definitions to original tags and verify both strategies across five modes
     "f203f7868ed42e36819385e416e3b2fb96f3f5ec",  # Admit single-endpoint VLESS XHTTP over HTTP/2 in validated selections and exercise managed fixtures
     "60facb505b10279d00560c03d6c59545f3ecbda3",  # Count incompatible XHTTP definitions and select mixed members from a consistent snapshot
+    "cfc66b77009e59ba715e8bff416f271b7d10b4c7",  # Review independent Xray groups before initial import and keep refresh strict
+    "e7f119f0f12d427267c265d38b700cc8d8a18e52",  # Exercise selective QR import, aggregate limits, content acquisition and Room rollback
+    "5b08f4eaa056c4d0a202125bc232075c8c7b6820",  # Exercise content cancellation with a checked JVM log sink instead of Android JNI
+    "d137f1371b11ba2df0c0a74959d75c4ea2d310ec",  # Replay exact reviewed ConfigurationFragment delta in Parcelable audit
 )
 
 
