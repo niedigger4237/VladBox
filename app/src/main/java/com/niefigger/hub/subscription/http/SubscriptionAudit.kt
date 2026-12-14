@@ -86,7 +86,7 @@ internal class SubscriptionAudit(private val sourceId: Long, preference: Int?, p
     fun summary(): String {
         val requested = if (local) "LOCAL" else "UNCHANGED"
         // Admission stops at the first error. The other definitions have unknown compatibility.
-        val unsupported = if (definitions > 0 && (reason.startsWith("UNSUPPORTED_") ||
+        val unsupported = if (definitions > 0 && (reason.startsWith("UNSUPPORTED_") || reason.startsWith("XHTTP_") ||
             reason == "INCOMPLETE_MONITOR_COVERAGE" || reason == "INVALID_MEMBER_REFERENCE")) 1 else 0
         val validated = maxOf(checked, topology.groups)
         val unchecked = (definitions - validated - unsupported).coerceAtLeast(0)

@@ -65,7 +65,8 @@ class SubscriptionAuditTest {
         val invalid = listOf(
             group.replace("random","weightedRoundRobin") to "UNSUPPORTED_STRATEGY",
             group.replace("\"random\"", "\"random\",\"settings\":{\"weights\":[4]}") to "UNSUPPORTED_STRATEGY_SETTINGS",
-            group.replace("\"protocol\"", "\"streamSettings\":{\"network\":\"xhttp\"},\"protocol\"") to "UNSUPPORTED_TRANSPORT",
+            group.replace("\"protocol\"", "\"streamSettings\":{\"network\":\"missing-transport\"},\"protocol\"") to "UNSUPPORTED_TRANSPORT",
+            group.replace("\"protocol\"", "\"streamSettings\":{\"network\":\"xhttp\"},\"protocol\"") to "XHTTP_MODE",
             group.replace("\"random\"", "\"leastPing\"") to "INCOMPLETE_MONITOR_COVERAGE",
             group.replace("[\"relay\"]", "[\"missing\"]") to "INVALID_MEMBER_REFERENCE",
             group.replace("\"rules\"", "\"rules\":[],\"rules\"") to "INVALID_DEFINITION"

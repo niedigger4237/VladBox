@@ -162,7 +162,8 @@ class UserRuntimeTest {
             val configured = if (automatic) {
                 val base = UserAutoSelect.decode(model(strategy, 3..3).definition)
                 val next = UserSelectionSnapshot(source, current)
-                val updated = next.additions(base.copy(policy = base.policy.copy(includeNew = true)), (4L..10L).toSet())
+                val initial = if (xhttp) next.select(base.policy, listOf(key(3))) else base
+                val updated = next.additions(initial.copy(policy = base.policy.copy(includeNew = true)), (4L..10L).toSet())
                 assertEquals(7, updated.members.count { it.choice == UserChoice.AUTOMATIC })
                 owner.copy(revision = 2, definition = updated.encode())
             } else if (refreshed) {
