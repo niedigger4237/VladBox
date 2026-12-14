@@ -2747,7 +2747,11 @@ def verify_kryo_helper_layout(sources):
             raise SystemExit("Reviewed Parcel member caller changed: " + path)
     token = re.compile(r"\b(?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
     stale = re.compile(r"com[./]niefigger[./]hub[./]ktx[./](?:byteBuffer|readStringList|readStringSet|writeStringList|marshall|unmarshall|KryosKt)\b")
-    allowed = {new, converter} | parcel_members
+    # Android Parcel.marshall in the synthetic 1.0.1 restore fixture.
+    upgrade = "app/src/test/java/com/niefigger/hub/database/Release101UpgradeTest.kt"
+    if (ROOT / upgrade).read_text(encoding="utf-8") != git("show", "10bc9d726df82036844fa1a94854e9d365144e16:" + upgrade):
+        raise SystemExit("Reviewed upgrade Parcel fixture changed")
+    allowed = {new, converter, upgrade} | parcel_members
     unexpected = []
     for path in git("ls-files", "--", "app/src", "buildScript/test/transport-jvm").splitlines():
         if not path.endswith((".kt", ".java", ".kts", ".xml", ".aidl", ".pro")):
