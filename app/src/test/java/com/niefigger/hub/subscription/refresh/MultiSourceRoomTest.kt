@@ -479,4 +479,40 @@ class MultiSourceRoomTest {
         assertEquals(19, seen.size)
         assertTrue(SubscriptionProjection.rows(storage).isEmpty())
     }
+
+    @Test fun reviewedContentImportIsAtomic() = runBlocking {
+        val doc = document(1, 0)
+        doc.getJSONObject("routing").getJSONArray("balancers").getJSONObject(1)
+            .getJSONObject("strategy").put("type", "unsupported")
+        val db = HubDatabase.instance
+        val before = HubDatabase.groupDao.allGroups().size
+        suspend fun applyReview(choice: Set<Int>) {
+            val group = source(8)
+            val sub = requireNotNull(group.subscription)
+            sub.link = "content://fixture.invalid/review"
+            org.robolectric.Shadows.shadowOf(NieFiggerHub.application.contentResolver).registerInputStream(
+                android.net.Uri.parse(sub.link), doc.toString().byteInputStream())
+            val loaded = SubscriptionAcquisition.loadForImport(group, sub, false) {
+                assertEquals(2, it.compatible)
+                assertEquals(1, it.incompatible)
+                if (choice.isEmpty()) throw CancellationException()
+                choice
+            }
+            val prepared = SubscriptionPreparation.prepare(loaded.proxies, group, sub) { _, _ -> error("DNS") }
+            RawUpdater.persistNew(group, loaded, prepared, null, noCreate)
+            assertEquals(2L, HubDatabase.proxyDao.countByGroup(group.id))
+            assertTrue(runCatching { importBody(group, doc.toString()) }.isFailure)
+            assertEquals(2L, HubDatabase.proxyDao.countByGroup(group.id))
+        }
+        assertTrue(runCatching { applyReview(emptySet()) }.exceptionOrNull() is CancellationException)
+        assertEquals(before, HubDatabase.groupDao.allGroups().size)
+        val sql = db.openHelper.writableDatabase
+        sql.execSQL("""CREATE TRIGGER deny_second BEFORE INSERT ON proxy_entities
+            WHEN (SELECT COUNT(*) FROM proxy_entities) > 0 BEGIN SELECT RAISE(ABORT, 'test'); END""")
+        try { assertTrue(runCatching { applyReview(setOf(0,2)) }.isFailure) }
+        finally { sql.execSQL("DROP TRIGGER deny_second") }
+        assertEquals(before, HubDatabase.groupDao.allGroups().size)
+        applyReview(setOf(0,2))
+        assertEquals(before + 1, HubDatabase.groupDao.allGroups().size)
+    }
 }
