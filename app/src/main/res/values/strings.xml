@@ -839,4 +839,20 @@
     <string name="as_xhttp_network">Incompatible XHTTP network.</string>
     <string name="as_xhttp_runtime">Cannot build the XHTTP member.</string>
     <string name="as_xhttp_address">Transport server address is not allowed.</string>
+    <string name="pr_title">Review Auto Select groups</string>
+    <string name="pr_summary">Documents %1$d · Groups %2$d\nCompatible %3$d · Incompatible %4$d\nSeparate profiles included %5$d</string>
+    <string name="pr_row">%1$d · %2$s\n%3$s · Members %4$d · %5$s</string>
+    <string name="pr_refresh">Unchecked groups will be skipped. Selection applies only to this import. A later valid refresh can add all groups.</string>
+    <string name="pr_static">Only checked groups will be added. Local copies do not refresh automatically.</string>
+    <string name="pr_ready">Compatible</string>
+    <string name="pr_strategy">Unsupported strategy</string>
+    <string name="pr_weights">Unsupported strategy settings or weights</string>
+    <string name="pr_transport">Unsupported transport or settings</string>
+    <string name="pr_monitor">Invalid observer or incomplete coverage</string>
+    <string name="pr_dependency">Missing or unsafe dependency</string>
+    <string name="pr_blocked">Import blocked. Some groups could not be checked.</string>
+    <string name="pr_limit">Package limit exceeded</string>
+    <string name="pr_select">Import selected</string>
+    <string name="pr_select_count">Import selected (%1$d)</string>
+    <string name="pr_all">Import all</string>
 </resources>

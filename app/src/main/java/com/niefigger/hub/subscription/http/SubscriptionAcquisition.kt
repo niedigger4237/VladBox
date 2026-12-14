@@ -30,7 +30,7 @@ internal object SubscriptionAcquisition {
     /** A confirmed first import may negotiate a stable identifier once.
      * Never change an existing group's settings on refresh. */
     suspend fun loadForImport(
-        group: ProxyGroup, subscription: SubscriptionBean, allowDeviceRetry: Boolean,
+        group: ProxyGroup, subscription: SubscriptionBean, allowDeviceRetry: Boolean, review: com.niefigger.hub.subscription.parse.ReviewDecision? = null,
     ): Loaded {
         require(group.id == 0L)
         val resolved = SubscriptionResolver.resolve(subscription.link)
@@ -42,7 +42,7 @@ internal object SubscriptionAcquisition {
             currentCoroutineContext().ensureActive()
             subscription.sendDeviceId = enabled
             try {
-                loadResolved(group, subscription, resolved)
+                loadResolved(group, subscription, resolved, review)
             } finally {
                 subscription.sendDeviceId = previous
             }
@@ -52,11 +52,11 @@ internal object SubscriptionAcquisition {
     }
 
     private suspend fun loadResolved(
-        proxyGroup: ProxyGroup, subscription: SubscriptionBean, resolvedLink: String,
+        proxyGroup: ProxyGroup, subscription: SubscriptionBean, resolvedLink: String, review: com.niefigger.hub.subscription.parse.ReviewDecision? = null,
     ): Loaded {
         val audit = SubscriptionAudit(proxyGroup.id, subscription.responseFormat, resolvedLink.startsWith("content://"))
         return try {
-            readResponse(proxyGroup, subscription, resolvedLink, audit).also { audit.accepted(it.proxies) }
+            readResponse(proxyGroup, subscription, resolvedLink, audit, review).also { audit.accepted(it.proxies) }
         } catch (e: Exception) {
             audit.failed(e)
             throw e
@@ -66,7 +66,7 @@ internal object SubscriptionAcquisition {
     }
 
     private suspend fun readResponse(proxyGroup: ProxyGroup, subscription: SubscriptionBean,
-        resolvedLink: String, audit: SubscriptionAudit): Loaded {
+        resolvedLink: String, audit: SubscriptionAudit, review: com.niefigger.hub.subscription.parse.ReviewDecision?): Loaded {
         val proxies: List<AbstractBean>
         var metadata: SubscriptionResponseMetadata.Snapshot? = null
         if (resolvedLink.startsWith("content://")) {
@@ -80,7 +80,7 @@ internal object SubscriptionAcquisition {
             }
 
             proxies = parseResponse(contentText ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES),
-                resolvedLink, subscription, audit, "")
+                resolvedLink, subscription, audit, "", review)
             requireUsable(proxies)
         } else {
 
@@ -89,7 +89,7 @@ internal object SubscriptionAcquisition {
             Logs.d(SubscriptionDiagnostics.response(response))
             // Diagnostics must never affect the result of a valid import.
             Logs.d(SubscriptionDiagnostics.structure(response))
-            proxies = parseResponse(response.body, resolvedLink, subscription, audit, response.header("Content-Type"))
+            proxies = parseResponse(response.body, resolvedLink, subscription, audit, response.header("Content-Type"), review)
             requireUsable(proxies)
             metadata = SubscriptionResponseMetadata.read(proxyGroup.name, response::header)
         }
@@ -97,12 +97,12 @@ internal object SubscriptionAcquisition {
     }
 
     private suspend fun parseResponse(body: String, link: String, subscription: SubscriptionBean,
-        audit: SubscriptionAudit, media: String): List<AbstractBean> {
+        audit: SubscriptionAudit, media: String, review: com.niefigger.hub.subscription.parse.ReviewDecision?): List<AbstractBean> {
         val proxies = try {
             audit.response(body, media)
             SubscriptionResponseClassifier.problem(body)?.let { throw subscriptionFailure(it) }
             val expected = SubscriptionFormatNegotiation.expectation(link, subscription.responseFormat)
-            SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true, audit = audit,
+            SubscriptionFormatParser.parseRaw(body, allowAutoSelectDefinitions = true, audit = audit, review = review,
                 requireXray = expected == SubscriptionFormatNegotiation.Expectation.XRAY_JSON)
                 ?: throw subscriptionFailure(SubscriptionError.NO_PROFILES)
         } catch (e: CancellationException) {

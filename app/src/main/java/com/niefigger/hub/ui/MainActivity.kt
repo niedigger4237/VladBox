@@ -273,7 +273,8 @@ class MainActivity : ThemedActivity(),
                 (if (source?.experimental == true) "\n\n" + getString(R.string.happ_local_import_warning) else "") +
                 (if (offerDeviceRetry) "\n\n" + getString(R.string.subscription_hwid_retry_notice) else "")
             return PreparedImport(R.string.subscription_import, message, subscription = true, options = group.subscription) {
-                RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry, selection = it)
+                RawUpdater.importNew(group, allowDeviceRetry = offerDeviceRetry, selection = it,
+                    review = providerReview(group.name.orEmpty(), true))
             }
         }
         if (uri.scheme == "sn" && uri.host == "bundle") {

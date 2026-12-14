@@ -816,4 +816,20 @@
     <string name="as_xhttp_network">Несовместимый сетевой режим XHTTP.</string>
     <string name="as_xhttp_runtime">Не удалось создать участника XHTTP.</string>
     <string name="as_xhttp_address">Транспортный адрес сервера запрещён.</string>
+    <string name="pr_title">Проверка групп Auto Select</string>
+    <string name="pr_summary">Документов %1$d · Групп %2$d\nСовместимых %3$d · Несовместимых %4$d\nОтдельных профилей к импорту %5$d</string>
+    <string name="pr_row">%1$d · %2$s\n%3$s · Участников %4$d · %5$s</string>
+    <string name="pr_refresh">Неотмеченные группы будут пропущены. Выбор действует только при импорте. Следующее успешное обновление может добавить все группы.</string>
+    <string name="pr_static">Добавятся только отмеченные группы. Локальные копии не обновляются автоматически.</string>
+    <string name="pr_ready">Совместимо</string>
+    <string name="pr_strategy">Стратегия не поддерживается</string>
+    <string name="pr_weights">Неподдерживаемые настройки стратегии или веса</string>
+    <string name="pr_transport">Неподдерживаемый транспорт или настройки</string>
+    <string name="pr_monitor">Неверный наблюдатель или неполное покрытие</string>
+    <string name="pr_dependency">Отсутствующая или небезопасная зависимость</string>
+    <string name="pr_blocked">Импорт заблокирован. Часть групп не удалось проверить.</string>
+    <string name="pr_limit">Превышен лимит пакета</string>
+    <string name="pr_select">Импортировать выбранные</string>
+    <string name="pr_select_count">Импортировать выбранные (%1$d)</string>
+    <string name="pr_all">Импортировать всё</string>
 </resources>

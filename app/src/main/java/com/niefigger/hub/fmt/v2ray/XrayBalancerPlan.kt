@@ -10,7 +10,7 @@ import org.json.JSONObject
  */
 internal object XrayBalancerPlan {
     private const val LIMIT = 1024
-    private val supportedStrategies = setOf("random", "roundRobin", "leastPing", "leastLoad")
+    internal val supportedStrategies = setOf("random", "roundRobin", "leastPing", "leastLoad")
 
     enum class MonitorKind { NONE, OBSERVATORY, BURST }
     data class Group(
@@ -76,7 +76,7 @@ internal object XrayBalancerPlan {
         else -> false
     }
 
-    fun parse(config: JSONObject): Plan {
+    fun parse(config: JSONObject, inspect: Boolean = false): Plan {
         val routing = optionalObject(config, "routing") ?: return Plan(emptyList(), MonitorKind.NONE, emptyList())
         val definitions = objects(routing, "balancers")
         if (definitions.isEmpty()) return Plan(emptyList(), MonitorKind.NONE, emptyList())
@@ -120,9 +120,9 @@ internal object XrayBalancerPlan {
             val tag = groupTags[index]
             val strategy = optionalObject(definition, "strategy")?.let { text(it, "type") }
                 ?.takeIf(String::isNotBlank) ?: "random"
-            if (strategy !in supportedStrategies) DefinitionProblem.UNSUPPORTED_STRATEGY.reject()
+            if (!inspect && strategy !in supportedStrategies) DefinitionProblem.UNSUPPORTED_STRATEGY.reject()
             val members = match(prefixes(definition, "selector"))
-            if (members.isEmpty()) DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
+            if (!inspect && members.isEmpty()) DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             val fallback = text(definition, "fallbackTag")?.takeIf(String::isNotBlank)?.let {
                 byTag[it] ?: DefinitionProblem.INVALID_MEMBER_REFERENCE.reject()
             }

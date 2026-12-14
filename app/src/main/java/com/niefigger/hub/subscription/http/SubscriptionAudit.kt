@@ -21,6 +21,14 @@ internal class SubscriptionAudit(private val sourceId: Long, preference: Int?, p
     private var documents = 0
     private var definitions = 0
     private var checked = 0
+    private var rejected: Int? = null
+    fun reviewed(report: com.niefigger.hub.subscription.parse.ProviderReview) {
+        checked = report.compatible
+        rejected = report.incompatible
+        reason = report.blocked?.name ?: report.rows.mapNotNull { it.reason?.name }.distinct()
+            .joinToString(",").ifEmpty { "NONE" }
+    }
+
     fun validated() { checked++ }
     private var topology = SubscriptionTopology(0, 0, 0, 0)
     private var result = "REJECTED"
@@ -86,7 +94,7 @@ internal class SubscriptionAudit(private val sourceId: Long, preference: Int?, p
     fun summary(): String {
         val requested = if (local) "LOCAL" else "UNCHANGED"
         // Admission stops at the first error. The other definitions have unknown compatibility.
-        val unsupported = if (definitions > 0 && (reason.startsWith("UNSUPPORTED_") || reason.startsWith("XHTTP_") ||
+        val unsupported = rejected ?: if (definitions > 0 && (reason.startsWith("UNSUPPORTED_") || reason.startsWith("XHTTP_") ||
             reason == "INCOMPLETE_MONITOR_COVERAGE" || reason == "INVALID_MEMBER_REFERENCE")) 1 else 0
         val validated = maxOf(checked, topology.groups)
         val unchecked = (definitions - validated - unsupported).coerceAtLeast(0)

@@ -79,7 +79,6 @@ import com.niefigger.hub.fmt.v2ray.XrayJsonImport
 import com.niefigger.hub.fmt.v2ray.XrayJsonExport
 import com.niefigger.hub.fmt.toUniversalLink
 import com.niefigger.hub.group.GroupUpdater
-import com.niefigger.hub.group.RawUpdater
 import com.niefigger.hub.ui.layout.FixedLinearLayoutManager
 import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.fmt.importing.SubscriptionFoundException
@@ -347,14 +346,15 @@ class ConfigurationFragment @JvmOverloads constructor(
                                 if (column >= 0) cursor.getString(column) else null
                             } else null
                         }
+                        val review = requireActivity().providerReview(fileName.orEmpty(), false)
                         val proxies = mutableListOf<AbstractBean>()
                         var xrayProfiles = false
                         val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
                         if (fileName?.endsWith(".zip", ignoreCase = true) == true) {
                             ZipInputStream(requireNotNull(resolver.openInputStream(file))).use { zip ->
                                 com.niefigger.hub.fmt.importing.ProfileZip.read(zip) { name, fileText ->
-                                    val parsed = RawUpdater.parseRaw(fileText, name,
-                                        { xrayChains.addAll(it) }) { xrayProfiles = true }
+                                    val parsed = com.niefigger.hub.subscription.parse.SubscriptionFormatParser.parseRaw(fileText, name,
+                                        { xrayChains.addAll(it) }, { xrayProfiles = true }, true, review = review)
                                     require(!parsed.isNullOrEmpty()) { getString(R.string.profile_invalid_definition) }
                                     proxies.addAll(parsed)
                                 }
@@ -363,7 +363,8 @@ class ConfigurationFragment @JvmOverloads constructor(
                             val fileText = requireNotNull(resolver.openInputStream(file)).use {
                                 com.niefigger.hub.fmt.importing.ProfileFile.read(it)
                             }
-                            RawUpdater.parseRaw(fileText, fileName ?: "", { xrayChains.addAll(it) }) { xrayProfiles = true }
+                            com.niefigger.hub.subscription.parse.SubscriptionFormatParser.parseRaw(fileText, fileName ?: "",
+                                { xrayChains.addAll(it) }, { xrayProfiles = true }, true, review = review)
                                 ?.let { proxies.addAll(it) }
                         }
                         if (proxies.isEmpty()) onMainDispatcher {
@@ -432,7 +433,9 @@ class ConfigurationFragment @JvmOverloads constructor(
                     try {
                         var xrayProfiles = false
                         val xrayChains = mutableListOf<XrayJsonImport.ImportedChain>()
-                        val proxies = RawUpdater.parseRaw(text, onXrayChains = { xrayChains.addAll(it) }) { xrayProfiles = true }
+                        val proxies = com.niefigger.hub.subscription.parse.SubscriptionFormatParser.parseRaw(text,
+                            onXrayChains = { xrayChains.addAll(it) }, onXrayProfiles = { xrayProfiles = true },
+                            allowAutoSelectDefinitions = true, review = requireActivity().providerReview("", false))
                         if (proxies.isNullOrEmpty()) onMainDispatcher {
                             showImportMessage(ContextCompat.getString(app, R.string.no_proxies_found_in_clipboard))
                         } else import(proxies, xrayProfiles, xrayChains)

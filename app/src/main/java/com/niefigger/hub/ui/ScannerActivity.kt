@@ -182,7 +182,7 @@ class ScannerActivity : ThemedActivity(),
         val text = result?.text ?: throw IllegalArgumentException("QR code not found")
         try {
             withContext(Dispatchers.IO) {
-                val parsed = QrImportPayload.parse(text)
+                val parsed = QrImportPayload.parse(text, providerReview("", false))
                 val currentGroupId = DataStore.selectedGroupForImport()
                 // Use the same atomic chain reconstruction as clipboard/file
                 // import. Ordinary QR batches also commit as one transaction.

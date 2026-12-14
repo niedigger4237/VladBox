@@ -26,7 +26,7 @@ import com.niefigger.hub.util.logging.Logs
 internal object SubscriptionFormatParser {
     @Suppress("UNCHECKED_CAST")
     suspend fun parseRaw(text: String, fileName: String = "", onXrayChains: ((List<XrayJsonImport.ImportedChain>) -> Unit)? = null, onXrayProfiles: (() -> Unit)? = null, allowAutoSelectDefinitions: Boolean = false,
-        audit: SubscriptionAudit? = null, requireXray: Boolean = false): List<AbstractBean>? {
+        audit: SubscriptionAudit? = null, requireXray: Boolean = false, review: com.niefigger.hub.subscription.parse.ReviewDecision? = null): List<AbstractBean>? {
 
         val proxies = mutableListOf<AbstractBean>()
 
@@ -90,7 +90,14 @@ internal object SubscriptionFormatParser {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
             com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(normalized, envelope = true)
-            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName) { audit?.validated() }.also { onXrayProfiles?.invoke() }
+            val input = requireNotNull(jsonCandidate)
+            val result = if (review == null) XrayAutoSelectDefinition.parseExplicit(input, fileName) { audit?.validated() }
+            else XrayAutoSelectDefinition.review(input, fileName) { report ->
+                audit?.reviewed(report)
+                review(report)
+            }
+            onXrayProfiles?.invoke()
+            return result
         }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
