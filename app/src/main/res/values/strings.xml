@@ -832,4 +832,11 @@
     <string name="subscription_send_device_info_summary">Send Android version and device model only with verified HTTPS.</string>
     <string name="subscription_hwid_retry_notice">If the provider returns only unavailable placeholder profiles, confirming this import allows one retry using a stable installation identifier (HWID) over verified HTTPS. The setting is saved only if loading succeeds. Device information remains off by default.</string>
     <string name="subscription_identity_storage_failure">Could not prepare the local HWID. The request was not sent.</string>
+    <string name="as_xhttp_mode">Auto Select requires XHTTP stream-one or Reality auto.</string>
+    <string name="as_xhttp_extra">Unsupported XHTTP settings in Auto Select.</string>
+    <string name="as_xhttp_download">Separate XHTTP download is unavailable in Auto Select.</string>
+    <string name="as_xhttp_tls">Check XHTTP TLS, Reality and HTTP/2 settings.</string>
+    <string name="as_xhttp_network">Incompatible XHTTP network.</string>
+    <string name="as_xhttp_runtime">Cannot build the XHTTP member.</string>
+    <string name="as_xhttp_address">Transport server address is not allowed.</string>
 </resources>

@@ -26,21 +26,21 @@ func TestKotlinAutoSelect(t *testing.T) {
 	if dir == "" {
 		t.Fatal("missing Kotlin fixture directory")
 	}
-	for _, prefix := range []string{"", "user-", "refreshed-", "automatic-"} {
+	for _, prefix := range []string{"", "user-", "refreshed-", "automatic-", "xhttp-", "mixed-"} {
 		expected := 14
-		if prefix != "" {
+		if prefix != "" && prefix != "xhttp-" {
 			expected = 25
 			if prefix == "refreshed-" {
 				expected = 24
 			}
 		}
-		automatic := prefix == "automatic-"
+		automatic := prefix == "automatic-" || prefix == "mixed-"
 		types := []string{C.TypeVLESS, C.TypeVLESS, C.TypeVMess, C.TypeTrojan, C.TypeShadowsocks, C.TypeHysteria2, C.TypeSOCKS, C.TypeHTTP}
 		if automatic {
 			expected = len(types)
 		}
 		strategies := []string{"leastLoad", "leastPing", "random", "roundRobin"}
-		if prefix == "" {
+		if prefix == "" || prefix == "xhttp-" {
 			strategies = append(strategies, "weightedRandom", "weightedRoundRobin")
 		}
 		for _, strategy := range strategies {

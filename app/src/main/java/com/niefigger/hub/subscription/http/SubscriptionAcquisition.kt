@@ -111,8 +111,17 @@ internal object SubscriptionAcquisition {
             Logs.w(SubscriptionDiagnostics.rejected(e.kind))
             throw e
         } catch (e: Exception) {
-            val kind = if (e is DefinitionFailure && e.problem == DefinitionProblem.FORMAT_MISMATCH)
-                SubscriptionError.XRAY_JSON_REQUIRED else SubscriptionError.INVALID_CONFIG
+            val kind = when ((e as? DefinitionFailure)?.problem) {
+                DefinitionProblem.FORMAT_MISMATCH -> SubscriptionError.XRAY_JSON_REQUIRED
+                DefinitionProblem.XHTTP_MODE -> SubscriptionError.XHTTP_MODE
+                DefinitionProblem.XHTTP_EXTRA -> SubscriptionError.XHTTP_EXTRA
+                DefinitionProblem.XHTTP_DOWNLOAD -> SubscriptionError.XHTTP_DOWNLOAD
+                DefinitionProblem.XHTTP_TLS -> SubscriptionError.XHTTP_TLS
+                DefinitionProblem.XHTTP_NETWORK -> SubscriptionError.XHTTP_NETWORK
+                DefinitionProblem.XHTTP_RUNTIME -> SubscriptionError.XHTTP_RUNTIME
+                DefinitionProblem.XHTTP_ADDRESS -> SubscriptionError.XHTTP_ADDRESS
+                else -> SubscriptionError.INVALID_CONFIG
+            }
             Logs.w(SubscriptionDiagnostics.rejected(kind))
             audit.failed(e)
             throw subscriptionFailure(kind)

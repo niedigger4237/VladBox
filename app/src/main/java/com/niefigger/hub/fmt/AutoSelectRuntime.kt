@@ -41,7 +41,14 @@ internal object AutoSelectRuntime {
             while (!occupied.add(tag)) tag = "$base-${suffix++}"
             reserved.add(tag)
             tags[member.tag] = tag
-            buildManagedProtocolOptions(member.proxy, forExport, strictTls = true).apply {
+            val outbound = try {
+                buildManagedProtocolOptions(member.proxy, forExport, strictTls = true)
+            } catch (e: IllegalArgumentException) {
+                if (member.capabilities.transport == "xhttp")
+                    com.niefigger.hub.fmt.internal.DefinitionProblem.XHTTP_RUNTIME.reject()
+                throw e
+            }
+            outbound.apply {
                 _hack_config_map["tag"] = tag
                 if (member.publicServerOnly) _hack_config_map["nf_public_server_only"] = true
                 _hack_config_map["domain_resolver"] = ServerResolverPolicy.options(forTest, domainStrategy, null)

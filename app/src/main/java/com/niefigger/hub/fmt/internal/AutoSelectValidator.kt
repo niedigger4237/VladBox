@@ -120,8 +120,10 @@ internal object AutoSelectValidator {
             } catch (e: Exception) {
                 val stream = source.optJSONObject("streamSettings")
                 val transport = (stream?.opt("network") ?: stream?.opt("method") ?: "tcp").takeIf {
-                    it in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria")
+                    it in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria", "xhttp", "splithttp")
                 } as? String ?: "unknown"
+                if (e is DefinitionFailure) throw e
+                if (transport in setOf("xhttp", "splithttp")) DefinitionProblem.XHTTP_TLS.reject()
                 throw MemberError(index + 1, transport, (e as? XrayMemberField)?.safeName ?: "settings")
             }
         }
@@ -165,9 +167,13 @@ internal object AutoSelectValidator {
         val stream = source.optJSONObject("streamSettings") ?: JSONObject()
         stream.optJSONObject("sockopt")?.only("tcpFastOpen", "tcpKeepAliveInterval", "tcpKeepAliveIdle")
         val network = stream.opt("network") ?: stream.opt("method") ?: "tcp"
-        require(network in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria"))
+        require(network in setOf("tcp", "raw", "grpc", "ws", "httpupgrade", "hysteria", "xhttp", "splithttp"))
         // No secondary download dialers, endpoint wrappers, local helpers or group dependencies.
         require(source.text("protocol") in setOf("vless", "vmess", "trojan", "http", "socks", "shadowsocks", "hysteria"))
+        if (network == "xhttp" || network == "splithttp") {
+            if (source.text("protocol") != "vless") DefinitionProblem.UNSUPPORTED_TRANSPORT.reject()
+            SelectionXhttp.source(stream)
+        }
         val bean = XrayJsonImport.parseMember(source)
         validatePhysical(bean)
         if (bean is StandardV2RayBean && bean.realityPubKey.isNotBlank()) {
@@ -186,7 +192,10 @@ internal object AutoSelectValidator {
             if (bean.sni.isNotEmpty()) host(bean.sni)
         }
         if (bean is StandardV2RayBean) {
-            require(bean.type in setOf("tcp", "grpc", "ws", "httpupgrade"))
+            if (bean.type == "xhttp") {
+                SelectionXhttp.physical(bean)
+                if (bean.host.isNotEmpty()) host(bean.host)
+            } else require(bean.type in setOf("tcp", "grpc", "ws", "httpupgrade"))
             require(!bean.allowInsecure && !bean.tlsDisableSni)
             if (bean.sni.isNotEmpty()) host(bean.sni)
             require(bean.tlsMinVersion in setOf("", "1.2", "1.3") && bean.tlsMaxVersion in setOf("", "1.2", "1.3"))

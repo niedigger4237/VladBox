@@ -8,6 +8,7 @@ import com.niefigger.hub.R
  */
 internal fun Context.serviceErrorMessage(detail: String, fallback: String = detail): String {
     val resource = when (detail) {
+        "no permitted public transport server address" -> R.string.as_xhttp_address
         "Use a network CIDR, including prefix length" -> R.string.tun_cidr_required
         "Invalid subnet prefix" -> R.string.tun_invalid_prefix
         "Invalid IPv6 literal" -> R.string.tun_invalid_ipv6_literal

@@ -53,8 +53,8 @@ class AutoSelectRuntimeTest {
         assertFalse(SelectorRoutingPolicy.subscriptionAffected(true, 42, -1, setOf(42L), emptySet(), emptySet(), setOf(43L)))
     }
 
-    private fun nativeDefinition(strategy: String, weights: String) =
-        XrayAutoSelectDefinition.prepare(fixture("random", true)).single().apply {
+    private fun nativeDefinition(strategy: String, weights: String, source: JSONObject = fixture("random", true)) =
+        XrayAutoSelectDefinition.prepare(source).single().apply {
             definition = JSONObject(definition).put("version", 2)
                 .put("strategy", JSONObject().put("type", strategy))
                 .put("weights", JSONArray(weights)).toString()
@@ -78,7 +78,60 @@ class AutoSelectRuntimeTest {
         }
     }
 
-    @Test fun kotlinToNativeContract() {
+    private fun xhttp(input: JSONObject) {
+        val nodes = input.getJSONArray("outbounds")
+        nodes.getJSONObject(10).getJSONObject("streamSettings")
+            .put("network", "splithttp").put("splithttpSettings",
+                JSONObject("""{"mode":"auto","host":"front.invalid","path":"/pipe"}"""))
+        nodes.getJSONObject(12).put("streamSettings", JSONObject("""{"network":"xhttp","security":"tls",
+            "tlsSettings":{"serverName":"edge.invalid","alpn":["h2"]},
+            "xhttpSettings":{"mode":"stream-one","path":"/pipe","extra":{}}}"""))
+    }
+
+    @Test fun xhttpAdmission() {
+        val input = fixture("random", false).also(::xhttp)
+        val settings = input.getJSONArray("outbounds").getJSONObject(12)
+            .getJSONObject("streamSettings").getJSONObject("xhttpSettings")
+        val other = fixture("roundRobin", false).also(::xhttp)
+        val pair = JSONArray().put(input).put(other)
+        assertEquals(2, XrayAutoSelectDefinition.parseExplicit(pair).size)
+        val first = XrayAutoSelectDefinition.prepare(input).single().clone()
+        assertEquals(first.definition, first.clone().definition)
+        for (field in listOf("downloadSettings", "unknown", "headers", "xmux", "uplinkDataKey")) {
+            settings.put("extra", JSONObject().put(field, "sensitive"))
+            val e = assertThrows(IllegalArgumentException::class.java) { XrayAutoSelectDefinition.prepare(input) }
+            assertFalse(e.message.orEmpty().contains("sensitive"))
+            assertThrows(IllegalArgumentException::class.java) { XrayAutoSelectDefinition.parseExplicit(pair) }
+        }
+        settings.remove("extra")
+        for (mode in listOf("unknown", "packet-up", "stream-up", "auto")) {
+            settings.put("mode", mode)
+            assertThrows(IllegalArgumentException::class.java) { XrayAutoSelectDefinition.prepare(input) }
+        }
+    }
+
+    @Test fun rejectInsecureOrAlternateTransport() {
+        for (bad in listOf("allowInsecure", "h3", "downloadSettings", "path", "shortId")) {
+            val input = fixture("random", false).also(::xhttp)
+            val nodes = input.getJSONArray("outbounds")
+            val stream = nodes.getJSONObject(12).getJSONObject("streamSettings")
+            when (bad) {
+                "allowInsecure" -> stream.getJSONObject("tlsSettings").put(bad, true)
+                "h3" -> stream.getJSONObject("tlsSettings").put("alpn", JSONArray().put(bad))
+                "shortId" -> nodes.getJSONObject(10).getJSONObject("streamSettings")
+                    .getJSONObject("realitySettings").put(bad, "xyz")
+                "path" -> stream.getJSONObject("xhttpSettings").put(bad, "//alternate.invalid")
+                else -> stream.getJSONObject("xhttpSettings").getJSONObject("extra")
+                    .put(bad, JSONObject().put("address", "127.0.0.1"))
+            }
+            assertThrows(IllegalArgumentException::class.java) { XrayAutoSelectDefinition.prepare(input) }
+        }
+    }
+
+    @Test fun kotlinToNativeContract() = contract(false)
+    @Test fun xhttpToNativeContract() = contract(true)
+    private fun contract(withXhttp: Boolean) {
+        val prefix = if (withXhttp) "xhttp-" else ""
         val modes = listOf(Key.MODE_VPN, Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
             Key.MODE_ROOT_TUN2SOCKS, Key.MODE_ROOT_BPF2SOCKS)
         val directory = System.getenv("NF_AUTO_SELECT_FIXTURES")?.let { File(it).apply { mkdirs() } }
@@ -92,8 +145,9 @@ class AutoSelectRuntimeTest {
                     input.put("routing", original.getJSONObject("routing"))
                     input.put("burstObservatory", original.getJSONObject("burstObservatory"))
                 }
+                if (withXhttp) xhttp(input)
                 val bean = if (weighted) nativeDefinition(strategy,
-                    """[{"tag":"proxy-2","weight":2},{"tag":"proxy","weight":5}]""").clone()
+                    """[{"tag":"proxy-2","weight":2},{"tag":"proxy","weight":5}]""", input).clone()
                 else XrayAutoSelectDefinition.prepare(input).single()
                 val selector = index % 2 == 1
                 val export = index == 4
@@ -151,6 +205,17 @@ class AutoSelectRuntimeTest {
                     assertEquals(if (i == 0) "proxy" else "proxy-${i + 1}", member["tag"].asString)
                     val proxy = nodes.single { it["tag"] == member["outbound"] }
                     assertEquals("vless", proxy["type"].asString)
+                    if (withXhttp && i in listOf(10, 12)) {
+                        val tr = proxy.getAsJsonObject("transport")
+                        assertEquals("xhttp", tr["type"].asString)
+                        assertEquals("stream-one", tr["mode"].asString)
+                        assertEquals("/pipe", tr["path"].asString)
+                        assertFalse(tr.has("download"))
+                        val tls = proxy.getAsJsonObject("tls")
+                        assertFalse(tls["insecure"].asBoolean)
+                        assertEquals(i == 10, tls.has("reality"))
+                        continue
+                    }
                     assertEquals(i % 2 == 1 && i < 10, proxy.has("transport"))
                     if (proxy.has("transport")) assertEquals(if (i == 9) "127.0.0.1:1" else "example.net",
                         proxy.getAsJsonObject("transport")["authority"].asString)
@@ -186,7 +251,7 @@ class AutoSelectRuntimeTest {
                 }
                 assertFalse(RootServiceControlCyclePolicy.requiresFullCycle(true, true, json))
                 assertNull(RootNativeDnsCachePolicy.scope(json, "tun", "a".repeat(64), "1", true, true, true, selector, false))
-                directory?.resolve("$strategy-$index.json")?.writeText(json)
+                directory?.resolve("$prefix$strategy-$index.json")?.writeText(json)
             }
         }
     }

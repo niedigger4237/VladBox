@@ -34,7 +34,8 @@ internal data class AutoSelectDetailsModel(
                 timeout = settings.timeout,
                 sampling = settings.sampling,
                 protocols = plan.members.map {
-                    val protocol = ProxyEntity().putBean(it.proxy).displayType()
+                    val protocol = ProxyEntity().putBean(it.proxy).displayType() +
+                        if (it.capabilities.transport == "xhttp") " · XHTTP" else ""
                     if (user == null) protocol else listOf(
                         com.niefigger.hub.database.safeSelectionLabel(it.proxy.name.orEmpty()), protocol
                     ).filter { label -> label.isNotBlank() }.joinToString(" · ")

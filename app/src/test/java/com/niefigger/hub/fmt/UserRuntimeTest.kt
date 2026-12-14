@@ -131,14 +131,27 @@ class UserRuntimeTest {
         assertFalse(UserSelectionSnapshot(source, listOf(extra)).choices().single().automatic)
     }
 
-    private fun renderContract(refreshed: Boolean, automatic: Boolean = false) {
-        val prefix = if (automatic) "automatic" else if (refreshed) "refreshed" else "user"
+    @Test fun mixedXhttpContract() = renderContract(false, true, true)
+
+    private fun renderContract(refreshed: Boolean, automatic: Boolean = false, xhttp: Boolean = false) {
+        fun VMessBean.duplex() {
+            type = "xhttp"
+            xhttpMode = "stream-one"
+            security = "tls"
+            sni = "edge.invalid"
+            alpn = "h2"
+            path = "/pipe"
+        }
+        if (xhttp) rows[2].vmessBean!!.duplex()
+        val prefix = if (xhttp) "mixed" else if (automatic) "automatic" else if (refreshed) "refreshed" else "user"
         // One rotation, one removal and a new manual candidate. Keep probes on TEST-NET.
         fun replacement(i: Int) = ProxyEntity(id = i.toLong(), groupId = 8,
             uuid = key(i).toString()).putBean(rows[3].requireBean().clone().apply {
                 serverAddress = "198.51.100.$i"
             })
-        val current = if (automatic) rows.take(3) + domainRows() else if (refreshed) rows.filterNot { it.id in setOf(4L, 27L) }.reversed() +
+        val current = if (automatic) rows.take(3) + domainRows().also {
+            if (xhttp) it.first().vmessBean!!.duplex()
+        } else if (refreshed) rows.filterNot { it.id in setOf(4L, 27L) }.reversed() +
             replacement(4) + replacement(28) else rows
         val expectedKeys = if (automatic) (3..10).toList() else if (refreshed) listOf(3) + (5..26) + 28 else (3..27).toList()
         val modes = listOf(Key.MODE_VPN, Key.MODE_ROOT_TUN, Key.MODE_ROOT_TPROXY,
@@ -217,6 +230,7 @@ class UserRuntimeTest {
                 val nodes = root.getAsJsonArray("outbounds").map { it.asJsonObject }
                 val auto = nodes.single { it["type"].asString == "auto_select" }
                 val members = auto.getAsJsonArray("members").map { it.asJsonObject }
+                if (xhttp) assertEquals(2, nodes.count { it.getAsJsonObject("transport")?.get("type")?.asString == "xhttp" })
                 val guarded = if (automatic) members.drop(1).map { it["outbound"].asString } else emptyList()
                 for (node in nodes) {
                     if (node["tag"].asString in guarded) assertTrue(node["nf_public_server_only"].asBoolean)

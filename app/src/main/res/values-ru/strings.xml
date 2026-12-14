@@ -809,4 +809,11 @@
     <string name="subscription_send_device_info_summary">Передавать версию Android и модель устройства только при проверенном HTTPS.</string>
     <string name="subscription_hwid_retry_notice">Если провайдер вернёт только недоступные профили-заглушки, подтверждение импорта разрешает одну повторную загрузку со стабильным идентификатором установки (HWID) по проверенному HTTPS. Настройка сохраняется только при успешной загрузке. Сведения об устройстве по умолчанию не передаются.</string>
     <string name="subscription_identity_storage_failure">Не удалось подготовить локальный HWID. Запрос не отправлен.</string>
+    <string name="as_xhttp_mode">Для Auto Select нужен XHTTP stream-one или Reality auto.</string>
+    <string name="as_xhttp_extra">Неподдерживаемые настройки XHTTP в Auto Select.</string>
+    <string name="as_xhttp_download">Отдельный канал загрузки XHTTP недоступен в Auto Select.</string>
+    <string name="as_xhttp_tls">Проверьте настройки TLS, Reality и HTTP/2 для XHTTP.</string>
+    <string name="as_xhttp_network">Несовместимый сетевой режим XHTTP.</string>
+    <string name="as_xhttp_runtime">Не удалось создать участника XHTTP.</string>
+    <string name="as_xhttp_address">Транспортный адрес сервера запрещён.</string>
 </resources>
