@@ -127,6 +127,39 @@ class SubscriptionAuditTest {
         assertTrue(log.contains("acceptedBalancerDefinitions=0"))
     }
 
+    @Test fun mixedMembersKeepIndependentStrategiesThroughCredentialRotation() = runBlocking {
+        val source = JSONObject(group)
+        val members = source.getJSONArray("outbounds")
+        members.put(JSONObject("""{"tag":"relay-b","protocol":"http","settings":{"address":"b.example.org","port":8080}}"""))
+        val routing = source.getJSONObject("routing")
+        val strategies = listOf("random","roundRobin","leastPing","leastLoad")
+        for ((i, strategy) in strategies.withIndex()) {
+            val tag = "branch-$i"
+            routing.getJSONArray("balancers").put(i, JSONObject().put("tag",tag)
+                .put("selector",JSONArray().put("relay")).put("strategy", JSONObject().put("type",strategy)))
+            routing.getJSONArray("rules").put(i, JSONObject().put("balancerTag",tag))
+        }
+        source.put("observatory",JSONObject().put("subjectSelector",JSONArray().put("relay")))
+        suspend fun parse() = requireNotNull(SubscriptionFormatParser.parseRaw(source.toString(),
+            allowAutoSelectDefinitions = true)).map { it as AutoSelectBean }
+        val original = parse()
+        assertEquals(strategies, original.map { AutoSelectValidator.validate(it).algorithm.name })
+        val rows = original.mapIndexed { i, bean ->
+            com.niefigger.hub.database.ProxyEntity(id = i+1L, groupId = 9, tx = i+10L).putBean(bean)
+        }
+        members.getJSONObject(0).getJSONObject("settings").put("id","00000000-0000-4000-8000-000000000002")
+        source.put("outbounds", JSONArray().put(members.get(1)).put(members.get(0)))
+        routing.getJSONArray("balancers").getJSONObject(0).getJSONObject("strategy").put("type","leastPing")
+        val changed = parse().reversed()
+        val matched = com.niefigger.hub.subscription.refresh.SubscriptionRefreshPolicy.match(rows, changed)
+        assertFalse(matched.removesAutoSelect)
+        assertEquals(rows.reversed().map { it.tx }, matched.entries.map { it.previous?.tx })
+        val plan = AutoSelectValidator.validate(changed.last())
+        assertEquals(listOf("http","vless"), plan.members.map { it.capabilities.protocol })
+        assertFalse(plan.members.first().capabilities.udp)
+        assertEquals("leastPing",plan.algorithm.name)
+    }
+
     @Test fun genericJsonRejectsErrorObjectsAndUnknownSiblings() {
         val ss = """{"server":"secret.example.org","server_port":443,"method":"aes-128-gcm","password":"private"}"""
         val error = """{"method":"GET","error":"private"}"""
