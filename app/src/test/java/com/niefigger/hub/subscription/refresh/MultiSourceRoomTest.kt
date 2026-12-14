@@ -438,7 +438,7 @@ class MultiSourceRoomTest {
     @Test fun variableDocumentCountsStayIndependentAcrossEncodingChanges() = runBlocking {
         val storage = HubDatabase.groupDao.createGroup(ProxyGroup(ungrouped = true))
         val seen = mutableSetOf<Long>()
-        for ((index, count) in listOf(3, 5, 1).withIndex()) {
+        for ((index, count) in listOf(3, 5, 1, 10).withIndex()) {
             val group = source(index)
             val docs = (0 until count).map { item ->
                 val doc = document(index, 0).put("remarks", "Variant $item")
@@ -457,7 +457,18 @@ class MultiSourceRoomTest {
             val before = SubscriptionProjection.rows(group.id).associate { it.displayName() to it.id }
             assertEquals(count, before.size)
             assertTrue(before.values.all(seen::add))
-            importBody(group, JSONArray(docs.reversed()).toString())
+            repeat(10) { round ->
+                if (round == 5) restoreProviderBackup()
+                val reordered = if (round % 2 == 0) docs.reversed() else docs
+                importBody(group, JSONArray(reordered).toString())
+                for (row in SubscriptionProjection.rows(group.id)) {
+                    val view = com.niefigger.hub.fmt.internal.ProviderDefinition.read(row)
+                    assertEquals(group.id, view.sourceId)
+                    assertEquals(before.getValue(view.displayName), view.logicalId)
+                    assertTrue(view.canRender)
+                    assertTrue(view.plan.members.all { it.capabilities.tcp })
+                }
+            }
             val rows = SubscriptionProjection.rows(group.id)
             assertEquals(before, rows.associate { it.displayName() to it.id })
             for (row in rows) {
@@ -465,7 +476,7 @@ class MultiSourceRoomTest {
                 assertTrue(plan.members.all { it.proxy.serverAddress.endsWith(".s$index.nf-fixture.net") })
             }
         }
-        assertEquals(9, seen.size)
+        assertEquals(19, seen.size)
         assertTrue(SubscriptionProjection.rows(storage).isEmpty())
     }
 }

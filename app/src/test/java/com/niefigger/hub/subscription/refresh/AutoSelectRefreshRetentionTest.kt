@@ -74,4 +74,16 @@ class AutoSelectRefreshRetentionTest {
         assertEquals(70, existing.ping)
         assertEquals(1, existing.status)
     }
+
+    @Test fun reusedTagWithDifferentNameAndCredentialsCannotInheritCounters() {
+        val existing = row(56)
+        val doc = XrayAutoSelectDefinitionTest().fixture().put("remarks", "Another document")
+        doc.getJSONArray("outbounds").getJSONObject(0).getJSONObject("settings")
+            .put("address", "other.example.org")
+        val incoming = XrayAutoSelectDefinition.prepare(doc).single()
+        val plan = SubscriptionRefreshPolicy.match(listOf(existing), listOf(incoming))
+        assertTrue(plan.removesAutoSelect)
+        assertNull(plan.entries.single().previous)
+        assertEquals(123L, existing.tx)
+    }
 }

@@ -105,9 +105,26 @@ class SubscriptionAuditTest {
         val rules = plan.load?.get("costs") as List<*>
         assertEquals(listOf(3.0,7.0), rules.map { (it as Map<*,*>)["value"] })
         monitor.put("probeUrl", monitor.remove("probeURL"))
-        assertTrue(inspect(doc.toString()).contains("UNSUPPORTED_OBSERVER"))
+        val alias = requireNotNull(SubscriptionFormatParser.parseRaw(doc.toString(),
+            allowAutoSelectDefinitions = true)).single() as AutoSelectBean
+        assertEquals(bean.definition, alias.definition)
+        val restored = com.niefigger.hub.fmt.KryoConverters.deserializeBackup(AutoSelectBean(), com.niefigger.hub.fmt.KryoConverters.serialize(alias))
+        val runtime = com.niefigger.hub.fmt.AutoSelectRuntime.generate(restored, 101, "main",
+            mutableListOf(), false, false, "")
+        val probe = runtime.outbounds.first()._hack_config_map["observer"] as Map<*, *>
+        assertEquals(plan.monitor.destination, probe["destination"])
+        assertEquals(listOf(3.0,7.0), plan.policy!!.costs!!.map { it.value })
+        monitor.put("probeURL", monitor.get("probeUrl"))
+        assertTrue(inspect(doc.toString()).contains("result=PARSED"))
         monitor.put("probeURL", "https://other.example.org/204")
         assertTrue(inspect(doc.toString()).contains("UNSUPPORTED_OBSERVER"))
+    }
+
+    @Test fun unvalidatedSiblingsAreNotReportedAsUnsupported() {
+        val log = inspect("[$group," + group.replace("random","weightedRandom") + ",$group]")
+        assertTrue(log, log.contains("validatedDefinitions=1 uncheckedDefinitions=1"))
+        assertTrue(log.contains("unsupportedBalancerDefinitions=1"))
+        assertTrue(log.contains("acceptedBalancerDefinitions=0"))
     }
 
     @Test fun genericJsonRejectsErrorObjectsAndUnknownSiblings() {
