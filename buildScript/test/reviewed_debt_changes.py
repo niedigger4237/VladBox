@@ -125,6 +125,8 @@ COMMITS = (
     "51fefcc7dfdb93347e7fe4981448b4152536de13",  # Exercise canonical observer round trips, atomic failures and 19 persisted definitions
     "ce74825dabf90f8908d79954ed89732bebefc60c",  # Verify mixed member rotations and document compatibility and future contracts
     "8568cbf5a5a3f4244252d98107ab344b39b0833d",  # Bind native weighted Auto Select definitions to original tags and verify both strategies across five modes
+    "f203f7868ed42e36819385e416e3b2fb96f3f5ec",  # Admit single-endpoint VLESS XHTTP over HTTP/2 in validated selections and exercise managed fixtures
+    "60facb505b10279d00560c03d6c59545f3ecbda3",  # Count incompatible XHTTP definitions and select mixed members from a consistent snapshot
 )
 
 
