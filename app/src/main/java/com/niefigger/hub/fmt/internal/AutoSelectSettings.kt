@@ -60,7 +60,7 @@ internal object AutoSelectSettings {
         return value
     }
 
-    fun load(strategy: JSONObject): Map<String, Any>? {
+    fun load(strategy: JSONObject): LoadPolicy? {
         strategy.only("type", "settings")
         val s = if (strategy.has("settings")) strategy.getJSONObject("settings") else JSONObject()
         if (strategy.text("type") != "leastLoad") {
@@ -68,7 +68,7 @@ internal object AutoSelectSettings {
             return null
         }
         s.only("expected", "maxRTT", "tolerance", "baselines", "costs")
-        return buildMap {
+        return LoadPolicy(buildMap {
             if (s.has("expected")) put("expected", s.integer("expected", 0..1024))
             if (s.has("maxRTT")) put("max_rtt", duration(s.get("maxRTT"), 0))
             if (s.has("tolerance")) put("tolerance", s.number("tolerance").also { require(it in 0.0..1.0) })
@@ -87,10 +87,21 @@ internal object AutoSelectSettings {
                 require(value.toFloat().isFinite() && (value == 0.0 || value.toFloat() != 0f))
                 mapOf("match" to match, "regexp" to regexp, "value" to value)
             })
+        })
+    }
+
+    fun normalizeProbe(settings: JSONObject): JSONObject {
+        if (!settings.has("probeUrl")) return settings
+        val alias = settings.get("probeUrl")
+        if (alias !is String || (settings.has("probeURL") && settings.get("probeURL") != alias))
+            DefinitionProblem.UNSUPPORTED_OBSERVER.reject()
+        return JSONObject(settings.toString()).apply {
+            remove("probeUrl")
+            put("probeURL", alias)
         }
     }
 
-    fun observer(kind: String, settings: JSONObject, tags: Set<String>): Map<String, Any> = buildMap {
+    fun observer(kind: String, settings: JSONObject, tags: Set<String>): Observation = Observation(buildMap {
         val burst = kind == "BURST"
         val options = if (burst) {
             settings.only("pingConfig")
@@ -116,14 +127,15 @@ internal object AutoSelectSettings {
             ping
         } else {
             require(kind == "OBSERVATORY")
-            settings.only("probeURL", "probeInterval", "enableConcurrency", "timeout", "parallelism")
+            val standard = normalizeProbe(settings)
+            standard.only("probeURL", "probeInterval", "enableConcurrency", "timeout", "parallelism")
             put("type", "observatory")
-            if (settings.has("probeURL")) put("destination", url(settings.get("probeURL")))
-            if (settings.has("probeInterval")) put("interval", duration(settings.get("probeInterval"), 1000000L, 31 * DAY))
-            if (settings.has("enableConcurrency")) put("enable_concurrency", settings.get("enableConcurrency") as Boolean)
-            settings
+            if (standard.has("probeURL")) put("destination", url(standard.get("probeURL")))
+            if (standard.has("probeInterval")) put("interval", duration(standard.get("probeInterval"), 1000000L, 31 * DAY))
+            if (standard.has("enableConcurrency")) put("enable_concurrency", standard.get("enableConcurrency") as Boolean)
+            standard
         }
         if (options.has("timeout")) put("timeout", duration(options.get("timeout"), 1000000L))
         if (options.has("parallelism")) put("parallelism", options.integer("parallelism", 1..32))
-    }
+    })
 }

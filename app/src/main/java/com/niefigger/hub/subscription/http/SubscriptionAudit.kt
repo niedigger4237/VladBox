@@ -20,6 +20,8 @@ internal class SubscriptionAudit(private val sourceId: Long, preference: Int?, p
     private var layers = 0
     private var documents = 0
     private var definitions = 0
+    private var checked = 0
+    fun validated() { checked++ }
     private var topology = SubscriptionTopology(0, 0, 0, 0)
     private var result = "REJECTED"
     private var reason = "NONE"
@@ -86,11 +88,14 @@ internal class SubscriptionAudit(private val sourceId: Long, preference: Int?, p
         // Admission stops at the first error. The other definitions have unknown compatibility.
         val unsupported = if (definitions > 0 && (reason.startsWith("UNSUPPORTED_") ||
             reason == "INCOMPLETE_MONITOR_COVERAGE" || reason == "INVALID_MEMBER_REFERENCE")) 1 else 0
+        val validated = maxOf(checked, topology.groups)
+        val unchecked = (definitions - validated - unsupported).coerceAtLeast(0)
         return "Subscription acquisition sourceId=$sourceId configuredFormat=$configured requestedFormat=$requested" +
             " detectedFormat=$format responseContentType=$media responseBytes=$bytes encodingLayers=$layers" +
             " documentCount=$documents physicalProfiles=${topology.ordinary + topology.local}" +
             " detectedBalancerDefinitions=$definitions acceptedBalancerDefinitions=${topology.groups}" +
             " unsupportedBalancerDefinitions=$unsupported loopbackProfiles=${topology.local}" +
+            " validatedDefinitions=$validated uncheckedDefinitions=$unchecked" +
             " unsupportedCapabilities=$reason result=$result"
     }
 }

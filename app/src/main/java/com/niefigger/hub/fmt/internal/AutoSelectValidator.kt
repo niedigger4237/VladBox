@@ -14,11 +14,23 @@ import java.net.URI
 
 /** The sole admission boundary for untrusted saved definitions. Never attach parser causes to diagnostics. */
 internal object AutoSelectValidator {
-    data class Member(val tag: String, val proxy: AbstractBean, val publicServerOnly: Boolean = false)
-    data class Plan(
-        val members: List<Member>, val strategy: String,
-        val load: Map<String, Any>?, val observer: Map<String, Any>?,
-    )
+    class Member(val tag: String, val proxy: AbstractBean, val publicServerOnly: Boolean = false) {
+        val capabilities = MemberCapabilities(proxy)
+    }
+    class Plan(
+        val members: List<Member>, val algorithm: SelectionStrategy, val policy: LoadPolicy?, observer: Observation?,
+        val providerTag: String? = null,
+    ) {
+        val monitor = observer ?: Observation(null)
+        init {
+            require((algorithm == SelectionStrategy.leastLoad) == (policy != null))
+            require(monitor.kind != ObservationKind.NONE ||
+                algorithm == SelectionStrategy.random || algorithm == SelectionStrategy.roundRobin)
+        }
+        val strategy get() = algorithm.name
+        val load get() = policy?.native()
+        val observer get() = monitor.native()
+    }
 
     private class MemberError(index: Int, transport: String, field: String) :
         IllegalArgumentException("Auto Select validation stage=member index=$index transport=$transport field=$field") {
@@ -125,7 +137,7 @@ internal object AutoSelectValidator {
             catch (e: MissingConnectivityProxy) { throw e }
             catch (_: Exception) { DefinitionProblem.UNSUPPORTED_OBSERVER.reject() }
         }
-        Plan(members, strategy, load, observer)
+        Plan(members, SelectionStrategy.valueOf(strategy), load, observer, group)
     }
 
     private fun host(text: String) {

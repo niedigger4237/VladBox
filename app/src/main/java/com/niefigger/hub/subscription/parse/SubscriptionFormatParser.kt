@@ -90,7 +90,7 @@ internal object SubscriptionFormatParser {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             require(allowAutoSelectDefinitions) { ProxyEntity.AUTO_SELECT_NOT_READY }
             com.niefigger.hub.fmt.internal.AutoSelectValidator.checkJson(normalized, envelope = true)
-            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName).also { onXrayProfiles?.invoke() }
+            return XrayAutoSelectDefinition.parseExplicit(requireNotNull(jsonCandidate), fileName) { audit?.validated() }.also { onXrayProfiles?.invoke() }
         }
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }

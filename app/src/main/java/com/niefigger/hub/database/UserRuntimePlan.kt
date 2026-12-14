@@ -54,7 +54,7 @@ internal class UserRuntimePlan(
             for (member in members) {
                 fingerprint.update("${member.tag}:${eligible.getValue(java.util.UUID.fromString(member.tag)).id}|".toByteArray())
             }
-            UserRuntimePlan(AutoSelectValidator.Plan(members, policy.strategy.name, load, observer),
+            UserRuntimePlan(AutoSelectValidator.Plan(members, com.niefigger.hub.fmt.internal.SelectionStrategy.valueOf(policy.strategy.name), load, observer),
                 fingerprint.digest().joinToString("") { "%02x".format(it) }, source.id, ids)
         }
     }

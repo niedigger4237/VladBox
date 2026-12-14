@@ -35,7 +35,7 @@ internal data class UserPolicy(
             return null
         }
         val observer = AutoSelectSettings.observer(monitor.name, options, tags)
-        return observer["connectivity_outbound"] as String?
+        return observer.controlTag
     }
 }
 

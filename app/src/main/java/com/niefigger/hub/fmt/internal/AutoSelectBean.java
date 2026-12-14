@@ -13,6 +13,8 @@ import com.niefigger.hub.util.JavaUtil;
 /** Self-contained, versioned Auto Select definition. User import remains gated separately. */
 public final class AutoSelectBean extends InternalBean {
     public String definition;
+    // Import-only provenance. Never infer a source title from a renamed v1 row.
+    public transient String originalDocumentName;
     public static final int MAX_DEFINITION_LENGTH = 4 * 1024 * 1024;
 
     @Override

@@ -17,7 +17,7 @@ import org.json.JSONObject
  */
 internal object XrayAutoSelectDefinition {
     /** One response shares the same limits across all independent documents. */
-    private class Budget {
+    private class Budget(val validated: () -> Unit = {}) {
         var members = 4096
         var definitionBytes = AutoSelectBean.MAX_DEFINITION_LENGTH * 2
         var documents = 1024
@@ -25,8 +25,8 @@ internal object XrayAutoSelectDefinition {
     }
 
     /** Only the staged import path may return definitions for internal use. */
-    fun parseExplicit(value: Any, fileName: String = ""): List<com.niefigger.hub.fmt.AbstractBean> =
-        AutoSelectValidator.checked { parseExplicit(value, fileName, Budget()) }
+    fun parseExplicit(value: Any, fileName: String = "", validated: () -> Unit = {}): List<com.niefigger.hub.fmt.AbstractBean> =
+        AutoSelectValidator.checked { parseExplicit(value, fileName, Budget(validated)) }
 
     private fun parseExplicit(value: Any, fileName: String, budget: Budget): List<com.niefigger.hub.fmt.AbstractBean> {
         if (value is JSONArray && XrayBalancerPlan.hasDefinitions(value)) {
@@ -102,7 +102,8 @@ internal object XrayAutoSelectDefinition {
             if (monitorKey != null && monitored) {
                 val monitor = JSONObject(config.getJSONObject(monitorKey).toString())
                 monitor.remove("subjectSelector")
-                definition.put("monitorSettings", monitor)
+                definition.put("monitorSettings", if (monitorKey == "observatory")
+                    com.niefigger.hub.fmt.internal.AutoSelectSettings.normalizeProbe(monitor) else monitor)
             }
             group.fallbackIndex?.let {
                 definition.put("sourceFallbackTag", outbounds.getJSONObject(it).getString("tag"))
@@ -112,6 +113,7 @@ internal object XrayAutoSelectDefinition {
             if (budget.definitionBytes < 0) DefinitionProblem.LIMIT_EXCEEDED.reject()
             AutoSelectBean().apply {
                 initializeDefaultValues()
+                originalDocumentName = com.niefigger.hub.fmt.ProfileJsonNames.metadata(config)
                 name = when {
                     sourceName.isBlank() -> group.tag
                     plan.groups.size == 1 -> sourceName
@@ -119,6 +121,7 @@ internal object XrayAutoSelectDefinition {
                 }
                 this.definition = encoded
                 AutoSelectValidator.validate(this)
+                budget.validated()
             }
         }
     }

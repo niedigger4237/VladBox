@@ -50,12 +50,12 @@ internal object AutoSelectRuntime {
         val group = SingBoxOption().apply {
             _hack_config_map["type"] = "auto_select"
             _hack_config_map["tag"] = groupTag
-            _hack_config_map["strategy"] = plan.strategy
+            _hack_config_map["strategy"] = plan.algorithm.name
             _hack_config_map["members"] = tags.map { (original, runtime) ->
                 mapOf("tag" to original, "outbound" to runtime)
             }
-            plan.load?.let { _hack_config_map["least_load"] = it }
-            plan.observer?.let { settings ->
+            plan.policy?.native()?.let { _hack_config_map["least_load"] = it }
+            plan.monitor.native()?.let { settings ->
                 _hack_config_map["observer"] = settings.mapValues { (field, value) ->
                     if (field == "connectivity_outbound") tags.getValue(value as String) else value
                 }

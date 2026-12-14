@@ -1,7 +1,7 @@
 package com.niefigger.hub.ui.profile
 
 import com.niefigger.hub.database.ProxyEntity
-import com.niefigger.hub.fmt.internal.AutoSelectValidator
+import com.niefigger.hub.fmt.internal.ProviderDefinition
 
 /** Read-only projection. No raw definition, endpoint, tag, credential or probe URL. */
 internal data class AutoSelectDetailsModel(
@@ -18,9 +18,9 @@ internal data class AutoSelectDetailsModel(
             require(entity.isAutoGroup())
             val user = if (entity.type == ProxyEntity.TYPE_USER_AUTO_SELECT)
                 com.niefigger.hub.database.UserAutoSelectStore.runtime(entity) else null
-            val plan = user?.native ?: AutoSelectValidator.validate(requireNotNull(entity.autoSelectBean))
-            val settings = plan.observer
-            val observer = when (settings?.get("type")) {
+            val plan = user?.native ?: ProviderDefinition.read(entity).plan
+            val settings = plan.monitor
+            val observer = when (settings.kind.name) {
                 "observatory" -> "Observatory"
                 "burstObservatory" -> "Burst Observatory"
                 else -> ""
@@ -28,9 +28,9 @@ internal data class AutoSelectDetailsModel(
             return AutoSelectDetailsModel(
                 strategy = plan.strategy,
                 observer = observer,
-                interval = settings?.get("interval") as? String,
-                timeout = settings?.get("timeout") as? String,
-                sampling = settings?.get("sampling") as? Int,
+                interval = settings.interval,
+                timeout = settings.timeout,
+                sampling = settings.sampling,
                 protocols = plan.members.map {
                     val protocol = ProxyEntity().putBean(it.proxy).displayType()
                     if (user == null) protocol else listOf(
@@ -39,7 +39,7 @@ internal data class AutoSelectDetailsModel(
                 },
                 liveIdentity = AutoSelectLiveIdentity(entity.id,
                     user?.digest ?: com.niefigger.hub.fmt.internal.AutoSelectIdentity.digest(requireNotNull(entity.autoSelectBean)),
-                    plan.members.map { it.tag }, plan.strategy, settings?.get("type") as? String ?: "none"),
+                    plan.members.map { it.tag }, plan.strategy, if (observer.isEmpty()) "none" else settings.kind.name),
             )
         }
     }

@@ -106,6 +106,7 @@ internal object SubscriptionRefreshPolicy {
     }
 
     fun match(old: List<ProxyEntity>, incoming: List<AbstractBean>): Plan {
+        require(old.map { it.groupId }.distinct().size <= 1)
         val oldKeys = old.map { key(it.requireBean(), true) }
         val newKeys = incoming.map { key(it, true) }
         val oldNames = old.map { it.displayName() }
@@ -128,12 +129,21 @@ internal object SubscriptionRefreshPolicy {
 
         // Preserve IDs through rename only if remaining configuration identity
         // is unique on both sides. Ambiguous duplicates do not guess.
+        val oldFrequency = oldKeys.groupingBy { it }.eachCount()
+        val newFrequency = newKeys.groupingBy { it }.eachCount()
         fun matchUnique(oldKey: (Int) -> String, newKey: (Int) -> String) {
             val oldGroups = available.groupBy(oldKey)
             val newGroups = incoming.indices.filter { assignments[it] == null }.groupBy(newKey)
             for ((key, indices) in newGroups) {
                 val candidates = oldGroups[key].orEmpty()
-                if (indices.size == 1 && candidates.size == 1) assign(indices.single(), candidates.single())
+                if (indices.size == 1 && candidates.size == 1) {
+                    val i = indices.single()
+                    // Removing already matched siblings must not turn an ambiguous
+                    // provider rename into an apparently unique match.
+                    if (incoming[i] is AutoSelectBean &&
+                        (oldFrequency[key] != 1 || newFrequency[key] != 1)) continue
+                    assign(i, candidates.single())
+                }
             }
         }
         // Tags are document-local. Use them across refreshes only when unique in
@@ -150,7 +160,9 @@ internal object SubscriptionRefreshPolicy {
             if (indices.size == 1 && previous.size == 1) {
                 val i = indices.single()
                 val j = previous.single()
-                if (assignments[i] == null && j in available) assign(i, j)
+                // A reused tag alone cannot establish continuity after a simultaneous
+                // rename and endpoint change. Exact renames are handled below.
+                if (assignments[i] == null && j in available && newNames[i] == oldNames[j]) assign(i, j)
                 continue
             }
             // Different documents often reuse a generic balancer tag. When two
@@ -176,7 +188,7 @@ internal object SubscriptionRefreshPolicy {
             if (indices.size != 1 || candidates.size != 1) continue
             val i = indices.single()
             val j = candidates.single()
-            if (newNames[i] == oldNames[j] && newTags[i] == oldTags[j]) assign(i, j)
+            if (newTags[i] == null && oldTags[j] == null && newNames[i] == oldNames[j]) assign(i, j)
         }
 
         return Plan(incoming.mapIndexed { index, bean -> Entry(bean, assignments[index]) },
