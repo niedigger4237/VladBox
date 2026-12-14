@@ -480,6 +480,18 @@ class MultiSourceRoomTest {
         assertTrue(SubscriptionProjection.rows(storage).isEmpty())
     }
 
+    // Keep the production resolver and importer, replacing only the Android JNI log sink.
+    @org.robolectric.annotation.Implements(com.niefigger.hub.util.logging.Logs::class, isInAndroidSdk = false)
+    class LocalLog {
+        @org.robolectric.annotation.Implementation fun i(message: String) = checkSafe(message)
+        @org.robolectric.annotation.Implementation fun d(message: String) = checkSafe(message)
+        @org.robolectric.annotation.Implementation fun w(message: String) = checkSafe(message)
+        private fun checkSafe(message: String) {
+            assertFalse(message.contains("fixture.invalid") || message.contains("nf-fixture.net"))
+        }
+    }
+
+    @Config(shadows = [LocalLog::class], instrumentedPackages = ["com.niefigger.hub.util.logging"])
     @Test fun reviewedContentImportIsAtomic() = runBlocking {
         val doc = document(1, 0)
         doc.getJSONObject("routing").getJSONArray("balancers").getJSONObject(1)
@@ -504,7 +516,7 @@ class MultiSourceRoomTest {
             assertTrue(runCatching { importBody(group, doc.toString()) }.isFailure)
             assertEquals(2L, HubDatabase.proxyDao.countByGroup(group.id))
         }
-        assertTrue(runCatching { applyReview(emptySet()) }.exceptionOrNull() is CancellationException)
+        try { applyReview(emptySet()); fail("cancelled review persisted") } catch (_: CancellationException) { }
         assertEquals(before, HubDatabase.groupDao.allGroups().size)
         val sql = db.openHelper.writableDatabase
         sql.execSQL("""CREATE TRIGGER deny_second BEFORE INSERT ON proxy_entities
