@@ -131,6 +131,10 @@ COMMITS = (
     "e7f119f0f12d427267c265d38b700cc8d8a18e52",  # Exercise selective QR import, aggregate limits, content acquisition and Room rollback
     "5b08f4eaa056c4d0a202125bc232075c8c7b6820",  # Exercise content cancellation with a checked JVM log sink instead of Android JNI
     "d137f1371b11ba2df0c0a74959d75c4ea2d310ec",  # Replay exact reviewed ConfigurationFragment delta in Parcelable audit
+    "9b111296490b8dd4ec964b28d6ca1a42fa155e81",  # Protect subscription diagnostics and advance stable upgrade metadata to 1.0.2 (1017)
+    "8a542388c92cf6564301cb6c5879efd40f120d22",  # Replay exact import logging patch in fragment layout audit
+    "dd70845d0d973f2829ad16381fe092ede3cb95b1",  # Check exact reviewed redactor and regression against relocation baseline
+    "10bc9d726df82036844fa1a94854e9d365144e16",  # Exercise published Room 6 upgrade and legacy subscription backup restore
 )
 
 
