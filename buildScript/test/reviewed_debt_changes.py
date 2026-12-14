@@ -121,6 +121,9 @@ COMMITS = (
     "357f593740eba80699be6b410a9e8192e07faafb",  # Verify wrapped subscription content and independent three five and one document sources in Room
     "b1376d39eff804de40a2b05f393eaf518bc2ef49",  # Cover ambiguous JSON errors, observer spelling and ordered cost rules
     "5d7465e847f076e07579350cd201ff561594abe2",  # Document subscription delivery contracts, compatibility boundaries and evidence for 7B.1
+    "a9ec7639bda6c7e73b9fa91f1c492b416678377e",  # Type checked selection plans, normalize Observatory URLs and guard provider refresh identity
+    "51fefcc7dfdb93347e7fe4981448b4152536de13",  # Exercise canonical observer round trips, atomic failures and 19 persisted definitions
+    "ce74825dabf90f8908d79954ed89732bebefc60c",  # Verify mixed member rotations and document compatibility and future contracts
 )
 
 
