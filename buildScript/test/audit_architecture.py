@@ -5690,6 +5690,7 @@ def verify_diagnostic_redactor_layout(sources):
         if (ROOT / old).exists():
             raise SystemExit("Old redactor path still exists: " + old)
         expected = git("show", checkpoint + ":" + old).replace("package com.niefigger.hub.ktx\n", "package com.niefigger.hub.util.logging\n", 1)
+        expected = replay_reviewed_commit(expected, new, "9b111296490b8dd4ec964b28d6ca1a42fa155e81")
         if (ROOT / new).read_text(encoding="utf-8") != expected:
             raise SystemExit("Diagnostic redaction implementation or fixture changed: " + new)
         if "- " + new not in workflow or "- " + old in workflow or new.split("/java/")[1] not in host:
