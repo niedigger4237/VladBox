@@ -25,7 +25,7 @@ LDFLAGS_SHARED="$(cat "$NF_CORE_SOURCE/sing-box/release/LDFLAGS")" || exit 1
 SB_VERSION="${SB_VERSION#v}"
 # Experimental NaiveProxy/Cronet build. Keep the existing API-21 build
 # available until the Android linker and APK packaging are verified.
-TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0"
+TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_masque"
 # Run portable DNS tests against the synchronized production module before
 # gomobile bind. File-list mode avoids Android-only bridge dependencies;
 # use host tags (Cronet is only needed for the Android artifact).

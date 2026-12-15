@@ -10,6 +10,48 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubscriptionJsonParserTest {
+    // Synthetic DER-shaped data; cryptographic parsing is exercised by NF Core.
+    private fun masqueNode(h2: Boolean = false, auto: Boolean = false) = JSONObject()
+        .put("type", "masque").put("tag", "WARP MASQUE").put("system", false)
+        .put("address", "192.0.2.1").put("port", 443).put("use_http2", h2)
+        .put("credentials", JSONObject().put("private_key", "MAMCAQE=")
+            .put("public_key", "MAMCAQI=").put("ipv4", "192.0.2.2/32")
+            .put("ipv6", "2001:db8::2/128"))
+        .put("tls", JSONObject().put("insecure", false)).apply {
+            if (auto) put("auto_http2", true).put("http2_address", "192.0.2.3").put("http2_port", 8443)
+        }
+
+    @Test fun masqueFragmentsUseExistingCustomOutboundSchema() {
+        for (node in listOf(masqueNode(), masqueNode(h2 = true), masqueNode(auto = true))) {
+            for (input in listOf(node, JSONObject().put("outbounds", JSONArray().put(node)), JSONArray().put(node))) {
+                val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+                assertEquals(1, bean.type)
+                assertEquals("WARP MASQUE", bean.name)
+                assertEquals("MASQUE (NF Core)", bean.displayType())
+                assertEquals(node.toString(), JSONObject(bean.config).toString())
+                assertEquals(bean.config, bean.clone().config)
+            }
+        }
+    }
+
+    @Test fun rejectMasqueEnrollmentAndUnsafeOptions() {
+        val invalid = listOf(
+            masqueNode().apply { remove("credentials") },
+            masqueNode().put("profile", JSONObject()),
+            masqueNode().put("system", true),
+            masqueNode().put("tls", JSONObject().put("insecure", true)),
+            masqueNode().put("port", "443"),
+            masqueNode(auto = true).put("use_http2", true),
+            masqueNode(auto = true).apply { remove("http2_address") },
+            masqueNode().apply { getJSONObject("credentials").put("private_key", "SECRET-INVALID") }
+        )
+        for (node in invalid) {
+            val failure = runCatching { SubscriptionJsonParser.parseJSON(node) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertFalse(failure!!.message.orEmpty().contains("SECRET-INVALID"))
+        }
+    }
+
     @Test fun managedOutboundsAndEndpointsRetainOrderAndEndpointName() {
         val json = JSONObject("""{
             "outbounds":[{"type":"direct","tag":"direct"},

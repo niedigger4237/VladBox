@@ -4,6 +4,7 @@ import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.config.MasqueImport
 import com.niefigger.hub.fmt.hysteria.parseHysteria1Json
 import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
@@ -45,6 +46,7 @@ internal object SubscriptionJsonParser {
         }
         fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): ConfigBean =
             ConfigBean().applyDefaultValues().apply {
+                MasqueImport.validate(node)
                 type = 1
                 config = ProfileJsonNames.cleanOutbound(node).toStringPretty()
                 name = ProfileJsonNames.importedName(node, container, fileName, single)
@@ -55,7 +57,7 @@ internal object SubscriptionJsonParser {
                     val nodes = ProfileJsonNames.proxies(json)
                     nodes.map { outbound(it, json, nodes.size == 1) }
                 }
-                ProfileJsonNames.isEndpoint(json) ||
+                MasqueImport.isMasque(json) || ProfileJsonNames.isEndpoint(json) ||
                     (json.has("type") && json.has("server") && json.has("server_port")) ->
                     listOf(outbound(json))
                 json.has("server") && !json.has("type") && !json.has("server_port") && (json.has("up") || json.has("up_mbps")) ->

@@ -12,6 +12,7 @@ import com.niefigger.hub.fmt.v2ray.XrayBalancerPlan
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import com.niefigger.hub.fmt.ProfileJsonNames
+import com.niefigger.hub.fmt.config.MasqueImport
 import com.niefigger.hub.fmt.v2ray.parseV2Ray
 import org.json.JSONArray
 import org.json.JSONObject
@@ -102,6 +103,12 @@ internal object SubscriptionFormatParser {
         if (XrayJsonImport.recognizes(jsonCandidate)) {
             require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after Xray JSON" }
             return XrayJsonImport.parse(requireNotNull(jsonCandidate), fileName, onXrayChains).also { onXrayProfiles?.invoke() }
+        }
+
+        if (MasqueImport.containsMasque(jsonCandidate)) {
+            require(requireNotNull(jsonReader).nextClean() == '\u0000') { "Unexpected content after MASQUE JSON" }
+            return SubscriptionJsonParser.parseJSON(requireNotNull(jsonCandidate), fileName)
+                .takeIf { it.isNotEmpty() }
         }
 
         if (allowAutoSelectDefinitions && jsonReader != null) {

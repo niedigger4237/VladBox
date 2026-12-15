@@ -54,6 +54,9 @@ public class ConfigBean extends InternalBean {
             try {
                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);
                 if (json != null && json.has("type")) {
+                    if ("masque".equals(json.get("type").getAsString())) {
+                        return "MASQUE (NF Core)";
+                    }
                     return json.get("type").getAsString() + " (sing-box)";
                 }
             } catch (Exception ignored) {
