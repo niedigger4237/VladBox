@@ -50,6 +50,7 @@ class BaseService {
 
         val binder = Binder(this)
         var connectingJob: Job? = null
+        internal var vpnTestStartupLease: java.io.Closeable? = null
         internal var stoppingJob: Job? = null
         internal var destroyed = false
         var networkListenerKey: Any? = null

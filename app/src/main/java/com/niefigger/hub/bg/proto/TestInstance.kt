@@ -2,6 +2,7 @@ package com.niefigger.hub.bg.proto
 
 import com.google.gson.JsonParser
 import com.niefigger.hub.bg.GuardedProcessPool
+import com.niefigger.hub.bg.VpnTestStartupBarrier
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.buildConfig
 import com.niefigger.hub.util.logging.Logs
@@ -30,47 +31,49 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
             types, config.externalIndex.any { it.chain.isNotEmpty() }, profile.isRawCoreConfig()
         )
         TestCoreAdmission.withSlot(heavy) {
-            ensureActive()
-            // Keep both admission permits until the native call and external
-            // plugin guards are finished. Cancellation may not free them early.
-            val fatal = CompletableDeferred<java.io.IOException>()
-            val pool = GuardedProcessPool {
-                Logs.w(it)
-                fatal.complete(it)
-            }
-            processes = pool
-            try {
-                use {
-                    coroutineScope {
-                        val worker = async {
-                            init()
-                            ensureActive()
-                            // GuardedProcessPool.start is Main-thread-owned.
-                            // Keep the blocking native startup on IO.
-                            withContext(Dispatchers.Main.immediate) { launchPlugins() }
-                            ensureActive()
-                            startCore()
-                            if (processes.processCount > 0) delay(500)
-                            ensureActive()
-                            box.urlTest(link, timeout).also { ensureActive() }
-                        }
-                        try {
-                            select<Int> {
-                                worker.onAwait { it }
-                                fatal.onAwait { throw it }
+            VpnTestStartupBarrier.gate.acquireTest().use {
+                ensureActive()
+                // Keep both admission permits until the native call and external
+                // plugin guards are finished. Cancellation may not free them early.
+                val fatal = CompletableDeferred<java.io.IOException>()
+                val pool = GuardedProcessPool {
+                    Logs.w(it)
+                    fatal.complete(it)
+                }
+                processes = pool
+                try {
+                    use {
+                        coroutineScope {
+                            val worker = async {
+                                init()
+                                ensureActive()
+                                // GuardedProcessPool.start is Main-thread-owned.
+                                // Keep the blocking native startup on IO.
+                                withContext(Dispatchers.Main.immediate) { launchPlugins() }
+                                ensureActive()
+                                startCore()
+                                if (processes.processCount > 0) delay(500)
+                                ensureActive()
+                                box.urlTest(link, timeout).also { ensureActive() }
                             }
-                        } finally {
-                            worker.cancel()
-                            fatal.cancel()
+                            try {
+                                select<Int> {
+                                    worker.onAwait { it }
+                                    fatal.onAwait { throw it }
+                                }
+                            } finally {
+                                worker.cancel()
+                                fatal.cancel()
+                            }
                         }
                     }
-                }
-            } finally {
-                withContext(NonCancellable) {
-                    // close() cancels the guards asynchronously; wait for their
-                    // cleanup before letting the next temporary core start.
-                    pool.cancel()
-                    pool.coroutineContext[Job]?.join()
+                } finally {
+                    withContext(NonCancellable) {
+                        // close() cancels the guards asynchronously; wait for their
+                        // cleanup before letting the next temporary core start.
+                        pool.cancel()
+                        pool.coroutineContext[Job]?.join()
+                    }
                 }
             }
         }

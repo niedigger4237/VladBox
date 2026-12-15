@@ -82,6 +82,7 @@ internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: Str
                 stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
             }
         } finally {
+            releaseVpnTestStartupLease()
             if (ProcessRuntimeState.vpnService === this@stopServiceSession) ProcessRuntimeState.vpnService = null
             data.proxy = null
             data.adoptionInProgress = false
@@ -182,6 +183,14 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
     data.connectingJob = kotlinx.coroutines.CoroutineScope(Dispatchers.Main).launch {
         try {
             data.notification = createNotification(ServiceNotification.genTitle(profile))
+
+            // Temporary cores in main (and any other process) must finish
+            // closing their sockets before the VPN creates a new TUN.
+            if (this@startSessionUnlocked is VpnService) {
+                Logs.d("VPN URL Test barrier: draining temporary cores")
+                data.vpnTestStartupLease = VpnTestStartupBarrier.gate.acquireStartup()
+                Logs.d("VPN URL Test barrier: drained; startup admitted")
+            }
 
             // A destroyed ROOT service may still be completing native
             // cleanup. Wait before touching any processes or configuration.
@@ -291,6 +300,9 @@ private fun BaseService.Interface.startSessionUnlocked(adoptOnly: Boolean, waitF
             if (rootProxy != null) data.rootHealth = if (waiting) RootHealth.INACTIVE else RootHealth.RUNNING
             data.adoptionInProgress = false
             data.changeState(if (waiting) State.Waiting else State.Connected)
+            // The native main box and its protect listener are now ready.
+            // Failure/cancellation keeps the lease until stop cleanup.
+            releaseVpnTestStartupLease()
             if (proxy.config.selectorGroupId >= 0) data.binder.selectorUpdated(profile.id)
             if (waiting) data.notification?.postServiceControlWaiting(true)
             (proxy as? com.niefigger.hub.bg.proto.RootProxyInstance)?.startMonitoring()

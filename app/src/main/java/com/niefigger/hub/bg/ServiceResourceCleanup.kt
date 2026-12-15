@@ -5,6 +5,17 @@ import com.niefigger.hub.util.logging.Logs
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.net.DefaultNetworkListener
 
+internal fun BaseService.Interface.releaseVpnTestStartupLease() {
+    val lease = data.vpnTestStartupLease ?: return
+    data.vpnTestStartupLease = null
+    try {
+        lease.close()
+        Logs.d("VPN URL Test barrier: released")
+    } catch (e: Exception) {
+        Logs.w(e)
+    }
+}
+
 /** Release the existing service's resources without changing its virtual lifecycle hooks. */
 internal fun BaseService.Interface.releaseSessionProcesses() {
     data.userSelectionJob?.cancel()
@@ -49,6 +60,8 @@ internal fun BaseService.Interface.releaseDestroyedSession(deferProcessCleanup: 
         try { killProcesses() } catch (e: Exception) { Logs.w(e) }
         data.proxy = null
     }
+    // Deferred process cleanup is ROOT-only; VPN cleanup above is synchronous.
+    if (!deferProcessCleanup) releaseVpnTestStartupLease()
     if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
     data.changeState(State.Stopped)
     data.binder.close()
