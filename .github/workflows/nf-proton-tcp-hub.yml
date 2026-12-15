@@ -1,0 +1,20 @@
+name: Proton TCP Hub model regression
+on:
+  push:
+    branches: [feature/nf-core-proton-tcp]
+    paths:
+      - '.github/workflows/nf-proton-tcp-hub.yml'
+      - 'app/src/main/**'
+      - 'app/src/test/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compile-and-test:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: true
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit

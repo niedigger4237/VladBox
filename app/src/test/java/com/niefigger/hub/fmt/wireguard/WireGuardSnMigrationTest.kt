@@ -48,6 +48,7 @@ class WireGuardSnMigrationTest {
                 b.writeString("10.0.0.0/8"); b.writeString(extraPeers)
             }
             if (version >= 7) b.writeString(dialer)
+            if (version >= 8) b.writeString("proton_tcp")
             b.writeInt(1); b.writeString("Legacy WG"); b.writeString(""); b.writeString("")
         }
         return out.toByteArray()
@@ -80,6 +81,7 @@ class WireGuardSnMigrationTest {
                 assertEquals(if (version >= 6) "10.0.0.0/8" else defaults.wgAllowedIps, bean.wgAllowedIps)
                 assertEquals(if (version >= 6) extraPeers else "", bean.wgExtraPeers)
                 assertEquals(if (version >= 7) dialer else "", bean.wgDialer)
+                assertEquals("", bean.wgTransport)
                 assertEquals(bean.toUniversalLink(), parseUniversal(bean.toUniversalLink()).toUniversalLink())
             }
         }
@@ -151,7 +153,8 @@ class WireGuardSnMigrationTest {
             "wgUdpMapping" to "endpoint_independent", "wgUdpFiltering" to "address_dependent",
             "wgUdpNatMax" to 128, "wgBuffers" to 32, "wgDisablePauses" to true,
             "wgAllowedIps" to "10.0.0.0/8", "wgExtraPeers" to extraPeers),
-        7 to mapOf("wgDialer" to dialer)
+        7 to mapOf("wgDialer" to dialer),
+        8 to mapOf("wgTransport" to "proton_tcp")
     )
 
     private fun expectedFields(version: Int): Map<String, Any> = buildMap {
@@ -195,18 +198,18 @@ class WireGuardSnMigrationTest {
         }
     }
 
-    @Test fun currentWriterMatchesIndependentVersionSevenLayout() {
+    @Test fun currentWriterMatchesIndependentVersionEightLayout() {
         val bean = WireGuardBean().apply {
             initializeDefaultValues()
             serverAddress = "example.org"
             serverPort = 51820
             name = "Legacy WG"
         }
-        for ((name, value) in expectedFields(7)) {
+        for ((name, value) in expectedFields(8)) {
             WireGuardBean::class.java.getField(name).set(bean, value)
         }
-        assertArrayEquals(historical(7), KryoConverters.serialize(bean))
-        assertStoredFields(7, bean.clone())
+        assertArrayEquals(historical(8), KryoConverters.serialize(bean))
+        assertStoredFields(8, bean.clone())
     }
 
     @Test fun fullProfileBackupPreservesAllWireGuardVariantsAndLocalOverrides() {

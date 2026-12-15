@@ -3909,6 +3909,7 @@ public class SingBoxOptions {
 
     // sing-box >= 1.13: WireGuard endpoint (with optional AmneziaWG obfuscation)
     public static class Endpoint_WireGuardOptions extends SingBoxOption {
+        public String transport;
 
         public String type;
 
