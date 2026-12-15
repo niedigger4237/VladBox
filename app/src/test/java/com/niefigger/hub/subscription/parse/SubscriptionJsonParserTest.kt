@@ -69,6 +69,23 @@ class SubscriptionJsonParserTest {
         }
     }
 
+    @Test fun masqueImportDoesNotReplaceAnExplicitSniOrPersistAnInferredName() {
+        for (mode in listOf("h2", "h3", "auto")) {
+            for (name in listOf("example.com", "consumer-masque.cloudflareclient.com")) {
+                val input = lxNode(mode).put("tls", JSONObject().put("server_name", name))
+                val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+                assertEquals(name, JSONObject(bean.config).getJSONObject("tls").getString("server_name"))
+            }
+            val input = lxNode(mode).apply { remove("tls") }
+            val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+            assertFalse(JSONObject(bean.config).getJSONObject("tls").has("server_name"))
+        }
+        val native = masqueNode().put("tls", JSONObject().put("server_name", "consumer-masque.cloudflareclient.com"))
+        val bean = SubscriptionJsonParser.parseJSON(native).single() as ConfigBean
+        assertEquals("consumer-masque.cloudflareclient.com",
+            JSONObject(bean.config).getJSONObject("tls").getString("server_name"))
+    }
+
     @Test fun lxBoxMasqueRejectsUnmappedOptionsAndMixedDialects() {
         val cases = listOf(
             lxNode("h4"), lxNode("auto").put("profile", "standard"),
