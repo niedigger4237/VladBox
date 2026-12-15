@@ -40,6 +40,18 @@ class ProtonTcpJsonTest {
         }
         assertTrue(runCatching { ProtonTcpJson.parse(source().put("proton_stealth_server_name", "auto"), "") }.isFailure)
     }
+    @Test fun advancedStealthSettingsRoundTrip() {
+        val node = source().put("transport","proton_stealth").put("proton_stealth_server_name","auto")
+            .put("proton_stealth_padding",128).put("proton_stealth_fragment",true)
+            .put("proton_stealth_fingerprint","chrome_133").put("proton_stealth_timeout",10)
+        val restored = ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(ProtonTcpJson.parse(node,""))),"")
+        assertEquals(128, restored.wgStealthPadding)
+        assertTrue(restored.wgStealthFragment)
+        assertEquals("chrome_133", restored.wgStealthFingerprint)
+        assertEquals(10, restored.wgStealthTimeout)
+        assertTrue(runCatching { ProtonTcpJson.parse(node.put("proton_stealth_fingerprint","go"),"") }.isFailure)
+        assertTrue(runCatching { ProtonTcpJson.parse(node.put("proton_stealth_padding",0).put("proton_stealth_timeout",31),"") }.isFailure)
+    }
     @Test fun stealthRecordFragmentIsOptInAndRoundTrips() {
         val node = source().put("transport", "proton_stealth").put("proton_stealth_server_name", "auto")
         val defaults = ProtonTcpJson.parse(node, "")

@@ -864,4 +864,9 @@
     <string name="wg_proton_stealth_invalid">Proton Stealth requires one peer with an IP address, TCP port, automatic listen port, zero Reserved bytes, and a valid SNI or auto. AmneziaWG is unsupported.</string>
     <string name="wg_proton_stealth_record_fragment">TLS Record Fragmentation</string>
     <string name="wg_proton_stealth_record_fragment_hint">Experimental. Split the initial TLS ClientHello into multiple TLS records. Off by default.</string>
+    <string name="wg_proton_stealth_fragment">TLS fragmentation (experimental)</string>
+    <string name="wg_proton_stealth_fingerprint">TLS fingerprint</string>
+    <string name="wg_proton_stealth_auto">Automatic rotation</string>
+    <string name="wg_proton_stealth_padding">ClientHello padding, bytes (0–1024; 0 = default)</string>
+    <string name="wg_proton_stealth_timeout">TLS timeout, seconds (2–30; 0 = default)</string>
 </resources>

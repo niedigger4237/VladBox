@@ -841,4 +841,9 @@
     <string name="wg_proton_stealth_invalid">Для Proton Stealth требуется один пир с IP-адресом, TCP-портом, автоматическим локальным портом, нулевыми байтами Reserved и корректным SNI или auto. AmneziaWG не поддерживается.</string>
     <string name="wg_proton_stealth_record_fragment">Фрагментация записей TLS</string>
     <string name="wg_proton_stealth_record_fragment_hint">Экспериментальная функция. Разделяет начальный TLS ClientHello на несколько TLS-записей. По умолчанию выключена.</string>
+    <string name="wg_proton_stealth_fragment">Фрагментация TLS (экспериментальная)</string>
+    <string name="wg_proton_stealth_fingerprint">Отпечаток TLS</string>
+    <string name="wg_proton_stealth_auto">Автоматическая ротация</string>
+    <string name="wg_proton_stealth_padding">Дополнение ClientHello, байты (0–1024; 0 = по умолчанию)</string>
+    <string name="wg_proton_stealth_timeout">Тайм-аут TLS, секунды (2–30; 0 = по умолчанию)</string>
 </resources>

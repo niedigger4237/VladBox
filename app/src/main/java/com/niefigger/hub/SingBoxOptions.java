@@ -3912,6 +3912,10 @@ public class SingBoxOptions {
         public String transport;
         public String proton_stealth_server_name;
         public Boolean proton_stealth_record_fragment;
+        public Integer proton_stealth_padding;
+        public Boolean proton_stealth_fragment;
+        public String proton_stealth_fingerprint;
+        public Integer proton_stealth_timeout;
 
         public String type;
 
