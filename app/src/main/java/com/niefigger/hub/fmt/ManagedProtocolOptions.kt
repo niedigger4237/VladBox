@@ -35,8 +35,13 @@ import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean, strictTls: Boolean = false): SingBoxOption {
     return when (bean) {
         is ConfigBean -> {
-            val config = if (bean.type == 1) MasqueImport.normalize(JSONObject(bean.config)).toString()
-                else bean.config
+            val config = if (bean.type == 1) {
+                val parsed = JSONObject(bean.config)
+                val normalized = MasqueImport.normalize(parsed)
+                // Only rewrite the LxBox dialect. Native and unrelated custom
+                // JSON must retain their exact original representation.
+                if (normalized === parsed) bean.config else normalized.toString()
+            } else bean.config
             CustomSingBoxOption(config)
         }
 
