@@ -22,7 +22,10 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
     //  libbox interface
 
     override fun autoDetectInterfaceControl(fd: Int) {
-        ProcessRuntimeState.vpnService?.protect(fd)
+        val vpn = ProcessRuntimeState.vpnService ?: return
+        if (!vpn.protect(fd)) {
+            Logs.w("VPN Socket Protect returned false for fd=$fd")
+        }
     }
 
     // Called only for direct WG/AWG UDP listener sockets in the embedded core.
