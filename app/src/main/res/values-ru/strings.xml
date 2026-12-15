@@ -832,4 +832,8 @@
     <string name="pr_select">Импортировать выбранные</string>
     <string name="pr_select_count">Импортировать выбранные (%1$d)</string>
     <string name="pr_all">Импортировать всё</string>
+    <string name="wg_transport">Транспорт</string>
+    <string name="wg_transport_udp">UDP (обычный WireGuard)</string>
+    <string name="wg_proton_tcp_invalid">Для Proton TCP требуется один пир с IP-адресом, TCP-портом, автоматическим локальным портом и нулевыми байтами Reserved. AmneziaWG не поддерживается.</string>
+    <string name="wg_proton_tcp_hint">Используйте сервер с поддержкой Proton TCP. Порт сервера автоматически не изменяется.</string>
 </resources>

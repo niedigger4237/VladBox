@@ -855,4 +855,8 @@
     <string name="pr_select">Import selected</string>
     <string name="pr_select_count">Import selected (%1$d)</string>
     <string name="pr_all">Import all</string>
+    <string name="wg_transport">Transport</string>
+    <string name="wg_transport_udp">UDP (standard WireGuard)</string>
+    <string name="wg_proton_tcp_invalid">Proton TCP requires one peer with an IP address, a TCP port, automatic listen port and zero Reserved bytes; AmneziaWG is unsupported.</string>
+    <string name="wg_proton_tcp_hint">Use a server that supports Proton TCP. The endpoint port is not changed automatically.</string>
 </resources>

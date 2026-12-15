@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.niefigger.hub.ui.profile.WireGuardEditorBindings
 import com.niefigger.hub.fmt.wireguard.automaticWireGuardMtu
 import com.niefigger.hub.fmt.wireguard.wireGuardReservedError
+import com.niefigger.hub.fmt.wireguard.wireGuardTransportError
 
 @Composable
 internal fun WireGuardProfileScreen(
@@ -29,6 +30,10 @@ internal fun WireGuardProfileScreen(
     fun checked(key: String): Boolean = bindings.checked(key)
     fun toggle(key: String, value: Boolean) = bindings.toggle(key, value)
     val awg = checked("awgEnabled")
+    val transport = read("wgTransport")
+    val transportError = wireGuardTransportError(transport, awg, read("serverAddress"),
+        read("serverPort").toIntOrNull() ?: 0, read("wgListenPort").toIntOrNull() ?: -1,
+        read("reserved"), read("wgExtraPeers"))
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
@@ -51,6 +56,7 @@ internal fun WireGuardProfileScreen(
         )
     } else null
     val error = when {
+        transportError != null -> stringResource(R.string.wg_proton_tcp_invalid)
         reservedError != null -> stringResource(when (reservedError) {
             "Invalid additional peers JSON." -> R.string.editor_invalid_additional_peers_json
             "Reserved requires a single WireGuard peer." -> R.string.wg_reserved_single_peer
@@ -117,7 +123,16 @@ internal fun WireGuardProfileScreen(
             WgCard(profileSectionTitle("General")) {
                 WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
                 WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
+                    if (it == "awg") write("wgTransport", "")
                     toggle("awgEnabled",it == "awg")
+                }
+                if (!awg) {
+                    WgChoice(stringResource(R.string.wg_transport), transport.ifBlank { "udp" },
+                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP")) {
+                        write("wgTransport", if (it == "udp") "" else it)
+                    }
+                    if (transport == "proton_tcp") Text(stringResource(R.string.wg_proton_tcp_hint),
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

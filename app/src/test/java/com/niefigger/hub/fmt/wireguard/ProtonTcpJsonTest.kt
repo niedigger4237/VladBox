@@ -1,0 +1,32 @@
+package com.niefigger.hub.fmt.wireguard
+
+import com.niefigger.hub.subscription.parse.SubscriptionJsonParser
+import com.niefigger.hub.fmt.describeChainTransport
+import com.niefigger.hub.fmt.ProxyChainTransportPolicy.Network
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProtonTcpJsonTest {
+    private fun source() = JSONObject("""{"type":"wireguard","tag":"Proton CH","transport":"proton_tcp","address":["10.2.0.2/32"],"private_key":"fixture","peers":[{"address":"192.0.2.1","port":443,"public_key":"fixture-peer","allowed_ips":["0.0.0.0/0"],"persistent_keepalive_interval":25}]}""")
+    @Test fun nativeEndpointIsEditableAndRoundTrips() {
+        val bean = SubscriptionJsonParser.parseJSON(source()).single() as WireGuardBean
+        assertEquals("Proton CH", bean.name)
+        assertEquals("proton_tcp", bean.wgTransport)
+        val restored = ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(bean)), bean.name)
+        assertEquals(bean.serverAddress, restored.serverAddress)
+        assertEquals(bean.serverPort, restored.serverPort)
+        assertEquals(bean.privateKey, restored.privateKey)
+        assertEquals(bean.wgTransport, restored.wgTransport)
+        assertEquals(Network.TCP, describeChainTransport(restored, "test").requires)
+        assertEquals(setOf(Network.TCP, Network.UDP), describeChainTransport(restored, "test").provides)
+    }
+    @Test fun unsupportedOptionsCannotSilentlyDisappear() {
+        for (field in listOf("amnezia", "detour", "unknown")) {
+            assertTrue(runCatching { ProtonTcpJson.parse(source().put(field, JSONObject()), "") }.isFailure)
+        }
+        val invalid = source()
+        invalid.getJSONArray("peers").getJSONObject(0).put("address", "example.org")
+        assertTrue(runCatching { ProtonTcpJson.parse(invalid, "") }.isFailure)
+    }
+}
