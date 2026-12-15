@@ -1,4 +1,4 @@
-name: Proton TCP Hub model regression
+name: Proton TCP Hub Preview
 on:
   push:
     branches: [feature/nf-core-proton-tcp]
@@ -6,6 +6,9 @@ on:
       - '.github/workflows/nf-proton-tcp-hub.yml'
       - 'app/src/main/**'
       - 'app/src/test/**'
+      - 'buildScript/lib/core/**'
+      - 'buildScript/test/**'
+      - 'libcore/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +17,7 @@ jobs:
     uses: ./.github/workflows/preview.yml
     with:
       fast: true
-      compile_only: true
+      compile_only: false
       run_unit_tests: true
-      force_core_rebuild: false
+      force_core_rebuild: true
     secrets: inherit
