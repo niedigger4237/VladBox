@@ -14,7 +14,7 @@ internal object ProtonTcpJson {
         "connect_timeout", "tcp_fast_open", "tcp_multi_path", "disable_tcp_keep_alive",
         "tcp_keep_alive", "tcp_keep_alive_interval", "udp_fragment", "domain_resolver",
         "network_strategy", "network_type", "fallback_network_type", "fallback_delay")
-    private val fields = setOf("type", "tag", "remarks", "ps", "transport", "proton_stealth_server_name", "address", "private_key", "mtu",
+    private val fields = setOf("type", "tag", "remarks", "ps", "transport", "proton_stealth_server_name", "proton_stealth_record_fragment", "address", "private_key", "mtu",
         "peers", "system", "name", "workers", "udp_timeout", "listen_port", "udp_mapping", "udp_filtering",
         "udp_nat_max", "preallocated_buffers_per_pool", "disable_pauses")
     private fun text(node: JSONObject, key: String, default: String = ""): String =
@@ -49,6 +49,7 @@ internal object ProtonTcpJson {
             name = displayName
             wgTransport = text(node, "transport")
             wgStealthServerName = text(node, "proton_stealth_server_name")
+            wgStealthRecordFragment = flag(node, "proton_stealth_record_fragment")
             localAddress = addresses(node, "address")
             privateKey = text(node, "private_key").also { require(it.isNotBlank()) }
             serverAddress = text(peer, "address")

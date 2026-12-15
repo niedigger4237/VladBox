@@ -222,6 +222,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val wgDialer = pbm.add(PreferenceBinding(Type.Text, "wgDialer"))
     private val wgTransport = pbm.add(PreferenceBinding(Type.Text, "wgTransport"))
     private val wgStealthServerName = pbm.add(PreferenceBinding(Type.Text, "wgStealthServerName"))
+    private val wgStealthRecordFragment = pbm.add(PreferenceBinding(Type.Bool, "wgStealthRecordFragment"))
     private val wgExtraPeers = pbm.add(PreferenceBinding(Type.Text, "wgExtraPeers"))
     private val awgJc = pbm.add(PreferenceBinding(Type.TextToInt, "awgJc"))
     private val awgJmin = pbm.add(PreferenceBinding(Type.TextToInt, "awgJmin"))

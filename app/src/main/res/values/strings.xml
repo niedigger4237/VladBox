@@ -862,4 +862,6 @@
     <string name="wg_proton_stealth_sni">TLS server name (SNI)</string>
     <string name="wg_proton_stealth_hint">Use a Stealth-capable endpoint. Enter auto or a DNS name for SNI. The outer TLS certificate is not verified; WireGuard authenticates the peer key.</string>
     <string name="wg_proton_stealth_invalid">Proton Stealth requires one peer with an IP address, TCP port, automatic listen port, zero Reserved bytes, and a valid SNI or auto. AmneziaWG is unsupported.</string>
+    <string name="wg_proton_stealth_record_fragment">TLS Record Fragmentation</string>
+    <string name="wg_proton_stealth_record_fragment_hint">Experimental. Split the initial TLS ClientHello into multiple TLS records. Off by default.</string>
 </resources>

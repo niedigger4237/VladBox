@@ -839,4 +839,6 @@
     <string name="wg_proton_stealth_sni">Имя сервера TLS (SNI)</string>
     <string name="wg_proton_stealth_hint">Используйте сервер с поддержкой Stealth. Введите auto или доменное имя для SNI. Сертификат внешнего TLS не проверяется; WireGuard проверяет ключ пира.</string>
     <string name="wg_proton_stealth_invalid">Для Proton Stealth требуется один пир с IP-адресом, TCP-портом, автоматическим локальным портом, нулевыми байтами Reserved и корректным SNI или auto. AmneziaWG не поддерживается.</string>
+    <string name="wg_proton_stealth_record_fragment">Фрагментация записей TLS</string>
+    <string name="wg_proton_stealth_record_fragment_hint">Экспериментальная функция. Разделяет начальный TLS ClientHello на несколько TLS-записей. По умолчанию выключена.</string>
 </resources>

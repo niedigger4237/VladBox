@@ -10,8 +10,8 @@ private fun validStealthName(name: String): Boolean {
 
 /** Match the NF Core transport admission policy without network lookups. */
 fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
-                            port: Int, listenPort: Int, reserved: String, extraPeers: String, stealthName: String = ""): String? {
-    if (transport != "proton_stealth" && stealthName.isNotEmpty()) return "Stealth SNI requires Proton Stealth"
+                            port: Int, listenPort: Int, reserved: String, extraPeers: String, stealthName: String = "", stealthRecordFragment: Boolean = false): String? {
+    if (transport != "proton_stealth" && (stealthName.isNotEmpty() || stealthRecordFragment)) return "Stealth TLS settings require Proton Stealth"
     if (transport == "proton_stealth" && !validStealthName(stealthName)) return "Invalid Proton Stealth SNI"
     if (transport in setOf("", "udp")) return null
     if (!isProtonStreamTransport(transport)) return "Unsupported WireGuard transport"
@@ -39,7 +39,7 @@ fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
 
 fun requireValidWireGuardTransport(bean: WireGuardBean) {
     wireGuardTransportError(bean.wgTransport.orEmpty(), bean.isAmnezia, bean.serverAddress,
-        bean.serverPort, bean.wgListenPort, bean.reserved, bean.wgExtraPeers, bean.wgStealthServerName.orEmpty())?.let {
+        bean.serverPort, bean.wgListenPort, bean.reserved, bean.wgExtraPeers, bean.wgStealthServerName.orEmpty(), bean.wgStealthRecordFragment)?.let {
         throw IllegalArgumentException(it)
     }
 }

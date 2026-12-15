@@ -33,7 +33,7 @@ internal fun WireGuardProfileScreen(
     val transport = read("wgTransport")
     val transportError = wireGuardTransportError(transport, awg, read("serverAddress"),
         read("serverPort").toIntOrNull() ?: 0, read("wgListenPort").toIntOrNull() ?: -1,
-        read("reserved"), read("wgExtraPeers"), read("wgStealthServerName"))
+        read("reserved"), read("wgExtraPeers"), read("wgStealthServerName"), checked("wgStealthRecordFragment"))
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
@@ -123,7 +123,7 @@ internal fun WireGuardProfileScreen(
             WgCard(profileSectionTitle("General")) {
                 WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
                 WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
-                    if (it == "awg") { write("wgTransport", ""); write("wgStealthServerName", "") }
+                    if (it == "awg") { write("wgTransport", ""); write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false) }
                     toggle("awgEnabled",it == "awg")
                 }
                 if (!awg) {
@@ -132,11 +132,13 @@ internal fun WireGuardProfileScreen(
                         write("wgTransport", if (it == "udp") "" else it)
                         if (it == "proton_stealth") {
                             if (read("wgStealthServerName").isBlank()) write("wgStealthServerName", "auto")
-                        } else write("wgStealthServerName", "")
+                        } else { write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false) }
                     }
                     if (transport == "proton_stealth") {
                         WgText(stringResource(R.string.wg_proton_stealth_sni), read("wgStealthServerName")) { write("wgStealthServerName", it) }
                         Text(stringResource(R.string.wg_proton_stealth_hint), style = MaterialTheme.typography.bodySmall)
+                        WgToggle(stringResource(R.string.wg_proton_stealth_record_fragment), checked("wgStealthRecordFragment")) { toggle("wgStealthRecordFragment", it) }
+                        Text(stringResource(R.string.wg_proton_stealth_record_fragment_hint), style = MaterialTheme.typography.bodySmall)
                     }
                     if (transport == "proton_tcp") Text(stringResource(R.string.wg_proton_tcp_hint),
                         style = MaterialTheme.typography.bodySmall)

@@ -3911,6 +3911,7 @@ public class SingBoxOptions {
     public static class Endpoint_WireGuardOptions extends SingBoxOption {
         public String transport;
         public String proton_stealth_server_name;
+        public Boolean proton_stealth_record_fragment;
 
         public String type;
 

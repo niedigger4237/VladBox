@@ -40,6 +40,7 @@ class ShareFieldInventoryTest {
             wgDialer = """{"tcp_fast_open":true}"""
             wgTransport = "proton_stealth" // Synthetic field inventory, not a runtime configuration.
             wgStealthServerName = "fixture.example"
+            wgStealthRecordFragment = true
         }
         // Synthetic serialization fixture only: not a connectable AWG config.
         val defaults = WireGuardBean().apply { initializeDefaultValues() }

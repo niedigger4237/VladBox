@@ -40,6 +40,20 @@ class ProtonTcpJsonTest {
         }
         assertTrue(runCatching { ProtonTcpJson.parse(source().put("proton_stealth_server_name", "auto"), "") }.isFailure)
     }
+    @Test fun stealthRecordFragmentIsOptInAndRoundTrips() {
+        val node = source().put("transport", "proton_stealth").put("proton_stealth_server_name", "auto")
+        val defaults = ProtonTcpJson.parse(node, "")
+        assertFalse(defaults.wgStealthRecordFragment)
+        assertNull(buildSingBoxEndpointWireguardBean(defaults).proton_stealth_record_fragment)
+        val enabled = ProtonTcpJson.parse(node.put("proton_stealth_record_fragment", true), "")
+        assertTrue(enabled.wgStealthRecordFragment)
+        assertTrue(enabled.clone().wgStealthRecordFragment)
+        val restored = ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(enabled)), "")
+        assertTrue(restored.wgStealthRecordFragment)
+        assertEquals(true, buildSingBoxEndpointWireguardBean(restored).proton_stealth_record_fragment)
+        assertTrue(runCatching { ProtonTcpJson.parse(source().put("proton_stealth_record_fragment", true), "") }.isFailure)
+        assertTrue(runCatching { ProtonTcpJson.parse(node.put("proton_stealth_record_fragment", "true"), "") }.isFailure)
+    }
     @Test fun unsupportedOptionsCannotSilentlyDisappear() {
         for (field in listOf("amnezia", "detour", "unknown")) {
             assertTrue(runCatching { ProtonTcpJson.parse(source().put(field, JSONObject()), "") }.isFailure)
