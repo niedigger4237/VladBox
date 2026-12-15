@@ -35,8 +35,9 @@ import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean, strictTls: Boolean = false): SingBoxOption {
     return when (bean) {
         is ConfigBean -> {
-            if (bean.type == 1) MasqueImport.validate(JSONObject(bean.config))
-            CustomSingBoxOption(bean.config)
+            val config = if (bean.type == 1) MasqueImport.normalize(JSONObject(bean.config)).toString()
+                else bean.config
+            CustomSingBoxOption(config)
         }
 
         is ShadowTLSBean -> // before StandardV2RayBean

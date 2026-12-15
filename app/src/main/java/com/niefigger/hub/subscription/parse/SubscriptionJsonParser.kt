@@ -46,9 +46,9 @@ internal object SubscriptionJsonParser {
         }
         fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): ConfigBean =
             ConfigBean().applyDefaultValues().apply {
-                MasqueImport.validate(node)
+                val normalized = MasqueImport.normalize(node)
                 type = 1
-                config = ProfileJsonNames.cleanOutbound(node).toStringPretty()
+                config = ProfileJsonNames.cleanOutbound(normalized).toStringPretty()
                 name = ProfileJsonNames.importedName(node, container, fileName, single)
             }
         if (json is JSONObject) {

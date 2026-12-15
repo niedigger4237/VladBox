@@ -34,6 +34,52 @@ class SubscriptionJsonParserTest {
         }
     }
 
+    private fun lxNode(mode: String) = JSONObject()
+        .put("type", "masque").put("tag", "LxBox WARP")
+        .put("server", "192.0.2.1").put("server_port", 443)
+        .put("profile", "cloudflare").put("vhttp", mode)
+        .put("private_key", "MAMCAQE=").put("public_key", "MAMCAQI=")
+        .put("ip", "192.0.2.2/32").put("ipv6", "2001:db8::2/128")
+        .put("tls", JSONObject().put("server_name", "example.com")).put("mtu", 1280)
+
+    @Test fun lxBoxMasqueMapsTransportCredentialsAndExplicitSni() {
+        for (mode in listOf("h2", "h3", "auto")) {
+            val input = lxNode(mode)
+            val before = input.toString()
+            val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+            val node = JSONObject(bean.config)
+            assertEquals("LxBox WARP", bean.name)
+            assertEquals("192.0.2.1", node.getString("address"))
+            assertEquals(443, node.getInt("port"))
+            assertEquals(mode == "h2", node.getBoolean("use_http2"))
+            assertEquals(mode == "auto", node.optBoolean("auto_http2"))
+            if (mode == "auto") {
+                assertEquals("192.0.2.1", node.getString("http2_address"))
+                assertEquals(443, node.getInt("http2_port"))
+            }
+            assertEquals("MAMCAQE=", node.getJSONObject("credentials").getString("private_key"))
+            assertEquals("MAMCAQI=", node.getJSONObject("credentials").getString("public_key"))
+            assertEquals("192.0.2.2/32", node.getJSONObject("credentials").getString("ipv4"))
+            assertEquals("2001:db8::2/128", node.getJSONObject("credentials").getString("ipv6"))
+            assertEquals("example.com", node.getJSONObject("tls").getString("server_name"))
+            assertFalse(node.has("profile"))
+            assertFalse(node.has("vhttp"))
+            assertFalse(node.has("private_key"))
+            assertEquals(before, input.toString())
+        }
+    }
+
+    @Test fun lxBoxMasqueRejectsUnmappedOptionsAndMixedDialects() {
+        val cases = listOf(
+            lxNode("h4"), lxNode("auto").put("profile", "standard"),
+            lxNode("h2").put("mtu", 1400), lxNode("auto").put("address", "192.0.2.3"),
+            lxNode("h3").put("tls", JSONObject().put("insecure", true)),
+            lxNode("h3").put("idle_timeout", "30s"),
+            lxNode("h3").put("tls", JSONObject().put("disable_sni", true))
+        )
+        for (node in cases) assertTrue(runCatching { SubscriptionJsonParser.parseJSON(node) }.isFailure)
+    }
+
     @Test fun rejectMasqueEnrollmentAndUnsafeOptions() {
         val invalid = listOf(
             masqueNode().apply { remove("credentials") },
