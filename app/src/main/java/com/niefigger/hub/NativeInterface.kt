@@ -25,6 +25,7 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
         val vpn = ProcessRuntimeState.vpnService ?: return
         if (!vpn.protect(fd)) {
             Logs.w("VPN Socket Protect returned false for fd=$fd")
+            throw IOException("VPN socket protection failed")
         }
     }
 

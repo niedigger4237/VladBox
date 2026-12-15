@@ -55,7 +55,6 @@ internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: Str
     data.networkReconnectJob?.cancel()
     data.networkReconnectJob = null
     if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
-    if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
     this as Service
     data.changeState(State.Stopping)
     // Keep ROOT foreground until native cleanup completes. Other service
@@ -83,6 +82,7 @@ internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: Str
                 stopMessage = listOfNotNull(msg, e.readableMessage).joinToString("\n")
             }
         } finally {
+            if (ProcessRuntimeState.vpnService === this@stopServiceSession) ProcessRuntimeState.vpnService = null
             data.proxy = null
             data.adoptionInProgress = false
             data.cancelPendingBoot = false

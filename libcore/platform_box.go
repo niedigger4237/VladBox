@@ -38,12 +38,12 @@ func (w *boxPlatformInterfaceWrapper) UsePlatformAutoDetectInterfaceControl() bo
 func (w *boxPlatformInterfaceWrapper) AutoDetectInterfaceControl(fd int) error {
 	// call protect_path
 	if !isBgProcess {
-		// A missing protect server is normal when no VPN is running.
-		// Keep existing best-effort semantics, but expose other IPC failures.
-		if err := sendFdToProtect(fd, "protect_path"); err != nil && !errors.Is(err, syscall.ENOENT) {
-			log.Printf("Socket Protect IPC failed: %v", err)
-		}
-		return nil
+		// No listener is normal for standalone tests with VPN stopped.
+		// Once connected to a server, never continue after a failed request.
+		err := sendFdToProtect(fd, "protect_path")
+		if err == nil || errors.Is(err, syscall.ENOENT) { return nil }
+		log.Printf("Socket Protect IPC failed: %v", err)
+		return err
 	}
 	// bg process call VPNService
 	return intfBox.AutoDetectInterfaceControl(int32(fd))

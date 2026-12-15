@@ -45,11 +45,11 @@ internal fun BaseService.Interface.releaseDestroyedSession(deferProcessCleanup: 
     removeServiceNotification()
     releaseServiceReceiver()
     if (ProcessRuntimeState.baseService === this) ProcessRuntimeState.baseService = null
-    if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
     if (!deferProcessCleanup && data.proxy != null) {
         try { killProcesses() } catch (e: Exception) { Logs.w(e) }
         data.proxy = null
     }
+    if (ProcessRuntimeState.vpnService === this) ProcessRuntimeState.vpnService = null
     data.changeState(State.Stopped)
     data.binder.close()
 }

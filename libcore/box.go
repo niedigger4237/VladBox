@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/matsuridayo/libneko/protect_server"
 	"github.com/matsuridayo/libneko/speedtest"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/boxapi"
@@ -79,6 +78,7 @@ type BoxInstance struct {
 	networkRefreshCancel context.CancelFunc
 	state  int
 	managedDNSCacheLease *os.File
+	protectStartErr error
 
 	v2api        *boxapi.SbV2rayServer
 	selector     *group.Selector
@@ -136,6 +136,7 @@ func (b *BoxInstance) Start() (err error) {
 	defer device.DeferPanicToError("box.Start", func(err_ error) { err = err_ })
 
 	if b.state == 0 {
+		if b.protectStartErr != nil { return b.protectStartErr }
 		b.state = 1
 		return b.Box.Start()
 	}
@@ -167,7 +168,9 @@ func (b *BoxInstance) Close() (err error) {
 	// clear main instance
 	if mainInstance == b {
 		mainInstance = nil
-		goServeProtect(false)
+		defer func() {
+			if mainInstance == nil { _ = goServeProtect(false) }
+		}()
 	}
 
 	// close box
@@ -255,7 +258,7 @@ func (b *BoxInstance) Wake() {
 
 func (b *BoxInstance) SetAsMain() {
 	mainInstance = b
-	goServeProtect(true)
+	b.protectStartErr = goServeProtect(true)
 }
 
 func (b *BoxInstance) SetV2rayStats(outbounds string) {
@@ -319,14 +322,16 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 
 var protectCloser io.Closer
 
-func goServeProtect(start bool) {
+func goServeProtect(start bool) error {
 	if protectCloser != nil {
-		protectCloser.Close()
+		_ = protectCloser.Close()
 		protectCloser = nil
 	}
-	if start {
-		protectCloser = protect_server.ServeProtect("protect_path", false, 0, func(fd int) {
-			intfBox.AutoDetectInterfaceControl(int32(fd))
-		})
-	}
+	if !start { return nil }
+	listener, err := startSocketProtectServer("protect_path", func(fd int) error {
+		return intfBox.AutoDetectInterfaceControl(int32(fd))
+	})
+	if err != nil { return fmt.Errorf("start socket protect IPC: %w", err) }
+	protectCloser = listener
+	return nil
 }
