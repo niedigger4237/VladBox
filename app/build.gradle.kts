@@ -61,6 +61,16 @@ android {
             keepDebugSymbols += setOf("**/libsingbox.so", "**/libgojni.so")
         }
     }
+    // Robolectric resolves Android runtime jars outside Gradle's repository resolver.
+    // Use the official Maven Central endpoint and retain full failure diagnostics.
+    testOptions {
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            it.testLogging {
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
+    }
     sourceSets.getByName("test").resources.srcDir("src/main/assets")
 }
 
