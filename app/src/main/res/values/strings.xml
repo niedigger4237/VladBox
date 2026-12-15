@@ -859,4 +859,7 @@
     <string name="wg_transport_udp">UDP (standard WireGuard)</string>
     <string name="wg_proton_tcp_invalid">Proton TCP requires one peer with an IP address, a TCP port, automatic listen port and zero Reserved bytes; AmneziaWG is unsupported.</string>
     <string name="wg_proton_tcp_hint">Use a server that supports Proton TCP. The endpoint port is not changed automatically.</string>
+    <string name="wg_proton_stealth_sni">TLS server name (SNI)</string>
+    <string name="wg_proton_stealth_hint">Use a Stealth-capable endpoint. Enter auto or a DNS name for SNI. The outer TLS certificate is not verified; WireGuard authenticates the peer key.</string>
+    <string name="wg_proton_stealth_invalid">Proton Stealth requires one peer with an IP address, TCP port, automatic listen port, zero Reserved bytes, and a valid SNI or auto. AmneziaWG is unsupported.</string>
 </resources>

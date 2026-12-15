@@ -21,6 +21,25 @@ class ProtonTcpJsonTest {
         assertEquals(Network.TCP, describeChainTransport(restored, "test").requires)
         assertEquals(setOf(Network.TCP, Network.UDP), describeChainTransport(restored, "test").provides)
     }
+    @Test fun stealthRetainsSniAcrossNativeJsonAndStorage() {
+        for (name in listOf("auto", "cover.example")) {
+            val input = source().put("transport", "proton_stealth").put("proton_stealth_server_name", name)
+            val bean = SubscriptionJsonParser.parseJSON(input).single() as WireGuardBean
+            assertEquals("proton_stealth", bean.wgTransport)
+            assertEquals(name, bean.wgStealthServerName)
+            val restored = ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(bean)), bean.name)
+            assertEquals(name, restored.wgStealthServerName)
+            assertEquals(name, bean.clone().wgStealthServerName)
+            assertEquals("proton_stealth", buildSingBoxEndpointWireguardBean(restored).transport)
+            assertEquals(name, buildSingBoxEndpointWireguardBean(restored).proton_stealth_server_name)
+            assertEquals(Network.TCP, describeChainTransport(restored, "test").requires)
+            assertTrue(runCatching { WireGuardConf.export(restored) }.isFailure)
+        }
+        for (name in listOf("", "https://cover.example", "192.0.2.1")) {
+            assertTrue(runCatching { ProtonTcpJson.parse(source().put("transport", "proton_stealth").put("proton_stealth_server_name", name), "") }.isFailure)
+        }
+        assertTrue(runCatching { ProtonTcpJson.parse(source().put("proton_stealth_server_name", "auto"), "") }.isFailure)
+    }
     @Test fun unsupportedOptionsCannotSilentlyDisappear() {
         for (field in listOf("amnezia", "detour", "unknown")) {
             assertTrue(runCatching { ProtonTcpJson.parse(source().put(field, JSONObject()), "") }.isFailure)

@@ -34,7 +34,7 @@ internal fun describeChainTransport(bean: AbstractBean, name: String, external: 
     val required = when (bean) {
         is NaiveBean -> if (bean.proto == "quic") udp else if (bean.proto == "https") tcp else null
         is HysteriaBean -> if (!external) udp else null
-        is WireGuardBean -> if (bean.wgTransport == "proton_tcp") tcp else udp
+        is WireGuardBean -> if (com.niefigger.hub.fmt.wireguard.isProtonStreamTransport(bean.wgTransport)) tcp else udp
         is TuicBean -> udp
         is MieruBean -> when (bean.protocol) { "TCP" -> tcp; "UDP" -> udp; else -> null }
         is HttpBean, is ShadowTLSBean, is SSHBean, is SOCKSBean, is TrojanGoBean -> tcp

@@ -8,13 +8,13 @@ import org.json.JSONObject
  * Reject unrepresentable fields instead of silently changing transport semantics.
  */
 internal object ProtonTcpJson {
-    fun isProton(node: JSONObject) = node.opt("type") == "wireguard" && node.opt("transport") == "proton_tcp"
+    fun isProton(node: JSONObject) = node.opt("type") == "wireguard" && (node.opt("transport") as? String)?.let(::isProtonStreamTransport) == true
     private val dialerFields = setOf("bind_interface", "inet4_bind_address", "inet6_bind_address",
         "bind_address_no_port", "protect_path", "routing_mark", "reuse_addr", "netns",
         "connect_timeout", "tcp_fast_open", "tcp_multi_path", "disable_tcp_keep_alive",
         "tcp_keep_alive", "tcp_keep_alive_interval", "udp_fragment", "domain_resolver",
         "network_strategy", "network_type", "fallback_network_type", "fallback_delay")
-    private val fields = setOf("type", "tag", "remarks", "ps", "transport", "address", "private_key", "mtu",
+    private val fields = setOf("type", "tag", "remarks", "ps", "transport", "proton_stealth_server_name", "address", "private_key", "mtu",
         "peers", "system", "name", "workers", "udp_timeout", "listen_port", "udp_mapping", "udp_filtering",
         "udp_nat_max", "preallocated_buffers_per_pool", "disable_pauses")
     private fun text(node: JSONObject, key: String, default: String = ""): String =
@@ -47,7 +47,8 @@ internal object ProtonTcpJson {
         return WireGuardBean().apply {
             initializeDefaultValues()
             name = displayName
-            wgTransport = "proton_tcp"
+            wgTransport = text(node, "transport")
+            wgStealthServerName = text(node, "proton_stealth_server_name")
             localAddress = addresses(node, "address")
             privateKey = text(node, "private_key").also { require(it.isNotBlank()) }
             serverAddress = text(peer, "address")
@@ -82,9 +83,9 @@ internal object ProtonTcpJson {
     }
 
     fun export(bean: WireGuardBean): String {
-        require(bean.wgTransport == "proton_tcp")
+        require(isProtonStreamTransport(bean.wgTransport))
         val endpoint = buildSingBoxEndpointWireguardBean(bean)
-        endpoint.tag = bean.name.ifBlank { "Proton TCP" }
+        endpoint.tag = bean.name.ifBlank { if (bean.wgTransport == "proton_stealth") "Proton Stealth" else "Proton TCP" }
         return JavaUtil.gson.toJson(endpoint.asMap())
     }
 }

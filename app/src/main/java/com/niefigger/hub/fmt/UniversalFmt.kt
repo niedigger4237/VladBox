@@ -96,7 +96,7 @@ internal object SnProfileSchema {
         "naive" to Entry(4, ::NaiveBean),
         "hysteria" to Entry(10, ::HysteriaBean),
         "ssh" to Entry(2, ::SSHBean),
-        "wg" to Entry(8, ::WireGuardBean),
+        "wg" to Entry(9, ::WireGuardBean),
         "tuic" to Entry(4, ::TuicBean),
         "anytls" to Entry(3, ::AnyTLSBean),
         "shadowtls" to Entry(0, ::ShadowTLSBean),

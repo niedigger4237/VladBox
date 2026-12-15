@@ -1,7 +1,7 @@
-name: Proton TCP Hub Preview
+name: Proton transports Hub Preview
 on:
   push:
-    branches: [feature/nf-core-proton-tcp]
+    branches: [feature/nf-core-proton-tcp, feature/nf-core-proton-stealth]
     paths:
       - '.github/workflows/nf-proton-tcp-hub.yml'
       - 'app/src/main/**'

@@ -64,6 +64,7 @@ public class WireGuardBean extends AbstractBean {
     public String wgDialer;
     // Empty is the historical UDP default; proton_tcp is opt-in.
     public String wgTransport;
+    public String wgStealthServerName;
 
     /** Сбросить все параметры AmneziaWG (превратить в обычный WireGuard). */
     public void clearAmnezia() {
@@ -124,6 +125,7 @@ public class WireGuardBean extends AbstractBean {
         if (wgExtraPeers == null) wgExtraPeers = "";
         if (wgDialer == null) wgDialer = "";
         if (wgTransport == null) wgTransport = "";
+        if (wgStealthServerName == null) wgStealthServerName = "";
     }
 
     /** true when any AmneziaWG obfuscation parameter is set */
@@ -144,7 +146,7 @@ public class WireGuardBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(8);
+        output.writeInt(9);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -195,6 +197,7 @@ public class WireGuardBean extends AbstractBean {
         output.writeString(wgExtraPeers);
         output.writeString(wgDialer);
         output.writeString(wgTransport);
+        output.writeString(wgStealthServerName);
     }
 
     @Override
@@ -255,6 +258,7 @@ public class WireGuardBean extends AbstractBean {
         }
         if (version >= 7) wgDialer = input.readString();
         if (version >= 8) wgTransport = input.readString();
+        if (version >= 9) wgStealthServerName = input.readString();
     }
 
     @Override

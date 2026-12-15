@@ -1,10 +1,20 @@
 package com.niefigger.hub.fmt.wireguard
 
+fun isProtonStreamTransport(transport: String) = transport == "proton_tcp" || transport == "proton_stealth"
+
+private fun validStealthName(name: String): Boolean {
+    if (name == "auto") return true
+    if (name.length !in 1..253 || '.' !in name || name.matches(Regex("[0-9.]+"))) return false
+    return name.split('.').all { it.length in 1..63 && it.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")) }
+}
+
 /** Match the NF Core transport admission policy without network lookups. */
 fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
-                            port: Int, listenPort: Int, reserved: String, extraPeers: String): String? {
+                            port: Int, listenPort: Int, reserved: String, extraPeers: String, stealthName: String = ""): String? {
+    if (transport != "proton_stealth" && stealthName.isNotEmpty()) return "Stealth SNI requires Proton Stealth"
+    if (transport == "proton_stealth" && !validStealthName(stealthName)) return "Invalid Proton Stealth SNI"
     if (transport in setOf("", "udp")) return null
-    if (transport != "proton_tcp") return "Unsupported WireGuard transport"
+    if (!isProtonStreamTransport(transport)) return "Unsupported WireGuard transport"
     if (amnezia) return "Proton TCP does not support AmneziaWG"
     if (listenPort != 0) return "Proton TCP requires listen port zero"
     if (runCatching { org.json.JSONArray(extraPeers.ifBlank { "[]" }).length() }.getOrNull() != 0)
@@ -29,7 +39,7 @@ fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
 
 fun requireValidWireGuardTransport(bean: WireGuardBean) {
     wireGuardTransportError(bean.wgTransport.orEmpty(), bean.isAmnezia, bean.serverAddress,
-        bean.serverPort, bean.wgListenPort, bean.reserved, bean.wgExtraPeers)?.let {
+        bean.serverPort, bean.wgListenPort, bean.reserved, bean.wgExtraPeers, bean.wgStealthServerName.orEmpty())?.let {
         throw IllegalArgumentException(it)
     }
 }

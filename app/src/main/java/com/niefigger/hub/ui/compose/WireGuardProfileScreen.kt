@@ -33,7 +33,7 @@ internal fun WireGuardProfileScreen(
     val transport = read("wgTransport")
     val transportError = wireGuardTransportError(transport, awg, read("serverAddress"),
         read("serverPort").toIntOrNull() ?: 0, read("wgListenPort").toIntOrNull() ?: -1,
-        read("reserved"), read("wgExtraPeers"))
+        read("reserved"), read("wgExtraPeers"), read("wgStealthServerName"))
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
@@ -56,7 +56,7 @@ internal fun WireGuardProfileScreen(
         )
     } else null
     val error = when {
-        transportError != null -> stringResource(R.string.wg_proton_tcp_invalid)
+        transportError != null -> stringResource(if (transport == "proton_stealth") R.string.wg_proton_stealth_invalid else R.string.wg_proton_tcp_invalid)
         reservedError != null -> stringResource(when (reservedError) {
             "Invalid additional peers JSON." -> R.string.editor_invalid_additional_peers_json
             "Reserved requires a single WireGuard peer." -> R.string.wg_reserved_single_peer
@@ -123,13 +123,20 @@ internal fun WireGuardProfileScreen(
             WgCard(profileSectionTitle("General")) {
                 WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
                 WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
-                    if (it == "awg") write("wgTransport", "")
+                    if (it == "awg") { write("wgTransport", ""); write("wgStealthServerName", "") }
                     toggle("awgEnabled",it == "awg")
                 }
                 if (!awg) {
                     WgChoice(stringResource(R.string.wg_transport), transport.ifBlank { "udp" },
-                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP")) {
+                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP", "proton_stealth" to "Proton Stealth")) {
                         write("wgTransport", if (it == "udp") "" else it)
+                        if (it == "proton_stealth") {
+                            if (read("wgStealthServerName").isBlank()) write("wgStealthServerName", "auto")
+                        } else write("wgStealthServerName", "")
+                    }
+                    if (transport == "proton_stealth") {
+                        WgText(stringResource(R.string.wg_proton_stealth_sni), read("wgStealthServerName")) { write("wgStealthServerName", it) }
+                        Text(stringResource(R.string.wg_proton_stealth_hint), style = MaterialTheme.typography.bodySmall)
                     }
                     if (transport == "proton_tcp") Text(stringResource(R.string.wg_proton_tcp_hint),
                         style = MaterialTheme.typography.bodySmall)

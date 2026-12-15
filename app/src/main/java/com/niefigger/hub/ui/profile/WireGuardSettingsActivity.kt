@@ -87,10 +87,10 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             val bean = createEntity().apply { initializeDefaultValues(); pbm.fromCacheAll(this) }
             val awg = DataStore.profileCacheStore.getBoolean("awgEnabled", false)
             if (!awg) bean.clearAmnezia()
-            val proton = bean.wgTransport == "proton_tcp"
+            val proton = com.niefigger.hub.fmt.wireguard.isProtonStreamTransport(bean.wgTransport)
             val text = if (proton) com.niefigger.hub.fmt.wireguard.ProtonTcpJson.export(bean)
                 else com.niefigger.hub.fmt.wireguard.WireGuardConf.export(bean)
-            val request = wireGuardFileState.beginExport(if (proton) "proton-tcp.json" else if (awg) "amneziawg.conf" else "wireguard.conf", text) ?: return
+            val request = wireGuardFileState.beginExport(if (bean.wgTransport == "proton_stealth") "proton-stealth.json" else if (proton) "proton-tcp.json" else if (awg) "amneziawg.conf" else "wireguard.conf", text) ?: return
             try {
                 exportConf.launch(request.fileName)
             } catch (e: Exception) {
@@ -132,7 +132,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         if (!canEditDraft() || importDialog?.isShowing == true || supportFragmentManager.isStateSaved) return
         val request = wireGuardFileState.pending as? WireGuardFileEditState.ImportPreview ?: return
         val bean = request.bean
-        val protocol = if (bean.wgTransport == "proton_tcp") "Proton TCP" else if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
+        val protocol = if (bean.wgTransport == "proton_stealth") "Proton Stealth" else if (bean.wgTransport == "proton_tcp") "Proton TCP" else if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
         importDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.wg_detected_protocol, protocol))
             .setMessage((listOf(getString(R.string.wg_replace_settings)) + request.warnings.map(::warningMessage)).joinToString("\n\n"))
@@ -221,6 +221,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val wgAllowedIps = pbm.add(PreferenceBinding(Type.Text, "wgAllowedIps"))
     private val wgDialer = pbm.add(PreferenceBinding(Type.Text, "wgDialer"))
     private val wgTransport = pbm.add(PreferenceBinding(Type.Text, "wgTransport"))
+    private val wgStealthServerName = pbm.add(PreferenceBinding(Type.Text, "wgStealthServerName"))
     private val wgExtraPeers = pbm.add(PreferenceBinding(Type.Text, "wgExtraPeers"))
     private val awgJc = pbm.add(PreferenceBinding(Type.TextToInt, "awgJc"))
     private val awgJmin = pbm.add(PreferenceBinding(Type.TextToInt, "awgJmin"))
