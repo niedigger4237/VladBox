@@ -7,6 +7,7 @@ import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
 import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
 import com.niefigger.hub.util.documents.writeGeneratedConfiguration
 import com.niefigger.hub.data.profile.importGeneratedWireGuard
+import com.niefigger.hub.data.profile.importGeneratedMasque
 import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
@@ -114,7 +115,8 @@ open class NativeWarpFragment : ToolbarFragment() {
         val context = requireContext().applicationContext
         val name = model.model.state.value.output?.fileName?.substringBeforeLast('.') ?: "WARP"
         lifecycleScope.launch {
-            val count = importGeneratedWireGuard(name, text)
+            val count = if (model.model.state.value.protocol == WarpViewModel.Protocol.MASQUE)
+                importGeneratedMasque(text) else importGeneratedWireGuard(name, text)
             Toast.makeText(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
                 else requireContext().getString(R.string.ui_unable_to_import_configuration), Toast.LENGTH_LONG).show()
         }

@@ -134,4 +134,17 @@
     <string name="generator_proton_catalog_invalid">Некорректный JSON-каталог Proton</string>
     <string name="generator_proton_import_endpoint">Импорт профиля</string>
     <string name="generator_proton_import_dns_notice">При импорте профиля глобальные настройки DNS не меняются. Исходные DNS сохранены в JSON-файле.</string>
+    <string name="generator_warp_protocol">Протокол WARP</string>
+    <string name="generator_warp_remember">Запомнить аккаунт WARP</string>
+    <string name="generator_warp_remember_hint">Зашифрованное хранение на устройстве. При отключении сохранённая копия удаляется.</string>
+    <string name="generator_masque_http">Транспорт HTTP</string>
+    <string name="generator_masque_auto">Авто (HTTP/3 → HTTP/2)</string>
+    <string name="generator_masque_sni">Имя сервера TLS (SNI)</string>
+    <string name="generator_masque_sni_hint">Зарегистрированный публичный ключ сервера сохраняется.</string>
+    <string name="generator_masque_h2_endpoint">Адрес HTTP/2</string>
+    <string name="generator_masque_h2_port">Порт HTTP/2</string>
+    <string name="generator_masque_live_hint">Требуется поддержка MASQUE в NF Core. Экспорт не проверяет доступность соединения.</string>
+    <string name="generator_warp_private_hint">Копирование и сохранение включают приватный ключ. Не публикуйте конфигурацию.</string>
+    <string name="generator_warp_show_key">Показать приватный ключ</string>
+    <string name="generator_warp_auto">Автоматически</string>
 </resources>

@@ -134,4 +134,17 @@
     <string name="generator_proton_catalog_invalid">Invalid Proton catalog JSON</string>
     <string name="generator_proton_import_endpoint">Import profile</string>
     <string name="generator_proton_import_dns_notice">Importing a profile does not change global DNS settings. Source DNS is retained in the JSON file.</string>
+    <string name="generator_warp_protocol">WARP protocol</string>
+    <string name="generator_warp_remember">Remember WARP account</string>
+    <string name="generator_warp_remember_hint">Optional encrypted storage on this device. Disabling removes the saved copy.</string>
+    <string name="generator_masque_http">HTTP transport</string>
+    <string name="generator_masque_auto">Auto (HTTP/3 → HTTP/2)</string>
+    <string name="generator_masque_sni">TLS server name (SNI)</string>
+    <string name="generator_masque_sni_hint">The registered peer public key is retained.</string>
+    <string name="generator_masque_h2_endpoint">HTTP/2 endpoint</string>
+    <string name="generator_masque_h2_port">HTTP/2 port</string>
+    <string name="generator_masque_live_hint">Requires NF Core MASQUE support. Live connectivity is not verified by export.</string>
+    <string name="generator_warp_private_hint">Copy and save include the private key. Keep it secret.</string>
+    <string name="generator_warp_show_key">Show private key</string>
+    <string name="generator_warp_auto">Automatic</string>
 </resources>

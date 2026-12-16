@@ -45,3 +45,17 @@ internal suspend fun importGeneratedProtonEndpoint(text: String): Int = withCont
         0
     }
 }
+
+/** Only admit the generated native MASQUE node, never an arbitrary full config. */
+internal suspend fun importGeneratedMasque(text: String): Int = withContext(Dispatchers.IO) {
+    try {
+        val node = JSONObject(text)
+        require(com.niefigger.hub.fmt.config.MasqueImport.isMasque(node))
+        val bean = com.niefigger.hub.subscription.parse.SubscriptionJsonParser.parseJSON(node).single()
+        val group = DataStore.selectedGroupForImport()
+        ProfileManager.createProfile(group, bean)
+        DataStore.editingGroup = group
+        1
+    } catch (e: CancellationException) { throw e }
+    catch (_: Exception) { 0 }
+}

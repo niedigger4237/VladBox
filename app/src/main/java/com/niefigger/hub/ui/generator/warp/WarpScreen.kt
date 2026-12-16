@@ -4,6 +4,7 @@ import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
 
+import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
@@ -66,9 +67,44 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 style = MaterialTheme.typography.bodySmall)
         }
         if (state.output == null || state.busy) {
+        GeneratorChoice(stringResource(R.string.generator_warp_protocol), WarpViewModel.Protocol.entries, state.protocol,
+            enabled && !state.resetRequested, model::protocol, Icons.Filled.Cloud) {
+            if (it == WarpViewModel.Protocol.MASQUE) "MASQUE" else "WireGuard / AmneziaWG"
+        }
         WarpTransportChoice(state.transport, enabled && state.accountAddress == null,
             model.availableTransports, model::transport, dpiSettings)
+        if (model.canRememberAccount) {
+            GeneratorToggle(stringResource(R.string.generator_warp_remember), state.rememberAccount, enabled && !state.resetRequested, model::rememberAccount)
+            Text(stringResource(R.string.generator_warp_remember_hint), style = MaterialTheme.typography.bodySmall)
+        }
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        if (state.protocol == WarpViewModel.Protocol.MASQUE) {
+            val ms = state.masqueSettings
+            GeneratorChoice(stringResource(R.string.generator_config_format), MasqueExporter.availableFormats, ms.format, enabled, { format ->
+                val http = if (ms.http in MasqueExporter.allowedHttp(format)) ms.http else MasqueExporter.Http.H3
+                model.masqueSettings(ms.copy(format = format, http = http))
+            }, Icons.Filled.Description) { format -> when (format) {
+                MasqueExporter.Format.NF_CORE -> "NF Core (.json)"
+                MasqueExporter.Format.MIHOMO -> "Mihomo (.yaml)"
+                MasqueExporter.Format.XRAY -> "Xray (.json)"
+            } }
+            GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.allowedHttp(ms.format), ms.http, enabled,
+                { model.masqueSettings(ms.copy(http = it)) }, Icons.Filled.Dns) { http -> when (http) {
+                MasqueExporter.Http.H3 -> "HTTP/3 (QUIC)"
+                MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
+                MasqueExporter.Http.AUTO -> stringResource(R.string.generator_masque_auto)
+            } }
+            GeneratorField(stringResource(R.string.generator_masque_sni), ms.sni, enabled) { model.masqueSettings(ms.copy(sni = it)) }
+            Text(stringResource(R.string.generator_masque_sni_hint), style = MaterialTheme.typography.bodySmall)
+            if (ms.format == MasqueExporter.Format.NF_CORE) {
+                if (ms.http != MasqueExporter.Http.H3) {
+                    GeneratorField(stringResource(R.string.generator_masque_h2_endpoint), ms.http2Address, enabled) { model.masqueSettings(ms.copy(http2Address = it)) }
+                    GeneratorField(stringResource(R.string.generator_masque_h2_port), ms.http2Port, enabled) { model.masqueSettings(ms.copy(http2Port = it)) }
+                }
+                Text(stringResource(R.string.generator_masque_live_hint), style = MaterialTheme.typography.bodySmall)
+            }
+            Text(stringResource(R.string.generator_warp_private_hint), style = MaterialTheme.typography.bodySmall)
+        } else {
         GeneratorChoice(stringResource(R.string.generator_config_format), WarpGenerator.Format.entries, s.format, enabled,
                 { model.settings(s.copy(format = it)) }, Icons.Filled.Description, { format -> when (format) {
                     WarpGenerator.Format.AWG -> "AmneziaWG (.conf)"
@@ -179,6 +215,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             }
         }
         }
+        }
         if (state.busy) {
             if (!useExternalActions) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -199,12 +236,17 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             }
             GeneratorCard(stringResource(R.string.generator_configuration)) {
                 Text(output.fileName)
-                ConfigurationPreview(output.text)
+                var revealKey by remember(output) { mutableStateOf(false) }
+                GeneratorToggle(stringResource(R.string.generator_warp_show_key), revealKey, true) { revealKey = it }
+                ConfigurationPreview(output.previewText(revealKey))
+                Text(stringResource(R.string.generator_warp_private_hint), style = MaterialTheme.typography.bodySmall)
                 GeneratorActions {
                     FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
                     FilledTonalButton(onClick = { onSave(output) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
                     FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
-                    if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK) {
+                    if ((state.protocol == WarpViewModel.Protocol.WIREGUARD &&
+                        (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.WIRESOCK)) ||
+                        (state.protocol == WarpViewModel.Protocol.MASQUE && state.masqueSettings.format == MasqueExporter.Format.NF_CORE)) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -224,7 +266,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 Text(stringResource(R.string.generator_regenerate_configuration))
             }
         }
-        if (state.accountAddress != null && enabled && !useExternalActions) {
+        if ((state.accountAddress != null || state.rememberAccount) && enabled && !useExternalActions) {
             OutlinedButton(onClick = model::requestResetAccount, modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Text(stringResource(R.string.generator_reset_account))
@@ -262,11 +304,18 @@ private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean
     val byedpiLabel = stringResource(R.string.generator_byedpi_automatic)
     val proxyLabel = stringResource(R.string.generator_local_proxy)
     val directLabel = stringResource(R.string.generator_direct)
-    fun label(t: WarpViewModel.Transport) = if (t == WarpViewModel.Transport.BYEDPI) byedpiLabel else if (t == WarpViewModel.Transport.LOCAL_PROXY) proxyLabel else directLabel
+    val autoLabel = stringResource(R.string.generator_warp_auto)
+    fun label(t: WarpViewModel.Transport) = when (t) {
+        WarpViewModel.Transport.AUTO -> autoLabel
+        WarpViewModel.Transport.DIRECT -> directLabel
+        WarpViewModel.Transport.LOCAL_PROXY -> proxyLabel
+        WarpViewModel.Transport.BYEDPI -> byedpiLabel
+    }
     Box {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) { GeneratorTile(stringResource(R.string.generator_api_connection), label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
-            if (value == WarpViewModel.Transport.BYEDPI) IconButton(onClick = { settings = true }, enabled = enabled) {
+            if (dpiSettings != null && (value == WarpViewModel.Transport.BYEDPI ||
+                (value == WarpViewModel.Transport.AUTO && WarpViewModel.Transport.BYEDPI in options))) IconButton(onClick = { settings = true }, enabled = enabled) {
                 Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_byedpi_settings))
             }
         }
