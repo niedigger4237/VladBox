@@ -20,12 +20,15 @@ internal object ProtonWarpProfile {
     // Recognize the reserved generator graph, including broken versions of it;
     // validation must reject a broken chain rather than flattening its nodes.
     fun recognizes(root: JSONObject): Boolean {
-        if (root.optJSONObject("route")?.optString("final") != EXIT) return false
-        return listOf("endpoints", "outbounds").any { key ->
+        val nodes = listOf("endpoints", "outbounds").flatMap { key ->
             root.optJSONArray(key)?.let { array ->
-                (0 until array.length()).any { array.optJSONObject(it)?.optString("tag") == OUTER }
-            } == true
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+            }.orEmpty()
         }
+        val outer = nodes.any { it.optString("tag") == OUTER }
+        val inner = nodes.any { it.optString("tag") == EXIT && it.optString("type") == "wireguard" }
+        val link = nodes.any { it.optString("tag") == EXIT && it.optString("detour") == OUTER }
+        return link || (outer && (inner || root.optJSONObject("route")?.optString("final") == EXIT))
     }
     @JvmStatic fun recognizesText(text: String?): Boolean =
         !text.isNullOrBlank() && runCatching { recognizes(JSONObject(text)) }.getOrDefault(false)
@@ -35,7 +38,8 @@ internal object ProtonWarpProfile {
     private data class Graph(val outer: JSONObject, val inner: JSONObject)
     private fun graph(root: JSONObject): Graph {
         require(recognizes(root) && root.keys().asSequence().all { it in setOf("endpoints", "outbounds", "route", "dns") }) { "Invalid Proton over WARP fragment" }
-        require(root.getJSONObject("route").length() == 1)
+        val route = root.getJSONObject("route")
+        require(route.length() == 1 && route.optString("final") == EXIT)
         val endpoints = nodes(root, "endpoints")
         val outbounds = nodes(root, "outbounds")
         val all = endpoints + outbounds
@@ -97,6 +101,17 @@ internal object ProtonWarpProfile {
     }
 
     fun validate(root: JSONObject): Boolean = runCatching { graph(root); true }.getOrDefault(false)
+
+    /** Portable managed JSON, not a service-mode-dependent full runtime config. */
+    fun export(bean: ConfigBean): String {
+        require(isProfile(bean))
+        require(bean.customConfigJson.isBlank() && bean.customOutboundJson.isBlank()) {
+            "Proton over WARP does not support profile JSON overrides"
+        }
+        val root = JSONObject(bean.config)
+        graph(root)
+        return root.toString(2)
+    }
 
     class Rendered(val outer: CustomSingBoxOption, val inner: CustomSingBoxOption, val outerEndpoint: Boolean) {
         override fun toString() = "ProtonWarpProfile(redacted)"

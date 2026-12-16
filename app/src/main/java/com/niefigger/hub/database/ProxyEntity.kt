@@ -298,6 +298,10 @@ data class ProxyEntity(
     }
 
     fun exportConfig(): Pair<String, String> {
+        val managed = configBean?.takeIf(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile)
+        if (managed != null) {
+            return com.niefigger.hub.fmt.config.ProtonWarpProfile.export(managed) to "${managed.displayName()}.json"
+        }
         var name = "${requireBean().displayName()}.json"
 
         return with(requireBean()) {

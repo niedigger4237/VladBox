@@ -204,4 +204,30 @@ class SubscriptionJsonParserTest {
         assertTrue(runCatching { RawUpdater.parseJSON(extra) }.isFailure)
     }
 
+
+    @Test fun generatedProtonProfileJsonAndSnLinkRoundTrip() {
+        for (awg in listOf(false, true)) {
+            val source = generatedChain(awg)
+            val bean = RawUpdater.parseJSON(source, "proton.json").single() as ConfigBean
+            val entity = com.niefigger.hub.database.ProxyEntity().putBean(bean)
+            val (json, name) = entity.exportConfig()
+            assertEquals("proton.json", name)
+            val restored = RawUpdater.parseJSON(JSONObject(json), name).single() as ConfigBean
+            assertEquals(source.toString(), JSONObject(restored.config).toString())
+            val link = entity.toStdLink(compact = true)
+            val shared = com.niefigger.hub.fmt.parseUniversal(link) as ConfigBean
+            assertEquals(bean.name, shared.name)
+            assertEquals(bean.config, shared.config)
+            assertEquals(bean.type, shared.type)
+        }
+    }
+
+    @Test fun incompleteOrRetargetedProtonGraphCannotFallBackToSeparateProfiles() {
+        val broken = generatedChain(false)
+        broken.getJSONObject("route").put("final", "direct")
+        assertTrue(runCatching { RawUpdater.parseJSON(broken) }.isFailure)
+        val missing = generatedChain(false).apply { remove("outbounds") }
+        assertTrue(runCatching { RawUpdater.parseJSON(missing) }.isFailure)
+    }
+
 }
