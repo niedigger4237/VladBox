@@ -17,6 +17,15 @@ internal object ProtonMasqueChain {
         init { require(outerMs > 0 && endToEndMs > 0) }
     }
 
+    // Managed two-hop profiles use numeric endpoints. Resolving the inner
+    // peer via the default DNS may otherwise depend on the same tunnel.
+    fun requireNumericPeer(node: JSONObject): String {
+        val host = node.getJSONArray("peers").getJSONObject(0).opt("address") as? String
+            ?: throw IllegalArgumentException("Missing numeric WARP chain peer address")
+        ProtonNetwork.dns(host)
+        return host
+    }
+
     // Both transports must retain the virtual inner endpoint. Validate before
     // external enrollment as well as composition; never accept a native bind.
     fun validateInner(proton: ProtonNativeExporter.Output): JSONObject =
@@ -25,6 +34,7 @@ internal object ProtonMasqueChain {
                 !peer.has("amnezia") && !peer.optBoolean("system") && peer.optInt("listen_port") == 0 &&
                 peer.optJSONArray("peers")?.length() == 1 &&
                 peer.optString("transport", "udp") in setOf("", "udp")) { "Invalid Proton UDP endpoint" }
+            requireNumericPeer(peer)
         }
 
     fun compose(proton: ProtonNativeExporter.Output, masqueJson: String): Prepared {

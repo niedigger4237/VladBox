@@ -18,7 +18,7 @@ class ProtonMasquePreparationTest {
     private fun proton(transport: String = "udp") = ProtonNativeExporter.Output(
         JSONObject().put("type", "wireguard").put("tag", "test")
             .put("transport", transport).put("private_key", "fixture")
-            .put("peers", org.json.JSONArray().put(JSONObject())).toString(),
+            .put("peers", org.json.JSONArray().put(JSONObject().put("address", "192.0.2.2"))).toString(),
         listOf("10.2.0.1"))
 
     @Test fun defaultsUseH2AndSessionReusesAccount() = runBlocking {

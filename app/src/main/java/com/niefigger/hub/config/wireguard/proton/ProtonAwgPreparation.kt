@@ -76,6 +76,7 @@ internal object ProtonAwgPreparation {
                 .put("port", warp.port).put("public_key", warp.publicKey)
                 .put("allowed_ips", JSONArray(warp.allowedIps))
                 .put("persistent_keepalive_interval", warp.keepalive ?: 0)))
+        ProtonMasqueChain.requireNumericPeer(outer)
         inner.put("tag", ProtonMasqueChain.EXIT).put("detour", ProtonMasqueChain.OUTER)
         val chain = JSONObject(proton.configFragment())
             .put("endpoints", JSONArray().put(outer).put(inner))

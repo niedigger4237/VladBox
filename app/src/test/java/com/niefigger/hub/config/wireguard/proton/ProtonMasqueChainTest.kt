@@ -7,7 +7,7 @@ import kotlinx.coroutines.runBlocking
 
 class ProtonMasqueChainTest {
     private val proton = ProtonNativeExporter.Output(
-        """{"type":"wireguard","tag":"test","peers":[{}],"private_key":"fixture"}""",
+        """{"type":"wireguard","tag":"test","peers":[{"address":"192.0.2.2"}],"private_key":"fixture"}""",
         listOf("10.2.0.1"))
     private val masque = """{"type":"masque","tag":"fixture","credentials":{"private_key":"MAA=","public_key":"MAA=","ipv4":"172.16.0.2/32"},"address":"192.0.2.1","port":443,"tls":{"insecure":false}}"""
     @Test fun graphHasOnlyTwoHopsAndNoDirectFallback() {
@@ -63,6 +63,19 @@ class ProtonMasqueChainTest {
             val input = proton.copy(endpointJson = node.toString())
             assertTrue(runCatching { ProtonMasqueChain.validateInner(input) }.isFailure)
             assertTrue(runCatching { ProtonMasqueChain.compose(input, masque) }.isFailure)
+        }
+    }
+
+    @Test fun numericPeerPolicyAvoidsCircularBootstrap() {
+        for (host in listOf("192.0.2.2", "2001:db8::2")) {
+            val node = JSONObject(proton.endpointJson)
+            node.getJSONArray("peers").getJSONObject(0).put("address", host)
+            assertEquals(host, ProtonMasqueChain.requireNumericPeer(node))
+        }
+        for (host in listOf("proton.example", "", "192.0.2.999", "fe80::1%wlan0")) {
+            val node = JSONObject(proton.endpointJson)
+            node.getJSONArray("peers").getJSONObject(0).put("address", host)
+            assertTrue(runCatching { ProtonMasqueChain.validateInner(proton.copy(endpointJson = node.toString())) }.isFailure)
         }
     }
 

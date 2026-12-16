@@ -19,7 +19,7 @@ class ProtonAwgPreparationTest {
             WarpAccount(key(1), key(2), "172.16.0.2/32", "2001:db8::2/128")
         }
         val proton = ProtonNativeExporter.Output(JSONObject().put("type", "wireguard").put("tag", "proton")
-            .put("private_key", key(3)).put("peers", org.json.JSONArray().put(JSONObject())).toString(), listOf("10.2.0.1"))
+            .put("private_key", key(3)).put("peers", org.json.JSONArray().put(JSONObject().put("address", "192.0.2.2"))).toString(), listOf("10.2.0.1"))
         val prepared = session.prepare(proton)
         val chain = JSONObject(prepared.chainJson)
         val endpoints = chain.getJSONArray("endpoints")

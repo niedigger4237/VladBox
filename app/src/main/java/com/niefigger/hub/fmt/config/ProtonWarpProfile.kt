@@ -56,6 +56,7 @@ internal object ProtonWarpProfile {
             val clone = JSONObject(node.toString()).apply { remove("detour"); remove("amnezia") }
             ProtonTcpJson.parseGenerated(clone)
             require(clone.getJSONArray("peers").getJSONObject(0).getInt("port") in 1..65535)
+            ProtonMasqueChain.requireNumericPeer(node)
             if (awg) {
                 val options = node.getJSONObject("amnezia")
                 require(options.length() > 0 && options.keys().asSequence().all {
