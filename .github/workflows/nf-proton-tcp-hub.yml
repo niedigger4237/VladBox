@@ -1,10 +1,11 @@
 name: Proton transports Hub Preview
 on:
   push:
-    branches: [feature/nf-core-proton-tcp, feature/nf-core-proton-stealth, feature/proton-endpoint-catalog]
+    branches: [feature/nf-core-proton-tcp, feature/nf-core-proton-stealth, feature/proton-endpoint-catalog, feature/proton-over-masque]
     paths:
       - '.github/workflows/nf-proton-tcp-hub.yml'
       - 'app/src/main/**'
+      - 'app/build.gradle.kts'
       - 'app/src/test/**'
       - 'buildScript/lib/core/**'
       - 'buildScript/test/**'
