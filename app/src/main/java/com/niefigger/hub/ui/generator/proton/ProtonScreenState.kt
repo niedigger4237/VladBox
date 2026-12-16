@@ -1,5 +1,8 @@
 package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation
+import com.niefigger.hub.generator.warp.WarpApi
+import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
@@ -24,6 +27,7 @@ import kotlinx.coroutines.withContext
 /** Session-only screen data. Never put credentials or exports in saveable state. */
 internal class ProtonScreenState(
     initial: ProtonConfExporter.Options,
+    private val masqueSession: ProtonMasquePreparation.Session = ProtonMasquePreparation.Session(),
     private val convertBatch: suspend (List<ProtonParser.Source>, ProtonConfExporter.Options) -> ProtonStructuredExporter.Batch =
         { input, options ->
             withContext(Dispatchers.Default) {
@@ -39,10 +43,36 @@ internal class ProtonScreenState(
     var nativePort by mutableStateOf("")
         private set
     private var catalogImportToken: Long? = null
+    var overMasque by mutableStateOf(false)
+        private set
+    var masqueLocalProxy by mutableStateOf(false)
+        private set
+    var masqueHttp by mutableStateOf(MasqueExporter.Http.H2)
+        private set
+
+    fun selectOverMasque(value: Boolean) {
+        if (busy || resetRequested || nativeTransport != ProtonEndpointCatalog.Transport.UDP || overMasque == value) return
+        overMasque = value
+        previousResult = null; previousOptions = null
+        invalidate()
+    }
+
+    fun changeMasqueProxy(value: Boolean) {
+        if (busy || resetRequested || !overMasque) return
+        masqueLocalProxy = value
+        invalidate()
+    }
+
+    fun changeMasqueHttp(value: MasqueExporter.Http) {
+        if (busy || resetRequested || !overMasque) return
+        masqueHttp = value
+        invalidate()
+    }
 
     fun selectNativeTransport(value: ProtonEndpointCatalog.Transport?) {
         if (busy || resetRequested || nativeTransport == value) return
         nativeTransport = value
+        if (value != ProtonEndpointCatalog.Transport.UDP) overMasque = false
         nativePort = ""
         previousResult = null; previousOptions = null
         invalidate()
@@ -96,6 +126,7 @@ internal class ProtonScreenState(
         private set
     val isEditing: Boolean get() = result?.outputs.isNullOrEmpty()
     val canConvert: Boolean get() = isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
+        (!overMasque || sources.size == 1) &&
         (nativeTransport == null || (catalog.isNotEmpty() && sources.size <= ProtonImport.MAX_FILES &&
             (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true)))
     private var operation: Job? = null
@@ -221,6 +252,9 @@ internal class ProtonScreenState(
         catalog = emptyList()
         nativeTransport = null
         nativePort = ""
+        overMasque = false
+        masqueLocalProxy = false
+        masqueHttp = MasqueExporter.Http.H2
         previousResult = null
         previousOptions = null
         invalidate()
@@ -264,10 +298,22 @@ internal class ProtonScreenState(
         val transport = nativeTransport
         val records = catalog
         val port = nativePort.toIntOrNull()
+        val chain = overMasque
+        val connection = if (masqueLocalProxy) WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct
+        val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
             try {
-                val converted = if (transport == null) convertBatch(input, snapshot) else
+                val converted = if (chain) {
+                    // Resolve the Proton peer before making a registration request.
+                    val proton = withContext(Dispatchers.Default) {
+                        val source = ProtonParser.parse(input.single())
+                        ProtonNativeExporter.export(source, records, ProtonEndpointCatalog.Transport.UDP, selectedPort = port)
+                    }
+                    val prepared = masqueSession.prepare(proton, masqueSettings, connection)
+                    ProtonStructuredExporter.Batch(listOf(ProtonConfExporter.Output(
+                        "proton-over-masque-unverified.json", prepared.chainJson)), emptyList())
+                } else if (transport == null) convertBatch(input, snapshot) else
                     withContext(Dispatchers.Default) {
                         val context = currentCoroutineContext()
                         ProtonNativeExporter.convert(input, records, transport, port) { context.ensureActive() }

@@ -1,5 +1,6 @@
 package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -67,7 +68,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -103,6 +104,19 @@ internal fun ProtonScreen(
                         ProtonEndpointCatalog.Transport.UDP -> "WireGuard UDP"
                         ProtonEndpointCatalog.Transport.TCP -> "Proton TCP"
                         ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
+                    }
+                }
+                if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
+                    GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
+                    if (state.overMasque) {
+                        Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
+                        GeneratorToggle(stringResource(R.string.generator_proton_masque_proxy), state.masqueLocalProxy, !busy, state::changeMasqueProxy)
+                        GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
+                            !busy, state::changeMasqueHttp, Icons.Filled.Dns) { http -> when (http) {
+                                MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
+                                MasqueExporter.Http.H3 -> "HTTP/3 (QUIC)"
+                                MasqueExporter.Http.AUTO -> stringResource(R.string.generator_masque_auto)
+                            } }
                     }
                 }
                 OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
@@ -260,6 +274,7 @@ private fun ProtonResults(
     batch: ProtonStructuredExporter.Batch,
     format: Conf.Format,
     native: Boolean,
+    overMasque: Boolean,
     onCopy: (String) -> Unit,
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
@@ -283,7 +298,7 @@ private fun ProtonResults(
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
-                        Text(if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        Text(if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                     }
                 }
             }
@@ -300,13 +315,18 @@ private fun ProtonResults(
         }
         items(batch.outputs, key = { "output:${it.fileName}" }) { output ->
             GeneratorCard(output.fileName) {
-                if (native) Text(stringResource(R.string.generator_proton_import_dns_notice), style = MaterialTheme.typography.bodySmall)
-                ConfigurationPreview(output.text)
+                if (native && !overMasque) Text(stringResource(R.string.generator_proton_import_dns_notice), style = MaterialTheme.typography.bodySmall)
+                if (overMasque) {
+                    var reveal by remember(output) { mutableStateOf(false) }
+                    GeneratorToggle(stringResource(R.string.generator_warp_show_key), reveal, true) { reveal = it }
+                    Text(stringResource(R.string.generator_proton_masque_secret), style = MaterialTheme.typography.bodySmall)
+                    ConfigurationPreview(if (reveal) output.text else redactChainKeys(output.text))
+                } else ConfigurationPreview(output.text)
                 GeneratorActions {
                     FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
                     FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
                     FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
-                    if (native || format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
+                    if (!overMasque && (native || format == Conf.Format.AWG || format == Conf.Format.WIRESOCK)) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
@@ -337,3 +357,15 @@ private fun ProtonResults(
     }, confirmButton = { TextButton(onClick = { submit(value.trim()) }, enabled = value.isNotBlank()) { Text(stringResource(R.string.generator_confirm)) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_cancel)) } })
 }
+
+private fun redactChainKeys(text: String): String = try {
+    fun redact(node: Any?) {
+        when (node) {
+            is org.json.JSONObject -> node.keys().asSequence().toList().forEach { key ->
+                if (key in setOf("private_key", "pre_shared_key")) node.put(key, "<hidden>") else redact(node.opt(key))
+            }
+            is org.json.JSONArray -> for (i in 0 until node.length()) redact(node.opt(i))
+        }
+    }
+    org.json.JSONObject(text).also(::redact).toString(2)
+} catch (_: Exception) { "<hidden>" }

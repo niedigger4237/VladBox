@@ -71,7 +71,10 @@ open class NativeProtonFragment : ToolbarFragment() {
         val assets = requireContext().applicationContext.assets
         ProtonPresets { name -> assets.open(name).bufferedReader().use { it.readText() } }
     }
-    private val proton get() = model.proton ?: ProtonScreenState(presets.defaults()).also { model.proton = it }
+    private val proton get() = model.proton ?: ProtonScreenState(presets.defaults(),
+        masqueSession = com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation.Session { route ->
+            com.niefigger.hub.generator.warp.WarpApi.registerMasque(route, com.niefigger.hub.database.DataStore.mixedPort)
+        }).also { model.proton = it }
 
     private fun notify(context: Context, message: String) =
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()

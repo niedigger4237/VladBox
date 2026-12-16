@@ -149,4 +149,9 @@
     <string name="generator_warp_auto">Автоматически</string>
     <string name="generator_proton_restore_hint">Импортированные файлы сохраняются. Примените изменения или вернитесь к последней конфигурации.</string>
     <string name="generator_proton_restore">Вернуться к сгенерированной конфигурации</string>
+    <string name="generator_proton_masque_mode">Proton через MASQUE</string>
+    <string name="generator_proton_masque_hint">Одна конфигурация Proton. WARP регистрируется при конвертации и используется повторно в этой сессии. Соединение пока не проверяется.</string>
+    <string name="generator_proton_masque_proxy">Регистрация WARP через локальный прокси</string>
+    <string name="generator_proton_masque_unverified">Цепочка подготовлена — соединение не проверено</string>
+    <string name="generator_proton_masque_secret">Конфигурация содержит приватные ключи. Копирование и сохранение включают исходные ключи.</string>
 </resources>
