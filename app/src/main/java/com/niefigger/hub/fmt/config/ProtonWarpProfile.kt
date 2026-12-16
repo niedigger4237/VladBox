@@ -4,6 +4,7 @@ import com.niefigger.hub.SingBoxOptions.CustomSingBoxOption
 import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.wireguard.ProtonTcpJson
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonChainDns
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -75,16 +76,7 @@ internal object ProtonWarpProfile {
             else -> error("Unsupported WARP transport")
         }
         if (root.has("dns")) {
-            val dns = root.getJSONObject("dns")
-            require(dns.keys().asSequence().toSet() == setOf("servers", "final"))
-            val servers = nodes(dns, "servers")
-            require(servers.isNotEmpty() && servers.map { it.getString("tag") }.distinct().size == servers.size &&
-                servers.any { it.getString("tag") == dns.getString("final") })
-            require(servers.all {
-                it.keys().asSequence().toSet() == setOf("type", "tag", "server", "server_port", "detour") &&
-                    it.optString("type") == "udp" && it.optString("detour") == EXIT && it.optInt("server_port") == 53 &&
-                    it.optString("server").isNotBlank()
-            })
+            ProtonChainDns.validate(root.getJSONObject("dns"))
         }
         return Graph(outer, inner)
     }

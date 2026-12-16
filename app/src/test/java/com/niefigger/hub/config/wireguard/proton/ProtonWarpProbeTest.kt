@@ -51,6 +51,31 @@ class ProtonWarpProbeTest {
         assertEquals(2, calls)
     }
 
+    @Test fun rejectsDnsThatCouldEscapeOrRequireRecursiveBootstrap() {
+        val valid = JSONObject("""{"servers":[{"type":"udp","tag":"dns","server":"10.2.0.1","server_port":53,"detour":"proxy"}],"final":"dns"}""")
+        fun check(dns: JSONObject) = ProtonWarpProbe.config(
+            JSONObject(chain).put("dns", dns).toString(), ProtonWarpProbe.Stage.PROTON)
+        assertNotNull(check(valid))
+        val mutations = listOf<(JSONObject) -> Unit>(
+            { it.put("final", "missing") },
+            { it.put("rules", org.json.JSONArray()) },
+            { it.getJSONArray("servers").getJSONObject(0).put("server", "dns.example") },
+            { it.getJSONArray("servers").getJSONObject(0).put("type", "local") },
+            { it.getJSONArray("servers").getJSONObject(0).put("detour", "direct") },
+            { it.getJSONArray("servers").getJSONObject(0).put("server_port", 53.5) },
+            { it.getJSONArray("servers").getJSONObject(0).put("domain_resolver", "direct") },
+            { it.getJSONArray("servers").put(JSONObject(it.getJSONArray("servers").getJSONObject(0).toString())) }
+        )
+        for (mutate in mutations) {
+            val copy = JSONObject(valid.toString())
+            mutate(copy)
+            assertTrue(runCatching { check(copy) }.isFailure)
+        }
+        val ipv6 = JSONObject(valid.toString())
+        ipv6.getJSONArray("servers").getJSONObject(0).put("server", "fd00::1")
+        assertNotNull(check(ipv6))
+    }
+
     @Test fun rejectsDirectFallbackAndPreservesCancellation() = runBlocking {
         val unsafe = JSONObject(outer).put("outbounds", org.json.JSONArray()
             .put(JSONObject().put("type", "direct").put("tag", "direct")))

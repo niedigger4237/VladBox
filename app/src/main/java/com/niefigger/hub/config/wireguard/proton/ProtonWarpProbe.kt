@@ -35,11 +35,7 @@ internal object ProtonWarpProbe {
             .put("servers", JSONArray().put(JSONObject().put("type", "udp").put("tag", "probe-dns")
                 .put("server", "1.1.1.1").put("server_port", 53).put("detour", ProtonMasqueChain.EXIT)))
             .put("final", "probe-dns")
-        val servers = dns.getJSONArray("servers")
-        require(servers.length() > 0)
-        require((0 until servers.length()).all { i ->
-            servers.getJSONObject(i).getString("detour") == ProtonMasqueChain.EXIT
-        })
+        ProtonChainDns.validate(dns)
         // Probe-only DNS defaults must not change the exported user configuration.
         root.put("dns", dns)
         root.put("log", JSONObject().put("disabled", true))
