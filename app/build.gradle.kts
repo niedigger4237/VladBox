@@ -118,7 +118,7 @@ dependencies {
     implementation("com.blacksquircle.ui:language-base:2.6.0")
     implementation("com.blacksquircle.ui:language-json:2.6.0")
 
-    implementation("com.squareup.okhttp3:okhttp:5.0.0-alpha.3")
+    implementation("com.squareup.okhttp3:okhttp:5.1.0")
     // This distribution supports Jetifier without multi-release Java 25 classes.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation("androidx.documentfile:documentfile:1.0.1")
