@@ -20,6 +20,102 @@ class WarpViewModelTest {
     private suspend fun idle(model: WarpViewModel): WarpViewModel.State =
         withTimeout(10_000L) { model.state.first { !it.busy } }
 
+    private class MemoryStore : WarpAccountStore {
+        var cached: WarpAccount? = null
+        var broken = false
+        override fun exists() = cached != null || broken
+        override fun load(): WarpAccount? {
+            check(!broken) { "Cannot read saved WARP account" }
+            return cached
+        }
+        override fun save(account: WarpAccount) { cached = account }
+        override fun clear() { cached = null; broken = false }
+    }
+
+    @Test fun persistentReuseIsOptInAndRestoresAcrossSessions() = runBlocking {
+        val store = MemoryStore()
+        var calls = 0
+        fun model() = WarpViewModel(::asset, this, registerNetwork = { account(++calls) }, accountStore = store)
+        val first = model()
+        assertFalse(first.state.value.rememberAccount)
+        first.rememberAccount(true)
+        first.generate()
+        assertNotNull(idle(first).output)
+        assertNotNull(store.cached)
+        first.dispose()
+        val second = model()
+        assertTrue(second.state.value.rememberAccount)
+        second.generate()
+        assertTrue(requireNotNull(idle(second).output).text.contains("test-private-1"))
+        assertEquals(1, calls)
+        second.requestResetAccount()
+        second.confirmResetAccount()
+        assertNull(store.cached)
+        second.generate()
+        assertTrue(requireNotNull(idle(second).output).text.contains("test-private-2"))
+        assertEquals(2, calls)
+        second.rememberAccount(false)
+        assertNull(store.cached)
+        second.dispose()
+    }
+
+    @Test fun corruptedCacheDoesNotSilentlyRegister() = runBlocking {
+        val store = MemoryStore().apply { broken = true }
+        var calls = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = { account(++calls) }, accountStore = store)
+        model.generate()
+        assertNotNull(idle(model).error)
+        assertEquals(0, calls)
+        model.rememberAccount(false)
+        model.generate()
+        assertNotNull(idle(model).output)
+        assertEquals(1, calls)
+        assertNull(store.cached)
+    }
+
+    @Test fun masqueAndWireGuardAccountsRemainIndependent() = runBlocking {
+        var wgCalls = 0
+        var masqueCalls = 0
+        val keys = MasqueKeys.generate()
+        val peer = MasqueKeys.generate()
+        val model = WarpViewModel(::asset, this, registerNetwork = { account(++wgCalls) },
+            registerMasqueNetwork = {
+                masqueCalls++
+                MasqueAccount.validated(keys.privateKeyDer, peer.publicKeyDer,
+                    "172.16.0.2", "2001:db8::2", "162.159.198.2", 443, "device-id", "token")
+            })
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("test-private-1"))
+        model.protocol(WarpViewModel.Protocol.MASQUE)
+        assertNull(model.state.value.output)
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains(keys.privateKeyDer))
+        model.masqueSettings(MasqueExporter.Settings(MasqueExporter.Format.XRAY, MasqueExporter.Http.H2))
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains(keys.privateKeyDer))
+        assertEquals(1, masqueCalls)
+        for (http in MasqueExporter.Http.entries) {
+            model.masqueSettings(MasqueExporter.Settings(MasqueExporter.Format.NF_CORE, http, sni = "example.com"))
+            model.generate()
+            val output = requireNotNull(idle(model).output)
+            assertTrue(output.text.contains(keys.privateKeyDer))
+            assertFalse(output.text.contains("device-id"))
+            assertTrue(output.text.contains("example.com"))
+        }
+        assertEquals(1, masqueCalls)
+        model.protocol(WarpViewModel.Protocol.WIREGUARD)
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("test-private-1"))
+        assertEquals(1, wgCalls)
+        model.protocol(WarpViewModel.Protocol.MASQUE)
+        model.requestResetAccount()
+        model.confirmResetAccount()
+        model.protocol(WarpViewModel.Protocol.WIREGUARD)
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("test-private-1"))
+        assertEquals(1, wgCalls)
+    }
+
     @Test fun editAndRegenerateReuseAccountWithoutNetwork() = runBlocking {
         var registrations = 0
         val model = WarpViewModel(::asset, this, registerNetwork = {
@@ -29,10 +125,22 @@ class WarpViewModelTest {
         model.generate()
         val initial = requireNotNull(idle(model).output)
         assertEquals(1, registrations)
+        assertFalse(initial.previewText().contains("test-private-1"))
+        assertTrue(initial.previewText().contains("<hidden>"))
+        assertEquals(initial.text, initial.previewText(true))
 
         model.editConfiguration()
         assertNull(model.state.value.output)
         assertFalse(model.state.value.busy)
+        val resolved = model.state.value.settings
+        assertEquals(WarpPresets.EndpointMode.CUSTOM, resolved.endpointMode)
+        assertTrue(initial.text.contains("Endpoint = ${resolved.customEndpoint}"))
+        assertTrue(resolved.i.first().isNotBlank())
+        assertTrue(initial.text.contains("I1 = ${resolved.i.first()}"))
+        assertTrue(resolved.junkOverrides.isNotEmpty())
+        model.generate()
+        assertEquals(initial.text, requireNotNull(idle(model).output).text)
+        model.editConfiguration()
         model.settings(model.state.value.settings.copy(mtu = 1400))
         assertFalse(model.state.value.busy)
         assertNull(model.state.value.output)
@@ -53,6 +161,24 @@ class WarpViewModelTest {
         assertEquals(1, registrations)
     }
 
+    @Test fun regenerateKeepsExplicitEndpointAndReusesAccountAfterEditing() = runBlocking {
+        var registrations = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = { account(++registrations) })
+        model.generate()
+        idle(model)
+        model.editConfiguration()
+        val explicit = "192.0.2.10:443"
+        model.settings(model.state.value.settings.copy(customEndpoint = explicit))
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("Endpoint = $explicit"))
+        model.editConfiguration()
+        model.generate()
+        idle(model)
+        model.regenerate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("Endpoint = $explicit"))
+        assertEquals(1, registrations)
+    }
+
     @Test fun resetAllowsNewAccountAndTransportSelection() = runBlocking {
         val connections = mutableListOf<WarpApi.Connection>()
         val model = WarpViewModel(::asset, this, registerNetwork = {
@@ -62,7 +188,7 @@ class WarpViewModelTest {
         model.generate()
         idle(model)
         model.transport(WarpViewModel.Transport.LOCAL_PROXY)
-        assertEquals(WarpViewModel.Transport.DIRECT, model.state.value.transport)
+        assertEquals(WarpViewModel.Transport.AUTO, model.state.value.transport)
         model.requestResetAccount()
         model.confirmResetAccount()
         assertNull(model.state.value.accountAddress)
@@ -99,6 +225,74 @@ class WarpViewModelTest {
         model.generate()
         assertNotNull(idle(model).output)
         assertEquals(1, registrations)
+    }
+
+    @Test fun automaticUsesDirectFirstAndFallsBackOnlyOnExhaustedPreflight() = runBlocking {
+        val events = mutableListOf<String>()
+        val model = WarpViewModel(::asset, this, registerDpi = {
+            events += "dpi"
+            account(1)
+        }, registerNetwork = {
+            assertEquals(WarpApi.Connection.Direct, it)
+            events += "direct"
+            throw WarpApiHosts.PreflightUnavailable(java.net.SocketTimeoutException())
+        })
+        assertEquals(WarpViewModel.Transport.AUTO, model.state.value.transport)
+        model.generate()
+        assertNotNull(idle(model).output)
+        model.regenerate()
+        assertNotNull(idle(model).output)
+        assertEquals(listOf("direct", "dpi"), events)
+    }
+
+    @Test fun automaticDirectSuccessNeverStartsDpi() = runBlocking {
+        var dpi = 0
+        val model = WarpViewModel(::asset, this, registerDpi = { dpi++; account(2) },
+            registerNetwork = { account(1) })
+        model.generate()
+        assertTrue(requireNotNull(idle(model).output).text.contains("test-private-1"))
+        assertEquals(0, dpi)
+    }
+
+    @Test fun automaticDoesNotFallbackAfterHttpCertificateOrRegistrationFailure() = runBlocking {
+        for (failure in listOf(java.io.IOException("POST response lost"),
+            WarpRateLimited(60000), IllegalStateException("HTTP 403"),
+            javax.net.ssl.SSLHandshakeException("Certificate invalid"))) {
+            var dpi = 0
+            val model = WarpViewModel(::asset, this, registerDpi = { dpi++; account(1) },
+                registerNetwork = { throw failure })
+            model.generate()
+            val result = idle(model)
+            assertNotNull(result.error)
+            assertNull(result.output)
+            assertEquals(0, dpi)
+        }
+    }
+
+    @Test fun manualDirectAndAutomaticWithoutDpiDoNotStartFallback() = runBlocking {
+        var dpi = 0
+        val direct = WarpViewModel(::asset, this, registerDpi = { dpi++; account(1) },
+            registerNetwork = { throw WarpApiHosts.PreflightUnavailable(null) })
+        direct.transport(WarpViewModel.Transport.DIRECT)
+        direct.generate()
+        assertNotNull(idle(direct).error)
+        assertEquals(0, dpi)
+        val noDpi = WarpViewModel(::asset, this,
+            registerNetwork = { throw WarpApiHosts.PreflightUnavailable(null) })
+        assertFalse(WarpViewModel.Transport.BYEDPI in noDpi.availableTransports)
+        noDpi.generate()
+        assertNotNull(idle(noDpi).error)
+    }
+
+    @Test fun cancelledAutomaticDoesNotStartDpi() = runBlocking {
+        var dpi = 0
+        val model = WarpViewModel(::asset, this, registerDpi = { dpi++; account(1) },
+            registerNetwork = { awaitCancellation() })
+        model.generate()
+        assertTrue(model.state.value.busy)
+        model.cancel()
+        assertNull(idle(model).output)
+        assertEquals(0, dpi)
     }
 
     @Test fun dpiRegistrationIsReused() = runBlocking {
@@ -239,6 +433,9 @@ class WarpViewModelTest {
         model.dismissResetAccount()
         assertEquals(initial, model.state.value)
         model.editConfiguration()
+        val editorSettings = model.state.value.settings
+        assertEquals(WarpPresets.EndpointMode.CUSTOM, editorSettings.endpointMode)
+        assertTrue(requireNotNull(initial.output).text.contains("Endpoint = ${editorSettings.customEndpoint}"))
         model.requestResetAccount()
         assertTrue(model.state.value.resetRequested)
         model.confirmResetAccount()
@@ -247,7 +444,8 @@ class WarpViewModelTest {
         assertNull(reset.accountAddress)
         assertNull(reset.output)
         assertNull(reset.error)
-        assertEquals(initial.settings, reset.settings)
+        // Reset removes account credentials, not the now-materialized editor values.
+        assertEquals(editorSettings, reset.settings)
         model.generate()
         assertNotNull(idle(model).output)
         assertEquals(2, registrations)
