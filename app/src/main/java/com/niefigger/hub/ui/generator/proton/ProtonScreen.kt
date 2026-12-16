@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -48,7 +49,8 @@ internal fun ProtonScreen(
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
     onShare: (String) -> Unit,
-    externalEditActions: Boolean = false
+    externalEditActions: Boolean = false,
+    onPickCatalog: () -> Unit = {}
 ) {
     var paste by remember { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
@@ -65,7 +67,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -83,6 +85,32 @@ internal fun ProtonScreen(
                 }
             }
         }
+        GeneratorCard(stringResource(R.string.generator_native_proton), Icons.Filled.Dns) {
+            GeneratorToggle(stringResource(R.string.generator_native_proton_enable), state.nativeTransport != null, !busy) {
+                state.selectNativeTransport(if (it) ProtonEndpointCatalog.Transport.UDP else null)
+            }
+            if (state.nativeTransport != null) {
+                FilledTonalButton(onClick = onPickCatalog, enabled = !busy) {
+                    Text(stringResource(R.string.generator_proton_catalog_pick))
+                }
+                Text(stringResource(R.string.generator_proton_catalog_count, state.catalog.size), style = MaterialTheme.typography.bodySmall)
+                if (state.catalog.isNotEmpty()) TextButton(onClick = state::clearCatalog, enabled = !busy) {
+                    Text(stringResource(R.string.generator_remove))
+                }
+                GeneratorChoice(stringResource(R.string.generator_proton_transport), ProtonEndpointCatalog.Transport.values().toList(),
+                    state.nativeTransport ?: ProtonEndpointCatalog.Transport.UDP, !busy, state::selectNativeTransport, Icons.Filled.Dns) {
+                    when (it) {
+                        ProtonEndpointCatalog.Transport.UDP -> "WireGuard UDP"
+                        ProtonEndpointCatalog.Transport.TCP -> "Proton TCP"
+                        ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
+                    }
+                }
+                OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
+                    enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.generator_proton_manual_port)) })
+                Text(stringResource(R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (state.nativeTransport == null) {
         GeneratorChoice(stringResource(R.string.generator_config_format), Conf.Format.entries, s.format, !busy, { change(presets.selectFormat(s, it)) }, Icons.Filled.Description) {
                 when (it) {
                     Conf.Format.AWG -> "AmneziaWG (.conf)"
@@ -161,6 +189,7 @@ internal fun ProtonScreen(
                 }
             }
         }
+        }
         if (!externalEditActions) {
             if (busy) {
                 OutlinedButton(onClick = state::cancelWork, enabled = !state.resetRequested,
@@ -224,6 +253,7 @@ internal fun ProtonScreen(
 private fun ProtonResults(
     batch: ProtonStructuredExporter.Batch,
     format: Conf.Format,
+    native: Boolean,
     onCopy: (String) -> Unit,
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
@@ -269,7 +299,7 @@ private fun ProtonResults(
                     FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
                     FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
                     FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
-                    if (format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
+                    if (!native && (format == Conf.Format.AWG || format == Conf.Format.WIRESOCK)) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))

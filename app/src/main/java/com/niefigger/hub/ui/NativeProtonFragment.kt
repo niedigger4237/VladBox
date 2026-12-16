@@ -75,12 +75,12 @@ open class NativeProtonFragment : ToolbarFragment() {
     private fun notify(context: Context, message: String) =
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
-    private fun pickSources() {
+    private fun pickSources(catalogMode: Boolean = false) {
         if (model.importing || model.pendingImportRevision != null) {
             notify(requireContext(), requireContext().getString(R.string.ui_previous_file_operation_is_still_finishing))
             return
         }
-        val revision = proton.beginImport() ?: return
+        val revision = proton.beginImport(catalogMode) ?: return
         model.pendingImportRevision = revision
         try {
             pick.launch(arrayOf("*/*"))
@@ -104,6 +104,24 @@ open class NativeProtonFragment : ToolbarFragment() {
                 model.importing = true
                 lifecycleScope.launch {
                     try {
+                        if (state.isCatalogImport(revision)) {
+                            try {
+                                require(uris.size == 1)
+                                val records = state.readImport(revision) {
+                                    withContext(Dispatchers.IO) {
+                                        val text = requireNotNull(resolver.openInputStream(uris.single())).use { ProtonImport.readCatalog(it) }
+                                        com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog.parse(text).also { require(it.isNotEmpty()) }
+                                    }
+                                } ?: return@launch
+                                if (state.publishCatalog(revision, records)) {
+                                    notify(context, getString(R.string.generator_proton_catalog_count, records.size))
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) {
+                                if (state.isCatalogImport(revision)) notify(context, getString(R.string.generator_proton_catalog_invalid))
+                            }
+                            return@launch
+                        }
                         val loaded = state.readImport(revision) {
                             withContext(Dispatchers.IO) {
                                 var remaining = ProtonImport.MAX_BATCH_BYTES
@@ -229,7 +247,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                         })
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             ProtonScreen(
-                                presets, proton, onPick = ::pickSources,
+                                presets, proton, onPick = { pickSources() }, onPickCatalog = { pickSources(true) },
                                 onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutputs, onImport = ::importConfig,
                                 onShare = { requireContext().shareGeneratedConfiguration(it) },

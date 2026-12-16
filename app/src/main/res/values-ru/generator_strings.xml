@@ -124,4 +124,12 @@
     <string name="generator_byedpi_validation_unavailable">Проверка параметров ByeDPI недоступна.</string>
     <string name="generator_byedpi_invalid_arguments">Некорректные параметры ByeDPI.</string>
     <string name="generator_i1_failed">Не удалось сгенерировать I1</string>
+    <string name="generator_native_proton">Нативный NF Core</string>
+    <string name="generator_native_proton_enable">Нативный экспорт Proton</string>
+    <string name="generator_proton_catalog_pick">Выбрать каталог JSON</string>
+    <string name="generator_proton_catalog_count">Записей в каталоге: %1$d</string>
+    <string name="generator_proton_transport">Транспорт</string>
+    <string name="generator_proton_manual_port">Порт (необязательно, если в каталоге один)</string>
+    <string name="generator_proton_native_hint">Выберите один .conf и декодированный JSON-каталог. Укажите порт, если в каталоге нет единственного порта. DNS сохраняется во фрагменте конфигурации.</string>
+    <string name="generator_proton_catalog_invalid">Некорректный JSON-каталог Proton</string>
 </resources>

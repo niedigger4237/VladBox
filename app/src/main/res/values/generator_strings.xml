@@ -124,4 +124,12 @@
     <string name="generator_byedpi_validation_unavailable">ByeDPI validation is unavailable.</string>
     <string name="generator_byedpi_invalid_arguments">Invalid ByeDPI arguments.</string>
     <string name="generator_i1_failed">I1 generation failed</string>
+    <string name="generator_native_proton">Native NF Core</string>
+    <string name="generator_native_proton_enable">Native Proton export</string>
+    <string name="generator_proton_catalog_pick">Select catalog JSON</string>
+    <string name="generator_proton_catalog_count">Catalog records: %1$d</string>
+    <string name="generator_proton_transport">Transport</string>
+    <string name="generator_proton_manual_port">Port (optional if catalog has one)</string>
+    <string name="generator_proton_native_hint">Select one .conf and a decoded catalog JSON. Choose a port if the catalog does not specify a single port. DNS is exported in a config fragment.</string>
+    <string name="generator_proton_catalog_invalid">Invalid Proton catalog JSON</string>
 </resources>
