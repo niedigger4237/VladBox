@@ -111,7 +111,9 @@ internal fun ProtonScreen(
                     if (state.overMasque) {
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
                         GeneratorToggle(stringResource(R.string.generator_proton_masque_proxy), state.masqueLocalProxy, !busy, state::changeMasqueProxy)
-                        GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
+                        if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
+                        if (state.warpAwg) Text(stringResource(R.string.generator_proton_warp_awg_hint), style = MaterialTheme.typography.bodySmall)
+                        if (!state.warpAwg) GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
                             !busy, state::changeMasqueHttp, Icons.Filled.Dns) { http -> when (http) {
                                 MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
                                 MasqueExporter.Http.H3 -> "HTTP/3 (QUIC)"

@@ -149,9 +149,11 @@
     <string name="generator_warp_auto">Automatic</string>
     <string name="generator_proton_restore_hint">Imported files are retained. Apply changes or return to the last generated configuration.</string>
     <string name="generator_proton_restore">Return to generated configuration</string>
-    <string name="generator_proton_masque_mode">Proton over MASQUE</string>
+    <string name="generator_proton_masque_mode">Proton over WARP</string>
     <string name="generator_proton_masque_hint">One Proton configuration. WARP is registered on conversion and reused during this session. Connectivity has not been tested.</string>
     <string name="generator_proton_masque_proxy">Register WARP using local proxy</string>
     <string name="generator_proton_masque_unverified">Chain prepared — connectivity not verified</string>
     <string name="generator_proton_masque_secret">Configuration contains private keys. Copy and save include the original keys.</string>
+    <string name="generator_proton_warp_awg">Use WARP AmneziaWG (UDP)</string>
+    <string name="generator_proton_warp_awg_hint">Requires UDP and a compatible WARP endpoint; connectivity is not verified.</string>
 </resources>
