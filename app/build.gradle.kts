@@ -66,6 +66,10 @@ android {
     testOptions {
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // Explicit CI cache only; developer machines retain the standard resolver.
+            System.getenv("NF_ROBOLECTRIC_MAVEN_REPO")?.takeIf { path -> path.isNotBlank() }?.let { path ->
+                it.systemProperty("maven.repo.local", path)
+            }
             it.testLogging {
                 exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
             }
