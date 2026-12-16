@@ -35,6 +35,7 @@ import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean, strictTls: Boolean = false): SingBoxOption {
     return when (bean) {
         is ConfigBean -> {
+            require(!com.niefigger.hub.fmt.config.ProtonWarpProfile.isProfile(bean)) { "Proton over WARP requires managed graph rendering" }
             val config = if (bean.type == 1) {
                 val parsed = JSONObject(bean.config)
                 val normalized = MasqueImport.normalize(parsed)

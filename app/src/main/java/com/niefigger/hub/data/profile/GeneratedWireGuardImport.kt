@@ -31,6 +31,13 @@ internal suspend fun importGeneratedWireGuard(name: String, text: String): Int =
 internal suspend fun importGeneratedProtonEndpoint(text: String): Int = withContext(Dispatchers.IO) {
     try {
         val fragment = JSONObject(text)
+        if (com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(fragment)) {
+            val bean = com.niefigger.hub.fmt.config.ProtonWarpProfile.parse(fragment)
+            val group = DataStore.selectedGroupForImport()
+            ProfileManager.createProfile(group, bean)
+            DataStore.editingGroup = group
+            return@withContext 1
+        }
         require(fragment.keys().asSequence().all { it == "endpoints" || it == "dns" })
         val endpoints = fragment.getJSONArray("endpoints")
         require(endpoints.length() == 1)

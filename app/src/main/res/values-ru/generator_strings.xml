@@ -167,4 +167,5 @@
     <string name="generator_proton_awg_reuse">Повторно использовать рабочий вариант в этой сессии</string>
     <string name="generator_proton_chain_port">Порт Proton (пусто — исходный)</string>
     <string name="generator_proton_chain_catalog_hint">Для Proton через WARP каталог необязателен. Без него используется исходный адрес и порт WireGuard. Загруженный каталог должен соответствовать профилю.</string>
+    <string name="generator_proton_import_chain">Импорт как одного профиля</string>
 </resources>

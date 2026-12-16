@@ -53,6 +53,9 @@ public class ConfigBean extends InternalBean {
         if (type != null && type == 1 && JavaUtil.isNotBlank(config)) {
             try {
                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);
+                if (ProtonWarpProfile.recognizesText(config)) {
+                    return json.has("outbounds") ? "Proton over MASQUE" : "Proton over AmneziaWG";
+                }
                 if (json != null && json.has("type")) {
                     if ("masque".equals(json.get("type").getAsString())) {
                         return "MASQUE (NF Core)";

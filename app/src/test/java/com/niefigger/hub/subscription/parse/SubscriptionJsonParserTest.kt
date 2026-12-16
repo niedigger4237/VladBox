@@ -157,4 +157,51 @@ class SubscriptionJsonParserTest {
         assertEquals("fixture", legacy.password)
         assertEquals("TG", legacy.name)
     }
+
+    private fun generatedWg(tag: String) = JSONObject()
+        .put("type", "wireguard").put("tag", tag)
+        .put("address", JSONArray().put("10.2.0.2/32"))
+        .put("private_key", "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=")
+        .put("mtu", 1280)
+        .put("peers", JSONArray().put(JSONObject().put("address", "192.0.2.1").put("port", 51820)
+            .put("public_key", "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=")
+            .put("allowed_ips", JSONArray().put("0.0.0.0/0").put("::/0")).put("persistent_keepalive_interval", 0)))
+
+    private fun generatedChain(awg: Boolean): JSONObject {
+        val inner = generatedWg("proxy").put("detour", "warp-outer")
+        val root = JSONObject().put("route", JSONObject().put("final", "proxy"))
+        if (awg) root.put("endpoints", JSONArray().put(generatedWg("warp-outer")
+            .put("amnezia", JSONObject().put("jc", 3))).put(inner))
+        else root.put("outbounds", JSONArray().put(masqueNode(h2 = true).put("tag", "warp-outer")))
+            .put("endpoints", JSONArray().put(inner))
+        return root.put("dns", JSONObject().put("servers", JSONArray().put(JSONObject()
+            .put("type","udp").put("tag","proton-dns-1").put("server","10.2.0.1")
+            .put("server_port",53).put("detour","proxy"))).put("final","proton-dns-1"))
+    }
+
+    @Test fun generatedProtonChainsAreOneManagedProfileAndRetainBothNodes() {
+        for (awg in listOf(false, true)) {
+            val source = generatedChain(awg)
+            val bean = RawUpdater.parseJSON(source, "proton-verified.json").single() as ConfigBean
+            assertEquals(1, bean.type)
+            assertEquals("proton-verified", bean.name)
+            assertEquals(if (awg) "Proton over AmneziaWG" else "Proton over MASQUE", bean.displayType())
+            assertEquals(source.toString(), JSONObject(bean.clone().config).toString())
+            val rendered = com.niefigger.hub.fmt.config.ProtonWarpProfile.render(bean, "exit", "outer")
+            assertEquals("outer", JSONObject(rendered.outer.config).getString("tag"))
+            assertEquals("exit", JSONObject(rendered.inner.config).getString("tag"))
+            assertEquals("outer", JSONObject(rendered.inner.config).getString("detour"))
+            assertEquals(awg, rendered.outerEndpoint)
+        }
+    }
+
+    @Test fun brokenGeneratedChainIsRejectedInsteadOfFlattened() {
+        val source = generatedChain(false)
+        source.getJSONArray("endpoints").getJSONObject(0).put("detour", "direct")
+        assertTrue(runCatching { RawUpdater.parseJSON(source) }.isFailure)
+        val extra = generatedChain(false)
+        extra.getJSONArray("outbounds").put(JSONObject().put("type","direct").put("tag","direct"))
+        assertTrue(runCatching { RawUpdater.parseJSON(extra) }.isFailure)
+    }
+
 }

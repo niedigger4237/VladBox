@@ -55,6 +55,9 @@ internal object SubscriptionJsonParser {
             }
         }
         if (json is JSONObject) {
+            if (com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(json)) {
+                return listOf(com.niefigger.hub.fmt.config.ProtonWarpProfile.parse(json, fileName))
+            }
             return when {
                 json.has("outbounds") || json.has("endpoints") -> {
                     val nodes = ProfileJsonNames.proxies(json)

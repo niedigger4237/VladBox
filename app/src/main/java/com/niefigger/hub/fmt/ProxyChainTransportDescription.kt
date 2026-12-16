@@ -62,6 +62,7 @@ internal fun describeChainTransport(bean: AbstractBean, name: String, external: 
 /** Validate the expanded dial order before allocating any chain resources. */
 internal fun validateBuildChain(profileList: List<ProxyEntity>) {
     require(profileList.none { it.type == ProxyEntity.TYPE_NEKO }) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
+    require(profileList.none { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }) { "Proton over WARP must be used as a standalone managed profile" }
     require(profileList.none { (it.requireBean() as? ConfigBean)?.type == 0 }) {
         "Full sing-box configurations cannot be used as individual chain hops"
     }
