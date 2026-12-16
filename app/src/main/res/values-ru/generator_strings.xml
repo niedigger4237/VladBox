@@ -156,4 +156,7 @@
     <string name="generator_proton_masque_secret">Конфигурация содержит приватные ключи. Копирование и сохранение включают исходные ключи.</string>
     <string name="generator_proton_warp_awg">Использовать WARP AmneziaWG (UDP)</string>
     <string name="generator_proton_warp_awg_hint">Требуется доступный UDP и совместимый сервер WARP. Соединение не проверено.</string>
+    <string name="generator_proton_verify_chain">Проверять соединение WARP и Proton</string>
+    <string name="generator_proton_verified_chain">Обе проверки соединения пройдены</string>
+    <string name="generator_proton_probe_latency">WARP: %1$d мс · Proton: %2$d мс</string>
 </resources>

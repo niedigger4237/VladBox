@@ -2,6 +2,8 @@ package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonWarpProbe
 import com.niefigger.hub.generator.warp.WarpApi
 import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
@@ -30,6 +32,7 @@ internal class ProtonScreenState(
     initial: ProtonConfExporter.Options,
     private val masqueSession: ProtonMasquePreparation.Session = ProtonMasquePreparation.Session(),
     private val awgSession: ProtonAwgPreparation.Session? = null,
+    private val chainProbe: (suspend (String) -> Int)? = null,
     private val convertBatch: suspend (List<ProtonParser.Source>, ProtonConfExporter.Options) -> ProtonStructuredExporter.Batch =
         { input, options ->
             withContext(Dispatchers.Default) {
@@ -48,6 +51,16 @@ internal class ProtonScreenState(
     var overMasque by mutableStateOf(false)
         private set
     val canUseAwg: Boolean get() = awgSession != null
+    val canVerifyChain: Boolean get() = chainProbe != null
+    var verifyChain by mutableStateOf(chainProbe != null)
+        private set
+    var probeResult by mutableStateOf<ProtonMasqueChain.ProbeResult?>(null)
+        private set
+    fun selectVerifyChain(value: Boolean) {
+        if (busy || resetRequested || !overMasque || (value && !canVerifyChain)) return
+        verifyChain = value
+        invalidate()
+    }
     var warpAwg by mutableStateOf(false)
         private set
     fun selectWarpAwg(value: Boolean) {
@@ -150,6 +163,7 @@ internal class ProtonScreenState(
     private fun invalidate() {
         revision++
         result = null
+        probeResult = null
         error = null
     }
 
@@ -264,6 +278,7 @@ internal class ProtonScreenState(
         nativePort = ""
         overMasque = false
         warpAwg = false
+        verifyChain = canVerifyChain
         masqueLocalProxy = false
         masqueHttp = MasqueExporter.Http.H2
         previousResult = null
@@ -311,11 +326,13 @@ internal class ProtonScreenState(
         val port = nativePort.toIntOrNull()
         val chain = overMasque
         val awg = warpAwg
+        val verify = chain && verifyChain
         val connection = if (masqueLocalProxy) WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct
         val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
             try {
+                var measured: ProtonMasqueChain.ProbeResult? = null
                 val converted = if (chain) {
                     // Resolve the Proton peer before making a registration request.
                     val proton = withContext(Dispatchers.Default) {
@@ -324,8 +341,10 @@ internal class ProtonScreenState(
                     }
                     val prepared = if (awg) requireNotNull(awgSession).prepare(proton, connection)
                         else masqueSession.prepare(proton, masqueSettings, connection)
-                    ProtonStructuredExporter.Batch(listOf(ProtonConfExporter.Output(
-                        if (awg) "proton-over-amneziawg-unverified.json" else "proton-over-masque-unverified.json",
+                    if (verify) measured = ProtonWarpProbe.verify(prepared, requireNotNull(chainProbe))
+                    val base = if (awg) "proton-over-amneziawg" else "proton-over-masque"
+                    val suffix = if (measured != null) "-verified.json" else "-unverified.json"
+                    ProtonStructuredExporter.Batch(listOf(ProtonConfExporter.Output(base + suffix,
                         prepared.chainJson)), emptyList())
                 } else if (transport == null) convertBatch(input, snapshot) else
                     withContext(Dispatchers.Default) {
@@ -333,7 +352,10 @@ internal class ProtonScreenState(
                         ProtonNativeExporter.convert(input, records, transport, port) { context.ensureActive() }
                     }
                 currentCoroutineContext().ensureActive()
-                if (id == operationId) publish(expected, converted)
+                if (id == operationId && revision == expected) {
+                    publish(expected, converted)
+                    probeResult = measured
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (id == operationId) fail(expected, e.message ?: "Conversion failed")

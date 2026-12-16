@@ -156,4 +156,7 @@
     <string name="generator_proton_masque_secret">Configuration contains private keys. Copy and save include the original keys.</string>
     <string name="generator_proton_warp_awg">Use WARP AmneziaWG (UDP)</string>
     <string name="generator_proton_warp_awg_hint">Requires UDP and a compatible WARP endpoint; connectivity is not verified.</string>
+    <string name="generator_proton_verify_chain">Verify WARP and Proton connectivity</string>
+    <string name="generator_proton_verified_chain">Both connectivity checks passed</string>
+    <string name="generator_proton_probe_latency">WARP: %1$d ms · Proton: %2$d ms</string>
 </resources>

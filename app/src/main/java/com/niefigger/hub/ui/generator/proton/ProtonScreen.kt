@@ -1,6 +1,7 @@
 package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.generator.warp.MasqueExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -68,7 +69,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -109,6 +110,7 @@ internal fun ProtonScreen(
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
                     if (state.overMasque) {
+                        if (state.canVerifyChain) GeneratorToggle(stringResource(R.string.generator_proton_verify_chain), state.verifyChain, !busy, state::selectVerifyChain)
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
                         GeneratorToggle(stringResource(R.string.generator_proton_masque_proxy), state.masqueLocalProxy, !busy, state::changeMasqueProxy)
                         if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
@@ -277,6 +279,7 @@ private fun ProtonResults(
     format: Conf.Format,
     native: Boolean,
     overMasque: Boolean,
+    probeResult: ProtonMasqueChain.ProbeResult?,
     onCopy: (String) -> Unit,
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
@@ -300,7 +303,8 @@ private fun ProtonResults(
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
-                        Text(if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        Text(if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
                     }
                 }
             }

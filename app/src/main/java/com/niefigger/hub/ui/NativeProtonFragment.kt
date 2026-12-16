@@ -77,7 +77,9 @@ open class NativeProtonFragment : ToolbarFragment() {
         }, awgSession = com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation.Session(
             { name -> requireContext().applicationContext.assets.open(name).bufferedReader().use { it.readText() } },
             { route -> com.niefigger.hub.generator.warp.WarpApi.register(route, com.niefigger.hub.database.DataStore.mixedPort) }
-        )).also { model.proton = it }
+        ), chainProbe = { config ->
+            com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity.probe(config)
+        }).also { model.proton = it }
 
     private fun notify(context: Context, message: String) =
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
