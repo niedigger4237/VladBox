@@ -6,6 +6,8 @@ on:
       - '.github/workflows/nf-proton-tcp-hub.yml'
       - 'app/src/main/**'
       - 'app/build.gradle.kts'
+      - '.github/workflows/preview.yml'
+      - 'buildScript/ci/**'
       - 'app/src/test/**'
       - 'buildScript/lib/core/**'
       - 'buildScript/test/**'

@@ -102,6 +102,7 @@ jobs:
       - name: SRS envelope host regression
         if: ${{ inputs.run_unit_tests }}
         run: |
+          bash buildScript/test/gradle_rate_limit_retry_test.sh
           bash -n buildScript/lib/assets.sh
           python3 buildScript/test/check_srs_envelope.py --self-test
       - name: Install Go for SRS compiler
@@ -135,7 +136,7 @@ jobs:
           BUILD_PLUGIN: none
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:compilePreviewReleaseKotlin app:compilePreviewReleaseJavaWithJavac
+          bash buildScript/ci/gradle-rate-limit-retry.sh --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:compilePreviewReleaseKotlin app:compilePreviewReleaseJavaWithJavac
       - name: Prepare pinned Xray cores for export validation
         if: ${{ inputs.run_unit_tests }}
         run: bash buildScript/test/prepare_xray_export_check.sh
@@ -147,7 +148,7 @@ jobs:
           NF_AUTO_SELECT_FIXTURES: ${{ runner.temp }}/nf-auto-select
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest --rerun
+          bash buildScript/ci/gradle-rate-limit-retry.sh --build-cache -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:testPreviewReleaseUnitTest --rerun
       - name: Set up Go for native Auto Select check
         if: inputs.compile_only && inputs.run_unit_tests && inputs.auto_select_contract
         uses: actions/setup-go@v6
@@ -182,7 +183,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           ./run init action gradle
-          ./gradlew --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease -PappVersionCode="$INSTALLABLE_VERSION_CODE"
+          bash buildScript/ci/gradle-rate-limit-retry.sh --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease -PappVersionCode="$INSTALLABLE_VERSION_CODE"
           APK=app/build/outputs/apk/preview/release
           test -d "$APK"
           test "$(find "$APK" -type f -name '*.apk' | wc -l)" -gt 0
