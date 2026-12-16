@@ -2,6 +2,7 @@ package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -69,7 +70,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -114,7 +115,16 @@ internal fun ProtonScreen(
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
                         GeneratorToggle(stringResource(R.string.generator_proton_masque_proxy), state.masqueLocalProxy, !busy, state::changeMasqueProxy)
                         if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
-                        if (state.warpAwg) Text(stringResource(R.string.generator_proton_warp_awg_hint), style = MaterialTheme.typography.bodySmall)
+                        if (state.warpAwg) {
+                            Text(stringResource(R.string.generator_proton_warp_awg_hint), style = MaterialTheme.typography.bodySmall)
+                            if (state.verifyChain) {
+                                GeneratorToggle(stringResource(R.string.generator_proton_awg_auto), state.autoSelectAwg, !busy, state::selectAutoAwg)
+                                Text(stringResource(R.string.generator_proton_awg_auto_hint), style = MaterialTheme.typography.bodySmall)
+                            }
+                            state.awgAttempt?.let { (index, total) ->
+                                Text(stringResource(R.string.generator_proton_awg_attempt, index, total))
+                            }
+                        }
                         if (!state.warpAwg) GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
                             !busy, state::changeMasqueHttp, Icons.Filled.Dns) { http -> when (http) {
                                 MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
@@ -280,6 +290,7 @@ private fun ProtonResults(
     native: Boolean,
     overMasque: Boolean,
     probeResult: ProtonMasqueChain.ProbeResult?,
+    selectedAwg: ProtonAwgSelection.Candidate?,
     onCopy: (String) -> Unit,
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
@@ -305,6 +316,7 @@ private fun ProtonResults(
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
                         Text(if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                         if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
+                        if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.variant.name))
                     }
                 }
             }

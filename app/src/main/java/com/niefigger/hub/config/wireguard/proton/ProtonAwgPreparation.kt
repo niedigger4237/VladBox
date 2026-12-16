@@ -3,6 +3,7 @@ package com.niefigger.hub.config.wireguard.proton
 import com.niefigger.hub.generator.warp.WarpApi
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
+import com.niefigger.hub.config.wireguard.WarpConfExporter
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -23,11 +24,12 @@ internal object ProtonAwgPreparation {
         private var account: WarpAccount? = null
 
         suspend fun prepare(proton: ProtonNativeExporter.Output,
-                            connection: WarpApi.Connection = WarpApi.Connection.Direct): ProtonMasqueChain.Prepared =
+                            connection: WarpApi.Connection = WarpApi.Connection.Direct,
+                            candidate: ProtonAwgSelection.Candidate = ProtonAwgSelection.DEFAULT): ProtonMasqueChain.Prepared =
             mutex.withLock {
                 validateInner(proton)
                 val settings = WarpGenerator.Settings(endpointMode = WarpPresets.EndpointMode.CUSTOM,
-                    customEndpoint = "162.159.192.1:2408")
+                    customEndpoint = candidate.endpoint, variant = candidate.variant)
                 withContext(Dispatchers.Default) { generator.validate(settings) }
                 currentCoroutineContext().ensureActive()
                 val enrolled = account ?: register(connection).also { account = it }

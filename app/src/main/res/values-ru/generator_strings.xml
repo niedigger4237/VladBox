@@ -159,4 +159,8 @@
     <string name="generator_proton_verify_chain">Проверять соединение WARP и Proton</string>
     <string name="generator_proton_verified_chain">Обе проверки соединения пройдены</string>
     <string name="generator_proton_probe_latency">WARP: %1$d мс · Proton: %2$d мс</string>
+    <string name="generator_proton_awg_auto">Автоматический подбор WARP AWG</string>
+    <string name="generator_proton_awg_auto_hint">До шести готовых вариантов. Остановка после первой успешной проверки WARP и Proton.</string>
+    <string name="generator_proton_awg_attempt">Проверка варианта %1$d из %2$d</string>
+    <string name="generator_proton_awg_selected">Проверенный WARP: %1$s · %2$s</string>
 </resources>

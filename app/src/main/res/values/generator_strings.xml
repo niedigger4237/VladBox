@@ -159,4 +159,8 @@
     <string name="generator_proton_verify_chain">Verify WARP and Proton connectivity</string>
     <string name="generator_proton_verified_chain">Both connectivity checks passed</string>
     <string name="generator_proton_probe_latency">WARP: %1$d ms · Proton: %2$d ms</string>
+    <string name="generator_proton_awg_auto">Automatically select WARP AWG preset</string>
+    <string name="generator_proton_awg_auto_hint">Tests up to six existing presets. Stops at the first verified WARP and Proton chain.</string>
+    <string name="generator_proton_awg_attempt">Testing preset %1$d of %2$d</string>
+    <string name="generator_proton_awg_selected">Verified WARP: %1$s · %2$s</string>
 </resources>
