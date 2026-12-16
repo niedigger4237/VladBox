@@ -1,7 +1,7 @@
 package com.niefigger.hub.config.wireguard
 
-import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.model.WarpAccount
+import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import org.json.JSONArray
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import org.json.JSONObject
@@ -82,7 +82,7 @@ internal object WarpStructuredExporter {
             appendLine("rules:")
             appendLine("- MATCH,WARP")
         }
-        return WarpConfExporter.Output("ClashWARP_$number.yaml", text)
+        return WarpConfExporter.Output("ClashWARP_$number.yaml", text, a.privateKey)
     }
 
     fun xray(a: WarpAccount, o: WarpConfExporter.Options,
@@ -121,6 +121,6 @@ internal object WarpStructuredExporter {
             "remarks" to "WARP",
             "routing" to obj("domainStrategy" to "IPIfNonMatch", "rules" to arr(
                 obj("network" to "tcp,udp", "outboundTag" to "warp", "type" to "field"))))
-        return WarpConfExporter.Output("XrayWARP_$number.json", config.toString(4) + "\n")
+        return WarpConfExporter.Output("XrayWARP_$number.json", config.toString(4) + "\n", a.privateKey)
     }
 }

@@ -1,6 +1,8 @@
 package com.niefigger.hub.ui.generator.warp
 
 import com.niefigger.hub.generator.warp.WarpDpiTransport
+import com.niefigger.hub.generator.warp.AndroidWarpAccountStore
+import com.niefigger.hub.generator.warp.AndroidMasqueAccountStore
 import com.niefigger.hub.generator.warp.WarpApi
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
@@ -14,7 +16,10 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         { name -> application.assets.open(name).bufferedReader().use { it.readText() } },
         viewModelScope,
         dpi::register,
-        registerNetwork = { connection -> WarpApi.register(connection, DataStore.mixedPort) }
+        registerNetwork = { connection -> WarpApi.register(connection, DataStore.mixedPort) },
+        accountStore = AndroidWarpAccountStore(application),
+        masqueStore = AndroidMasqueAccountStore(application),
+        registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) }
     )
     var pendingOutput: WarpConfExporter.Output? = null
     var saving = false
