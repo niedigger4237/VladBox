@@ -53,6 +53,22 @@ internal class ProtonScreenState(
         private set
     val canUseAwg: Boolean get() = awgSession != null
     val canVerifyChain: Boolean get() = chainProbe != null
+    private var preferredAwg: ProtonAwgSelection.Candidate? = null
+    var rankAwg by mutableStateOf(true)
+        private set
+    var reuseAwg by mutableStateOf(true)
+        private set
+    fun selectRankAwg(value: Boolean) {
+        if (busy || resetRequested || !autoSelectAwg || !warpAwg || !verifyChain) return
+        rankAwg = value
+        invalidate()
+    }
+    fun selectReuseAwg(value: Boolean) {
+        if (busy || resetRequested || !autoSelectAwg || !warpAwg || !verifyChain) return
+        reuseAwg = value
+        if (!value) preferredAwg = null
+        invalidate()
+    }
     var autoSelectAwg by mutableStateOf(true)
         private set
     var awgAttempt by mutableStateOf<Pair<Int, Int>?>(null)
@@ -294,6 +310,9 @@ internal class ProtonScreenState(
         warpAwg = false
         verifyChain = canVerifyChain
         autoSelectAwg = true
+        rankAwg = true
+        reuseAwg = true
+        preferredAwg = null
         masqueLocalProxy = false
         masqueHttp = MasqueExporter.Http.H2
         previousResult = null
@@ -345,6 +364,9 @@ internal class ProtonScreenState(
         val awg = warpAwg
         val verify = chain && verifyChain
         val autoAwg = awg && verify && autoSelectAwg
+        val mode = if (rankAwg) ProtonAwgSelection.Mode.LOWEST_LATENCY else ProtonAwgSelection.Mode.FIRST_VERIFIED
+        val preferred = preferredAwg.takeIf { reuseAwg }
+        val remember = reuseAwg
         val connection = if (masqueLocalProxy) WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct
         val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
@@ -360,6 +382,8 @@ internal class ProtonScreenState(
                     }
                     val prepared = if (autoAwg) {
                         val choice = ProtonAwgSelection.select(
+                            mode = mode,
+                            preferred = preferred,
                             onAttempt = { index, total ->
                                 if (id == operationId && revision == expected) awgAttempt = index to total
                             },
@@ -390,10 +414,14 @@ internal class ProtonScreenState(
                     publish(expected, converted)
                     probeResult = measured
                     selectedAwg = selected
+                    if (autoAwg && remember) preferredAwg = selected
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                if (id == operationId) fail(expected, e.message ?: "Conversion failed")
+                if (id == operationId && revision == expected) {
+                    if (autoAwg && e is ProtonAwgSelection.Exhausted) preferredAwg = null
+                    fail(expected, e.message ?: "Conversion failed")
+                }
             }
         }
     }

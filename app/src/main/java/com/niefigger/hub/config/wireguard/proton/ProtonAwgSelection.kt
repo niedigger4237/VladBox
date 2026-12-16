@@ -8,8 +8,10 @@ import kotlinx.coroutines.ensureActive
  * A candidate is accepted only after both probes succeed. */
 internal object ProtonAwgSelection {
     data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant)
+    enum class Mode { FIRST_VERIFIED, LOWEST_LATENCY }
     class Selected(val candidate: Candidate, val prepared: ProtonMasqueChain.Prepared,
-                   val latency: ProtonMasqueChain.ProbeResult, val attempts: Int) {
+                   val latency: ProtonMasqueChain.ProbeResult, val attempts: Int,
+                   val successful: Int, val reused: Boolean) {
         override fun toString() = "ProtonAwgSelected(redacted config)"
     }
     class Exhausted(val attempted: Int, val warpFailures: Int, val protonFailures: Int) :
@@ -29,15 +31,21 @@ internal object ProtonAwgSelection {
 
     suspend fun select(
         choices: List<Candidate> = candidates,
+        mode: Mode = Mode.FIRST_VERIFIED,
+        preferred: Candidate? = null,
         onAttempt: (Int, Int) -> Unit = { _, _ -> },
         prepare: suspend (Candidate) -> ProtonMasqueChain.Prepared,
         verify: suspend (ProtonMasqueChain.Prepared) -> ProtonMasqueChain.ProbeResult
     ): Selected {
         require(choices.isNotEmpty() && choices.size <= candidates.size &&
             choices.distinct().size == choices.size && choices.all { it in candidates })
+        val cached = preferred?.takeIf { it in choices }
+        val ordered = listOfNotNull(cached) + choices.filter { it != cached }
         var warpFailures = 0
         var protonFailures = 0
-        for ((index, candidate) in choices.withIndex()) {
+        var best: Selected? = null
+        var successful = 0
+        for ((index, candidate) in ordered.withIndex()) {
             currentCoroutineContext().ensureActive()
             onAttempt(index + 1, choices.size)
             val prepared = prepare(candidate)
@@ -49,8 +57,19 @@ internal object ProtonAwgSelection {
                 continue
             }
             currentCoroutineContext().ensureActive()
-            return Selected(candidate, prepared, latency, index + 1)
+            successful++
+            val entry = Selected(candidate, prepared, latency, index + 1, successful, candidate == cached)
+            // A previously successful choice is merely a preference. It must pass
+            // both fresh probes before reuse, even if the network has changed.
+            if (candidate == cached || mode == Mode.FIRST_VERIFIED) return entry
+            val previous = best
+            if (previous == null || latency.endToEndMs < previous.latency.endToEndMs ||
+                (latency.endToEndMs == previous.latency.endToEndMs && latency.outerMs < previous.latency.outerMs)) {
+                best = entry
+            }
         }
-        throw Exhausted(choices.size, warpFailures, protonFailures)
+        currentCoroutineContext().ensureActive()
+        return best?.let { Selected(it.candidate, it.prepared, it.latency, choices.size, successful, false) }
+            ?: throw Exhausted(choices.size, warpFailures, protonFailures)
     }
 }

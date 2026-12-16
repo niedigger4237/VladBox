@@ -120,6 +120,10 @@ internal fun ProtonScreen(
                             if (state.verifyChain) {
                                 GeneratorToggle(stringResource(R.string.generator_proton_awg_auto), state.autoSelectAwg, !busy, state::selectAutoAwg)
                                 Text(stringResource(R.string.generator_proton_awg_auto_hint), style = MaterialTheme.typography.bodySmall)
+                                if (state.autoSelectAwg) {
+                                    GeneratorToggle(stringResource(R.string.generator_proton_awg_rank), state.rankAwg, !busy, state::selectRankAwg)
+                                    GeneratorToggle(stringResource(R.string.generator_proton_awg_reuse), state.reuseAwg, !busy, state::selectReuseAwg)
+                                }
                             }
                             state.awgAttempt?.let { (index, total) ->
                                 Text(stringResource(R.string.generator_proton_awg_attempt, index, total))

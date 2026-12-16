@@ -64,4 +64,72 @@ class ProtonAwgSelectionTest {
         }
         assertEquals(1, attempts)
     }
+
+    @Test fun rankUsesEndToEndLatencyThenOuterLatency() = runBlocking {
+        val choices = ProtonAwgSelection.candidates.take(4)
+        var attempt = 0
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.LOWEST_LATENCY,
+            prepare = { ProtonMasqueChain.Prepared("outer", "chain-${++attempt}") },
+            verify = {
+                when (attempt) {
+                    1 -> ProtonMasqueChain.ProbeResult(10, 90)
+                    2 -> ProtonMasqueChain.ProbeResult(30, 70)
+                    3 -> ProtonMasqueChain.ProbeResult(20, 70)
+                    else -> throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.PROTON)
+                }
+            })
+        assertEquals(choices[2], selected.candidate)
+        assertEquals("chain-3", selected.prepared.chainJson)
+        assertEquals(4, selected.attempts)
+        assertEquals(3, selected.successful)
+        assertFalse(selected.reused)
+    }
+
+    @Test fun preferredIsRecheckedBeforeReuse() = runBlocking {
+        val choices = ProtonAwgSelection.candidates.take(3)
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.LOWEST_LATENCY, preferred = choices.last(),
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "fresh") },
+            verify = { ProtonMasqueChain.ProbeResult(21, 80) })
+        assertEquals(listOf(choices.last()), attempts)
+        assertTrue(selected.reused)
+        assertEquals(1, selected.attempts)
+    }
+
+    @Test fun stalePreferenceFallsBackToRankingWithoutRepeatingIt() = runBlocking {
+        val choices = ProtonAwgSelection.candidates.take(3)
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.LOWEST_LATENCY, preferred = choices[1],
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain-${attempts.size}") },
+            verify = {
+                when (attempts.size) {
+                    1 -> throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP)
+                    2 -> ProtonMasqueChain.ProbeResult(20, 90)
+                    else -> ProtonMasqueChain.ProbeResult(30, 70)
+                }
+            })
+        assertEquals(listOf(choices[1], choices[0], choices[2]), attempts)
+        assertEquals(choices[2], selected.candidate)
+        assertEquals(2, selected.successful)
+        assertFalse(selected.reused)
+    }
+
+    @Test fun cancelledRankingNeverPublishesPartialWinner() = runBlocking {
+        var attempt = 0
+        try {
+            ProtonAwgSelection.select(ProtonAwgSelection.candidates.take(2),
+                mode = ProtonAwgSelection.Mode.LOWEST_LATENCY,
+                prepare = { ProtonMasqueChain.Prepared("outer", "chain-${++attempt}") },
+                verify = {
+                    if (attempt == 1) ProtonMasqueChain.ProbeResult(20, 80)
+                    else throw CancellationException("cancel")
+                })
+            fail("Expected cancellation")
+        } catch (_: CancellationException) {}
+        assertEquals(2, attempt)
+    }
+
 }
