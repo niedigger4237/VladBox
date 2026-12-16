@@ -132,4 +132,6 @@
     <string name="generator_proton_manual_port">Порт (необязательно, если в каталоге один)</string>
     <string name="generator_proton_native_hint">Выберите файлы .conf и декодированный JSON-каталог. Укажите порт, если в каталоге нет единственного порта. DNS сохраняется во фрагменте конфигурации.</string>
     <string name="generator_proton_catalog_invalid">Некорректный JSON-каталог Proton</string>
+    <string name="generator_proton_import_endpoint">Импорт профиля</string>
+    <string name="generator_proton_import_dns_notice">При импорте профиля глобальные настройки DNS не меняются. Исходные DNS сохранены в JSON-файле.</string>
 </resources>

@@ -294,16 +294,17 @@ private fun ProtonResults(
         }
         items(batch.outputs, key = { "output:${it.fileName}" }) { output ->
             GeneratorCard(output.fileName) {
+                if (native) Text(stringResource(R.string.generator_proton_import_dns_notice), style = MaterialTheme.typography.bodySmall)
                 ConfigurationPreview(output.text)
                 GeneratorActions {
                     FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
                     FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
                     FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
-                    if (!native && (format == Conf.Format.AWG || format == Conf.Format.WIRESOCK)) {
+                    if (native || format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.generator_import))
+                            Text(stringResource(if (native) R.string.generator_proton_import_endpoint else R.string.generator_import))
                         }
                     }
                 }

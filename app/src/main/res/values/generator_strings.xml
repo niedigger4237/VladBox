@@ -132,4 +132,6 @@
     <string name="generator_proton_manual_port">Port (optional if catalog has one)</string>
     <string name="generator_proton_native_hint">Select .conf files and a decoded catalog JSON. Choose a port if the catalog does not specify a single port. DNS is exported in a config fragment.</string>
     <string name="generator_proton_catalog_invalid">Invalid Proton catalog JSON</string>
+    <string name="generator_proton_import_endpoint">Import profile</string>
+    <string name="generator_proton_import_dns_notice">Importing a profile does not change global DNS settings. Source DNS is retained in the JSON file.</string>
 </resources>

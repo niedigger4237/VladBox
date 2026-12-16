@@ -1,6 +1,8 @@
 package com.niefigger.hub.config.wireguard.proton
 
 import org.json.JSONObject
+import com.niefigger.hub.fmt.wireguard.ProtonTcpJson
+import com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean
 import org.junit.Assert.*
 import org.junit.Test
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog as Catalog
@@ -108,6 +110,26 @@ class ProtonNativeExporterTest {
                 if (++checks == 2) throw java.util.concurrent.CancellationException()
             }
         }.exceptionOrNull() is java.util.concurrent.CancellationException)
+    }
+
+    @Test fun generatedEndpointsImportIntoEditableBeansAndReexport() {
+        for (transport in Catalog.Transport.values()) {
+            val output = export(transport, ports = listOf(51820))
+            val node = JSONObject(output.endpointJson)
+            val bean = ProtonTcpJson.parseGenerated(node)
+            val restored = buildSingBoxEndpointWireguardBean(bean)
+            assertEquals(node.optString("transport"), bean.wgTransport)
+            assertEquals(config.privateKey, bean.privateKey)
+            assertEquals(config.publicKey, bean.peerPublicKey)
+            assertEquals(1280, bean.mtu)
+            assertEquals(17, bean.persistentKeepalive)
+            val json = JSONObject(com.niefigger.hub.util.JavaUtil.gson.toJson(restored.asMap()))
+            val expectedPeer = node.getJSONArray("peers").getJSONObject(0)
+            val actualPeer = json.getJSONArray("peers").getJSONObject(0)
+            for (field in listOf("address", "port", "public_key", "allowed_ips", "persistent_keepalive_interval"))
+                assertEquals(expectedPeer.get(field).toString(), actualPeer.get(field).toString())
+            assertEquals(node.getJSONArray("address").toString(), json.getJSONArray("address").toString())
+        }
     }
 
     @Test fun unspecifiedEndpointIsRejected() {

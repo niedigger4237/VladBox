@@ -39,6 +39,17 @@ internal object ProtonTcpJson {
     }
     fun parse(node: JSONObject, displayName: String): WireGuardBean {
         require(isProton(node))
+        return parseEndpoint(node, displayName)
+    }
+
+    /** Only used for the bounded generated catalog output, including plain UDP. */
+    internal fun parseGenerated(node: JSONObject): WireGuardBean {
+        require(node.opt("type") == "wireguard")
+        require(!node.has("transport") || node.opt("transport") == "udp" || isProton(node))
+        return parseEndpoint(node, node.getString("tag"))
+    }
+
+    private fun parseEndpoint(node: JSONObject, displayName: String): WireGuardBean {
         require(node.keys().asSequence().all { it in fields || it in dialerFields }) { "Unsupported Proton TCP endpoint field" }
         val peers = node.getJSONArray("peers")
         require(peers.length() == 1)
