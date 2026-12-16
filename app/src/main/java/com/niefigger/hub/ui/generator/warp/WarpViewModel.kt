@@ -50,6 +50,40 @@ internal class WarpViewModel(
     val canRememberAccount: Boolean get() = if (state.value.protocol == Protocol.MASQUE) masqueStore != null else accountStore != null
     private val mutableState = MutableStateFlow(State(rememberAccount = accountStore?.exists() == true))
     val state = mutableState.asStateFlow()
+    private val mutableLogs = MutableStateFlow<List<String>>(emptyList())
+    val logs = mutableLogs.asStateFlow()
+
+    private enum class LogEvent {
+        BEGIN, INVALID_SETTINGS, CACHE_LOAD, CACHE_HIT, CACHE_MISS, SESSION_REUSE,
+        REGISTER, DIRECT_PREFLIGHT, PREFLIGHT_UNAVAILABLE, BYEDPI_ATTEMPT,
+        REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET
+    }
+    private enum class LogCode { DNS, TLS, TIMEOUT, NETWORK, PREFLIGHT, INVALID_INPUT, OTHER }
+    private fun classify(error: Exception): LogCode = when (error) {
+        is WarpApiHosts.PreflightUnavailable -> LogCode.PREFLIGHT
+        is java.net.SocketTimeoutException -> LogCode.TIMEOUT
+        is java.net.UnknownHostException -> LogCode.DNS
+        is javax.net.ssl.SSLException -> LogCode.TLS
+        is IllegalArgumentException -> LogCode.INVALID_INPUT
+        is java.io.IOException -> LogCode.NETWORK
+        else -> LogCode.OTHER
+    }
+
+    // No raw error text, strategy strings, addresses, account IDs or credentials.
+    private fun log(id: Long, event: LogEvent, code: LogCode? = null, attempt: Int? = null) {
+        if (disposed || id != revision) return
+        val s = state.value
+        val line = buildString {
+            append(System.currentTimeMillis()).append(" ").append(event.name)
+            append(" protocol=").append(s.protocol.name).append(" transport=").append(s.transport.name)
+            if (s.protocol == Protocol.MASQUE) append(" http=").append(s.masqueSettings.http.name)
+            code?.let { append(" code=").append(it.name) }
+            attempt?.takeIf { it in 1..10000 }?.let { append(" attempt=").append(it) }
+        }
+        mutableLogs.update { (it + line).takeLast(200) }
+    }
+    fun clearLogs() { if (!disposed && !state.value.busy) mutableLogs.value = emptyList() }
+    fun logsText(): String = "WARP Generator diagnostics v1 (epoch milliseconds; generation only)\n" + logs.value.joinToString("\n")
     private var account: WarpAccount? = null
     private var masqueAccount: MasqueAccount? = null
     private var rememberWg = accountStore?.exists() == true
@@ -166,6 +200,7 @@ internal class WarpViewModel(
             mutableState.value = mutableState.value.copy(error = "Cannot clear saved WARP account", resetRequested = false)
             return
         }
+        log(revision, LogEvent.ACCOUNT_RESET)
         if (masque) masqueAccount = null else { account = null; seed = null; appliedWg = null; originalWg = null }
         mutableState.value = mutableState.value.copy(accountAddress = null, output = null,
             error = null, resetRequested = false)
@@ -184,6 +219,7 @@ internal class WarpViewModel(
         val active = job
         job = null
         mutableState.value = State()
+        mutableLogs.value = emptyList()
         active?.cancel()
     }
 
@@ -199,12 +235,14 @@ internal class WarpViewModel(
             WarpRateLimit.shared.check()
             return requireNotNull(registerDpi) { "Native ByeDPI is not available on this platform" }
                 .invoke { index, count, strategy ->
+                    log(id, LogEvent.BYEDPI_ATTEMPT, attempt = index)
                     progress("ByeDPI strategy $index/$count · ${strategy.name}")
                 }
         }
 
         return when (transport) {
             Transport.AUTO -> {
+                log(id, LogEvent.DIRECT_PREFLIGHT)
                 progress("Checking WARP API · Direct / TLS")
                 try {
                     registerNetwork(WarpApi.Connection.Direct)
@@ -212,6 +250,7 @@ internal class WarpViewModel(
                     // Only exhausted read-only preflight can trigger this transition.
                     // HTTP errors, TLS validation and ambiguous POST failures remain terminal.
                     currentCoroutineContext().ensureActive()
+                    log(id, LogEvent.PREFLIGHT_UNAVAILABLE, LogCode.PREFLIGHT)
                     if (registerDpi == null) throw failure
                     progress("WARP API unavailable · trying ByeDPI")
                     nativeDpi()
@@ -225,10 +264,12 @@ internal class WarpViewModel(
 
     private fun renderMasque() {
         val id = ++revision
+        log(id, LogEvent.BEGIN)
         val snapshot = mutableState.value.copy(output = null)
         try {
             MasqueExporter.validate(snapshot.masqueSettings)
         } catch (e: IllegalArgumentException) {
+            log(id, LogEvent.INVALID_SETTINGS, classify(e))
             mutableState.value = snapshot.copy(error = e.message ?: "Invalid MASQUE configuration")
             return
         }
@@ -236,8 +277,14 @@ internal class WarpViewModel(
         mutableState.value = snapshot.copy(busy = true, error = null)
         val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val saved = if (existing == null && snapshot.rememberAccount)
-                    withContext(Dispatchers.IO) { masqueStore?.load() } else null
+                val saved = if (existing == null && snapshot.rememberAccount) {
+                    log(id, LogEvent.CACHE_LOAD)
+                    withContext(Dispatchers.IO) { masqueStore?.load() }.also {
+                        log(id, if (it == null) LogEvent.CACHE_MISS else LogEvent.CACHE_HIT)
+                    }
+                } else null
+                if (existing != null) log(id, LogEvent.SESSION_REUSE)
+                if (existing == null && saved == null) log(id, LogEvent.REGISTER)
                 val current = existing ?: saved ?: run {
                     require(snapshot.transport != Transport.BYEDPI) { "Native ByeDPI is not available for MASQUE yet" }
                     mutableState.value = mutableState.value.copy(strategyProgress = "Registering MASQUE")
@@ -246,18 +293,26 @@ internal class WarpViewModel(
                 }
                 currentCoroutineContext().ensureActive()
                 if (id != revision) return@launch
+                if (existing == null && saved == null) log(id, LogEvent.REGISTERED)
                 masqueAccount = current
                 mutableState.value = mutableState.value.copy(accountAddress = current.ipv4.ifEmpty { current.ipv6 },
                     strategyProgress = null)
                 if (snapshot.rememberAccount && saved == null) {
+                    log(id, LogEvent.CACHE_SAVE)
                     withContext(Dispatchers.IO) { masqueStore?.save(current) }
                 }
+                log(id, LogEvent.RENDER)
                 val output = withContext(Dispatchers.Default) { MasqueExporter.render(current, snapshot.masqueSettings) }
                 currentCoroutineContext().ensureActive()
-                if (id == revision) mutableState.value = mutableState.value.copy(output = output)
+                if (id == revision) {
+                    log(id, LogEvent.SUCCESS)
+                    mutableState.value = mutableState.value.copy(output = output)
+                }
             } catch (e: CancellationException) {
+                log(id, LogEvent.CANCELLED)
                 throw e
             } catch (e: Exception) {
+                log(id, LogEvent.FAILED, classify(e))
                 if (id == revision) mutableState.value = mutableState.value.copy(error = e.message ?: "MASQUE generation failed")
             } finally {
                 if (id == revision) {
@@ -292,12 +347,14 @@ internal class WarpViewModel(
             return
         }
         val id = ++revision
+        log(id, LogEvent.BEGIN)
         val editor = mutableState.value.copy(output = null)
         val automatic = recoverAutomaticSettings(editor.settings)
         val snapshot = if (newSeed) editor.copy(settings = automatic) else editor
         try {
             generator.validate(snapshot.settings)
         } catch (e: IllegalArgumentException) {
+            log(id, LogEvent.INVALID_SETTINGS, classify(e))
             mutableState.value = snapshot.copy(error = e.message, output = null)
             return
         }
@@ -306,18 +363,27 @@ internal class WarpViewModel(
         mutableState.value = snapshot.copy(busy = true, error = null, output = null)
         val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                val saved = if (existing == null && snapshot.rememberAccount)
-                    withContext(Dispatchers.IO) { accountStore?.load() } else null
+                val saved = if (existing == null && snapshot.rememberAccount) {
+                    log(id, LogEvent.CACHE_LOAD)
+                    withContext(Dispatchers.IO) { accountStore?.load() }.also {
+                        log(id, if (it == null) LogEvent.CACHE_MISS else LogEvent.CACHE_HIT)
+                    }
+                } else null
+                if (existing != null) log(id, LogEvent.SESSION_REUSE)
+                if (existing == null && saved == null) log(id, LogEvent.REGISTER)
                 val current = existing ?: saved ?: register(snapshot.transport, id)
                 currentCoroutineContext().ensureActive()
                 if (id != revision) return@launch
+                if (existing == null && saved == null) log(id, LogEvent.REGISTERED)
                 account = current
                 mutableState.value = mutableState.value.copy(accountAddress = current.ipv4, strategyProgress = null)
                 if (snapshot.rememberAccount && saved == null) {
+                    log(id, LogEvent.CACHE_SAVE)
                     withContext(Dispatchers.IO) { accountStore?.save(current) }
                 }
                 val currentSeed = if (newSeed || previousSeed == null) presets.newSeed() else previousSeed
                 seed = currentSeed
+                log(id, LogEvent.RENDER)
                 val output = withContext(Dispatchers.Default) {
                     generator.renderForEdit(current, currentSeed, snapshot.settings)
                 }
@@ -325,11 +391,14 @@ internal class WarpViewModel(
                 if (id == revision) {
                     originalWg = automatic
                     appliedWg = output.editorSettings
+                    log(id, LogEvent.SUCCESS)
                     mutableState.value = mutableState.value.copy(output = output.output)
                 }
             } catch (e: CancellationException) {
+                log(id, LogEvent.CANCELLED)
                 throw e
             } catch (e: Exception) {
+                log(id, LogEvent.FAILED, classify(e))
                 if (id == revision) mutableState.value = mutableState.value.copy(
                     error = e.message ?: "WARP generation failed", output = null)
             } finally {

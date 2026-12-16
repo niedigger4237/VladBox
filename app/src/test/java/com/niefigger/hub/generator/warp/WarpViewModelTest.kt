@@ -454,4 +454,30 @@ class WarpViewModelTest {
         assertNotNull(idle(model).output)
         assertEquals(2, registrations)
     }
+
+    @Test fun diagnosticLogRetainsFailureAndSuccessWithoutSecrets() = runBlocking {
+        var calls = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = {
+            if (++calls == 1) throw java.net.SocketTimeoutException("secret-token")
+            account(calls)
+        })
+        model.generate()
+        assertNotNull(idle(model).error)
+        model.generate()
+        assertNotNull(idle(model).output)
+        model.generate()
+        assertNotNull(idle(model).output)
+        val log = model.logsText()
+        assertTrue(log.contains("FAILED"))
+        assertTrue(log.contains("code=TIMEOUT"))
+        assertTrue(log.contains("REGISTERED"))
+        assertTrue(log.contains("SUCCESS"))
+        assertTrue(log.contains("SESSION_REUSE"))
+        assertFalse(log.contains("secret-token"))
+        assertFalse(log.contains("test-private"))
+        assertFalse(log.contains("192.0.2."))
+        model.clearLogs()
+        assertTrue(model.logs.value.isEmpty())
+    }
+
 }

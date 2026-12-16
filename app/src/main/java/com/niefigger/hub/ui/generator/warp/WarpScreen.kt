@@ -30,6 +30,7 @@ import com.niefigger.hub.ui.generator.common.GeneratorSectionTile
 import com.niefigger.hub.ui.generator.common.GeneratorTile
 import com.niefigger.hub.ui.generator.common.GeneratorToggle
 import kotlin.random.Random
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -51,6 +52,8 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                         externalEditActions: Boolean = false,
                         dpiSettings: (@Composable (() -> Unit) -> Unit)? = null) {
     val state by model.state.collectAsState()
+    val logs by model.logs.collectAsState()
+    var logsOpen by rememberSaveable { mutableStateOf(false) }
     val s = state.settings
     val enabled = !state.busy
     val useExternalActions = externalEditActions && state.canShowEditActions
@@ -62,6 +65,19 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GeneratorHeader(stringResource(R.string.generator_warp_generator), stringResource(R.string.generator_generate_a_cloudflare_warp_configuration), Icons.Filled.Cloud)
+        TabRow(selectedTabIndex = if (logsOpen) 1 else 0) {
+            Tab(selected = !logsOpen, onClick = { logsOpen = false }, text = { Text(stringResource(R.string.generator_warp_tab_config)) })
+            Tab(selected = logsOpen, onClick = { logsOpen = true }, text = { Text(stringResource(R.string.generator_warp_tab_logs)) })
+        }
+        if (logsOpen) {
+            Text(stringResource(R.string.generator_warp_logs_hint), style = MaterialTheme.typography.bodySmall)
+            GeneratorActions {
+                TextButton(enabled = logs.isNotEmpty(), onClick = { onCopy(model.logsText()) }) { Text(stringResource(R.string.generator_copy)) }
+                TextButton(enabled = logs.isNotEmpty() && !state.busy, onClick = model::clearLogs) { Text(stringResource(R.string.generator_warp_logs_clear)) }
+            }
+            if (logs.isEmpty()) Text(stringResource(R.string.generator_warp_logs_empty))
+            else SelectionContainer { Text(logs.joinToString("\n"), style = MaterialTheme.typography.bodySmall) }
+        } else {
         if (state.accountAddress != null) {
             Text(stringResource(R.string.generator_using_the_existing_warp_account_no_new),
                 style = MaterialTheme.typography.bodySmall)
@@ -271,6 +287,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                 Text(stringResource(R.string.generator_reset_account))
             }
+        }
         }
     }
     if (state.resetRequested) {
