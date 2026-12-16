@@ -50,6 +50,8 @@ fi
 git -C "$B2S" restore -- bridge/udp.c
 git -C "$B2S" apply --check "$ROOT/buildScript/lib/core/bpf2socks-patches/0001-udp-destination-diagnostics.patch"
 git -C "$B2S" apply "$ROOT/buildScript/lib/core/bpf2socks-patches/0001-udp-destination-diagnostics.patch"
+git -C "$B2S" apply --check "$ROOT/buildScript/lib/core/bpf2socks-patches/0002-udp-pressure-summary.patch"
+git -C "$B2S" apply "$ROOT/buildScript/lib/core/bpf2socks-patches/0002-udp-pressure-summary.patch"
 
 # Restore the upstream files on repeated local builds before applying the pinned overlay.
 git -C "$HEV" restore -- src/hev-socks5-session.c src/hev-socks5-session-udp.c src/hev-config.c

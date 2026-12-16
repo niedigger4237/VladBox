@@ -1,0 +1,88 @@
+diff --git a/bridge/udp.c b/bridge/udp.c
+--- a/bridge/udp.c
++++ b/bridge/udp.c
+@@ -54,7 +54,38 @@
+     if (now_ms != 0U) *next_publish_ms = now_ms + BPF2SOCKS_UDP_STATS_PUBLISH_MILLISECONDS;
+ }
+ 
+-/* Counts a relay datagram that recvmmsg could not decode; true means skip it. */
++/* Read counters on their owning UDP thread. No debug-stats file, new timer,
++ * or additional wakeups are needed. All counters are process-lifetime totals
++ * for this worker; the pending budget is shared by all workers. */
++static void nf_udp_summary(
++    const struct bpf2socks_udp_state *state,
++    const struct bpf2socks_bridge_worker *worker,
++    uint64_t *next_ms,
++    bool force) {
++    const struct bpf2socks_bridge_stats *s = &worker->udp_stats;
++    uint64_t now = bpf2socks_now_ms();
++    if (!force && (now == 0U || now < *next_ms)) return;
++    if (now != 0U) *next_ms = now + 30000U;
++    if (s->udp_packets_from_client == 0U && s->udp_packets_from_upstream == 0U &&
++        s->udp_drops_oversized == 0U && s->udp_send_errors == 0U) return;
++    bpf2socks_log("NF UDP summary worker=%u final=%d client_rx=%llu upstream_tx=%llu upstream_rx=%llu client_tx=%llu "
++        "token_misses=%llu oversized=%llu malformed=%llu pending_drops=%llu busy_drops=%llu send_errors=%llu "
++        "session_evictions=%llu binding_evictions=%llu associate_timeouts=%llu "
++        "sessions=%zu/%zu bindings=%zu/%zu pending_shared=%zu/%zu pending_peak_shared=%zu",
++        (unsigned)worker->id, force,
++        (unsigned long long)s->udp_packets_from_client, (unsigned long long)s->udp_packets_to_upstream,
++        (unsigned long long)s->udp_packets_from_upstream, (unsigned long long)s->udp_packets_to_client,
++        (unsigned long long)s->udp_token_misses, (unsigned long long)s->udp_drops_oversized,
++        (unsigned long long)s->udp_drops_malformed_socks5, (unsigned long long)s->udp_drops_pending_budget,
++        (unsigned long long)s->udp_drops_send_busy, (unsigned long long)s->udp_send_errors,
++        (unsigned long long)s->udp_session_evictions, (unsigned long long)s->udp_binding_evictions,
++        (unsigned long long)s->udp_associate_timeouts,
++        state->session_count, state->session_cap, state->binding_count, state->binding_cap,
++        bpf2socks_udp_budget_used(state->pending_budget), state->pending_budget->cap_bytes,
++        bpf2socks_udp_budget_peak(state->pending_budget));
++}
++
++/* Counts a relay datagram that recvmmsg could not decode; true means skip it. */
+ bool bpf2socks_udp_relay_skip_unusable(
+     struct bpf2socks_bridge_worker *worker,
+     const struct bpf2socks_udp_msg *message) {
+@@ -780,8 +811,9 @@
+ 
+     int result = 0;
+     int wait_errno = 0;
+-    uint64_t next_stats_publish_ms = 0U;
+-    while (!bpf2socks_stop_requested()) {
++    uint64_t next_stats_publish_ms = 0U;
++    uint64_t next_nf_summary_ms = bpf2socks_now_ms() + 30000U;
++    while (!bpf2socks_stop_requested()) {
+         int timeout = bpf2socks_deadline_udp_wait_timeout(
+             state.next_deadline_ms,
+             bpf2socks_now_ms(),
+@@ -796,10 +828,11 @@
+             break;
+         }
+         if (bpf2socks_stop_requested()) break;
+-        if (ready == 0) {
+-            udp_run_maintenance(&state, worker, &next_stats_publish_ms);
+-            continue;
+-        }
++        if (ready == 0) {
++            udp_run_maintenance(&state, worker, &next_stats_publish_ms);
++            nf_udp_summary(&state, worker, &next_nf_summary_ms, false);
++            continue;
++        }
+         /* Earlier events may recycle a session or DNS channel referenced later. */
+         for (int i = 0; i < ready; ++i) {
+             struct bpf2socks_udp_fd_ref *ref = state.events[i].data.ptr;
+@@ -872,10 +905,12 @@
+                 }
+             }
+         }
+-        udp_run_maintenance(&state, worker, &next_stats_publish_ms);
+-    }
+-
+-    publish_udp_stats_if_due(worker, bpf2socks_now_ms(), &next_stats_publish_ms, true);
++        udp_run_maintenance(&state, worker, &next_stats_publish_ms);
++        nf_udp_summary(&state, worker, &next_nf_summary_ms, false);
++    }
++
++    nf_udp_summary(&state, worker, &next_nf_summary_ms, true);
++    publish_udp_stats_if_due(worker, bpf2socks_now_ms(), &next_stats_publish_ms, true);
+     free(client_payloads);
+     free(upstream_packets);
+     free_state(&state);
