@@ -1,6 +1,7 @@
 package com.niefigger.hub.generator.proton
 
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
@@ -16,6 +17,58 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 class ProtonScreenStateTest {
+    private fun catalogFixture() = listOf(ProtonEndpointCatalog.Record(
+        "192.0.2.1", "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=", true, emptyMap()))
+
+    @Test fun catalogImportIsSeparateAndCancelledTokensCannotPublish() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val sources = listOf(ProtonParser.Source("test.conf", "test"))
+        state.updateSources(sources)
+        val old = requireNotNull(state.beginImport(catalogMode = true))
+        assertTrue(state.isCatalogImport(old))
+        assertFalse(state.publishImport(old, sources))
+        state.cancelImport()
+        assertFalse(state.publishCatalog(old, catalogFixture()))
+        val fresh = requireNotNull(state.beginImport(catalogMode = true))
+        assertTrue(state.publishCatalog(fresh, catalogFixture()))
+        assertEquals(sources, state.sources)
+        assertEquals(catalogFixture(), state.catalog)
+        assertFalse(state.busy)
+    }
+
+    @Test fun nativeModeRequiresCatalogAndOneSourceAndValidPort() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("test.conf", "test")
+        state.updateSources(listOf(source))
+        assertTrue(state.canConvert)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.STEALTH)
+        assertFalse(state.canConvert)
+        assertTrue(state.publishCatalog(requireNotNull(state.beginImport(catalogMode = true)), catalogFixture()))
+        assertTrue(state.canConvert)
+        state.changeNativePort("65536")
+        assertFalse(state.canConvert)
+        state.changeNativePort("443")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertFalse(state.canConvert)
+        state.selectNativeTransport(null)
+        assertTrue(state.canConvert)
+    }
+
+    @Test fun resetClearsNativeSessionAndRejectsLateCatalog() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        state.changeNativePort("443")
+        assertTrue(state.publishCatalog(requireNotNull(state.beginImport(catalogMode = true)), catalogFixture()))
+        val late = requireNotNull(state.beginImport(catalogMode = true))
+        state.reset()
+        assertFalse(state.publishCatalog(late, catalogFixture()))
+        assertTrue(state.catalog.isEmpty())
+        assertNull(state.nativeTransport)
+        assertEquals("", state.nativePort)
+        assertFalse(state.busy)
+    }
+
     @Test fun retainedStateKeepsSettingsAndCompletedResultUntilReset() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         val sources = listOf(ProtonParser.Source("test.conf", "test"))
