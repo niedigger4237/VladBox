@@ -130,6 +130,6 @@
     <string name="generator_proton_catalog_count">Записей в каталоге: %1$d</string>
     <string name="generator_proton_transport">Транспорт</string>
     <string name="generator_proton_manual_port">Порт (необязательно, если в каталоге один)</string>
-    <string name="generator_proton_native_hint">Выберите один .conf и декодированный JSON-каталог. Укажите порт, если в каталоге нет единственного порта. DNS сохраняется во фрагменте конфигурации.</string>
+    <string name="generator_proton_native_hint">Выберите файлы .conf и декодированный JSON-каталог. Укажите порт, если в каталоге нет единственного порта. DNS сохраняется во фрагменте конфигурации.</string>
     <string name="generator_proton_catalog_invalid">Некорректный JSON-каталог Proton</string>
 </resources>

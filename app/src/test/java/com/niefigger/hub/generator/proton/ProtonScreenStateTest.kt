@@ -36,7 +36,7 @@ class ProtonScreenStateTest {
         assertFalse(state.busy)
     }
 
-    @Test fun nativeModeRequiresCatalogAndOneSourceAndValidPort() {
+    @Test fun nativeModeRequiresCatalogAndValidPort() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         val source = ProtonParser.Source("test.conf", "test")
         state.updateSources(listOf(source))
@@ -50,7 +50,7 @@ class ProtonScreenStateTest {
         state.changeNativePort("443")
         assertTrue(state.canConvert)
         state.updateSources(listOf(source, source.copy(name = "second.conf")))
-        assertFalse(state.canConvert)
+        assertTrue(state.canConvert)
         state.selectNativeTransport(null)
         assertTrue(state.canConvert)
     }

@@ -1,5 +1,7 @@
 package com.niefigger.hub.config.wireguard.proton
 
+import com.niefigger.hub.config.wireguard.ProtonConfExporter
+import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -31,6 +33,38 @@ internal object ProtonNativeExporter {
             }
             return fragment.toString(2)
         }
+    }
+
+    fun convert(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
+                transport: ProtonEndpointCatalog.Transport, selectedPort: Int? = null,
+                checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
+        require(sources.size <= ProtonImport.MAX_FILES) { "Too many configurations" }
+        val outputs = mutableListOf<ProtonConfExporter.Output>()
+        val errors = mutableListOf<String>()
+        val seen = mutableSetOf<ProtonParser.Config>()
+        var remaining = ProtonImport.MAX_BATCH_BYTES
+        sources.forEachIndexed { index, source ->
+            checkCancelled()
+            try {
+                val size = ProtonImport.size(source.text)
+                require(size <= remaining) { "Combined import exceeds limit" }
+                remaining -= size
+                val config = ProtonParser.parse(source)
+                if (!seen.add(config.copy(name = ""))) {
+                    errors += "Configuration ${index + 1}: duplicate (skipped)"
+                    return@forEachIndexed
+                }
+                val output = export(config, records, transport, selectedPort = selectedPort)
+                // Numeric prefix guarantees distinct safe filenames regardless of input names.
+                outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())
+            } catch (e: java.util.concurrent.CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                errors += "Configuration ${index + 1}: ${e.message ?: "Invalid configuration"}"
+            }
+        }
+        checkCancelled()
+        return ProtonStructuredExporter.Batch(outputs, errors)
     }
 
     fun export(config: ProtonParser.Config, records: List<ProtonEndpointCatalog.Record>,

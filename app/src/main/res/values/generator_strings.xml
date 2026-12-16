@@ -130,6 +130,6 @@
     <string name="generator_proton_catalog_count">Catalog records: %1$d</string>
     <string name="generator_proton_transport">Transport</string>
     <string name="generator_proton_manual_port">Port (optional if catalog has one)</string>
-    <string name="generator_proton_native_hint">Select one .conf and a decoded catalog JSON. Choose a port if the catalog does not specify a single port. DNS is exported in a config fragment.</string>
+    <string name="generator_proton_native_hint">Select .conf files and a decoded catalog JSON. Choose a port if the catalog does not specify a single port. DNS is exported in a config fragment.</string>
     <string name="generator_proton_catalog_invalid">Invalid Proton catalog JSON</string>
 </resources>

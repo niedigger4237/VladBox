@@ -88,6 +88,28 @@ class ProtonNativeExporterTest {
         }
         assertTrue(runCatching { export(Catalog.Transport.STEALTH, rows = emptyList()) }.isFailure)
     }
+    @Test fun batchKeepsValidProfilesAndReportsFailuresWithoutCredentials() {
+        val input = listOf(ProtonParser.Source("a.conf", source),
+            ProtonParser.Source("bad.conf", "invalid"),
+            ProtonParser.Source("duplicate.conf", source),
+            ProtonParser.Source("a.conf", source.replace("MTU = 1280", "MTU = 1300")))
+        val batch = ProtonNativeExporter.convert(input, records, Catalog.Transport.STEALTH)
+        assertEquals(listOf("proton-native-1.json", "proton-native-4.json"), batch.outputs.map { it.fileName })
+        assertEquals(2, batch.errors.size)
+        assertFalse(batch.errors.joinToString().contains(privateKey))
+        val endpoint = JSONObject(batch.outputs.last().text).getJSONArray("endpoints").getJSONObject(0)
+        assertEquals(1300, endpoint.getInt("mtu"))
+    }
+
+    @Test fun batchCancellationIsNotSwallowed() {
+        var checks = 0
+        assertTrue(runCatching {
+            ProtonNativeExporter.convert(listOf(ProtonParser.Source("a.conf", source)), records, Catalog.Transport.TCP) {
+                if (++checks == 2) throw java.util.concurrent.CancellationException()
+            }
+        }.exceptionOrNull() is java.util.concurrent.CancellationException)
+    }
+
     @Test fun unspecifiedEndpointIsRejected() {
         val rows = listOf(Catalog.Record("192.0.2.1", publicKey, true,
             mapOf(Catalog.Transport.STEALTH to Catalog.Entry("0.0.0.0", listOf(443)))))
