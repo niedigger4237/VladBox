@@ -165,4 +165,6 @@
     <string name="generator_proton_awg_selected">Verified WARP: %1$s · %2$s</string>
     <string name="generator_proton_awg_rank">Compare latency of verified presets</string>
     <string name="generator_proton_awg_reuse">Reuse verified preset during this session</string>
+    <string name="generator_proton_chain_port">Proton port (blank = original port)</string>
+    <string name="generator_proton_chain_catalog_hint">Catalog is optional for Proton over WARP. Without it the original WireGuard endpoint and port are used. A supplied catalog must match the profile.</string>
 </resources>

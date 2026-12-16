@@ -137,4 +137,37 @@ class ProtonNativeExporterTest {
             mapOf(Catalog.Transport.STEALTH to Catalog.Entry("0.0.0.0", listOf(443)))))
         assertTrue(runCatching { export(Catalog.Transport.STEALTH, rows = rows) }.isFailure)
     }
+
+    @Test fun warpChainWithoutCatalogUsesSourceEndpointAndPort() {
+        val output = ProtonNativeExporter.exportForWarpChain(config, emptyList())
+        val endpoint = JSONObject(output.endpointJson)
+        val peer = endpoint.getJSONArray("peers").getJSONObject(0)
+        assertFalse(endpoint.has("transport"))
+        assertEquals(config.host, peer.getString("address"))
+        assertEquals(config.port, peer.getInt("port"))
+        assertEquals(config.privateKey, endpoint.getString("private_key"))
+        assertEquals(config.publicKey, peer.getString("public_key"))
+        assertEquals(config.dns, output.sourceDns)
+        val override = ProtonNativeExporter.exportForWarpChain(config, emptyList(), 2408)
+        assertEquals(2408, JSONObject(override.endpointJson).getJSONArray("peers").getJSONObject(0).getInt("port"))
+    }
+
+    @Test fun warpChainCatalogStillChecksMatchAndUsesOriginalPortWhenUnspecified() {
+        val output = ProtonNativeExporter.exportForWarpChain(config, records)
+        assertEquals(config.port, JSONObject(output.endpointJson).getJSONArray("peers").getJSONObject(0).getInt("port"))
+        assertTrue(runCatching {
+            ProtonNativeExporter.exportForWarpChain(config.copy(host = "203.0.113.1"), records)
+        }.isFailure)
+        assertTrue(runCatching {
+            ProtonNativeExporter.exportForWarpChain(config, records.map { it.copy(online = false) })
+        }.isFailure)
+        assertTrue(runCatching {
+            ProtonNativeExporter.exportForWarpChain(config.copy(awg = mapOf("jc" to "4")), emptyList())
+        }.isFailure)
+        assertTrue(runCatching {
+            ProtonNativeExporter.exportForWarpChain(config, emptyList(), 0)
+        }.isFailure)
+        assertTrue(runCatching { export(Catalog.Transport.TCP, rows = emptyList()) }.isFailure)
+    }
+
 }

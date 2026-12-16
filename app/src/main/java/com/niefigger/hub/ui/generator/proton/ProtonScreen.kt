@@ -138,8 +138,8 @@ internal fun ProtonScreen(
                     }
                 }
                 OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
-                    enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.generator_proton_manual_port)) })
-                Text(stringResource(R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+                    enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.overMasque && state.catalog.isEmpty()) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
+                Text(stringResource(if (state.overMasque) R.string.generator_proton_chain_catalog_hint else R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (state.nativeTransport == null) {

@@ -77,10 +77,29 @@ internal object ProtonNativeExporter {
         require(resolution.state == ProtonEndpointCatalog.State.MATCH) {
             "Proton catalog resolution: ${resolution.state.name}"
         }
-        val host = requireNotNull(resolution.host)
-        require(host != "0.0.0.0") { "Invalid Proton endpoint address" }
-        val port = requireNotNull(resolution.port)
-        require(port in 1..65535)
+        return render(config, transport, requireNotNull(resolution.host), requireNotNull(resolution.port))
+    }
+
+    /** The inner hop remains the original plain WireGuard transport. A catalog
+     * is optional in this mode only; a supplied catalog is never silently ignored. */
+    fun exportForWarpChain(config: ProtonParser.Config, records: List<ProtonEndpointCatalog.Record>,
+                           selectedPort: Int? = null): Output {
+        if (records.isEmpty()) {
+            return render(config, ProtonEndpointCatalog.Transport.UDP, config.host, selectedPort ?: config.port)
+        }
+        val resolution = ProtonEndpointCatalog.resolve(records, config.host, config.publicKey,
+            ProtonEndpointCatalog.Transport.UDP, selectedPort = selectedPort)
+        val originalPort = if (selectedPort == null &&
+            resolution.state == ProtonEndpointCatalog.State.PORT_REQUIRED &&
+            resolution.host == config.host && resolution.ports.isEmpty()) config.port else selectedPort
+        return export(config, records, ProtonEndpointCatalog.Transport.UDP, selectedPort = originalPort)
+    }
+
+    private fun render(config: ProtonParser.Config, transport: ProtonEndpointCatalog.Transport,
+                       host: String, port: Int): Output {
+        require(config.awg.isEmpty()) { "Native Proton export requires a plain WireGuard profile" }
+        require(host.isNotBlank() && host !in setOf("0.0.0.0", "::", "0:0:0:0:0:0:0:0")) { "Invalid Proton endpoint address" }
+        require(port in 1..65535) { "Invalid Proton port" }
         val peer = JSONObject()
             .put("address", host)
             .put("port", port)

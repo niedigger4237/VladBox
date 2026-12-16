@@ -178,7 +178,7 @@ internal class ProtonScreenState(
     val isEditing: Boolean get() = result?.outputs.isNullOrEmpty()
     val canConvert: Boolean get() = isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
         (!overMasque || sources.size == 1) &&
-        (nativeTransport == null || (catalog.isNotEmpty() && sources.size <= ProtonImport.MAX_FILES &&
+        (nativeTransport == null || ((overMasque || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
             (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true)))
     private var operation: Job? = null
     private var operationId = 0L
@@ -378,7 +378,7 @@ internal class ProtonScreenState(
                     // Resolve the Proton peer before making a registration request.
                     val proton = withContext(Dispatchers.Default) {
                         val source = ProtonParser.parse(input.single())
-                        ProtonNativeExporter.export(source, records, ProtonEndpointCatalog.Transport.UDP, selectedPort = port)
+                        ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
                     }
                     val prepared = if (autoAwg) {
                         val choice = ProtonAwgSelection.select(

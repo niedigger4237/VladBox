@@ -314,4 +314,27 @@ class ProtonScreenStateTest {
         assertNull(state.error)
         assertEquals(2, calls)
     }
+
+    @Test fun warpChainAllowsOneSourceWithoutCatalogAndOtherModesStillRequireIt() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("test.conf", "test")
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.UDP)
+        assertFalse(state.canConvert)
+        state.selectOverMasque(true)
+        assertTrue(state.canConvert)
+        state.changeNativePort("65536")
+        assertFalse(state.canConvert)
+        state.changeNativePort("")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertFalse(state.canConvert)
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.STEALTH)
+        assertFalse(state.overMasque)
+        assertFalse(state.canConvert)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        assertFalse(state.canConvert)
+    }
+
 }
