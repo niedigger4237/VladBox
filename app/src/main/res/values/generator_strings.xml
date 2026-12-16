@@ -147,4 +147,6 @@
     <string name="generator_warp_private_hint">Copy and save include the private key. Keep it secret.</string>
     <string name="generator_warp_show_key">Show private key</string>
     <string name="generator_warp_auto">Automatic</string>
+    <string name="generator_proton_restore_hint">Imported files are retained. Apply changes or return to the last generated configuration.</string>
+    <string name="generator_proton_restore">Return to generated configuration</string>
 </resources>

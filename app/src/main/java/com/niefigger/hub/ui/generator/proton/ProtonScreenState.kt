@@ -2,8 +2,8 @@ package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
-import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
@@ -44,18 +44,21 @@ internal class ProtonScreenState(
         if (busy || resetRequested || nativeTransport == value) return
         nativeTransport = value
         nativePort = ""
+        previousResult = null; previousOptions = null
         invalidate()
     }
 
     fun changeNativePort(value: String) {
         if (busy || resetRequested || value.length > 5 || value.any { it !in '0'..'9' }) return
         nativePort = value
+        previousResult = null; previousOptions = null
         invalidate()
     }
 
     fun clearCatalog() {
         if (busy || resetRequested) return
         catalog = emptyList()
+        previousResult = null; previousOptions = null
         invalidate()
     }
 
@@ -65,6 +68,7 @@ internal class ProtonScreenState(
         if (!isCatalogImport(token)) return false
         finishImport(token)
         catalog = records.toList()
+        previousResult = null; previousOptions = null
         invalidate()
         return true
     }
@@ -76,6 +80,9 @@ internal class ProtonScreenState(
     var advanced by mutableStateOf(false)
     var result by mutableStateOf<ProtonStructuredExporter.Batch?>(null)
         private set
+    private var previousResult by mutableStateOf<ProtonStructuredExporter.Batch?>(null)
+    private var previousOptions: ProtonConfExporter.Options? = null
+    val canRestoreResult: Boolean get() = previousResult != null && !busy && !resetRequested && isEditing
     var error by mutableStateOf<String?>(null)
         private set
     private var operationBusy by mutableStateOf(false)
@@ -106,6 +113,7 @@ internal class ProtonScreenState(
     }
 
     fun change(next: ProtonConfExporter.Options) {
+        if (operationBusy || resetRequested || options == next) return
         options = next
         invalidate()
     }
@@ -114,6 +122,8 @@ internal class ProtonScreenState(
         if (sources == next) return
         cancelImport()
         sources = next.toList()
+        previousResult = null
+        previousOptions = null
         sourceRevision++
         invalidate()
     }
@@ -172,8 +182,24 @@ internal class ProtonScreenState(
 
     /** Return to the editor without discarding imported files or options. */
     fun editConfiguration() {
+        if (busy || resetRequested) return
+        val completed = result?.takeIf { it.outputs.isNotEmpty() } ?: return
+        previousResult = completed.takeIf { nativeTransport == null }
+        previousOptions = options.takeIf { nativeTransport == null }
+        options = completed.editorOptions ?: options
         advanced = true
         invalidate()
+    }
+
+    /** Discard editor changes, not the original imported files. */
+    fun restoreResult() {
+        if (!canRestoreResult) return
+        val completed = previousResult ?: return
+        options = previousOptions ?: options
+        invalidate()
+        result = completed
+        previousResult = null
+        previousOptions = null
     }
 
     fun requestReset() {
@@ -195,6 +221,8 @@ internal class ProtonScreenState(
         catalog = emptyList()
         nativeTransport = null
         nativePort = ""
+        previousResult = null
+        previousOptions = null
         invalidate()
     }
 
@@ -261,7 +289,10 @@ internal class ProtonScreenState(
             try {
                 val next = withContext(Dispatchers.Default) { presets.domainI1(snapshot, domain) }
                 currentCoroutineContext().ensureActive()
-                if (id == operationId && revision == expected) change(next)
+                if (id == operationId && revision == expected) {
+                    options = next
+                    invalidate()
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (id == operationId) fail(expected, e.message ?: "I1 generation failed")
@@ -275,7 +306,13 @@ internal class ProtonScreenState(
     }
 
     fun publish(expectedRevision: Long, batch: ProtonStructuredExporter.Batch) {
-        if (revision == expectedRevision) result = batch
+        if (revision == expectedRevision) {
+            result = batch
+            if (batch.outputs.isNotEmpty()) {
+                previousResult = null
+                previousOptions = null
+            }
+        }
     }
 
     fun fail(expectedRevision: Long, message: String) {

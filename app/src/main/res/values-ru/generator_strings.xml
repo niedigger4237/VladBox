@@ -147,4 +147,6 @@
     <string name="generator_warp_private_hint">Копирование и сохранение включают приватный ключ. Не публикуйте конфигурацию.</string>
     <string name="generator_warp_show_key">Показать приватный ключ</string>
     <string name="generator_warp_auto">Автоматически</string>
+    <string name="generator_proton_restore_hint">Импортированные файлы сохраняются. Примените изменения или вернитесь к последней конфигурации.</string>
+    <string name="generator_proton_restore">Вернуться к сгенерированной конфигурации</string>
 </resources>

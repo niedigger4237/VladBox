@@ -147,6 +147,32 @@ class ProtonScreenStateTest {
         assertSame(batch, state.result)
     }
 
+    @Test fun editRetainsLastResultAndRestoresWithoutReimport() {
+        val initial = ProtonConfExporter.Options()
+        val state = ProtonScreenState(initial)
+        val sources = listOf(ProtonParser.Source("original.conf", "original"))
+        state.updateSources(sources)
+        val applied = initial.copy(port = 12345, mtu = 1380, keepalive = 25)
+        val batch = ProtonStructuredExporter.Batch(
+            listOf(ProtonConfExporter.Output("original.conf", "converted")), emptyList(), applied)
+        state.publish(state.beginConversion(), batch)
+        state.editConfiguration()
+        assertEquals(applied, state.options)
+        assertEquals(sources, state.sources)
+        assertTrue(state.canRestoreResult)
+        state.change(applied.copy(mtu = 1400))
+        state.fail(state.beginConversion(), "invalid edit")
+        assertTrue(state.canRestoreResult)
+        state.restoreResult()
+        assertSame(batch, state.result)
+        assertEquals(initial, state.options)
+        assertEquals(sources, state.sources)
+        state.editConfiguration()
+        state.reset()
+        assertFalse(state.canRestoreResult)
+        assertTrue(state.sources.isEmpty())
+    }
+
     @Test fun editorActionsRespectSourcesResultAndResetConfirmation() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         assertTrue(state.isEditing)

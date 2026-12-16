@@ -122,6 +122,12 @@ internal fun ProtonScreen(
         GeneratorChoice(stringResource(R.string.generator_endpoint), listOf<Int?>(null) + Conf.ports, s.port, !busy, { change(s.copy(port = it)) }, Icons.Filled.Dns) {
             it?.let { port -> stringResource(R.string.generator_port, port) } ?: stringResource(R.string.generator_original_port)
         }
+        if (state.canRestoreResult) {
+            Text(stringResource(R.string.generator_proton_restore_hint), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = state::restoreResult, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.generator_proton_restore))
+            }
+        }
         GeneratorSectionTile(stringResource(R.string.generator_advanced_settings), if (advanced) stringResource(R.string.generator_hide_advanced_settings) else stringResource(R.string.generator_show_advanced_settings), Icons.Filled.Tune, !busy, advanced) { state.advanced = !advanced }
         GeneratorExpandable(advanced) {
             val defaultJunk = if (s.format == Conf.Format.XRAY) Conf.Junk.CUSTOM else Conf.Junk.LIGHT
