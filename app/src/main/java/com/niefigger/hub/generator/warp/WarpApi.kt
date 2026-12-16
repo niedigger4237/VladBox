@@ -133,7 +133,8 @@ object WarpApi {
 
     private fun <T> withTlsRelay(client: OkHttpClient, operation: (OkHttpClient) -> T): T =
         WarpTlsRelayFactory().use { factory ->
-            val relayClient = client.newBuilder().fastFallback(false)
+            // OkHttp 4.12 uses sequential connection attempts; no 5.x fastFallback API is needed.
+            val relayClient = client.newBuilder()
                 .socketFactory(factory).connectionPool(ConnectionPool()).build()
             try {
                 operation(relayClient)

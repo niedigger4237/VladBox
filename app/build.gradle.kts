@@ -118,7 +118,8 @@ dependencies {
     implementation("com.blacksquircle.ui:language-base:2.6.0")
     implementation("com.blacksquircle.ui:language-json:2.6.0")
 
-    implementation("com.squareup.okhttp3:okhttp:5.1.0")
+    // OkHttp 5.1.0 uses Kotlin 2.2 metadata, incompatible with the current Kotlin/KSP toolchain.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // This distribution supports Jetifier without multi-release Java 25 classes.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation("androidx.documentfile:documentfile:1.0.1")
