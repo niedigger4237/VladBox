@@ -50,10 +50,7 @@ internal object ProtonMasquePreparation {
         require(settings.format == MasqueExporter.Format.NF_CORE)
         MasqueExporter.validate(settings)
         // Validate the inner transport before creating any external account.
-        val node = org.json.JSONObject(proton.endpointJson)
-        require(node.opt("type") == "wireguard" && node.optString("transport", "udp") in setOf("", "udp") &&
-            node.optJSONArray("peers")?.length() == 1 && !node.has("detour") && !node.has("amnezia") &&
-            node.optInt("listen_port") == 0)
+        ProtonMasqueChain.validateInner(proton)
         val account = existing ?: register(connection)
         val outer = MasqueExporter.render(account, settings)
         return account to ProtonMasqueChain.compose(proton, outer.text)

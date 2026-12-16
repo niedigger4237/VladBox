@@ -28,7 +28,7 @@ internal object ProtonAwgPreparation {
                             candidate: ProtonAwgSelection.Candidate = ProtonAwgSelection.DEFAULT,
                             report: (ProtonDiagnostics.Entry) -> Unit = {}): ProtonMasqueChain.Prepared =
             mutex.withLock {
-                validateInner(proton)
+                ProtonMasqueChain.validateInner(proton)
                 val settings = WarpGenerator.Settings(endpointMode = WarpPresets.EndpointMode.CUSTOM,
                     customEndpoint = candidate.endpoint, variant = candidate.variant)
                 withContext(Dispatchers.Default) { generator.validate(settings) }
@@ -55,16 +55,8 @@ internal object ProtonAwgPreparation {
             }
     }
 
-    private fun validateInner(proton: ProtonNativeExporter.Output): JSONObject =
-        JSONObject(proton.endpointJson).also { peer ->
-            require(peer.optString("type") == "wireguard" && !peer.has("detour") &&
-                !peer.has("amnezia") && !peer.optBoolean("system") && peer.optInt("listen_port") == 0 &&
-                peer.optJSONArray("peers")?.length() == 1 &&
-                peer.optString("transport", "udp") in setOf("", "udp")) { "Invalid Proton UDP endpoint" }
-        }
-
     fun compose(proton: ProtonNativeExporter.Output, warp: ProtonParser.Config): ProtonMasqueChain.Prepared {
-        val inner = validateInner(proton)
+        val inner = ProtonMasqueChain.validateInner(proton)
         require(warp.allowedIps.contains("0.0.0.0/0") && warp.allowedIps.contains("::/0"))
         require(warp.awg.isNotEmpty()) { "WARP AWG configuration required" }
         // The default generator only emits the supported fields below. Refuse

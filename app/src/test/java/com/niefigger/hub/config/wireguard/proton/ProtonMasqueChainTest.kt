@@ -38,6 +38,34 @@ class ProtonMasqueChainTest {
         assertTrue(runCatching { ProtonMasqueChain.verify(prepared) { calls++; 0 } }.isFailure)
         assertEquals(1, calls)
     }
+    @Test fun innerFailureNeverFallsBackToOuterOrDirect() = runBlocking {
+        val prepared = ProtonMasqueChain.compose(proton, masque)
+        val calls = mutableListOf<String>()
+        val result = runCatching {
+            ProtonMasqueChain.verify(prepared) { config ->
+                calls += config
+                if (calls.size == 1) 25 else 0
+            }
+        }
+        assertTrue(result.isFailure)
+        assertEquals(listOf(prepared.outerJson, prepared.chainJson), calls)
+    }
+
+    @Test fun sharedInnerValidationRejectsNativeSystemAndUnsupportedTransport() {
+        val invalid = listOf(
+            JSONObject(proton.endpointJson).put("system", true),
+            JSONObject(proton.endpointJson).put("detour", "direct"),
+            JSONObject(proton.endpointJson).put("listen_port", 51820),
+            JSONObject(proton.endpointJson).put("transport", "proton_tcp"),
+            JSONObject(proton.endpointJson).put("amnezia", JSONObject())
+        )
+        for (node in invalid) {
+            val input = proton.copy(endpointJson = node.toString())
+            assertTrue(runCatching { ProtonMasqueChain.validateInner(input) }.isFailure)
+            assertTrue(runCatching { ProtonMasqueChain.compose(input, masque) }.isFailure)
+        }
+    }
+
     @Test fun rejectsNestedOrUnverifiedOuter() {
         for (node in listOf(JSONObject(masque).put("detour", "proxy"),
             JSONObject(masque).put("profile", JSONObject()),

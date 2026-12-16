@@ -17,6 +17,16 @@ internal object ProtonMasqueChain {
         init { require(outerMs > 0 && endToEndMs > 0) }
     }
 
+    // Both transports must retain the virtual inner endpoint. Validate before
+    // external enrollment as well as composition; never accept a native bind.
+    fun validateInner(proton: ProtonNativeExporter.Output): JSONObject =
+        JSONObject(proton.endpointJson).also { peer ->
+            require(peer.optString("type") == "wireguard" && !peer.has("detour") &&
+                !peer.has("amnezia") && !peer.optBoolean("system") && peer.optInt("listen_port") == 0 &&
+                peer.optJSONArray("peers")?.length() == 1 &&
+                peer.optString("transport", "udp") in setOf("", "udp")) { "Invalid Proton UDP endpoint" }
+        }
+
     fun compose(proton: ProtonNativeExporter.Output, masqueJson: String): Prepared {
         val outer = JSONObject(masqueJson)
         require(outer.opt("type") == "masque" && outer.optJSONObject("credentials") != null) {
@@ -27,13 +37,7 @@ internal object ProtonMasqueChain {
             "Unsupported MASQUE chain options"
         }
         com.niefigger.hub.fmt.config.MasqueImport.validate(outer)
-        val peer = JSONObject(proton.endpointJson)
-        require(peer.opt("type") == "wireguard" && !peer.has("detour") &&
-            !peer.has("amnezia") && peer.optInt("listen_port") == 0 &&
-            peer.optJSONArray("peers")?.length() == 1) { "Invalid Proton chain endpoint" }
-        require(peer.optString("transport", "udp") in setOf("", "udp")) {
-            "Initial chain supports plain Proton UDP only"
-        }
+        val peer = validateInner(proton)
         outer.put("tag", OUTER)
         peer.put("tag", EXIT).put("detour", OUTER)
         val fragment = JSONObject(proton.configFragment())
