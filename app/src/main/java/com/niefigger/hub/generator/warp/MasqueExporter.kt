@@ -12,7 +12,7 @@ internal object MasqueExporter {
     // live availability and the peer certificate are not guaranteed.
     const val DEFAULT_NF_H2_ADDRESS = "162.159.198.2"
     const val DEFAULT_SNI = "www.microsoft.com"
-    data class Settings(val format: Format = Format.MIHOMO, val http: Http = Http.H3,
+    data class Settings(val format: Format = Format.NF_CORE, val http: Http = Http.H2,
                         val http2Address: String = DEFAULT_NF_H2_ADDRESS,
                         val http2Port: String = "443",
                         val sni: String = DEFAULT_SNI)

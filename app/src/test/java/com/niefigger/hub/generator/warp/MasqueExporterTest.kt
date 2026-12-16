@@ -11,10 +11,19 @@ class MasqueExporterTest {
     private fun account() = MasqueAccount.validated(keys.privateKeyDer, peer.publicKeyDer,
         "172.16.0.2", "2001:db8::2", "162.159.198.2", 443, "device-id", "secret-token")
 
-    @Test fun defaultExportUsesMihomoAndNoRegistrationSecrets() {
-        val output = MasqueExporter.render(account(), MasqueExporter.Settings())
-        assertTrue(output.fileName.endsWith("-mihomo.yaml"))
-        assertTrue(output.text.contains("network: quic"))
+    @Test fun defaultExportUsesNfCoreH2AndNoRegistrationSecrets() {
+        val settings = MasqueExporter.Settings()
+        assertEquals(MasqueExporter.Format.NF_CORE, settings.format)
+        assertEquals(MasqueExporter.Http.H2, settings.http)
+        val output = MasqueExporter.render(account(), settings)
+        val node = JSONObject(output.text)
+        assertEquals("warp-masque-h2-nf-core.json", output.fileName)
+        assertEquals("masque", node.getString("type"))
+        assertTrue(node.getBoolean("use_http2"))
+        assertFalse(node.optBoolean("auto_http2"))
+        assertEquals(MasqueExporter.DEFAULT_NF_H2_ADDRESS, node.getString("address"))
+        assertEquals(443, node.getInt("port"))
+        assertFalse(node.getJSONObject("tls").getBoolean("insecure"))
         assertFalse(output.text.contains("secret-token"))
         assertFalse(output.text.contains("device-id"))
     }
