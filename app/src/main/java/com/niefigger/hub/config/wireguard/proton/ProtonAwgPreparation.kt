@@ -25,14 +25,27 @@ internal object ProtonAwgPreparation {
 
         suspend fun prepare(proton: ProtonNativeExporter.Output,
                             connection: WarpApi.Connection = WarpApi.Connection.Direct,
-                            candidate: ProtonAwgSelection.Candidate = ProtonAwgSelection.DEFAULT): ProtonMasqueChain.Prepared =
+                            candidate: ProtonAwgSelection.Candidate = ProtonAwgSelection.DEFAULT,
+                            report: (ProtonDiagnostics.Entry) -> Unit = {}): ProtonMasqueChain.Prepared =
             mutex.withLock {
                 validateInner(proton)
                 val settings = WarpGenerator.Settings(endpointMode = WarpPresets.EndpointMode.CUSTOM,
                     customEndpoint = candidate.endpoint, variant = candidate.variant)
                 withContext(Dispatchers.Default) { generator.validate(settings) }
                 currentCoroutineContext().ensureActive()
-                val enrolled = account ?: register(connection).also { account = it }
+                val enrolled = account?.also { report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REUSED)) }
+                    ?: run {
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTER))
+                        val registered = try { register(connection) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) {
+                            report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTER_FAILED, ProtonDiagnostics.classify(e)))
+                            throw e
+                        }
+                        registered.also {
+                            account = it
+                            report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTERED))
+                        }
+                    }
                 val prepared = withContext(Dispatchers.Default) {
                     val output = generator.render(enrolled, generator.presets.newSeed(), settings)
                     compose(proton, ProtonParser.parse(ProtonParser.Source(output.fileName, output.text)))

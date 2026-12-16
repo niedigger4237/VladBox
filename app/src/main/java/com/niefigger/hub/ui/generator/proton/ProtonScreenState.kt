@@ -3,6 +3,7 @@ package com.niefigger.hub.ui.generator.proton
 import com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics
 import com.niefigger.hub.config.wireguard.proton.ProtonWarpProbe
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 import com.niefigger.hub.generator.warp.WarpApi
@@ -42,6 +43,14 @@ internal class ProtonScreenState(
             }
         }
 ) {
+    var diagnosticLines by mutableStateOf<List<String>>(emptyList())
+        private set
+    private fun recordDiagnostic(entry: ProtonDiagnostics.Entry) {
+        val line = "${System.currentTimeMillis()} ${entry.line()}"
+        diagnosticLines = (diagnosticLines + line).takeLast(200)
+    }
+    fun clearDiagnostics() { if (!busy) diagnosticLines = emptyList() }
+    fun diagnosticsText(): String = "NieFigger Hub Proton diagnostics v1 (epoch milliseconds)\n" + diagnosticLines.joinToString("\n")
     var catalog by mutableStateOf<List<ProtonEndpointCatalog.Record>>(emptyList())
         private set
     var nativeTransport by mutableStateOf<ProtonEndpointCatalog.Transport?>(null)
@@ -322,6 +331,7 @@ internal class ProtonScreenState(
 
     /** Owned by the visible screen; cancel when leaving its composition. */
     fun cancelOperation() {
+        if (operationBusy && overMasque) recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANCELLED))
         operationId++
         val active = operation
         operation = null
@@ -371,6 +381,10 @@ internal class ProtonScreenState(
         val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
+            val report: (ProtonDiagnostics.Entry) -> Unit = { entry ->
+                if (chain && id == operationId && revision == expected) recordDiagnostic(entry)
+            }
+            if (chain) report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.BEGIN))
             try {
                 var measured: ProtonMasqueChain.ProbeResult? = null
                 var selected: ProtonAwgSelection.Candidate? = null
@@ -380,6 +394,7 @@ internal class ProtonScreenState(
                         val source = ProtonParser.parse(input.single())
                         ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
                     }
+                    report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SOURCE_READY))
                     val prepared = if (autoAwg) {
                         val choice = ProtonAwgSelection.select(
                             mode = mode,
@@ -387,16 +402,21 @@ internal class ProtonScreenState(
                             onAttempt = { index, total ->
                                 if (id == operationId && revision == expected) awgAttempt = index to total
                             },
-                            prepare = { candidate -> requireNotNull(awgSession).prepare(proton, connection, candidate) },
-                            verify = { item -> ProtonWarpProbe.verify(item, requireNotNull(chainProbe)) }
+                            prepare = { candidate ->
+                                report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE, candidate = ProtonAwgSelection.candidates.indexOf(candidate)))
+                                requireNotNull(awgSession).prepare(proton, connection, candidate, report)
+                            },
+                            verify = { item -> ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe)) }
                         )
                         measured = choice.latency
                         selected = choice.candidate
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SELECTED, candidate = ProtonAwgSelection.candidates.indexOf(choice.candidate)))
                         choice.prepared
                     } else {
-                        val item = if (awg) requireNotNull(awgSession).prepare(proton, connection)
-                            else masqueSession.prepare(proton, masqueSettings, connection)
-                        if (verify) measured = ProtonWarpProbe.verify(item, requireNotNull(chainProbe))
+                        val item = if (awg) requireNotNull(awgSession).prepare(proton, connection, report = report)
+                            else masqueSession.prepare(proton, masqueSettings, connection, report)
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.PREPARED))
+                        if (verify) measured = ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe))
                         if (awg && measured != null) selected = ProtonAwgSelection.DEFAULT
                         item
                     }
@@ -415,12 +435,14 @@ internal class ProtonScreenState(
                     probeResult = measured
                     selectedAwg = selected
                     if (autoAwg && remember) preferredAwg = selected
+                    report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SUCCESS))
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (id == operationId && revision == expected) {
                     if (autoAwg && e is ProtonAwgSelection.Exhausted) preferredAwg = null
-                    fail(expected, e.message ?: "Conversion failed")
+                    report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.FAILURE, ProtonDiagnostics.classify(e)))
+                    fail(expected, if (chain) "Conversion failed — see diagnostics (${ProtonDiagnostics.classify(e).name})" else e.message ?: "Conversion failed")
                 }
             }
         }

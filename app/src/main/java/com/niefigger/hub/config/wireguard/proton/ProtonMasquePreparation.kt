@@ -20,11 +20,20 @@ internal object ProtonMasquePreparation {
 
         suspend fun prepare(proton: ProtonNativeExporter.Output,
                             settings: MasqueExporter.Settings = MasqueExporter.Settings(),
-                            connection: WarpApi.Connection = WarpApi.Connection.Direct): ProtonMasqueChain.Prepared =
+                            connection: WarpApi.Connection = WarpApi.Connection.Direct,
+                            report: (ProtonDiagnostics.Entry) -> Unit = {}): ProtonMasqueChain.Prepared =
             mutex.withLock {
                 currentCoroutineContext().ensureActive()
+                if (account != null) report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REUSED))
                 val (_, prepared) = ProtonMasquePreparation.prepare(proton, settings, connection, account) { route ->
-                    register(route).also { enrolled ->
+                    report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTER))
+                    val registered = try { register(route) } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) {
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTER_FAILED, ProtonDiagnostics.classify(e)))
+                        throw e
+                    }
+                    registered.also { enrolled ->
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.WARP_REGISTERED))
                         // Retain an acknowledged account even if rendering fails later.
                         account = enrolled
                     }

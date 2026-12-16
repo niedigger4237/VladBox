@@ -173,4 +173,5 @@
     <string name="generator_warp_logs_hint">Диагностика генерации без проверки туннеля и приватных ключей. Последние 200 событий в памяти.</string>
     <string name="generator_warp_logs_clear">Очистить</string>
     <string name="generator_warp_logs_empty">Событий пока нет.</string>
+    <string name="generator_proton_diagnostics_title">Диагностика Proton</string>
 </resources>

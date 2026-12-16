@@ -9,7 +9,7 @@ import org.json.JSONObject
 /** Test only the selected two-hop graph; no host-network fallback. */
 internal object ProtonWarpProbe {
     enum class Stage { WARP, PROTON }
-    class Failure(val stage: Stage) : IllegalStateException(
+    class Failure(val stage: Stage, val code: ProtonDiagnostics.Code = ProtonDiagnostics.Code.UNKNOWN) : IllegalStateException(
         if (stage == Stage.WARP) "WARP connectivity probe failed" else "Proton end-to-end connectivity probe failed")
 
     fun config(raw: String, stage: Stage): String {
@@ -47,19 +47,24 @@ internal object ProtonWarpProbe {
     }
 
     suspend fun verify(prepared: ProtonMasqueChain.Prepared,
+                       report: (ProtonDiagnostics.Entry) -> Unit = {},
                        probe: suspend (String) -> Int): ProtonMasqueChain.ProbeResult {
         suspend fun run(raw: String, stage: Stage): Int {
             currentCoroutineContext().ensureActive()
+            val warp = stage == Stage.WARP
+            report(ProtonDiagnostics.Entry(if (warp) ProtonDiagnostics.Event.WARP_TEST else ProtonDiagnostics.Event.PROTON_TEST))
             return try {
                 val ms = probe(config(raw, stage))
                 currentCoroutineContext().ensureActive()
                 if (ms <= 0) throw Failure(stage)
+                report(ProtonDiagnostics.Entry(if (warp) ProtonDiagnostics.Event.WARP_OK else ProtonDiagnostics.Event.PROTON_OK, ms = ms))
                 ms
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: Exception) {
-                // Native errors may contain credential-bearing config details.
-                throw Failure(stage)
+            } catch (e: Exception) {
+                val code = ProtonDiagnostics.classify(e)
+                report(ProtonDiagnostics.Entry(if (warp) ProtonDiagnostics.Event.WARP_FAILED else ProtonDiagnostics.Event.PROTON_FAILED, code))
+                throw Failure(stage, code)
             }
         }
         val outer = run(prepared.outerJson, Stage.WARP)

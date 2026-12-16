@@ -55,6 +55,7 @@ internal fun ProtonScreen(
     externalEditActions: Boolean = false,
     onPickCatalog: () -> Unit = {}
 ) {
+    var diagnostics by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
     // Shared operation state drives both editor and platform action panel.
@@ -70,11 +71,12 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, { diagnostics = true }, state.diagnosticLines.isNotEmpty())
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GeneratorHeader(stringResource(R.string.generator_protonvpn_converter), stringResource(R.string.generator_convert_proton_wireguard_configurations), Icons.Filled.Security)
+        if (state.diagnosticLines.isNotEmpty()) OutlinedButton(onClick = { diagnostics = true }) { Text(stringResource(R.string.generator_warp_tab_logs)) }
         GeneratorCard(stringResource(R.string.generator_source_configuration), Icons.Filled.FolderOpen) {
             GeneratorActions {
                 FilledTonalButton(onClick = onPick, enabled = !busy) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_select_files)) }
@@ -261,6 +263,19 @@ internal fun ProtonScreen(
         }
     }
     }
+    if (diagnostics) {
+        AlertDialog(onDismissRequest = { diagnostics = false },
+            title = { Text(stringResource(R.string.generator_proton_diagnostics_title)) },
+            text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {
+                Text(state.diagnosticsText(), style = MaterialTheme.typography.bodySmall)
+            } },
+            confirmButton = { TextButton(onClick = { onCopy(state.diagnosticsText()) }) { Text(stringResource(R.string.generator_copy)) } },
+            dismissButton = { Row {
+                TextButton(onClick = { onShare(state.diagnosticsText()) }) { Text(stringResource(R.string.generator_share)) }
+                TextButton(enabled = !busy, onClick = { state.clearDiagnostics(); diagnostics = false }) { Text(stringResource(R.string.generator_warp_logs_clear)) }
+                TextButton(onClick = { diagnostics = false }) { Text(stringResource(R.string.generator_cancel)) }
+            } })
+    }
     if (paste) ProtonTextDialog(stringResource(R.string.generator_paste_configuration), stringResource(R.string.generator_wireguard_configuration), true, { paste = false }) { value ->
         try {
             state.updateSources(ProtonImport.append(sources, ProtonParser.Source("pasted_${sources.size + 1}.conf", value)))
@@ -300,7 +315,9 @@ private fun ProtonResults(
     onImport: (String) -> Unit,
     onShare: (String) -> Unit,
     editConfiguration: () -> Unit,
-    reset: () -> Unit
+    reset: () -> Unit,
+    openDiagnostics: () -> Unit,
+    hasDiagnostics: Boolean
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -325,6 +342,7 @@ private fun ProtonResults(
                 }
             }
         }
+        if (hasDiagnostics) item(key = "diagnostics") { OutlinedButton(onClick = openDiagnostics) { Text(stringResource(R.string.generator_warp_tab_logs)) } }
         item(key = "actions") {
             GeneratorCard(stringResource(R.string.generator_count, batch.outputs.size)) {
                 if (batch.outputs.size > 1) {
