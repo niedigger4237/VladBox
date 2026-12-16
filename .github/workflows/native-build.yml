@@ -71,6 +71,19 @@ jobs:
           revision=$(git ls-remote https://github.com/MatsuriDayo/gomobile.git refs/heads/master2 | cut -f1)
           test -n "$revision"
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      # Compute source hashes before compilation populates libcore with generated files.
+      # Cache post-actions must reuse these values instead of walking the build tree.
+      - name: Resolve Go cache source hashes
+        id: core-cache-keys
+        env:
+          CORE_SOURCE_HASH: ${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core.sh', 'buildScript/lib/core/init.sh', 'buildScript/lib/core/build.sh', 'buildScript/lib/core/build_root_core.sh', 'buildScript/lib/core/get_source*.sh', 'run') }}
+          COMPILER_SOURCE_HASH: ${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/build*.sh') }}
+        run: |
+          set -e
+          test -n "$CORE_SOURCE_HASH"
+          test -n "$COMPILER_SOURCE_HASH"
+          echo "core=$CORE_SOURCE_HASH" >> "$GITHUB_OUTPUT"
+          echo "compiler=$COMPILER_SOURCE_HASH" >> "$GITHUB_OUTPUT"
       - name: Go core cache
         id: cache
         uses: actions/cache@v5
@@ -80,7 +93,7 @@ jobs:
             app/libs/nf-root-build-info.txt
             app/libs/nf-embedded-build-info.txt
             app/src/main/jniLibs/*/libsingbox.so
-          key: nf-december-core-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core.sh', 'buildScript/lib/core/init.sh', 'buildScript/lib/core/build.sh', 'buildScript/lib/core/build_root_core.sh', 'buildScript/lib/core/get_source*.sh', 'run') }}-${{ inputs.fast }}-${{ inputs.native_naive }}
+          key: nf-december-core-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ steps.core-cache-keys.outputs.core }}-${{ inputs.fast }}-${{ inputs.native_naive }}
       - name: Install Golang
         if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
         uses: actions/setup-go@v6
@@ -94,7 +107,7 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: nf-december-build-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/build*.sh') }}-${{ inputs.fast }}-${{ inputs.native_naive }}
+          key: nf-december-build-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.gomobile.outputs.revision }}-${{ steps.nf-core.outputs.revision }}-${{ steps.core-cache-keys.outputs.compiler }}-${{ inputs.fast }}-${{ inputs.native_naive }}
           restore-keys: |
             nf-december-build-v1-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-
       - name: Compile Go libraries
