@@ -25,6 +25,7 @@ class ShareFieldInventoryTest {
             awgJc = 4; awgJmin = 40; awgJmax = 70
             awgS1 = 11; awgS2 = 12; awgS3 = 13; awgS4 = 14
             awgH1 = "100-110"; awgH2 = "200-210"; awgH3 = "300-310"; awgH4 = "400-410"
+            awgIp = "quic"; awgId = "fixture.example"; awgIb = "firefox"
             awgI1 = "<b 0x01>"; awgI2 = "<b 0x02>"; awgI3 = "<b 0x03>"
             awgI4 = "<b 0x04>"; awgI5 = "<b 0x05>"
             awgHpk = "fixture"; awgCpa = "fixture"

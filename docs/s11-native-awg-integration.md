@@ -59,3 +59,13 @@ Standalone sing-box JSON continues to use the existing custom ConfigBean path; n
 conversion to editable WireGuardBean is added. INI with IP/ID/IB is an NF Core extension,
 not a promise of compatibility with arbitrary external clients. WARP Generator remains next.
 New CI required; network-cache CI was running at start of this step.
+
+## S11C.2a follow-up — schema registry and runtime cache
+
+CI 50151051151: 1595 JVM tests, 14 failures. Nine failures were the SN registry still
+advertising v11 while WireGuardBean writes v12; five were Maven HTTP 429 fetching the
+Android 15 Robolectric runtime. Advance only the WG registry entry, extend the independent
+all-field serialization fixture to exercise IP/ID/IB, and retain historical fixtures.
+Prime the exact Android 15 runtime alongside Android 14 with the existing SHA-512 checks
+and mirror fallback. Keep both cache keys independent. No test exclusions or compatibility
+relaxations. New full preview required.

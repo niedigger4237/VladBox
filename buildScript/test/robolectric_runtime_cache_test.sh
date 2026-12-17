@@ -42,4 +42,19 @@ rm "$dir/$base.jar"
 printf corrupt > "$FIXTURE/$base.jar"
 if bash "$script" "$repo"; then echo "Expected checksum failure" >&2; exit 1; fi
 [[ ! -e "$dir/$base.jar" ]]
-echo "Robolectric cache policy: 4 scenarios passed"
+# The Android 15 fixture uses the same downloader and verification path.
+version15=15-robolectric-12650502-i7
+base15=android-all-instrumented-$version15
+for ext in jar pom; do
+    printf 'Android 15 test fixture %s\n' "$ext" > "$FIXTURE/$base15.$ext"
+    sha512sum "$FIXTURE/$base15.$ext" | cut -d ' ' -f1 > "$FIXTURE/$base15.$ext.sha512"
+done
+before="$(wc -l < "$CALLS")"
+bash "$script" "$repo" "$version15"
+[[ "$(wc -l < "$CALLS")" == "$((before+4))" ]]
+dir15="$repo/org/robolectric/android-all-instrumented/$version15"
+cmp "$dir15/$base15.jar" "$FIXTURE/$base15.jar"
+bash "$script" "$repo" "$version15"
+[[ "$(wc -l < "$CALLS")" == "$((before+4))" ]]
+if bash "$script" "$repo" unsupported; then echo "Expected version rejection" >&2; exit 1; fi
+echo "Robolectric cache policy: 7 scenarios passed"
