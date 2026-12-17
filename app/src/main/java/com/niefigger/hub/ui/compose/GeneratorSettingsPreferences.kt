@@ -18,7 +18,7 @@ import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
                                      warp: WarpViewModel, proton: ProtonScreenState) {
     val store = GeneratorPreferenceStore(context)
-    var value = store.read()
+    var preferences = store.read()
     val group = PreferenceCategory(context).apply { setTitle(R.string.generator_tools_settings) }
     screen.addPreference(group)
     fun update(next: GeneratorPreferences, isWarp: Boolean): Boolean {
@@ -31,8 +31,8 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
             Toast.makeText(context, R.string.generator_tool_save_failed, Toast.LENGTH_SHORT).show()
             return false
         }
-        value = next.normalized()
-        if (isWarp) warp.applyRegistrationDefaults(value) else proton.applyPreferences(value)
+        preferences = next.normalized()
+        if (isWarp) warp.applyRegistrationDefaults(preferences) else proton.applyPreferences(preferences)
         return true
     }
     fun list(keyName: String, titleId: Int, choices: List<String>, labels: List<Int>, selected: String,
@@ -44,7 +44,7 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
             entries = labels.map { context.getString(it) }.toTypedArray()
             entryValues = choices.toTypedArray()
             summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-            value = selected
+            this.value = selected
             setOnPreferenceChangeListener { _, proposed ->
                 val name = proposed as? String
                 name != null && name in choices && update(change(name), isWarp)
@@ -66,14 +66,14 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
     val labels = listOf(R.string.generator_tool_auto, R.string.generator_tool_direct,
         R.string.generator_tool_proxy, R.string.generator_tool_byedpi)
     list("toolWgRegistration", R.string.generator_tool_wg_api, routes.map { it.name }, labels,
-        value.wg.name, true) { value.copy(wg = GeneratorPreferences.Registration.valueOf(it)) }
+        preferences.wg.name, true) { preferences.copy(wg = GeneratorPreferences.Registration.valueOf(it)) }
     list("toolMasqueRegistration", R.string.generator_tool_masque_api, routes.take(3).map { it.name },
-        labels.take(3), value.masque.name, true) { value.copy(masque = GeneratorPreferences.Registration.valueOf(it)) }
-    toggle("toolVerifyChain", R.string.generator_proton_verify_chain, value.verify) { value.copy(verify = it) }
-    toggle("toolLocalProxy", R.string.generator_proton_masque_proxy, value.proxy) { value.copy(proxy = it) }
-    toggle("toolAutoAwg", R.string.generator_proton_awg_auto, value.auto) { value.copy(auto = it) }
+        labels.take(3), preferences.masque.name, true) { preferences.copy(masque = GeneratorPreferences.Registration.valueOf(it)) }
+    toggle("toolVerifyChain", R.string.generator_proton_verify_chain, preferences.verify) { preferences.copy(verify = it) }
+    toggle("toolLocalProxy", R.string.generator_proton_masque_proxy, preferences.proxy) { preferences.copy(proxy = it) }
+    toggle("toolAutoAwg", R.string.generator_proton_awg_auto, preferences.auto) { preferences.copy(auto = it) }
     list("toolAwgMode", R.string.generator_tool_awg_mode, ProtonAwgSelection.Mode.entries.map { it.name },
         listOf(R.string.generator_tool_adaptive, R.string.generator_tool_first, R.string.generator_tool_full),
-        value.mode.name, false) { value.copy(mode = ProtonAwgSelection.Mode.valueOf(it)) }
-    toggle("toolReuseAwg", R.string.generator_proton_awg_reuse, value.reuse) { value.copy(reuse = it) }
+        preferences.mode.name, false) { preferences.copy(mode = ProtonAwgSelection.Mode.valueOf(it)) }
+    toggle("toolReuseAwg", R.string.generator_proton_awg_reuse, preferences.reuse) { preferences.copy(reuse = it) }
 }
