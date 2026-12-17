@@ -3,12 +3,14 @@ package com.niefigger.hub.config.wireguard.proton
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlin.random.Random
 
 /** Bounded serial verification of existing WARP generator presets.
  * A candidate is accepted only after both probes succeed. */
 internal object ProtonAwgSelection {
     data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant,
-                         val nativeProfile: ProtonNativeAwg.Profile? = null) {
+                         val nativeProfile: ProtonNativeAwg.Profile? = null,
+                         val nativeDomain: String? = null) {
         val strategyLabel: String get() = nativeProfile?.let { "NATIVE_" + it.name } ?: variant.name
     }
     enum class Mode { ADAPTIVE, FIRST_VERIFIED, LOWEST_LATENCY }
@@ -47,6 +49,50 @@ internal object ProtonAwgSelection {
     }
     val integratedCandidates = diagnosticCandidates.sortedBy(::tier)
 
+    // Use the existing WARP generator's two established numeric prefixes
+    // and the four known WARP UDP ports, not an arbitrary address scan.
+    private val poolEndpoints = listOf("162.159.192.", "162.159.195.").flatMap { prefix ->
+        (1..10).flatMap { last -> listOf(2408, 500, 1701, 4500).map { port -> "$prefix$last:$port" } }
+    }
+    private const val NATIVE_LIMIT = 10
+    private const val TOTAL_LIMIT = NATIVE_LIMIT + 6
+
+    fun isSupportedCandidate(candidate: Candidate): Boolean {
+        if (candidate in diagnosticCandidates) return true
+        val profile = candidate.nativeProfile ?: return false
+        return candidate.variant == WarpConfExporter.Variant.QUIC && candidate.endpoint in poolEndpoints &&
+            if (profile == ProtonNativeAwg.Profile.STUN) candidate.nativeDomain == null
+            else candidate.nativeDomain?.let(ProtonNativeAwg::validDomain) == true
+    }
+
+    /** Generate a small, unique, bounded candidate set. The cached tuple is
+     * carried forward only if still admitted by the same catalog. */
+    fun pooledCandidates(domains: List<String>, preferred: Candidate? = null,
+                         random: Random = Random.Default): List<Candidate> {
+        val domainPool = domains.map { it.removeSuffix(".").lowercase(java.util.Locale.ROOT) }
+            .filter(ProtonNativeAwg::validDomain).distinct()
+        require(domainPool.isNotEmpty()) { "Empty native AWG domain catalog" }
+        val profiles = listOf(ProtonNativeAwg.Profile.CHROME, ProtonNativeAwg.Profile.FIREFOX,
+            ProtonNativeAwg.Profile.QUIC, ProtonNativeAwg.Profile.CHROME, ProtonNativeAwg.Profile.FIREFOX,
+            ProtonNativeAwg.Profile.CHROME, ProtonNativeAwg.Profile.QUIC, ProtonNativeAwg.Profile.DNS,
+            ProtonNativeAwg.Profile.STUN, ProtonNativeAwg.Profile.SIP)
+        val endpoints = poolEndpoints.filter { it != DEFAULT.endpoint }.shuffled(random)
+        val native = profiles.mapIndexed { index, profile ->
+            Candidate(if (index == 0) DEFAULT.endpoint else endpoints[index - 1],
+                WarpConfExporter.Variant.QUIC, profile,
+                if (profile == ProtonNativeAwg.Profile.STUN) null else domainPool.random(random))
+        }.toMutableList()
+        if (preferred != null && preferred.nativeProfile != null && preferred !in native &&
+            isSupportedCandidate(preferred) && (preferred.nativeProfile == ProtonNativeAwg.Profile.STUN ||
+                preferred.nativeDomain in domainPool)) {
+            // Replace a redundant candidate of the same strategy, preserving
+            // at least one candidate of every profile and the hard attempt limit.
+            val index = native.indexOfLast { it.nativeProfile == preferred.nativeProfile }
+            if (index >= 0) native[index] = preferred
+        }
+        return (native + candidates).distinct().sortedBy(::tier)
+    }
+
     suspend fun select(
         choices: List<Candidate> = candidates,
         mode: Mode = Mode.FIRST_VERIFIED,
@@ -55,8 +101,8 @@ internal object ProtonAwgSelection {
         prepare: suspend (Candidate) -> ProtonMasqueChain.Prepared,
         verify: suspend (ProtonMasqueChain.Prepared) -> ProtonMasqueChain.ProbeResult
     ): Selected {
-        require(choices.isNotEmpty() && choices.size <= diagnosticCandidates.size &&
-            choices.distinct().size == choices.size && choices.all { it in diagnosticCandidates })
+        require(choices.isNotEmpty() && choices.size <= TOTAL_LIMIT &&
+            choices.distinct().size == choices.size && choices.all(::isSupportedCandidate))
         val cached = preferred?.takeIf { it in choices }
         val remaining = choices.filter { it != cached }
         val ordered = listOfNotNull(cached) + if (mode == Mode.ADAPTIVE) {

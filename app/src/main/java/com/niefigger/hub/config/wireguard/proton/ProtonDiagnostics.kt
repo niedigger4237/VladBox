@@ -20,7 +20,8 @@ internal object ProtonDiagnostics {
         is java.io.IOException -> Code.NETWORK
         else -> Code.UNKNOWN
     }
-    data class Entry(val event: Event, val code: Code? = null, val ms: Int? = null, val candidate: Int? = null) {
+    data class Entry(val event: Event, val code: Code? = null, val ms: Int? = null, val candidate: Int? = null,
+                     val pooledCandidate: ProtonAwgSelection.Candidate? = null) {
         fun line(): String = buildString {
             append(event.name)
             code?.let { append(" code=").append(it.name) }
@@ -28,6 +29,9 @@ internal object ProtonDiagnostics {
             candidate?.let { i -> ProtonAwgSelection.diagnosticCandidates.getOrNull(i)?.let {
                 append(" preset=").append(i + 1).append(" ").append(it.endpoint).append(" ").append(it.strategyLabel)
             } }
+            pooledCandidate?.takeIf(ProtonAwgSelection::isSupportedCandidate)?.let {
+                append(" pool=").append(it.endpoint).append(" ").append(it.strategyLabel)
+            }
         }
     }
 }

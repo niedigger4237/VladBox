@@ -10,7 +10,7 @@ internal object ProtonNativeAwg {
     }
 
     private val label = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
-    private fun validDomain(value: String): Boolean {
+    fun validDomain(value: String): Boolean {
         val name = value.removeSuffix(".")
         return name.length in 1..253 && name.split('.').all { label.matches(it) } &&
             !name.matches(Regex("[0-9]+(?:\\.[0-9]+){3}"))

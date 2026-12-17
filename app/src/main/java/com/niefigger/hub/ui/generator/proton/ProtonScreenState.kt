@@ -410,21 +410,21 @@ internal class ProtonScreenState(
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SOURCE_READY))
                     val prepared = if (autoAwg) {
                         val choice = ProtonAwgSelection.select(
-                            choices = ProtonAwgSelection.integratedCandidates,
+                            choices = withContext(Dispatchers.Default) { requireNotNull(awgSession).selectionCandidates(preferred) },
                             mode = mode,
                             preferred = preferred,
                             onAttempt = { index, total ->
                                 if (id == operationId && revision == expected) awgAttempt = index to total
                             },
                             prepare = { candidate ->
-                                report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE, candidate = ProtonAwgSelection.diagnosticCandidates.indexOf(candidate)))
+                                report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE, pooledCandidate = candidate))
                                 requireNotNull(awgSession).prepare(proton, connection, candidate, report)
                             },
                             verify = { item -> ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe)) }
                         )
                         measured = choice.latency
                         selected = choice.candidate
-                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SELECTED, candidate = ProtonAwgSelection.diagnosticCandidates.indexOf(choice.candidate)))
+                        report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SELECTED, pooledCandidate = choice.candidate))
                         choice.prepared
                     } else {
                         val item = if (awg) requireNotNull(awgSession).prepare(proton, connection, report = report)

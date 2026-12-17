@@ -58,6 +58,12 @@ class ProtonAwgPreparationTest {
             assertFalse(nodes.getJSONObject(1).has("amnezia"))
             assertEquals(key(3), nodes.getJSONObject(1).getString("private_key"))
         }
+        val candidate = session.selectionCandidates(null).first()
+        val selected = session.prepare(proton, candidate = candidate)
+        val node = JSONObject(selected.chainJson).getJSONArray("endpoints").getJSONObject(0)
+        val peer = node.getJSONArray("peers").getJSONObject(0)
+        assertEquals(candidate.endpoint, peer.getString("address") + ":" + peer.getInt("port"))
+        assertEquals(candidate.nativeDomain, node.getJSONObject("amnezia").getString("id"))
         assertEquals(1, calls)
     }
 }

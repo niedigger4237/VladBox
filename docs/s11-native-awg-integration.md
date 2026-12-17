@@ -21,3 +21,17 @@ Keep legacy diagnostic IDs stable; report the actual native profile in logs and 
 Keep one native generator seed per registration session so the domain is stable across candidates.
 There is no persistent/per-network preference, runtime recovery or independent native endpoint
 port rotation yet. Prior integrated preview 50139043597 passed. New CI pending.
+
+## S11B.3 — bounded WARP candidate pool
+
+Generate ten native candidates per selection from existing WARP numeric prefixes
+(162.159.192/195, last octet 1..10), the four established UDP ports and the bundled
+domain catalog. Keep six legacy fallback candidates unchanged, maximum 16 attempts.
+All six native profiles remain present; four additional candidates cover QUIC variants.
+Use distinct endpoints for the initial native set; preserve an admitted cached exact
+(endpoint, strategy, domain) tuple by replacing a same-strategy candidate. Domain is
+part of candidate identity and is used in both actual probes and exported config.
+No arbitrary scanning, no new registrations, no changes to peer-dependent AWG fields.
+Diagnostic lines log validated endpoint/profile only, not domain or credentials.
+Previous selection CI was still in progress at implementation time; new CI required.
+No persistent network cache or runtime recovery changes.

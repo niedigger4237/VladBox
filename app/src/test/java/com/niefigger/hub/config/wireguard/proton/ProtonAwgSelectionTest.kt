@@ -273,4 +273,46 @@ class ProtonAwgSelectionTest {
         assertTrue(line.endsWith("NATIVE_FIREFOX"))
     }
 
+    @Test fun pooledCandidatesAreBoundedAndDiverse() {
+        val domains = listOf("example.com", "example.org", "bad domain", "example.net")
+        val a = ProtonAwgSelection.pooledCandidates(domains, random = kotlin.random.Random(1))
+        val b = ProtonAwgSelection.pooledCandidates(domains, random = kotlin.random.Random(2))
+        val native = a.filter { it.nativeProfile != null }
+        assertEquals(16, a.size)
+        assertEquals(10, native.size)
+        assertEquals(10, native.map { it.endpoint }.distinct().size)
+        assertEquals(ProtonNativeAwg.Profile.entries.toSet(), native.mapNotNull { it.nativeProfile }.toSet())
+        assertEquals(ProtonAwgSelection.candidates.toSet(), a.filter { it.nativeProfile == null }.toSet())
+        assertTrue(native.all { ProtonAwgSelection.isSupportedCandidate(it) })
+        assertTrue(native.all { it.nativeDomain == null || it.nativeDomain in domains.filter { d -> d != "bad domain" } })
+        assertNotEquals(a,b)
+    }
+
+    @Test fun pooledPreferenceRetainsExactTupleAndLimit() = runBlocking {
+        val domains = listOf("example.com","example.org")
+        val old = ProtonAwgSelection.pooledCandidates(domains, random = kotlin.random.Random(3))
+            .first { it.nativeProfile == ProtonNativeAwg.Profile.FIREFOX }
+        val choices = ProtonAwgSelection.pooledCandidates(domains, old, kotlin.random.Random(4))
+        assertEquals(16, choices.size)
+        assertTrue(old in choices)
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val result = ProtonAwgSelection.select(choices, mode = ProtonAwgSelection.Mode.ADAPTIVE, preferred = old,
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer","chain") },
+            verify = { ProtonMasqueChain.ProbeResult(20,80) })
+        assertEquals(listOf(old), attempts)
+        assertTrue(result.reused)
+        assertFalse(ProtonAwgSelection.isSupportedCandidate(old.copy(endpoint = "192.0.2.1:2408")))
+        assertFalse(ProtonAwgSelection.isSupportedCandidate(old.copy(nativeDomain = "bad domain")))
+    }
+
+    @Test fun pooledDiagnosticDoesNotPrintDomainOrUntrustedEndpoint() {
+        val native = ProtonAwgSelection.pooledCandidates(listOf("example.com"), random = kotlin.random.Random(5)).first()
+        val line = ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE, pooledCandidate = native).line()
+        assertTrue(line.contains(native.endpoint))
+        assertTrue(line.contains(native.strategyLabel))
+        assertFalse(line.contains("example.com"))
+        assertEquals("CANDIDATE", ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE,
+            pooledCandidate = native.copy(endpoint = "secret")).line())
+    }
+
 }
