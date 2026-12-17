@@ -69,3 +69,14 @@ A5b [50109177898](https://github.com/niedigger4237/VladBox/actions/runs/50109177
 - SRS picker caller check now uses the existing exact historical replay before comparing to its unchanged expected source; workflow trigger remains mandatory. Unrecognized changes remain visible.
 
 Full audit still must pass before merging. No APK/release publication.
+
+## A6a — final reported contracts
+
+A5c [50110695452](https://github.com/niedigger4237/VladBox/actions/runs/50110695452): architecture 105/106, namespace 24/26, reviewed-debt one path (the audit implementation itself). Still failed overall.
+
+- ProtonScreen: reviewed net diff and path history, native/legacy choices, activity-owned operation scope, catalog selection, verification status and chain-specific key preview. Explicit copy/save/share retain original output; no claim that all non-chain previews hide credentials. No runtime edit.
+- SettingsFragment: shared settings model, nested Back, child fragment ownership and existing TV fallback. Exact path replay retains historical top bar identity check.
+- hub.go: old descriptor sender removed in favor of the previously reviewed acknowledged Unix IPC implementation. Native build adds with_masque; cache source hashes computed once before compilation with same input patterns. Existing pinned core Preview compiled native artifacts. These are scoped build and caller reviews, not new device tests.
+- Register the exact A5c audit implementation change (SRS comparison) so the audit also protects its own reviewed source.
+
+No main merge before all static checks pass; no APK/release changes. Any newly revealed discrepancy remains a blocker.
