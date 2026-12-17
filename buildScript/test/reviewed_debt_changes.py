@@ -288,6 +288,15 @@ SCOPED_COMMITS = (
     ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
     ("5a9f48fb6b1786e947eaeb5a1eb713e09e60b308", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
     ("5c7214f01ec2044d6804c7c98bbc98d7c2165f48", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("2202d45588263a66aa8965ab0758900d7b79c985", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("442303b155b394b42f67d4c03a3e31fdd01745c4", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
 )
 
 
