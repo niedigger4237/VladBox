@@ -64,6 +64,8 @@ android {
     // Robolectric resolves Android runtime jars outside Gradle's repository resolver.
     // Use the official Maven Central endpoint and retain full failure diagnostics.
     testOptions {
+        // Exercise real merged Android resources in Robolectric preference regressions.
+        unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
             // Explicit CI cache only; developer machines retain the standard resolver.
