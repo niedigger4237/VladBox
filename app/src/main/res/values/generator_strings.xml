@@ -194,4 +194,6 @@
     <string name="generator_tool_logs_all">All sources</string>
     <string name="generator_tool_logs_other">Other</string>
     <string name="generator_tool_logs_follow">Follow latest entries</string>
+    <string name="generator_warp_adaptive_requirements">Verified selection requires automatic endpoint and signatures, full IPv4/IPv6 routing, and no AWG 3.1 boolean overrides.</string>
+    <string name="generator_warp_verified_latency">HTTPS connectivity verified: %1$d ms</string>
 </resources>
