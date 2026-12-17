@@ -157,6 +157,23 @@ SCOPED_COMMITS = (
     ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
     ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
     ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/database/ProxyEntity.kt",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParser.kt", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt")),
+    ("2202d45588263a66aa8965ab0758900d7b79c985", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt")),
+    ("fcde349566e0c34a715762ff397246cbcb011e7b", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt",)),
+    ("a29c304aa23a538179a3b7a563fdf788fbe607e9", ("app/src/main/java/com/niefigger/hub/NativeInterface.kt",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("app/src/main/java/com/niefigger/hub/NativeInterface.kt",)),
+    ("b7f27ba30015d3b23074b0d30e1c4e4aaa0d269f", ("app/src/main/java/com/niefigger/hub/bg/proto/TestInstance.kt",)),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt", "app/src/main/java/com/niefigger/hub/fmt/v2ray/XrayJsonExport.kt")),
+    ("9fde5cae9b9bc5dd6fde57db72f274a618c0a8bc", ("app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt",)),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt", "app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt", "app/src/main/java/com/niefigger/hub/ui/compose/CustomConfigProfileScreen.kt")),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/fmt/internal/AutoSelectAdmission.kt",)),
+    ("bea0b38acc25aabf74e61cfcecfe49bb0e470792", ("app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/util/logging/Logs.kt",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteProfilesActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt")),
 )
 
 

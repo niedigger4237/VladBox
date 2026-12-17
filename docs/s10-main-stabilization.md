@@ -30,3 +30,18 @@ Reviewed seven commits, restricted to seven unique existing paths (not their com
 - ProcessRuntimeState: add volatile visibility for vpnService only. BaseService adds one internal nullable startup lease. Cleanup and session lifecycle: keep VPN reference through socket/process teardown, cancel/join connecting job before normal stop, release startup gate after successful connection or in cleanup. ROOT restart policy remains unchanged in these exact deltas. The gate tests cover local admission, timeout, cancellation and idempotent release. Real multiprocess Android behavior still needs device validation. NativeInterface, protect IPC, and other runtime recovery changes are not included in replay.
 
 Evidence: [experimental Preview 50074867825](https://github.com/niedigger4237/VladBox/actions/runs/50074867825), including successful JVM regression and recovery bridge jobs. This is existing CI evidence; A2/A3 has not rebuilt an APK. No runtime files changed in this audit commit. Do not merge while remaining checks fail.
+
+## A4/A5a — managed config, import and narrow UI/runtime review
+
+A2/A3 run [50106825679](https://github.com/niedigger4237/VladBox/actions/runs/50106825679): architecture 79/106, namespace 13/26, reviewed-debt 23 outstanding paths. Static audit still failed.
+
+Scoped review of 17 commits, 19 existing paths:
+
+- SN WireGuard schema ceiling advances with the v8–v11 codec; Xray export refuses Proton stream transports instead of silently exporting plain UDP. ConfigBean changes only displayType, not binary layout.
+- MASQUE JSON import validates pre-enrolled credentials, rejects mixed dialects and insecure TLS, preserves native/unrelated custom JSON representation; managed Proton/WARP is recognized before generic endpoint splitting. Existing parser bounds and other import branches are retained by the reviewed deltas. The core still owns cryptographic validation.
+- ConfigBuilder renders a standalone managed two-hop graph, maps traffic to exit, and checks the final merged graph against the private outer hop. Existing tests exercise both outer transport kinds and reject endpoint modifications, selector, DNS and routing references to private outer tags. This is a scoped review, not a claim of exhaustive security validation of arbitrary configurations.
+- NativeInterface fails on unsuccessful socket protection when a VPN service is present. TestInstance holds its gate through coroutine and plugin cleanup. No JNI or native bridge code admitted by this review.
+- WARP preview redacts the exact key (including escaped slash); explicit copy/save remains unchanged. Logs.generator retains the existing redactor and catches diagnostic failures; format policy limits length and line breaks, with caller provenance still to be reviewed.
+- Narrow navigation changes: common Up dispatches through system Back; group/route/profile screens delegate Up rather than bypassing editor guards. RouteProfiles adds a Back control, SettingsViewModel clears its nested category/search, and custom JSON editor recognizes the managed graph. MainActivity, NativeSettingsFragment, LogcatFragment and larger WireGuard editor changes remain for separate review.
+
+Still outstanding: explicit DAO transaction ownership (distinguish Room from FragmentManager lexical matches), remaining UI and producer diagnostics, native bridge, build workflows and pins, complete CI. No blanket replay or runtime edit in this commit. Previous successful Preview is not a new test run.
