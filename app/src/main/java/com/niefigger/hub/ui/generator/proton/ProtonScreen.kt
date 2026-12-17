@@ -41,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 
 @Composable
@@ -53,17 +54,14 @@ internal fun ProtonScreen(
     onImport: (String) -> Unit,
     onShare: (String) -> Unit,
     externalEditActions: Boolean = false,
-    onPickCatalog: () -> Unit = {}
+    onPickCatalog: () -> Unit = {},
+    scope: CoroutineScope
 ) {
     var diagnostics by remember { mutableStateOf(false) }
     var paste by remember { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
     // Shared operation state drives both editor and platform action panel.
     val busy = state.busy
-    val scope = rememberCoroutineScope()
-    DisposableEffect(state) {
-        onDispose { state.cancelOperation(); state.dismissReset() }
-    }
     val s = state.options
     val sources = state.sources
     val advanced = state.advanced
@@ -113,24 +111,20 @@ internal fun ProtonScreen(
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
                     if (state.overMasque) {
-                        if (state.canVerifyChain) GeneratorToggle(stringResource(R.string.generator_proton_verify_chain), state.verifyChain, !busy, state::selectVerifyChain)
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
-                        GeneratorToggle(stringResource(R.string.generator_proton_masque_proxy), state.masqueLocalProxy, !busy, state::changeMasqueProxy)
                         if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
                         if (state.warpAwg) {
                             Text(stringResource(R.string.generator_proton_warp_awg_hint), style = MaterialTheme.typography.bodySmall)
-                            if (state.verifyChain) {
-                                GeneratorToggle(stringResource(R.string.generator_proton_awg_auto), state.autoSelectAwg, !busy, state::selectAutoAwg)
-                                Text(stringResource(R.string.generator_proton_awg_auto_hint), style = MaterialTheme.typography.bodySmall)
-                                if (state.autoSelectAwg) {
-                                    GeneratorToggle(stringResource(R.string.generator_proton_awg_rank), state.rankAwg, !busy, state::selectRankAwg)
-                                    GeneratorToggle(stringResource(R.string.generator_proton_awg_reuse), state.reuseAwg, !busy, state::selectReuseAwg)
-                                }
-                            }
-                            state.awgAttempt?.let { (index, total) ->
-                                Text(stringResource(R.string.generator_proton_awg_attempt, index, total))
-                            }
+                            state.awgAttempt?.let { (index, total) -> Text(stringResource(R.string.generator_proton_awg_attempt, index, total)) }
                         }
+                        Text(stringResource(if (!state.verifyChain) R.string.generator_tool_unverified
+                            else if (state.warpAwg && state.autoSelectAwg) when (state.awgSelectionMode) {
+                                ProtonAwgSelection.Mode.ADAPTIVE -> R.string.generator_tool_adaptive
+                                ProtonAwgSelection.Mode.FIRST_VERIFIED -> R.string.generator_tool_first
+                                ProtonAwgSelection.Mode.LOWEST_LATENCY -> R.string.generator_tool_full
+                            } else R.string.generator_proton_verify_chain),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.verifyChain) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
                         if (!state.warpAwg) GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
                             !busy, state::changeMasqueHttp, Icons.Filled.Dns) { http -> when (http) {
                                 MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"

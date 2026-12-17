@@ -27,6 +27,8 @@ import androidx.core.view.GravityCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.niefigger.hub.ui.generator.proton.ProtonSessionViewModel
 import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.R
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
@@ -58,7 +60,7 @@ open class NativeProtonFragment : ToolbarFragment() {
         internal var saving = false
 
         override fun onCleared() {
-            proton?.reset()
+            pendingImportRevision?.let { proton?.finishImport(it) }
             proton = null
             pending = emptyList()
             pendingImportRevision = null
@@ -67,19 +69,9 @@ open class NativeProtonFragment : ToolbarFragment() {
     }
 
     private val model by lazy { ViewModelProvider(this)[FileState::class.java] }
-    private val presets by lazy {
-        val assets = requireContext().applicationContext.assets
-        ProtonPresets { name -> assets.open(name).bufferedReader().use { it.readText() } }
-    }
-    private val proton get() = model.proton ?: ProtonScreenState(presets.defaults(),
-        masqueSession = com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation.Session { route ->
-            com.niefigger.hub.generator.warp.WarpApi.registerMasque(route, com.niefigger.hub.database.DataStore.mixedPort)
-        }, awgSession = com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation.Session(
-            { name -> requireContext().applicationContext.assets.open(name).bufferedReader().use { it.readText() } },
-            { route -> com.niefigger.hub.generator.warp.WarpApi.register(route, com.niefigger.hub.database.DataStore.mixedPort) }
-        ), chainProbe = { config ->
-            com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity.probe(config)
-        }).also { model.proton = it }
+    private val session by lazy { ViewModelProvider(requireActivity())[ProtonSessionViewModel::class.java] }
+    private val presets get() = session.presets
+    private val proton get() = session.state.also { model.proton = it }
 
     private fun notify(context: Context, message: String) =
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
@@ -249,7 +241,7 @@ open class NativeProtonFragment : ToolbarFragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 HubTheme {
-                    val scope = rememberCoroutineScope()
+                    val scope = session.viewModelScope
                     Column(Modifier.fillMaxSize()) {
                         HubTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
@@ -260,7 +252,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                                 onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutputs, onImport = ::importConfig,
                                 onShare = { requireContext().shareGeneratedConfiguration(it) },
-                                externalEditActions = true
+                                externalEditActions = true, scope = scope
                             )
                         }
                         if (proton.isEditing) {

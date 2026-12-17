@@ -174,4 +174,18 @@
     <string name="generator_warp_logs_clear">Clear</string>
     <string name="generator_warp_logs_empty">No log events yet.</string>
     <string name="generator_proton_diagnostics_title">Proton diagnostics</string>
+    <string name="generator_tools_settings">Tools</string>
+    <string name="generator_tool_unverified">Connectivity not verified</string>
+    <string name="generator_tool_adaptive">Adaptive (recommended)</string>
+    <string name="generator_tool_first">First verified</string>
+    <string name="generator_tool_full">Full latency comparison</string>
+    <string name="generator_tool_busy">Wait for the current operation to finish or cancel it.</string>
+    <string name="generator_tool_save_failed">Cannot save tool settings</string>
+    <string name="generator_tool_auto">Automatic</string>
+    <string name="generator_tool_direct">Direct / TLS</string>
+    <string name="generator_tool_proxy">Local proxy</string>
+    <string name="generator_tool_byedpi">ByeDPI (automatic)</string>
+    <string name="generator_tool_wg_api">WireGuard / AWG API connection</string>
+    <string name="generator_tool_masque_api">MASQUE API connection</string>
+    <string name="generator_tool_awg_mode">AWG selection mode</string>
 </resources>

@@ -87,8 +87,13 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             enabled && !state.resetRequested, model::protocol, Icons.Filled.Cloud) {
             if (it == WarpViewModel.Protocol.MASQUE) "MASQUE" else "WireGuard / AmneziaWG"
         }
-        WarpTransportChoice(state.transport, enabled && state.accountAddress == null,
-            model.availableTransports, model::transport, dpiSettings)
+        if (dpiSettings != null && state.protocol == WarpViewModel.Protocol.WIREGUARD) {
+            var dpiOpen by remember { mutableStateOf(false) }
+            if (dpiOpen) dpiSettings { dpiOpen = false }
+            TextButton(onClick = { dpiOpen = true }, enabled = enabled && !state.resetRequested) {
+                Text(stringResource(R.string.generator_byedpi_settings))
+            }
+        }
         if (model.canRememberAccount) {
             GeneratorToggle(stringResource(R.string.generator_warp_remember), state.rememberAccount, enabled && !state.resetRequested, model::rememberAccount)
             Text(stringResource(R.string.generator_warp_remember_hint), style = MaterialTheme.typography.bodySmall)

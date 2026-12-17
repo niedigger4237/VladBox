@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.unit.dp
 import androidx.core.view.GravityCompat
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.R
 import com.niefigger.hub.config.wireguard.WarpConfExporter
@@ -46,14 +47,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 open class NativeWarpFragment : ToolbarFragment() {
-    private val model by lazy { ViewModelProvider(this)[AndroidWarpViewModel::class.java] }
+    private val model by lazy { ViewModelProvider(requireActivity())[AndroidWarpViewModel::class.java] }
+    class FileState : ViewModel() {
+        internal var pendingOutput: WarpConfExporter.Output? = null
+        internal var saving = false
+        override fun onCleared() { pendingOutput = null; saving = false; super.onCleared() }
+    }
+    private val files by lazy { ViewModelProvider(this)[FileState::class.java] }
     private val save = registerForActivityResult(CreateExportDocument()) { uri ->
-        val output = model.pendingOutput
-        model.pendingOutput = null
+        val output = files.pendingOutput
+        files.pendingOutput = null
         if (uri != null && output != null) {
             val context = requireContext()
             val resolver = context.contentResolver
-            model.saving = true
+            files.saving = true
             lifecycleScope.launch {
                 try {
                     val result = withContext(Dispatchers.IO) {
@@ -70,19 +77,19 @@ open class NativeWarpFragment : ToolbarFragment() {
                     Toast.makeText(context, context.getString(message),
                         Toast.LENGTH_SHORT).show()
                 } finally {
-                    model.saving = false
+                    files.saving = false
                 }
             }
         }
     }
 
     private fun saveOutput(output: WarpConfExporter.Output) {
-        if (model.saving || model.pendingOutput != null) return
-        model.pendingOutput = output
+        if (files.saving || files.pendingOutput != null) return
+        files.pendingOutput = output
         try {
             save.launch(output.fileName)
         } catch (_: Exception) {
-            model.pendingOutput = null
+            files.pendingOutput = null
             Toast.makeText(requireContext(), requireContext().getString(R.string.ui_unable_to_open_save_dialog), Toast.LENGTH_SHORT).show()
         }
     }

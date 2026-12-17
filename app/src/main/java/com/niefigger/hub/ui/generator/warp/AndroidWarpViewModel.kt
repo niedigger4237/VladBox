@@ -5,6 +5,7 @@ import com.niefigger.hub.generator.warp.AndroidWarpAccountStore
 import com.niefigger.hub.generator.warp.AndroidMasqueAccountStore
 import com.niefigger.hub.generator.warp.WarpApi
 import android.app.Application
+import com.niefigger.hub.ui.generator.common.GeneratorPreferenceStore
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.niefigger.hub.config.wireguard.WarpConfExporter
@@ -19,13 +20,10 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         registerNetwork = { connection -> WarpApi.register(connection, DataStore.mixedPort) },
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),
-        registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) }
+        registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },
+        initialPreferences = GeneratorPreferenceStore(application).read()
     )
-    var pendingOutput: WarpConfExporter.Output? = null
-    var saving = false
-
     override fun onCleared() {
-        pendingOutput = null
         model.dispose()
         super.onCleared()
     }

@@ -90,7 +90,7 @@ class ProtonAwgSelectionTest {
         val choices = ProtonAwgSelection.candidates.take(3)
         val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
         val selected = ProtonAwgSelection.select(choices,
-            mode = ProtonAwgSelection.Mode.LOWEST_LATENCY, preferred = choices.last(),
+            mode = ProtonAwgSelection.Mode.ADAPTIVE, preferred = choices.last(),
             prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "fresh") },
             verify = { ProtonMasqueChain.ProbeResult(21, 80) })
         assertEquals(listOf(choices.last()), attempts)
@@ -130,6 +130,98 @@ class ProtonAwgSelectionTest {
             fail("Expected cancellation")
         } catch (_: CancellationException) {}
         assertEquals(2, attempt)
+    }
+
+    @Test fun adaptiveMatchesObservedLogAndSkipsSipAfterQuicSuccess() = runBlocking {
+        val choices = ProtonAwgSelection.candidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val progress = mutableListOf<Pair<Int, Int>>()
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.ADAPTIVE,
+            onAttempt = { index, total -> progress += index to total },
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain-${attempts.size}") },
+            verify = {
+                when (attempts.size) {
+                    1 -> throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.PROTON, ProtonDiagnostics.Code.TIMEOUT)
+                    2 -> ProtonMasqueChain.ProbeResult(295, 573)
+                    3 -> ProtonMasqueChain.ProbeResult(288, 524)
+                    else -> error("SIP must not be tested after QUIC success")
+                }
+            })
+        assertEquals(choices.take(3), attempts)
+        assertEquals(choices[2], selected.candidate)
+        assertEquals("chain-3", selected.prepared.chainJson)
+        assertEquals(3, selected.attempts)
+        assertEquals(2, selected.successful)
+        assertEquals(listOf(1 to 6, 2 to 6, 3 to 6), progress)
+        assertFalse(selected.reused)
+    }
+
+    @Test fun adaptiveRanksSipOnlyWhenEveryQuicFailsBothHopVerification() = runBlocking {
+        val choices = ProtonAwgSelection.candidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val selected = ProtonAwgSelection.select(choices.reversed(),
+            mode = ProtonAwgSelection.Mode.ADAPTIVE,
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain-${attempts.size}") },
+            verify = {
+                when (attempts.size) {
+                    1, 2, 3 -> throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.PROTON)
+                    4 -> ProtonMasqueChain.ProbeResult(50, 100)
+                    5 -> ProtonMasqueChain.ProbeResult(45, 90)
+                    else -> throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP)
+                }
+            })
+        assertEquals(choices.take(3).reversed() + choices.drop(3).reversed(), attempts)
+        assertEquals(choices[4], selected.candidate)
+        assertEquals(6, selected.attempts)
+        assertEquals(2, selected.successful)
+    }
+
+    @Test fun adaptiveFailedCachedSipIsNotRepeated() = runBlocking {
+        val choices = ProtonAwgSelection.candidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.ADAPTIVE, preferred = choices[4],
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain") },
+            verify = {
+                if (attempts.size == 1) throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP)
+                ProtonMasqueChain.ProbeResult(20, 80)
+            })
+        assertEquals(listOf(choices[4]) + choices.take(3), attempts)
+        assertEquals(4, selected.attempts)
+        assertEquals(3, selected.successful)
+        assertFalse(selected.reused)
+    }
+
+    @Test fun exhaustiveModeDoesNotShortCircuitWorkingCacheOrQuic() = runBlocking {
+        val choices = ProtonAwgSelection.candidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val selected = ProtonAwgSelection.select(choices,
+            mode = ProtonAwgSelection.Mode.LOWEST_LATENCY, preferred = choices[1],
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain") },
+            verify = {
+                if (attempts.last() == choices.last()) ProtonMasqueChain.ProbeResult(20, 40)
+                else ProtonMasqueChain.ProbeResult(30, 90)
+            })
+        assertEquals(listOf(choices[1]) + choices.filter { it != choices[1] }, attempts)
+        assertEquals(choices.last(), selected.candidate)
+        assertEquals(6, selected.attempts)
+        assertEquals(6, selected.successful)
+        assertFalse(selected.reused)
+    }
+
+    @Test fun adaptiveCancellationNeverPublishesPartialQuicWinner() = runBlocking {
+        var attempts = 0
+        try {
+            ProtonAwgSelection.select(mode = ProtonAwgSelection.Mode.ADAPTIVE,
+                prepare = { attempts++; ProtonMasqueChain.Prepared("outer", "chain") },
+                verify = {
+                    if (attempts == 1) ProtonMasqueChain.ProbeResult(20, 80)
+                    else throw CancellationException("cancel")
+                })
+            fail("Expected cancellation")
+        } catch (_: CancellationException) {}
+        assertEquals(2, attempts)
     }
 
 }

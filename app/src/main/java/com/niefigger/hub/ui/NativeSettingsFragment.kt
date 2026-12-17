@@ -41,6 +41,10 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
         manager.preferenceDataStore = DataStore.configurationStore
         DataStore.initGlobal()
         screen = com.niefigger.hub.ui.compose.buildSettingsTree(manager)
+        val toolModels = androidx.lifecycle.ViewModelProvider(requireActivity())
+        com.niefigger.hub.ui.compose.addGeneratorPreferences(screen, requireContext(),
+            toolModels[com.niefigger.hub.ui.generator.warp.AndroidWarpViewModel::class.java].model,
+            toolModels[com.niefigger.hub.ui.generator.proton.ProtonSessionViewModel::class.java].state)
         configureSettings()
     }
 

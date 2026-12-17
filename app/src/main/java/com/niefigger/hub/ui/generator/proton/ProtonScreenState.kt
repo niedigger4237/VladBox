@@ -18,6 +18,7 @@ import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.niefigger.hub.ui.generator.common.GeneratorPreferences
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -35,6 +36,7 @@ internal class ProtonScreenState(
     private val masqueSession: ProtonMasquePreparation.Session = ProtonMasquePreparation.Session(),
     private val awgSession: ProtonAwgPreparation.Session? = null,
     private val chainProbe: (suspend (String) -> Int)? = null,
+    initialPreferences: GeneratorPreferences = GeneratorPreferences(),
     private val convertBatch: suspend (List<ProtonParser.Source>, ProtonConfExporter.Options) -> ProtonStructuredExporter.Batch =
         { input, options ->
             withContext(Dispatchers.Default) {
@@ -63,13 +65,13 @@ internal class ProtonScreenState(
     val canUseAwg: Boolean get() = awgSession != null
     val canVerifyChain: Boolean get() = chainProbe != null
     private var preferredAwg: ProtonAwgSelection.Candidate? = null
-    var rankAwg by mutableStateOf(true)
+    var awgSelectionMode by mutableStateOf(initialPreferences.mode)
         private set
-    var reuseAwg by mutableStateOf(true)
+    var reuseAwg by mutableStateOf(initialPreferences.reuse)
         private set
     fun selectRankAwg(value: Boolean) {
         if (busy || resetRequested || !autoSelectAwg || !warpAwg || !verifyChain) return
-        rankAwg = value
+        awgSelectionMode = if (value) ProtonAwgSelection.Mode.LOWEST_LATENCY else ProtonAwgSelection.Mode.FIRST_VERIFIED
         invalidate()
     }
     fun selectReuseAwg(value: Boolean) {
@@ -78,7 +80,7 @@ internal class ProtonScreenState(
         if (!value) preferredAwg = null
         invalidate()
     }
-    var autoSelectAwg by mutableStateOf(true)
+    var autoSelectAwg by mutableStateOf(initialPreferences.auto)
         private set
     var awgAttempt by mutableStateOf<Pair<Int, Int>?>(null)
         private set
@@ -89,7 +91,7 @@ internal class ProtonScreenState(
         autoSelectAwg = value
         invalidate()
     }
-    var verifyChain by mutableStateOf(chainProbe != null)
+    var verifyChain by mutableStateOf(chainProbe != null && initialPreferences.verify)
         private set
     var probeResult by mutableStateOf<ProtonMasqueChain.ProbeResult?>(null)
         private set
@@ -105,10 +107,20 @@ internal class ProtonScreenState(
         warpAwg = value
         invalidate()
     }
-    var masqueLocalProxy by mutableStateOf(false)
+    var masqueLocalProxy by mutableStateOf(initialPreferences.proxy)
         private set
     var masqueHttp by mutableStateOf(MasqueExporter.Http.H2)
         private set
+
+    fun applyPreferences(p: GeneratorPreferences) {
+        if (busy || resetRequested) return
+        verifyChain = canVerifyChain && p.verify
+        autoSelectAwg = p.auto
+        awgSelectionMode = p.mode
+        reuseAwg = p.reuse
+        if (!reuseAwg) preferredAwg = null
+        masqueLocalProxy = p.proxy
+    }
 
     fun selectOverMasque(value: Boolean) {
         if (busy || resetRequested || nativeTransport != ProtonEndpointCatalog.Transport.UDP || overMasque == value) return
@@ -317,19 +329,14 @@ internal class ProtonScreenState(
         nativePort = ""
         overMasque = false
         warpAwg = false
-        verifyChain = canVerifyChain
-        autoSelectAwg = true
-        rankAwg = true
-        reuseAwg = true
         preferredAwg = null
-        masqueLocalProxy = false
         masqueHttp = MasqueExporter.Http.H2
         previousResult = null
         previousOptions = null
         invalidate()
     }
 
-    /** Owned by the visible screen; cancel when leaving its composition. */
+    /** Owned by the activity session; explicit cancel or session destruction ends work. */
     fun cancelOperation() {
         if (operationBusy && overMasque) recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANCELLED))
         operationId++
@@ -374,7 +381,7 @@ internal class ProtonScreenState(
         val awg = warpAwg
         val verify = chain && verifyChain
         val autoAwg = awg && verify && autoSelectAwg
-        val mode = if (rankAwg) ProtonAwgSelection.Mode.LOWEST_LATENCY else ProtonAwgSelection.Mode.FIRST_VERIFIED
+        val mode = awgSelectionMode
         val preferred = preferredAwg.takeIf { reuseAwg }
         val remember = reuseAwg
         val connection = if (masqueLocalProxy) WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct

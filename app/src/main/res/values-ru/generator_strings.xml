@@ -174,4 +174,18 @@
     <string name="generator_warp_logs_clear">Очистить</string>
     <string name="generator_warp_logs_empty">Событий пока нет.</string>
     <string name="generator_proton_diagnostics_title">Диагностика Proton</string>
+    <string name="generator_tools_settings">Инструменты</string>
+    <string name="generator_tool_unverified">Подключение не проверяется</string>
+    <string name="generator_tool_adaptive">Адаптивный (рекомендуется)</string>
+    <string name="generator_tool_first">Первый проверенный</string>
+    <string name="generator_tool_full">Полное сравнение задержки</string>
+    <string name="generator_tool_busy">Дождитесь завершения текущей операции или отмените её.</string>
+    <string name="generator_tool_save_failed">Не удалось сохранить настройки инструментов</string>
+    <string name="generator_tool_auto">Автоматически</string>
+    <string name="generator_tool_direct">Напрямую / TLS</string>
+    <string name="generator_tool_proxy">Локальный прокси</string>
+    <string name="generator_tool_byedpi">ByeDPI (автоматически)</string>
+    <string name="generator_tool_wg_api">Подключение к API WireGuard / AWG</string>
+    <string name="generator_tool_masque_api">Подключение к API MASQUE</string>
+    <string name="generator_tool_awg_mode">Режим подбора AWG</string>
 </resources>

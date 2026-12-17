@@ -8,7 +8,7 @@ import kotlinx.coroutines.ensureActive
  * A candidate is accepted only after both probes succeed. */
 internal object ProtonAwgSelection {
     data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant)
-    enum class Mode { FIRST_VERIFIED, LOWEST_LATENCY }
+    enum class Mode { ADAPTIVE, FIRST_VERIFIED, LOWEST_LATENCY }
     class Selected(val candidate: Candidate, val prepared: ProtonMasqueChain.Prepared,
                    val latency: ProtonMasqueChain.ProbeResult, val attempts: Int,
                    val successful: Int, val reused: Boolean) {
@@ -40,14 +40,23 @@ internal object ProtonAwgSelection {
         require(choices.isNotEmpty() && choices.size <= candidates.size &&
             choices.distinct().size == choices.size && choices.all { it in candidates })
         val cached = preferred?.takeIf { it in choices }
-        val ordered = listOfNotNull(cached) + choices.filter { it != cached }
+        val remaining = choices.filter { it != cached }
+        val ordered = listOfNotNull(cached) + if (mode == Mode.ADAPTIVE) {
+            remaining.filter { it.variant == WarpConfExporter.Variant.QUIC } +
+                remaining.filter { it.variant == WarpConfExporter.Variant.SIP }
+        } else remaining
         var warpFailures = 0
         var protonFailures = 0
         var best: Selected? = null
         var successful = 0
+        var attempted = 0
         for ((index, candidate) in ordered.withIndex()) {
             currentCoroutineContext().ensureActive()
-            onAttempt(index + 1, choices.size)
+            // Adaptive only ranks within the first successful family.
+            // A failed cached SIP candidate is not retried after the QUIC tier.
+            if (mode == Mode.ADAPTIVE && candidate.variant == WarpConfExporter.Variant.SIP && best?.candidate?.variant == WarpConfExporter.Variant.QUIC) break
+            attempted = index + 1
+            onAttempt(attempted, choices.size)
             val prepared = prepare(candidate)
             currentCoroutineContext().ensureActive()
             val latency = try {
@@ -59,9 +68,9 @@ internal object ProtonAwgSelection {
             currentCoroutineContext().ensureActive()
             successful++
             val entry = Selected(candidate, prepared, latency, index + 1, successful, candidate == cached)
-            // A previously successful choice is merely a preference. It must pass
-            // both fresh probes before reuse, even if the network has changed.
-            if (candidate == cached || mode == Mode.FIRST_VERIFIED) return entry
+            // A cached choice is always reverified. Only the explicit exhaustive
+            // mode continues ranking after a successful cached probe.
+            if (mode == Mode.FIRST_VERIFIED || (mode == Mode.ADAPTIVE && candidate == cached)) return entry
             val previous = best
             if (previous == null || latency.endToEndMs < previous.latency.endToEndMs ||
                 (latency.endToEndMs == previous.latency.endToEndMs && latency.outerMs < previous.latency.outerMs)) {
@@ -69,7 +78,7 @@ internal object ProtonAwgSelection {
             }
         }
         currentCoroutineContext().ensureActive()
-        return best?.let { Selected(it.candidate, it.prepared, it.latency, choices.size, successful, false) }
-            ?: throw Exhausted(choices.size, warpFailures, protonFailures)
+        return best?.let { Selected(it.candidate, it.prepared, it.latency, attempted, successful, false) }
+            ?: throw Exhausted(attempted, warpFailures, protonFailures)
     }
 }
