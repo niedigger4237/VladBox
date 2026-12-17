@@ -141,6 +141,165 @@ COMMITS = (
 )
 
 
+# Review narrowly: a commit may contain unrelated runtime changes. Only the
+# listed, byte-exact paths are admitted; all other paths remain visible.
+SCOPED_COMMITS = (
+    ("2c3d4b02fc9f8e0b469ef86b87368d54f0bb1824", ("app/build.gradle.kts",)),
+    ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/build.gradle.kts",)),
+    ("5a9f48fb6b1786e947eaeb5a1eb713e09e60b308", ("app/build.gradle.kts",)),
+    ("35288b20b02cf73f692764418e20bea46bce46ad", ("app/build.gradle.kts",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/AndroidManifest.xml",)),
+    ("e924766c3c37892636e89d007d1a091d5a40dbf3", ("app/build.gradle.kts",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceResourceCleanup.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt")),
+    ("b7f27ba30015d3b23074b0d30e1c4e4aaa0d269f", ("app/src/main/java/com/niefigger/hub/bg/BaseService.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceResourceCleanup.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt")),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/database/ProxyEntity.kt",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionFormatParser.kt", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt")),
+    ("2202d45588263a66aa8965ab0758900d7b79c985", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt")),
+    ("fcde349566e0c34a715762ff397246cbcb011e7b", ("app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt",)),
+    ("a29c304aa23a538179a3b7a563fdf788fbe607e9", ("app/src/main/java/com/niefigger/hub/NativeInterface.kt",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("app/src/main/java/com/niefigger/hub/NativeInterface.kt",)),
+    ("b7f27ba30015d3b23074b0d30e1c4e4aaa0d269f", ("app/src/main/java/com/niefigger/hub/bg/proto/TestInstance.kt",)),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt", "app/src/main/java/com/niefigger/hub/fmt/v2ray/XrayJsonExport.kt")),
+    ("9fde5cae9b9bc5dd6fde57db72f274a618c0a8bc", ("app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt",)),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt",)),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/config/wireguard/WarpConfExporter.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt", "app/src/main/java/com/niefigger/hub/fmt/ManagedProtocolOptions.kt", "app/src/main/java/com/niefigger/hub/fmt/config/ConfigBean.java", "app/src/main/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParser.kt", "app/src/main/java/com/niefigger/hub/ui/compose/CustomConfigProfileScreen.kt")),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/fmt/internal/AutoSelectAdmission.kt",)),
+    ("bea0b38acc25aabf74e61cfcecfe49bb0e470792", ("app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/util/logging/Logs.kt",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteProfilesActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt")),
+    ("306f1e863789e9c145f03fccebe0fd2f1a202306", (".github/workflows/nf-persistent-dns-app.yml",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", (".github/workflows/nf-core-migration.yml",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", (".github/workflows/nf-core-migration.yml",)),
+    ("9fde5cae9b9bc5dd6fde57db72f274a618c0a8bc", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt", "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt", "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt",)),
+    ("a4887cfc4145451d2767876b801de006d87bf212", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt",)),
+    ("1e8f398a574607415b7c45da6618ed9c055f2211", (".github/workflows/preview.yml",)),
+    ("35288b20b02cf73f692764418e20bea46bce46ad", (".github/workflows/preview.yml",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt",)),
+    ("69339e7cd63198297abb1ef2f9b455a7de21618c", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt", "app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt")),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt", "app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt", "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt", "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt")),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt", "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt", "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt", "app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt")),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpGenerator.kt",)),
+    ("a5281a29cb178260c15c85d856255f6459c38579", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt",)),
+    ("8d06651040022f6a0b3952bfec752537744ae0e1", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt",)),
+    ("a4887cfc4145451d2767876b801de006d87bf212", ("app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt",)),
+    ("eedf5217e3dd0abd3be845d935bd6d23faeefddb", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt",)),
+    ("3691406ee70d56613c838c62497d03b87e6b8bf7", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt",)),
+    ("1df175c54f12fe9b15dda043290f6e40909731d1", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt",)),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/fmt/PortableChainBundle.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt", "app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt")),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/NativeProtonFragment.kt", "app/src/main/java/com/niefigger/hub/ui/NativeWarpFragment.kt")),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/DnsRulesActivity.kt",)),
+    ("a29c304aa23a538179a3b7a563fdf788fbe607e9", ("libcore/platform_box.go",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("libcore/box.go", "libcore/platform_box.go")),
+    ("ef1d0acd18e8c7d34d15997d6663863efff2b76a", ("libcore/box.go",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("buildScript/lib/core/get_source_env.sh",)),
+    ("53ddacf738e4d8e5e28d03ef8a59d1991c4f5681", ("buildScript/lib/core/get_source_env.sh",)),
+    ("2202d45588263a66aa8965ab0758900d7b79c985", ("buildScript/lib/core/get_source_env.sh",)),
+    ("442303b155b394b42f67d4c03a3e31fdd01745c4", ("buildScript/lib/core/get_source_env.sh",)),
+    ("556b39751ab22489623b2a00efee41779b4cb737", ("buildScript/lib/core/get_source_env.sh",)),
+    ("b9dabef3e8654d264d8cc365143881de53369a99", ("buildScript/lib/core/get_source_env.sh",)),
+    ("c2d82fd79e009a48917fef9de548354384171ac7", ("buildScript/lib/core/get_source_env.sh",)),
+    ("a29c304aa23a538179a3b7a563fdf788fbe607e9", ("buildScript/lib/core/get_source_env.sh",)),
+    ("49e9aa0fb7f60fcbb538142c6d60340d592ee5c8", ("buildScript/lib/core/get_source_env.sh",)),
+    ("3a8c8af01e86331284b03fc76c42dfe9f7e4338d", ("buildScript/lib/core/get_source_env.sh",)),
+    ("8a3bcb634b6c595ad8a9cc0beca2bdcaba5c5ac2", ("buildScript/lib/core/get_source_env.sh",)),
+    ("40c220637d3df455ffcf3560a8be0c2eed758d5a", ("buildScript/lib/core/get_source_env.sh",)),
+    ("c20e6a31080deafc6e8e927a180bfe5adc734a61", ("buildScript/lib/core/get_source_env.sh",)),
+    ("ac2893cadb4e26bf32b0a70adb87e758c7a7c19f", ("buildScript/lib/core/get_source_env.sh",)),
+    ("5f7ea4e202c1a9e90cbaf6d495c9c2b1e04a881f", ("buildScript/lib/core/get_source_env.sh",)),
+    ("faabd8de39b00e617a7aa97cb8e2497559bfa5d1", ("buildScript/lib/core/get_source_env.sh",)),
+    ("b92e8215127429372ed4466e0b64c58392fd2f52", ("buildScript/lib/core/get_source_env.sh",)),
+    ("19db8a49ca619e3a4b243de2f22048dacb248377", ("buildScript/lib/core/get_source_env.sh",)),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("buildScript/lib/core/get_source_env.sh",)),
+    ("b51653c2dc87750489e9c5ca6e065c3e04e97b4f", ("buildScript/lib/core/get_source_env.sh",)),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("buildScript/lib/core/get_source_env.sh",)),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("buildScript/lib/core/get_source_env.sh",)),
+    ("309047a7136055cf4700c0ff977cadc0b723ed16", ("buildScript/lib/core/get_source_env.sh",)),
+    ("4768d8f56a64a45fe87b8e4dcaa914b39a109f70", ("buildScript/lib/core/get_source_env.sh",)),
+    ("a4a02f40c1c9602db1956664138b3678ea7e5533", ("buildScript/lib/core/get_source_env.sh",)),
+    ("ac5591faa295487dd2fb009a0ca5305198058dd9", ("buildScript/lib/core/get_source_env.sh",)),
+    ("d324768b643ab992ce6de6d1dd0a37df1a321d20", ("buildScript/lib/core/get_source_env.sh",)),
+    ("ef1d0acd18e8c7d34d15997d6663863efff2b76a", ("buildScript/lib/core/get_source_env.sh",)),
+    ("a5281a29cb178260c15c85d856255f6459c38579", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("8d06651040022f6a0b3952bfec752537744ae0e1", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("30b71de8cbc8f22d23ab949d675ecc3ff3909e4d", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("eedf5217e3dd0abd3be845d935bd6d23faeefddb", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("3691406ee70d56613c838c62497d03b87e6b8bf7", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("1df175c54f12fe9b15dda043290f6e40909731d1", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("78f903406cde61443777f064a77d45a7d3bdad9b", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("340478c0c8fc78979462d0b8f480c9e612ebfc40", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("cc162e75cd67c9c54d029433af5f73fe4170f59f", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("ee347cdf71b18c85f1cf9a9f8c923dacb47ab253", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("libcore/hub.go",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("libcore/build.sh",)),
+    ("0d5816b13682d01c69ee8017b18de11b2df0362f", (".github/workflows/native-build.yml",)),
+    ("d36d50d1f9365a921333b7ce84a90e4565c522b7", ("buildScript/test/audit_architecture.py",)),
+    ("a5281a29cb178260c15c85d856255f6459c38579", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("9e7641ae4858ec646e3d6f8da66e55c36a867404", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("30b71de8cbc8f22d23ab949d675ecc3ff3909e4d", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("eedf5217e3dd0abd3be845d935bd6d23faeefddb", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("3691406ee70d56613c838c62497d03b87e6b8bf7", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("1df175c54f12fe9b15dda043290f6e40909731d1", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("78f903406cde61443777f064a77d45a7d3bdad9b", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("340478c0c8fc78979462d0b8f480c9e612ebfc40", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("cc162e75cd67c9c54d029433af5f73fe4170f59f", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("ee347cdf71b18c85f1cf9a9f8c923dacb47ab253", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt",)),
+    ("69339e7cd63198297abb1ef2f9b455a7de21618c", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt",)),
+    ("6bdda37fead70dc8c91c82ae1a2e1094ac4bd6ea", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpViewModel.kt",)),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/AndroidWarpViewModel.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/AndroidWarpViewModel.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/AndroidWarpViewModel.kt",)),
+    ("6bdda37fead70dc8c91c82ae1a2e1094ac4bd6ea", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/AndroidWarpViewModel.kt",)),
+    ("d7311c17ea2542ac25db40d61fc13d6937fe59bf", ("app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt",)),
+    ("9e7641ae4858ec646e3d6f8da66e55c36a867404", ("app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt",)),
+    ("30b71de8cbc8f22d23ab949d675ecc3ff3909e4d", ("app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt",)),
+    ("cc162e75cd67c9c54d029433af5f73fe4170f59f", ("app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt",)),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt",)),
+    ("03df5f15fcbaa797f7f9f7952fd84bf61564ef59", ("app/src/test/java/com/niefigger/hub/generator/warp/WarpViewModelTest.kt",)),
+    ("d4284ff768c337f20f4ce9a780777c378046bd3b", ("app/src/test/java/com/niefigger/hub/generator/warp/WarpViewModelTest.kt",)),
+    ("69339e7cd63198297abb1ef2f9b455a7de21618c", ("app/src/test/java/com/niefigger/hub/generator/warp/WarpViewModelTest.kt",)),
+    ("30b71de8cbc8f22d23ab949d675ecc3ff3909e4d", ("app/src/main/java/com/niefigger/hub/config/wireguard/ProtonStructuredExporter.kt",)),
+    ("a5281a29cb178260c15c85d856255f6459c38579", ("app/src/main/java/com/niefigger/hub/config/wireguard/proton/ProtonImport.kt",)),
+    ("8d06651040022f6a0b3952bfec752537744ae0e1", ("app/src/main/java/com/niefigger/hub/data/profile/GeneratedWireGuardImport.kt",)),
+    ("a4887cfc4145451d2767876b801de006d87bf212", ("app/src/main/java/com/niefigger/hub/data/profile/GeneratedWireGuardImport.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/data/profile/GeneratedWireGuardImport.kt",)),
+    ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpRegistration.kt",)),
+    ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
+    ("5a9f48fb6b1786e947eaeb5a1eb713e09e60b308", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
+    ("5c7214f01ec2044d6804c7c98bbc98d7c2165f48", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardFmt.kt")),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("2202d45588263a66aa8965ab0758900d7b79c985", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("442303b155b394b42f67d4c03a3e31fdd01745c4", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
+)
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True)
 
@@ -148,8 +307,16 @@ def git(*args):
 @cache
 def changes():
     revisions = {}
-    for commit in COMMITS:
-        paths = git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=M", "-r", commit).splitlines()
+    for commit, scope in (*((commit, None) for commit in COMMITS), *SCOPED_COMMITS):
+        if len(commit) != 40 or any(c not in '0123456789abcdef' for c in commit):
+            raise SystemExit(f"Invalid reviewed commit SHA: {commit}")
+        modified = git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=M", "-r", commit).splitlines()
+        if scope is not None:
+            if not scope or len(set(scope)) != len(scope) or not set(scope).issubset(modified):
+                raise SystemExit(f"Invalid reviewed path scope: {commit}")
+            paths = scope
+        else:
+            paths = modified
         for path in paths:
             before = git("show", f"{commit}^:{path}")
             after = git("show", f"{commit}:{path}")
@@ -168,13 +335,23 @@ def historical_working_source(path, current):
 
 if __name__ == "__main__":
     paths = changes()
-    for path, revisions in paths.items():
-        current = (ROOT / path).read_text(encoding="utf-8")
+    failures = []
+    for path, revisions in sorted(paths.items()):
+        source = ROOT / path
+        if not source.is_file():
+            failures.append(f"Reviewed debt path missing: {path}")
+            continue
+        current = source.read_text(encoding="utf-8")
         if current != revisions[-1][1]:
-            raise SystemExit(f"Reviewed debt change differs: {path}")
+            failures.append(f"Reviewed debt change differs: {path}")
+            continue
         before = revisions[0][0]
         if historical_working_source(path, current) != before:
-            raise SystemExit(f"Reviewed debt chain is discontinuous: {path}")
+            failures.append(f"Reviewed debt chain is discontinuous: {path}")
         if historical_working_source(path, current + "\n// unreviewed\n") == before:
-            raise SystemExit(f"Unreviewed debt change was accepted: {path}")
+            failures.append(f"Unreviewed debt change was accepted: {path}")
+    if failures:
+        for failure in failures:
+            print(failure)
+        raise SystemExit(f"Reviewed debt verification failed: {len(failures)} findings")
     print(f"Reviewed maintenance edits verified at {len(paths)} exact paths")

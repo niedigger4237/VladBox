@@ -1,7 +1,7 @@
 package com.niefigger.hub.ui.generator.proton
 
-import com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation
-import com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation
+import com.niefigger.hub.generator.proton.ProtonMasquePreparation
+import com.niefigger.hub.generator.proton.ProtonAwgPreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics
 import com.niefigger.hub.config.wireguard.proton.ProtonWarpProbe

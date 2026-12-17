@@ -2,8 +2,8 @@ package com.niefigger.hub.ui.generator.proton
 
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
-import com.niefigger.hub.config.wireguard.proton.ProtonMasquePreparation
-import com.niefigger.hub.config.wireguard.proton.ProtonAwgPreparation
+import com.niefigger.hub.generator.proton.ProtonMasquePreparation
+import com.niefigger.hub.generator.proton.ProtonAwgPreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.generator.warp.WarpApi
