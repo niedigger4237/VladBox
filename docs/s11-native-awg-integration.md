@@ -102,3 +102,22 @@ No durable cache, WP Toolkit integration, runtime recovery or actual operator te
 Manual signature/endpoint overrides, restricted routes, single-stack and incompatible
 AWG 3.1 boolean options remain outside verified selection. New CI and real device
 verification required.
+
+## S11D.1 — opt-in direct outer AWG recovery
+
+Both embedded VPN and ROOT now pin Core 71ccb969530ccab8d9137e7c8e0fa91286f3c503.
+For experiments use the existing full sing-box JSON profile path. Set the boolean
+`nf_awg_adaptive_recovery` beside `amnezia` only on the direct physical endpoint.
+The ordinary editor, INI import and generated configurations leave it off.
+Standalone and outer AWG with chain consumers share S10 admission. Only one
+numeric userspace UDP peer with declarative QUIC and enabled pauses is eligible.
+After a successful S10 reopen, one original retry precedes up to two temporary
+browser alternatives within 45 seconds. Cooldown is five minutes. A matching
+authenticated response can prioritize a later retry. No user profile change.
+
+DNS, inner-detour failures, loss of the physical network and UDP open errors
+do not independently authorize this trial. A silent UDP black hole can also
+cause a handshake timeout. S10 supports local readiness and graph ordering,
+not proof of inner HTTPS health. No extra reconnect owner or service changes.
+The WP Toolkit probe uses the separate generator snapshot ba0bcd8 without
+runtime recovery. See [device checks](s11-device-checks.md) before promotion.
