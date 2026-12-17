@@ -35,3 +35,16 @@ No arbitrary scanning, no new registrations, no changes to peer-dependent AWG fi
 Diagnostic lines log validated endpoint/profile only, not domain or credentials.
 Previous selection CI was still in progress at implementation time; new CI required.
 No persistent network cache or runtime recovery changes.
+
+## S11B.4 — bounded physical-network hints
+
+Use the existing VpnDnsCacheNetwork physical scope (boot/handle/interface/DNS) plus registration route mode.
+Store only verified candidate tuples in an activity-owned in-memory LRU (8 contexts, 30-minute
+monotonic expiry). Unknown scope never reuses or stores a hint. Reuse still runs both HTTPS
+probes. Check the captured scope before each candidate/probe, after the probe and before
+publishing a verified result. Reject a detected change instead of caching success for the wrong
+network. Reset and disabling reuse clear hints. Exhaustion removes the current scope's hint.
+No new network permissions, SSID collection, subscriber identifiers, credentials or disk persistence.
+Scope snapshots are not a continuous handover monitor and cannot identify a reconnect as the same
+network after the handle changes. Runtime recovery, durable carrier-level cache and standalone
+AWG editor are not implemented here. Previous CI 50142759456 and 50143782938 passed.

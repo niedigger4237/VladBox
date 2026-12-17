@@ -6,6 +6,8 @@ import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics
 import com.niefigger.hub.config.wireguard.proton.ProtonWarpProbe
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgNetworkCache
+import com.niefigger.hub.fmt.PersistentDnsPolicy
 import com.niefigger.hub.generator.warp.WarpApi
 import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
@@ -38,6 +40,8 @@ internal class ProtonScreenState(
     private val chainProbe: (suspend (String) -> Int)? = null,
     initialPreferences: GeneratorPreferences = GeneratorPreferences(),
     private val diagnosticSink: ((String, String) -> Unit)? = null,
+    private val networkScope: () -> PersistentDnsPolicy.NetworkScope? = { null },
+    private val monotonicMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val convertBatch: suspend (List<ProtonParser.Source>, ProtonConfExporter.Options) -> ProtonStructuredExporter.Batch =
         { input, options ->
             withContext(Dispatchers.Default) {
@@ -66,7 +70,10 @@ internal class ProtonScreenState(
         private set
     val canUseAwg: Boolean get() = awgSession != null
     val canVerifyChain: Boolean get() = chainProbe != null
-    private var preferredAwg: ProtonAwgSelection.Candidate? = null
+    private data class AwgScope(val network: PersistentDnsPolicy.NetworkScope, val localProxy: Boolean)
+    private val awgCache = ProtonAwgNetworkCache<AwgScope>(monotonicMs)
+    private fun physicalScope(): PersistentDnsPolicy.NetworkScope? =
+        networkScope()?.takeIf { it.bootCount >= 0 && it.handle != 0L && it.interfaceName.isNotBlank() }
     var awgSelectionMode by mutableStateOf(initialPreferences.mode)
         private set
     var reuseAwg by mutableStateOf(initialPreferences.reuse)
@@ -79,7 +86,7 @@ internal class ProtonScreenState(
     fun selectReuseAwg(value: Boolean) {
         if (busy || resetRequested || !autoSelectAwg || !warpAwg || !verifyChain) return
         reuseAwg = value
-        if (!value) preferredAwg = null
+        if (!value) awgCache.clear()
         invalidate()
     }
     var autoSelectAwg by mutableStateOf(initialPreferences.auto)
@@ -120,7 +127,7 @@ internal class ProtonScreenState(
         autoSelectAwg = p.auto
         awgSelectionMode = p.mode
         reuseAwg = p.reuse
-        if (!reuseAwg) preferredAwg = null
+        if (!reuseAwg) awgCache.clear()
         masqueLocalProxy = p.proxy
     }
 
@@ -331,7 +338,7 @@ internal class ProtonScreenState(
         nativePort = ""
         overMasque = false
         warpAwg = false
-        preferredAwg = null
+        awgCache.clear()
         masqueHttp = MasqueExporter.Http.H2
         previousResult = null
         previousOptions = null
@@ -387,9 +394,16 @@ internal class ProtonScreenState(
         val verify = chain && verifyChain
         val autoAwg = awg && verify && autoSelectAwg
         val mode = awgSelectionMode
-        val preferred = preferredAwg.takeIf { reuseAwg }
         val remember = reuseAwg
         val connection = if (masqueLocalProxy) WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct
+        val physical = if (autoAwg) physicalScope() else null
+        val cacheKey = physical?.let { AwgScope(it, masqueLocalProxy) }
+        val preferred = if (remember) awgCache.get(cacheKey) else null
+        fun ensureNetwork() {
+            if (physical != null && physicalScope() != physical) {
+                throw ProtonDiagnostics.NativeFailure(ProtonDiagnostics.Code.NETWORK)
+            }
+        }
         val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
@@ -409,6 +423,8 @@ internal class ProtonScreenState(
                     }
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SOURCE_READY))
                     val prepared = if (autoAwg) {
+                        ensureNetwork()
+                        if (preferred != null) report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.AWG_CACHE_RECHECK))
                         val choice = ProtonAwgSelection.select(
                             choices = withContext(Dispatchers.Default) { requireNotNull(awgSession).selectionCandidates(preferred) },
                             mode = mode,
@@ -417,10 +433,19 @@ internal class ProtonScreenState(
                                 if (id == operationId && revision == expected) awgAttempt = index to total
                             },
                             prepare = { candidate ->
+                                ensureNetwork()
                                 report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANDIDATE, pooledCandidate = candidate))
                                 requireNotNull(awgSession).prepare(proton, connection, candidate, report)
                             },
-                            verify = { item -> ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe)) }
+                            verify = { item ->
+                                ensureNetwork()
+                                val measured = ProtonWarpProbe.verify(item, report) { config ->
+                                    ensureNetwork()
+                                    requireNotNull(chainProbe)(config).also { ensureNetwork() }
+                                }
+                                ensureNetwork()
+                                measured
+                            }
                         )
                         measured = choice.latency
                         selected = choice.candidate
@@ -444,11 +469,12 @@ internal class ProtonScreenState(
                         ProtonNativeExporter.convert(input, records, transport, port) { context.ensureActive() }
                     }
                 currentCoroutineContext().ensureActive()
+                ensureNetwork()
                 if (id == operationId && revision == expected) {
                     publish(expected, converted)
                     probeResult = measured
                     selectedAwg = selected
-                    if (autoAwg && remember) preferredAwg = selected
+                    if (autoAwg && remember && selected != null) awgCache.remember(cacheKey, selected)
                     report(ProtonDiagnostics.Entry(when {
                         converted.outputs.isEmpty() -> ProtonDiagnostics.Event.FAILURE
                         converted.errors.isNotEmpty() -> ProtonDiagnostics.Event.PARTIAL_SUCCESS
@@ -458,7 +484,7 @@ internal class ProtonScreenState(
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 if (id == operationId && revision == expected) {
-                    if (autoAwg && e is ProtonAwgSelection.Exhausted) preferredAwg = null
+                    if (autoAwg && e is ProtonAwgSelection.Exhausted && physicalScope() == physical) awgCache.forget(cacheKey)
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.FAILURE, ProtonDiagnostics.classify(e)))
                     fail(expected, if (chain) "Conversion failed — see diagnostics (${ProtonDiagnostics.classify(e).name})" else e.message ?: "Conversion failed")
                 }
