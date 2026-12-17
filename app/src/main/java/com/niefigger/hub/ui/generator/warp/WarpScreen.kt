@@ -74,6 +74,10 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             if (it == WarpViewModel.Protocol.MASQUE) "MASQUE" else "WireGuard / AmneziaWG"
         }
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        state.selectionAttempt?.let { (attempt, total) ->
+            Text(stringResource(R.string.generator_proton_awg_attempt, attempt, total),
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (state.protocol == WarpViewModel.Protocol.MASQUE) {
             val ms = state.masqueSettings
             GeneratorChoice(stringResource(R.string.generator_config_format), MasqueExporter.availableFormats, ms.format, enabled, { format ->
@@ -108,6 +112,21 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                     WarpGenerator.Format.CLASH -> "Clash / Mihomo (.yaml)"
                     WarpGenerator.Format.XRAY -> "Xray (.json)"
                 } })
+        if (s.format == WarpGenerator.Format.AWG) {
+            GeneratorChoice(stringResource(R.string.generator_tool_awg_mode), WarpViewModel.SelectionMode.entries,
+                state.selectionMode, enabled, model::selectionMode, Icons.Filled.Tune) { mode ->
+                stringResource(when (mode) {
+                    WarpViewModel.SelectionMode.MANUAL -> R.string.generator_tool_unverified
+                    WarpViewModel.SelectionMode.ADAPTIVE -> R.string.generator_tool_adaptive
+                    WarpViewModel.SelectionMode.FIRST_VERIFIED -> R.string.generator_tool_first
+                    WarpViewModel.SelectionMode.LOWEST_LATENCY -> R.string.generator_tool_full
+                })
+            }
+            if (state.selectionMode != WarpViewModel.SelectionMode.MANUAL) {
+                GeneratorToggle(stringResource(R.string.generator_proton_awg_reuse), state.reuseAwg, enabled, model::reuseAwg)
+                Text(stringResource(R.string.generator_warp_adaptive_requirements), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         GeneratorChoice(stringResource(R.string.generator_endpoint), WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
                 { model.settings(s.copy(endpointMode = it)) }, Icons.Filled.Dns)
             if (s.endpointMode == WarpPresets.EndpointMode.CUSTOM)
@@ -245,11 +264,16 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         state.output?.let { output ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.generator_ready_to_use)) }
+                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(if (state.verifiedLatencyMs != null) stringResource(R.string.generator_warp_verified_latency, state.verifiedLatencyMs!!)
+                        else stringResource(R.string.generator_ready_to_use)) }
                 }
             }
             GeneratorCard(stringResource(R.string.generator_configuration)) {
                 Text(output.fileName)
+                state.selectedAwg?.let { candidate ->
+                    Text(stringResource(R.string.generator_proton_awg_selected, candidate.endpoint, candidate.strategyLabel),
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 var revealKey by remember(output) { mutableStateOf(false) }
                 GeneratorToggle(stringResource(R.string.generator_warp_show_key), revealKey, true) { revealKey = it }
                 ConfigurationPreview(output.previewText(revealKey))
