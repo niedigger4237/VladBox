@@ -1,5 +1,6 @@
 package com.niefigger.hub.config.wireguard.proton
 
+import com.niefigger.hub.generator.proton.ProtonMasquePreparation
 import com.niefigger.hub.generator.warp.MasqueAccount
 import com.niefigger.hub.generator.warp.MasqueKeys
 import com.niefigger.hub.generator.warp.MasqueExporter

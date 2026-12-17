@@ -1,5 +1,8 @@
-package com.niefigger.hub.config.wireguard.proton
+package com.niefigger.hub.generator.proton
 
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
 import com.niefigger.hub.generator.warp.MasqueAccount
 import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.generator.warp.WarpApi

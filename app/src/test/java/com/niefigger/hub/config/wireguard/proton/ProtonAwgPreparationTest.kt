@@ -1,5 +1,6 @@
 package com.niefigger.hub.config.wireguard.proton
 
+import com.niefigger.hub.generator.proton.ProtonAwgPreparation
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
