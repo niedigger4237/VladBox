@@ -13,7 +13,6 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/matsuridayo/libneko/protect_server"
 	"github.com/matsuridayo/libneko/speedtest"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/boxapi"
@@ -23,6 +22,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/route"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
 )
@@ -30,6 +30,13 @@ import (
 func init() {
 	dialer.DoNotSelectInterface = true
 }
+
+// Fail at compile time if the pinned core drops the recovery ownership API.
+type coordinatedAndroidRecovery interface {
+	TryCoordinatedAndroidRefresh(context.Context) (bool, error)
+}
+
+var _ coordinatedAndroidRecovery = (*route.NetworkManager)(nil)
 
 var mainInstance *BoxInstance
 
@@ -79,6 +86,7 @@ type BoxInstance struct {
 	networkRefreshCancel context.CancelFunc
 	state  int
 	managedDNSCacheLease *os.File
+	protectStartErr error
 
 	v2api        *boxapi.SbV2rayServer
 	selector     *group.Selector
@@ -136,6 +144,7 @@ func (b *BoxInstance) Start() (err error) {
 	defer device.DeferPanicToError("box.Start", func(err_ error) { err = err_ })
 
 	if b.state == 0 {
+		if b.protectStartErr != nil { return b.protectStartErr }
 		b.state = 1
 		return b.Box.Start()
 	}
@@ -167,7 +176,9 @@ func (b *BoxInstance) Close() (err error) {
 	// clear main instance
 	if mainInstance == b {
 		mainInstance = nil
-		goServeProtect(false)
+		defer func() {
+			if mainInstance == nil { _ = goServeProtect(false) }
+		}()
 	}
 
 	// close box
@@ -209,20 +220,36 @@ func (b *BoxInstance) refreshNetwork(refresh *adapter.AndroidNetworkRefresh) (er
 	if refresh != nil {
 		ctx = adapter.WithAndroidNetworkRefresh(ctx, *refresh)
 	}
-	b.Box.Network().ResetNetwork(ctx)
-	if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
-		router.ClearCache()
-	}
-	if refresh != nil {
-		for _, endpoint := range b.Box.Endpoint().Endpoints() {
-			if listener, ok := endpoint.(interface { RefreshAndroidNetwork(context.Context) error }); ok {
-				if err := listener.RefreshAndroidNetwork(ctx); err != nil {
-					return err
+	network := b.Box.Network()
+	physical := refresh != nil && refresh.PhysicalChanged
+	return runAndroidNetworkRefresh(ctx, physical,
+		func(ctx context.Context) (bool, error) {
+			coordinator, ok := network.(coordinatedAndroidRecovery)
+			if !ok {
+				return false, errors.New("core network recovery ownership API unavailable")
+			}
+			return coordinator.TryCoordinatedAndroidRefresh(ctx)
+		},
+		network.ResetNetwork,
+		func() {
+			if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
+				router.ClearCache()
+			}
+		},
+		func(ctx context.Context) error {
+			if refresh == nil {
+				return nil
+			}
+			for _, endpoint := range b.Box.Endpoint().Endpoints() {
+				if listener, ok := endpoint.(interface{ RefreshAndroidNetwork(context.Context) error }); ok {
+					if err := listener.RefreshAndroidNetwork(ctx); err != nil {
+						return err
+					}
 				}
 			}
-		}
-	}
-	return nil
+			return nil
+		},
+	)
 }
 
 // NotifyUnderlayRestored is a narrow recovery hint, not a network reset.
@@ -255,7 +282,7 @@ func (b *BoxInstance) Wake() {
 
 func (b *BoxInstance) SetAsMain() {
 	mainInstance = b
-	goServeProtect(true)
+	b.protectStartErr = goServeProtect(true)
 }
 
 func (b *BoxInstance) SetV2rayStats(outbounds string) {
@@ -319,14 +346,16 @@ func UrlTest(i *BoxInstance, link string, timeout int32) (latency int32, err err
 
 var protectCloser io.Closer
 
-func goServeProtect(start bool) {
+func goServeProtect(start bool) error {
 	if protectCloser != nil {
-		protectCloser.Close()
+		_ = protectCloser.Close()
 		protectCloser = nil
 	}
-	if start {
-		protectCloser = protect_server.ServeProtect("protect_path", false, 0, func(fd int) {
-			intfBox.AutoDetectInterfaceControl(int32(fd))
-		})
-	}
+	if !start { return nil }
+	listener, err := startSocketProtectServer("protect_path", func(fd int) error {
+		return intfBox.AutoDetectInterfaceControl(int32(fd))
+	})
+	if err != nil { return fmt.Errorf("start socket protect IPC: %w", err) }
+	protectCloser = listener
+	return nil
 }

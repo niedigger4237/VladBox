@@ -1,6 +1,7 @@
 package com.niefigger.hub.generator.proton
 
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
@@ -16,6 +17,58 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 
 class ProtonScreenStateTest {
+    private fun catalogFixture() = listOf(ProtonEndpointCatalog.Record(
+        "192.0.2.1", "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=", true, emptyMap()))
+
+    @Test fun catalogImportIsSeparateAndCancelledTokensCannotPublish() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val sources = listOf(ProtonParser.Source("test.conf", "test"))
+        state.updateSources(sources)
+        val old = requireNotNull(state.beginImport(catalogMode = true))
+        assertTrue(state.isCatalogImport(old))
+        assertFalse(state.publishImport(old, sources))
+        state.cancelImport()
+        assertFalse(state.publishCatalog(old, catalogFixture()))
+        val fresh = requireNotNull(state.beginImport(catalogMode = true))
+        assertTrue(state.publishCatalog(fresh, catalogFixture()))
+        assertEquals(sources, state.sources)
+        assertEquals(catalogFixture(), state.catalog)
+        assertFalse(state.busy)
+    }
+
+    @Test fun nativeModeRequiresCatalogAndValidPort() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("test.conf", "test")
+        state.updateSources(listOf(source))
+        assertTrue(state.canConvert)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.STEALTH)
+        assertFalse(state.canConvert)
+        assertTrue(state.publishCatalog(requireNotNull(state.beginImport(catalogMode = true)), catalogFixture()))
+        assertTrue(state.canConvert)
+        state.changeNativePort("65536")
+        assertFalse(state.canConvert)
+        state.changeNativePort("443")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertTrue(state.canConvert)
+        state.selectNativeTransport(null)
+        assertTrue(state.canConvert)
+    }
+
+    @Test fun resetClearsNativeSessionAndRejectsLateCatalog() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        state.changeNativePort("443")
+        assertTrue(state.publishCatalog(requireNotNull(state.beginImport(catalogMode = true)), catalogFixture()))
+        val late = requireNotNull(state.beginImport(catalogMode = true))
+        state.reset()
+        assertFalse(state.publishCatalog(late, catalogFixture()))
+        assertTrue(state.catalog.isEmpty())
+        assertNull(state.nativeTransport)
+        assertEquals("", state.nativePort)
+        assertFalse(state.busy)
+    }
+
     @Test fun retainedStateKeepsSettingsAndCompletedResultUntilReset() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         val sources = listOf(ProtonParser.Source("test.conf", "test"))
@@ -92,6 +145,32 @@ class ProtonScreenStateTest {
         assertNull(state.result)
         state.publish(state.beginConversion(), batch)
         assertSame(batch, state.result)
+    }
+
+    @Test fun editRetainsLastResultAndRestoresWithoutReimport() {
+        val initial = ProtonConfExporter.Options()
+        val state = ProtonScreenState(initial)
+        val sources = listOf(ProtonParser.Source("original.conf", "original"))
+        state.updateSources(sources)
+        val applied = initial.copy(port = 12345, mtu = 1380, keepalive = 25)
+        val batch = ProtonStructuredExporter.Batch(
+            listOf(ProtonConfExporter.Output("original.conf", "converted")), emptyList(), applied)
+        state.publish(state.beginConversion(), batch)
+        state.editConfiguration()
+        assertEquals(applied, state.options)
+        assertEquals(sources, state.sources)
+        assertTrue(state.canRestoreResult)
+        state.change(applied.copy(mtu = 1400))
+        state.fail(state.beginConversion(), "invalid edit")
+        assertTrue(state.canRestoreResult)
+        state.restoreResult()
+        assertSame(batch, state.result)
+        assertEquals(initial, state.options)
+        assertEquals(sources, state.sources)
+        state.editConfiguration()
+        state.reset()
+        assertFalse(state.canRestoreResult)
+        assertTrue(state.sources.isEmpty())
     }
 
     @Test fun editorActionsRespectSourcesResultAndResetConfirmation() {
@@ -235,4 +314,46 @@ class ProtonScreenStateTest {
         assertNull(state.error)
         assertEquals(2, calls)
     }
+
+    @Test fun warpChainAllowsOneSourceWithoutCatalogAndOtherModesStillRequireIt() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("test.conf", "test")
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.UDP)
+        assertFalse(state.canConvert)
+        state.selectOverMasque(true)
+        assertTrue(state.canConvert)
+        state.changeNativePort("65536")
+        assertFalse(state.canConvert)
+        state.changeNativePort("")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertFalse(state.canConvert)
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.STEALTH)
+        assertFalse(state.overMasque)
+        assertFalse(state.canConvert)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        assertFalse(state.canConvert)
+    }
+
+    @Test fun ordinaryConversionEmitsSafeEventsToInjectedSink() = kotlinx.coroutines.runBlocking {
+        val events = mutableListOf<Pair<String, String>>()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val state = ProtonScreenState(ProtonConfExporter.Options(),
+            diagnosticSink = { event, line -> events += event to line },
+            convertBatch = { _, _ ->
+                entered.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            })
+        state.updateSources(listOf(ProtonParser.Source("test.conf", "synthetic-secret")))
+        state.convert(this)
+        entered.await()
+        assertTrue(events.any { it.first == "BEGIN" })
+        assertTrue(state.diagnosticLines.isEmpty())
+        state.cancelOperation()
+        assertTrue(events.any { it.first == "CANCELLED" })
+        assertFalse(events.any { it.second.contains("synthetic-secret") })
+    }
+
 }

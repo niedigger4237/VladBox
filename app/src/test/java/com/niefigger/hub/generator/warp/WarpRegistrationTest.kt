@@ -45,6 +45,40 @@ class WarpRegistrationTest {
         assertEquals("2001:db8::2", account.ipv6)
     }
 
+    @Test fun modernRegistrationUsesRawResponseAndOnlyOnePost() {
+        val response = registration().getJSONObject("result")
+            .put("config", configuration().getJSONObject("result").getJSONObject("config"))
+        var requests = 0
+        var publicKey = ""
+        val account = WarpRegistration.registerModern { method, endpoint, body, token ->
+            requests++
+            assertEquals("POST", method)
+            assertEquals("reg", endpoint)
+            assertNull(token)
+            val payload = requireNotNull(body)
+            assertEquals("Android", payload.getString("type"))
+            assertEquals("PC", payload.getString("model"))
+            publicKey = payload.getString("key")
+            response
+        }
+        assertEquals(1, requests)
+        assertEquals(peer, account.peerPublicKey)
+        assertEquals(publicKey, Base64.toBase64String(
+            X25519PrivateKeyParameters(Base64.decode(account.privateKey), 0).generatePublicKey().encoded))
+    }
+
+    @Test fun modernMissingConfigDoesNotRetryOrActivate() {
+        var requests = 0
+        assertThrows(IllegalArgumentException::class.java) {
+            WarpRegistration.registerModern { method, _, _, _ ->
+                requests++
+                assertEquals("POST", method)
+                registration().getJSONObject("result")
+            }
+        }
+        assertEquals(1, requests)
+    }
+
     @Test fun failedPostDoesNotRetryOrPatch() {
         var requests = 0
         try {

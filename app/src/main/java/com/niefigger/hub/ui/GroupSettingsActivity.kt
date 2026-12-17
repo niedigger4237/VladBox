@@ -347,13 +347,11 @@ class GroupSettingsActivity(
         return true
     }
 
-    override fun onOptionsItemSelected(item: MenuItem) = child.onOptionsItemSelected(item)
+    override fun onOptionsItemSelected(item: MenuItem) =
+        if (item.itemId == android.R.id.home) onSupportNavigateUp() else child.onOptionsItemSelected(item)
 
 
-    override fun onSupportNavigateUp(): Boolean {
-        if (!super.onSupportNavigateUp()) finish()
-        return true
-    }
+    override fun onSupportNavigateUp(): Boolean = super.onSupportNavigateUp()
 
     override fun onDestroy() {
         DataStore.profileCacheStore.unregisterChangeListener(this)

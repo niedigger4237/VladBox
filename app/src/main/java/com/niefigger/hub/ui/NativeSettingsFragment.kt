@@ -31,7 +31,11 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
     private lateinit var globalCustomConfig: EditConfigPreference
 
 
-    private val model by lazy { androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.SettingsViewModel::class.java] }
+    private val model by lazy {
+        (parentFragment as? SettingsFragment)?.settingsModel
+            ?: androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.SettingsViewModel::class.java]
+    }
+    private val toolDpiOpen = androidx.compose.runtime.mutableStateOf(false)
     private lateinit var screen: PreferenceScreen
     private fun <T : Preference> findPreference(key: CharSequence): T? = screen.findPreference<T>(key)
 
@@ -41,30 +45,21 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
         manager.preferenceDataStore = DataStore.configurationStore
         DataStore.initGlobal()
         screen = com.niefigger.hub.ui.compose.buildSettingsTree(manager)
+        val toolModels = androidx.lifecycle.ViewModelProvider(requireActivity())
+        com.niefigger.hub.ui.compose.addGeneratorPreferences(screen, requireContext(),
+            toolModels[com.niefigger.hub.ui.generator.warp.AndroidWarpViewModel::class.java].model,
+            toolModels[com.niefigger.hub.ui.generator.proton.ProtonSessionViewModel::class.java].state,
+            openDpi = { toolDpiOpen.value = true })
         configureSettings()
     }
 
     override fun onCreateView(inflater: android.view.LayoutInflater, container: android.view.ViewGroup?, savedInstanceState: Bundle?): View {
         return androidx.compose.ui.platform.ComposeView(requireContext()).apply {
             setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            com.niefigger.hub.ui.compose.installSettingsScreen(this, screen, model) { model.refresh() }
+            com.niefigger.hub.ui.compose.installSettingsScreen(this, screen, model, overlay = {
+                if (toolDpiOpen.value) com.niefigger.hub.ui.generator.warp.WarpDpiSettingsDialog { toolDpiOpen.value = false }
+            }) { model.refresh() }
         }
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (model.state.value.category != null || model.state.value.query.isNotEmpty()) {
-                        model.select(null)
-                    } else {
-                        isEnabled = false
-                        try { requireActivity().onBackPressedDispatcher.onBackPressed() }
-                        finally { isEnabled = true }
-                    }
-                }
-            })
     }
 
     private val reloadListener = Preference.OnPreferenceChangeListener { _, _ ->

@@ -10,8 +10,14 @@ internal object ProtonImport {
     const val MAX_BYTES = 1024 * 1024
     const val MAX_BATCH_BYTES = 16 * MAX_BYTES
 
-    fun read(input: InputStream, remainingBytes: Int = MAX_BYTES): String {
-        val limit = minOf(MAX_BYTES, remainingBytes)
+    const val MAX_CATALOG_BYTES = 8 * MAX_BYTES
+
+    fun readCatalog(input: InputStream): String = readBounded(input, MAX_CATALOG_BYTES)
+
+    fun read(input: InputStream, remainingBytes: Int = MAX_BYTES): String =
+        readBounded(input, minOf(MAX_BYTES, remainingBytes))
+
+    private fun readBounded(input: InputStream, limit: Int): String {
         require(limit >= 0) { "Import size limit exceeded" }
         var bytes = ByteArray(minOf(8192, limit))
         val buffer = ByteArray(8192)

@@ -26,13 +26,25 @@ import com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean
 import com.niefigger.hub.fmt.anytls.AnyTLSBean
 import com.niefigger.hub.fmt.anytls.buildSingBoxOutboundAnyTLSBean
 import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.config.MasqueImport
+import org.json.JSONObject
 import com.niefigger.hub.fmt.shadowtls.ShadowTLSBean
 import com.niefigger.hub.fmt.shadowtls.buildSingBoxOutboundShadowTLSBean
 
 /** Build native protocol options; chain topology and runtime resources stay with the caller. */
 internal fun buildManagedProtocolOptions(bean: AbstractBean, forExport: Boolean, strictTls: Boolean = false): SingBoxOption {
     return when (bean) {
-        is ConfigBean -> CustomSingBoxOption(bean.config)
+        is ConfigBean -> {
+            require(!com.niefigger.hub.fmt.config.ProtonWarpProfile.isProfile(bean)) { "Proton over WARP requires managed graph rendering" }
+            val config = if (bean.type == 1) {
+                val parsed = JSONObject(bean.config)
+                val normalized = MasqueImport.normalize(parsed)
+                // Only rewrite the LxBox dialect. Native and unrelated custom
+                // JSON must retain their exact original representation.
+                if (normalized === parsed) bean.config else normalized.toString()
+            } else bean.config
+            CustomSingBoxOption(config)
+        }
 
         is ShadowTLSBean -> // before StandardV2RayBean
             buildSingBoxOutboundShadowTLSBean(bean)

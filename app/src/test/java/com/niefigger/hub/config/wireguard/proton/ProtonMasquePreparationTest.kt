@@ -1,0 +1,67 @@
+package com.niefigger.hub.config.wireguard.proton
+
+import com.niefigger.hub.generator.warp.MasqueAccount
+import com.niefigger.hub.generator.warp.MasqueKeys
+import com.niefigger.hub.generator.warp.MasqueExporter
+import com.niefigger.hub.generator.warp.WarpApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+
+class ProtonMasquePreparationTest {
+    private val keys = MasqueKeys.generate()
+    private val peer = MasqueKeys.generate()
+    private fun account() = MasqueAccount.validated(keys.privateKeyDer, peer.publicKeyDer,
+        "172.16.0.2", "2001:db8::2", "162.159.198.2", 443, "device-id", "secret-token")
+    private fun proton(transport: String = "udp") = ProtonNativeExporter.Output(
+        JSONObject().put("type", "wireguard").put("tag", "test")
+            .put("transport", transport).put("private_key", "fixture")
+            .put("peers", org.json.JSONArray().put(JSONObject().put("address", "192.0.2.2"))).toString(),
+        listOf("10.2.0.1"))
+
+    @Test fun defaultsUseH2AndSessionReusesAccount() = runBlocking {
+        var calls = 0
+        val session = ProtonMasquePreparation.Session { route ->
+            assertEquals(WarpApi.Connection.LocalProxy, route)
+            calls++
+            account()
+        }
+        val first = session.prepare(proton(), connection = WarpApi.Connection.LocalProxy)
+        val second = session.prepare(proton(), MasqueExporter.Settings(http = MasqueExporter.Http.H3))
+        assertEquals(1, calls)
+        val h2 = JSONObject(first.chainJson).getJSONArray("outbounds").getJSONObject(0)
+        val h3 = JSONObject(second.chainJson).getJSONArray("outbounds").getJSONObject(0)
+        assertTrue(h2.getBoolean("use_http2"))
+        assertFalse(h3.getBoolean("use_http2"))
+        assertEquals(h2.getJSONObject("credentials").getString("private_key"),
+            h3.getJSONObject("credentials").getString("private_key"))
+        assertFalse(first.chainJson.contains("secret-token"))
+        assertFalse(first.chainJson.contains("device-id"))
+        assertFalse(first.toString().contains(keys.privateKeyDer))
+    }
+
+    @Test fun invalidTransportNeverRegisters() = runBlocking {
+        var calls = 0
+        val session = ProtonMasquePreparation.Session { calls++; account() }
+        try {
+            session.prepare(proton("proton_tcp"))
+            fail("Invalid transport accepted")
+        } catch (_: IllegalArgumentException) {}
+        assertEquals(0, calls)
+    }
+
+    @Test fun concurrentPreparationsDoNotEnrollTwice() = runBlocking {
+        var calls = 0
+        val session = ProtonMasquePreparation.Session {
+            calls++
+            kotlinx.coroutines.yield()
+            account()
+        }
+        val first = async { session.prepare(proton()) }
+        val second = async { session.prepare(proton()) }
+        assertEquals(first.await().chainJson, second.await().chainJson)
+        assertEquals(1, calls)
+    }
+}

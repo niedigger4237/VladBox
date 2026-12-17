@@ -58,6 +58,8 @@ TAGS=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
   # filters and managed network cache, not just the Java API signatures.
   go test -race -count=1 -tags "$TAGS" -run '^Test(DNS|NFPatch0017ManagedDNSCache)' -v ./dns ./option ./route/rule ./dns/transport/fakeip ./protocol/dns
   go test -race -count=1 -tags "$TAGS" -run '^Test(NFAppRoute|NestedGroupsInterrupt)' -v ./route ./common/interrupt
+  # S10 recovery coordinator and graph regressions on the same pinned core.
+  go test -race -count=1 -tags "$TAGS" -run '^TestNFRecovery(Graph|Reset)' -v ./adapter/outbound ./route
   # Native pause ownership, bounded rebind retry and monitor cancellation.
   go test -race -count=1 -tags "$TAGS" -run '^TestNFPatch(0003|0019)' -v ./route ./common/dialer
   go test -race -count=1 -tags "$TAGS" -run '^TestNieFiggerInterfaceCheck' -v github.com/sagernet/sing-tun

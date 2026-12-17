@@ -36,7 +36,8 @@ internal fun CustomConfigProfileScreen(
     val error = when {
         json.isBlank() -> stringResource(R.string.profile_enter_a_json_object)
         parsed.isFailure -> stringResource(R.string.profile_invalid_json)
-        outbound && parsed.getOrNull()?.optString("type").isNullOrBlank() -> stringResource(R.string.profile_outbound_requires_a_type)
+        outbound && parsed.getOrNull()?.let { com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(it) && !com.niefigger.hub.fmt.config.ProtonWarpProfile.validate(it) } == true -> stringResource(R.string.profile_invalid_json)
+        outbound && parsed.getOrNull()?.let { com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(it) } != true && parsed.getOrNull()?.optString("type").isNullOrBlank() -> stringResource(R.string.profile_outbound_requires_a_type)
         else -> null
     }
     val colors = MaterialTheme.colorScheme

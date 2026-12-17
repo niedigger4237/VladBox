@@ -6,6 +6,12 @@ object Logs {
 
     private fun emit(line: String) = Libcore.hubLogPrintln(LogRedactor.text(line))
 
+    /** Typed, already sanitized generator events join the existing Hub log. */
+    internal fun generator(source: GeneratorLogPolicy.Source, event: String, detail: String) {
+        // Diagnostics failure must never fail a registration or conversion.
+        runCatching { emit(GeneratorLogPolicy.format(source, event, detail)) }
+    }
+
 
     private fun mkTag(): String {
         val stackTrace = Thread.currentThread().stackTrace

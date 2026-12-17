@@ -27,7 +27,7 @@ internal object XrayJsonExport {
         is HttpBean -> bean.type == "tcp"
         is SOCKSBean -> bean.protocol == SOCKSBean.PROTOCOL_SOCKS5
         is ShadowsocksBean -> true
-        is WireGuardBean -> !bean.isAmnezia
+        is WireGuardBean -> !bean.isAmnezia && bean.wgTransport.orEmpty() in setOf("", "udp")
         is HysteriaBean -> bean.protocolVersion == 2
         else -> false
     }
@@ -263,7 +263,7 @@ internal object XrayJsonExport {
                 "shadowsocks"
             }
             is WireGuardBean -> {
-                require(!bean.isAmnezia && !bean.system && bean.workers == 0 && bean.udpTimeout.isBlank() &&
+                require(bean.wgTransport.orEmpty() in setOf("", "udp") && !bean.isAmnezia && !bean.system && bean.workers == 0 && bean.udpTimeout.isBlank() &&
                     bean.wgInterfaceName.isBlank() && bean.wgListenPort == 0 && bean.wgUdpMapping.isBlank() &&
                     bean.wgUdpFiltering.isBlank() && bean.wgUdpNatMax == 0 && bean.wgBuffers == 0 &&
                     !bean.wgDisablePauses && bean.wgExtraPeers.isBlank() && bean.wgDialer.isBlank()) {

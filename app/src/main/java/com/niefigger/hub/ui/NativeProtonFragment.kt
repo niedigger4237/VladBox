@@ -5,6 +5,7 @@ import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
 import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
 import com.niefigger.hub.util.documents.writeGeneratedConfiguration
 import com.niefigger.hub.data.profile.importGeneratedWireGuard
+import com.niefigger.hub.data.profile.importGeneratedProtonEndpoint
 import android.content.Context
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -26,6 +27,8 @@ import androidx.core.view.GravityCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.niefigger.hub.ui.generator.proton.ProtonSessionViewModel
 import androidx.lifecycle.lifecycleScope
 import com.niefigger.hub.R
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
@@ -57,7 +60,7 @@ open class NativeProtonFragment : ToolbarFragment() {
         internal var saving = false
 
         override fun onCleared() {
-            proton?.reset()
+            pendingImportRevision?.let { proton?.finishImport(it) }
             proton = null
             pending = emptyList()
             pendingImportRevision = null
@@ -66,21 +69,19 @@ open class NativeProtonFragment : ToolbarFragment() {
     }
 
     private val model by lazy { ViewModelProvider(this)[FileState::class.java] }
-    private val presets by lazy {
-        val assets = requireContext().applicationContext.assets
-        ProtonPresets { name -> assets.open(name).bufferedReader().use { it.readText() } }
-    }
-    private val proton get() = model.proton ?: ProtonScreenState(presets.defaults()).also { model.proton = it }
+    private val session by lazy { ViewModelProvider(requireActivity())[ProtonSessionViewModel::class.java] }
+    private val presets get() = session.presets
+    private val proton get() = session.state.also { model.proton = it }
 
     private fun notify(context: Context, message: String) =
         Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 
-    private fun pickSources() {
+    private fun pickSources(catalogMode: Boolean = false) {
         if (model.importing || model.pendingImportRevision != null) {
             notify(requireContext(), requireContext().getString(R.string.ui_previous_file_operation_is_still_finishing))
             return
         }
-        val revision = proton.beginImport() ?: return
+        val revision = proton.beginImport(catalogMode) ?: return
         model.pendingImportRevision = revision
         try {
             pick.launch(arrayOf("*/*"))
@@ -104,6 +105,24 @@ open class NativeProtonFragment : ToolbarFragment() {
                 model.importing = true
                 lifecycleScope.launch {
                     try {
+                        if (state.isCatalogImport(revision)) {
+                            try {
+                                require(uris.size == 1)
+                                val records = state.readImport(revision) {
+                                    withContext(Dispatchers.IO) {
+                                        val text = requireNotNull(resolver.openInputStream(uris.single())).use { ProtonImport.readCatalog(it) }
+                                        com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog.parse(text).also { require(it.isNotEmpty()) }
+                                    }
+                                } ?: return@launch
+                                if (state.publishCatalog(revision, records)) {
+                                    notify(context, getString(R.string.generator_proton_catalog_count, records.size))
+                                }
+                            } catch (e: CancellationException) { throw e }
+                            catch (_: Exception) {
+                                if (state.isCatalogImport(revision)) notify(context, getString(R.string.generator_proton_catalog_invalid))
+                            }
+                            return@launch
+                        }
                         val loaded = state.readImport(revision) {
                             withContext(Dispatchers.IO) {
                                 var remaining = ProtonImport.MAX_BATCH_BYTES
@@ -222,18 +241,19 @@ open class NativeProtonFragment : ToolbarFragment() {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
                 HubTheme {
-                    val scope = rememberCoroutineScope()
+                    val scope = session.viewModelScope
                     Column(Modifier.fillMaxSize()) {
                         HubTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
                         })
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             ProtonScreen(
-                                presets, proton, onPick = ::pickSources,
+                                presets, proton, onPick = { pickSources() }, onPickCatalog = { pickSources(true) },
                                 onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutputs, onImport = ::importConfig,
                                 onShare = { requireContext().shareGeneratedConfiguration(it) },
-                                externalEditActions = true
+                                externalEditActions = true, scope = scope,
+                                onOpenLogs = { (requireActivity() as MainActivity).openGeneratorLogs(R.id.nav_proton) }
                             )
                         }
                         if (proton.isEditing) {
@@ -256,7 +276,8 @@ open class NativeProtonFragment : ToolbarFragment() {
         val name = text.lineSequence().firstOrNull()?.removePrefix("#")?.trim()
             ?.takeIf { it.isNotEmpty() } ?: "Proton"
         lifecycleScope.launch {
-            val count = importGeneratedWireGuard(name, text)
+            val count = if (text.trimStart().startsWith("{")) importGeneratedProtonEndpoint(text)
+                else importGeneratedWireGuard(name, text)
             notify(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
                 else requireContext().getString(R.string.ui_unable_to_import_configuration))
         }

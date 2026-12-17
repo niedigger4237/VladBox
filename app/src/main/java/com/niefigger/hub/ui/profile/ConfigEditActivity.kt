@@ -194,10 +194,7 @@ class ConfigEditActivity : ThemedActivity() {
     }
 
 
-    override fun onSupportNavigateUp(): Boolean {
-        if (!super.onSupportNavigateUp()) finish()
-        return true
-    }
+    override fun onSupportNavigateUp(): Boolean = super.onSupportNavigateUp()
 
     override fun onCreateOptionsMenu(menu: Menu): Boolean {
         menuInflater.inflate(R.menu.profile_apply_menu, menu)

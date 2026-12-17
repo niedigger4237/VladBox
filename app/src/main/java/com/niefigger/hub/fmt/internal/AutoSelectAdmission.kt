@@ -35,7 +35,13 @@ internal object AutoSelectAdmission {
             require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(value))
             check(value)
         }
-        if (bean is ConfigBean) inspect(bean.config)
+        if (bean is ConfigBean) {
+            inspect(bean.config)
+            if (com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizesText(bean.config)) {
+                require(com.niefigger.hub.fmt.config.ProtonWarpProfile.isProfile(bean))
+                com.niefigger.hub.fmt.config.ProtonWarpProfile.export(bean)
+            }
+        }
         inspect(bean.customConfigJson)
         inspect(bean.customOutboundJson)
     }

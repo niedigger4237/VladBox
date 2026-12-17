@@ -34,7 +34,8 @@ internal fun describeChainTransport(bean: AbstractBean, name: String, external: 
     val required = when (bean) {
         is NaiveBean -> if (bean.proto == "quic") udp else if (bean.proto == "https") tcp else null
         is HysteriaBean -> if (!external) udp else null
-        is WireGuardBean, is TuicBean -> udp
+        is WireGuardBean -> if (com.niefigger.hub.fmt.wireguard.isProtonStreamTransport(bean.wgTransport)) tcp else udp
+        is TuicBean -> udp
         is MieruBean -> when (bean.protocol) { "TCP" -> tcp; "UDP" -> udp; else -> null }
         is HttpBean, is ShadowTLSBean, is SSHBean, is SOCKSBean, is TrojanGoBean -> tcp
         is StandardV2RayBean -> when (bean.type) {
@@ -61,6 +62,7 @@ internal fun describeChainTransport(bean: AbstractBean, name: String, external: 
 /** Validate the expanded dial order before allocating any chain resources. */
 internal fun validateBuildChain(profileList: List<ProxyEntity>) {
     require(profileList.none { it.type == ProxyEntity.TYPE_NEKO }) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
+    require(profileList.none { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }) { "Proton over WARP must be used as a standalone managed profile" }
     require(profileList.none { (it.requireBean() as? ConfigBean)?.type == 0 }) {
         "Full sing-box configurations cannot be used as individual chain hops"
     }

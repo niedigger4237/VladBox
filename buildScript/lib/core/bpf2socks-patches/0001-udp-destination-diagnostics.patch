@@ -1,0 +1,36 @@
+diff --git a/bridge/udp.c b/bridge/udp.c
+--- a/bridge/udp.c
++++ b/bridge/udp.c
+@@ -164,14 +164,24 @@
+         enum bpf2socks_token_lookup_mode preference = existing_session != NULL
+             ? existing_session->token_lookup_mode
+             : BPF2SOCKS_TOKEN_LOOKUP_UNKNOWN;
+-        if (parse_result < 0 ||
+-            (bpf2socks_udp_token_lookup_original(state, worker, &packet, preference, now_ms) < 0 &&
+-             bpf2socks_udp_token_recover_connected(worker, existing_session, &packet) < 0)) {
+-            ++worker->udp_stats.udp_token_misses;
+-            BPF2SOCKS_LOG_THROTTLED("missing UDP original destination: errno=%d", errno);
+-            if (parse_result == 0) bpf2socks_udp_token_notify_unknown(state, worker->config, &packet, now_ms);
+-            continue;
+-        }
++        int lookup_errno = 0;
++        bool missing_destination = parse_result < 0;
++        if (!missing_destination &&
++            bpf2socks_udp_token_lookup_original(state, worker, &packet, preference, now_ms) < 0) {
++            lookup_errno = errno;
++            missing_destination = bpf2socks_udp_token_recover_connected(worker, existing_session, &packet) < 0;
++        }
++        if (missing_destination) {
++            ++worker->udp_stats.udp_token_misses;
++            BPF2SOCKS_LOG_THROTTLED("missing UDP original destination: stage=%s lookup_errno=%d ctrunc=%d family=%d existing_session=%d",
++                parse_result < 0 ? "pktinfo" : "token",
++                lookup_errno,
++                (vec[i].msg_hdr.msg_flags & MSG_CTRUNC) != 0,
++                packet.token_family,
++                existing_session != NULL);
++            if (parse_result == 0) bpf2socks_udp_token_notify_unknown(state, worker->config, &packet, now_ms);
++            continue;
++        }
+         if (existing_session != NULL && packet.token_lookup_mode != BPF2SOCKS_TOKEN_LOOKUP_UNKNOWN) {
+             existing_session->token_lookup_mode = packet.token_lookup_mode;
+         }

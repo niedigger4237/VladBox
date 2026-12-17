@@ -1,0 +1,23 @@
+name: MASQUE Hub M7A Preview
+on:
+  push:
+    branches: [feature/nf-core-masque]
+    paths:
+      - '.github/workflows/nf-masque-preview.yml'
+      - 'app/src/main/java/**'
+      - 'app/src/test/java/**'
+      - 'buildScript/lib/core/**'
+      - 'buildScript/test/verify_nf_build_inputs.sh'
+      - 'libcore/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: true
+    secrets: inherit

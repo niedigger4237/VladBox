@@ -61,6 +61,22 @@ android {
             keepDebugSymbols += setOf("**/libsingbox.so", "**/libgojni.so")
         }
     }
+    // Robolectric resolves Android runtime jars outside Gradle's repository resolver.
+    // Use the official Maven Central endpoint and retain full failure diagnostics.
+    testOptions {
+        // Exercise real merged Android resources in Robolectric preference regressions.
+        unitTests.isIncludeAndroidResources = true
+        unitTests.all {
+            it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            // Explicit CI cache only; developer machines retain the standard resolver.
+            System.getenv("NF_ROBOLECTRIC_MAVEN_REPO")?.takeIf { path -> path.isNotBlank() }?.let { path ->
+                it.systemProperty("maven.repo.local", path)
+            }
+            it.testLogging {
+                exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+            }
+        }
+    }
     sourceSets.getByName("test").resources.srcDir("src/main/assets")
 }
 
@@ -108,7 +124,8 @@ dependencies {
     implementation("com.blacksquircle.ui:language-base:2.6.0")
     implementation("com.blacksquircle.ui:language-json:2.6.0")
 
-    implementation("com.squareup.okhttp3:okhttp:5.0.0-alpha.3")
+    // OkHttp 5.1.0 uses Kotlin 2.2 metadata, incompatible with the current Kotlin/KSP toolchain.
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // This distribution supports Jetifier without multi-release Java 25 classes.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation("androidx.documentfile:documentfile:1.0.1")

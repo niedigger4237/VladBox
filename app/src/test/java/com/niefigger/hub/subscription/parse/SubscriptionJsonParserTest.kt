@@ -10,6 +10,111 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class SubscriptionJsonParserTest {
+    // Synthetic DER-shaped data; cryptographic parsing is exercised by NF Core.
+    private fun masqueNode(h2: Boolean = false, auto: Boolean = false) = JSONObject()
+        .put("type", "masque").put("tag", "WARP MASQUE").put("system", false)
+        .put("address", "192.0.2.1").put("port", 443).put("use_http2", h2)
+        .put("credentials", JSONObject().put("private_key", "MAMCAQE=")
+            .put("public_key", "MAMCAQI=").put("ipv4", "192.0.2.2/32")
+            .put("ipv6", "2001:db8::2/128"))
+        .put("tls", JSONObject().put("insecure", false)).apply {
+            if (auto) put("auto_http2", true).put("http2_address", "192.0.2.3").put("http2_port", 8443)
+        }
+
+    @Test fun masqueFragmentsUseExistingCustomOutboundSchema() {
+        for (node in listOf(masqueNode(), masqueNode(h2 = true), masqueNode(auto = true))) {
+            for (input in listOf(node, JSONObject().put("outbounds", JSONArray().put(node)), JSONArray().put(node))) {
+                val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+                assertEquals(1, bean.type)
+                assertEquals("WARP MASQUE", bean.name)
+                assertEquals("MASQUE (NF Core)", bean.displayType())
+                assertEquals(node.toString(), JSONObject(bean.config).toString())
+                assertEquals(bean.config, bean.clone().config)
+            }
+        }
+    }
+
+    private fun lxNode(mode: String) = JSONObject()
+        .put("type", "masque").put("tag", "LxBox WARP")
+        .put("server", "192.0.2.1").put("server_port", 443)
+        .put("profile", "cloudflare").put("vhttp", mode)
+        .put("private_key", "MAMCAQE=").put("public_key", "MAMCAQI=")
+        .put("ip", "192.0.2.2/32").put("ipv6", "2001:db8::2/128")
+        .put("tls", JSONObject().put("server_name", "example.com")).put("mtu", 1280)
+
+    @Test fun lxBoxMasqueMapsTransportCredentialsAndExplicitSni() {
+        for (mode in listOf("h2", "h3", "auto")) {
+            val input = lxNode(mode)
+            val before = input.toString()
+            val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+            val node = JSONObject(bean.config)
+            assertEquals("LxBox WARP", bean.name)
+            assertEquals("192.0.2.1", node.getString("address"))
+            assertEquals(443, node.getInt("port"))
+            assertEquals(mode == "h2", node.getBoolean("use_http2"))
+            assertEquals(mode == "auto", node.optBoolean("auto_http2"))
+            if (mode == "auto") {
+                assertEquals("192.0.2.1", node.getString("http2_address"))
+                assertEquals(443, node.getInt("http2_port"))
+            }
+            assertEquals("MAMCAQE=", node.getJSONObject("credentials").getString("private_key"))
+            assertEquals("MAMCAQI=", node.getJSONObject("credentials").getString("public_key"))
+            assertEquals("192.0.2.2/32", node.getJSONObject("credentials").getString("ipv4"))
+            assertEquals("2001:db8::2/128", node.getJSONObject("credentials").getString("ipv6"))
+            assertEquals("example.com", node.getJSONObject("tls").getString("server_name"))
+            assertFalse(node.has("profile"))
+            assertFalse(node.has("vhttp"))
+            assertFalse(node.has("private_key"))
+            assertEquals(before, input.toString())
+        }
+    }
+
+    @Test fun masqueImportDoesNotReplaceAnExplicitSniOrPersistAnInferredName() {
+        for (mode in listOf("h2", "h3", "auto")) {
+            for (name in listOf("example.com", "consumer-masque.cloudflareclient.com")) {
+                val input = lxNode(mode).put("tls", JSONObject().put("server_name", name))
+                val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+                assertEquals(name, JSONObject(bean.config).getJSONObject("tls").getString("server_name"))
+            }
+            val input = lxNode(mode).apply { remove("tls") }
+            val bean = SubscriptionJsonParser.parseJSON(input).single() as ConfigBean
+            assertFalse(JSONObject(bean.config).getJSONObject("tls").has("server_name"))
+        }
+        val native = masqueNode().put("tls", JSONObject().put("server_name", "consumer-masque.cloudflareclient.com"))
+        val bean = SubscriptionJsonParser.parseJSON(native).single() as ConfigBean
+        assertEquals("consumer-masque.cloudflareclient.com",
+            JSONObject(bean.config).getJSONObject("tls").getString("server_name"))
+    }
+
+    @Test fun lxBoxMasqueRejectsUnmappedOptionsAndMixedDialects() {
+        val cases = listOf(
+            lxNode("h4"), lxNode("auto").put("profile", "standard"),
+            lxNode("h2").put("mtu", 1400), lxNode("auto").put("address", "192.0.2.3"),
+            lxNode("h3").put("tls", JSONObject().put("insecure", true)),
+            lxNode("h3").put("idle_timeout", "30s"),
+            lxNode("h3").put("tls", JSONObject().put("disable_sni", true))
+        )
+        for (node in cases) assertTrue(runCatching { SubscriptionJsonParser.parseJSON(node) }.isFailure)
+    }
+
+    @Test fun rejectMasqueEnrollmentAndUnsafeOptions() {
+        val invalid = listOf(
+            masqueNode().apply { remove("credentials") },
+            masqueNode().put("profile", JSONObject()),
+            masqueNode().put("system", true),
+            masqueNode().put("tls", JSONObject().put("insecure", true)),
+            masqueNode().put("port", "443"),
+            masqueNode(auto = true).put("use_http2", true),
+            masqueNode(auto = true).apply { remove("http2_address") },
+            masqueNode().apply { getJSONObject("credentials").put("private_key", "SECRET-INVALID") }
+        )
+        for (node in invalid) {
+            val failure = runCatching { SubscriptionJsonParser.parseJSON(node) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertFalse(failure!!.message.orEmpty().contains("SECRET-INVALID"))
+        }
+    }
+
     @Test fun managedOutboundsAndEndpointsRetainOrderAndEndpointName() {
         val json = JSONObject("""{
             "outbounds":[{"type":"direct","tag":"direct"},
@@ -52,4 +157,77 @@ class SubscriptionJsonParserTest {
         assertEquals("fixture", legacy.password)
         assertEquals("TG", legacy.name)
     }
+
+    private fun generatedWg(tag: String) = JSONObject()
+        .put("type", "wireguard").put("tag", tag)
+        .put("address", JSONArray().put("10.2.0.2/32"))
+        .put("private_key", "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=")
+        .put("mtu", 1280)
+        .put("peers", JSONArray().put(JSONObject().put("address", "192.0.2.1").put("port", 51820)
+            .put("public_key", "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=")
+            .put("allowed_ips", JSONArray().put("0.0.0.0/0").put("::/0")).put("persistent_keepalive_interval", 0)))
+
+    private fun generatedChain(awg: Boolean): JSONObject {
+        val inner = generatedWg("proxy").put("detour", "warp-outer")
+        val root = JSONObject().put("route", JSONObject().put("final", "proxy"))
+        if (awg) root.put("endpoints", JSONArray().put(generatedWg("warp-outer")
+            .put("amnezia", JSONObject().put("jc", 3))).put(inner))
+        else root.put("outbounds", JSONArray().put(masqueNode(h2 = true).put("tag", "warp-outer")))
+            .put("endpoints", JSONArray().put(inner))
+        return root.put("dns", JSONObject().put("servers", JSONArray().put(JSONObject()
+            .put("type","udp").put("tag","proton-dns-1").put("server","10.2.0.1")
+            .put("server_port",53).put("detour","proxy"))).put("final","proton-dns-1"))
+    }
+
+    @Test fun generatedProtonChainsAreOneManagedProfileAndRetainBothNodes() {
+        for (awg in listOf(false, true)) {
+            val source = generatedChain(awg)
+            val bean = RawUpdater.parseJSON(source, "proton-verified.json").single() as ConfigBean
+            assertEquals(1, bean.type)
+            assertEquals("proton-verified", bean.name)
+            assertEquals(if (awg) "Proton over AmneziaWG" else "Proton over MASQUE", bean.displayType())
+            assertEquals(source.toString(), JSONObject(bean.clone().config).toString())
+            val rendered = com.niefigger.hub.fmt.config.ProtonWarpProfile.render(bean, "exit", "outer")
+            assertEquals("outer", JSONObject(rendered.outer.config).getString("tag"))
+            assertEquals("exit", JSONObject(rendered.inner.config).getString("tag"))
+            assertEquals("outer", JSONObject(rendered.inner.config).getString("detour"))
+            assertEquals(awg, rendered.outerEndpoint)
+        }
+    }
+
+    @Test fun brokenGeneratedChainIsRejectedInsteadOfFlattened() {
+        val source = generatedChain(false)
+        source.getJSONArray("endpoints").getJSONObject(0).put("detour", "direct")
+        assertTrue(runCatching { RawUpdater.parseJSON(source) }.isFailure)
+        val extra = generatedChain(false)
+        extra.getJSONArray("outbounds").put(JSONObject().put("type","direct").put("tag","direct"))
+        assertTrue(runCatching { RawUpdater.parseJSON(extra) }.isFailure)
+    }
+
+
+    @Test fun generatedProtonProfileJsonAndSnLinkRoundTrip() {
+        for (awg in listOf(false, true)) {
+            val source = generatedChain(awg)
+            val bean = RawUpdater.parseJSON(source, "proton.json").single() as ConfigBean
+            val entity = com.niefigger.hub.database.ProxyEntity().putBean(bean)
+            val (json, name) = entity.exportConfig()
+            assertEquals("proton.json", name)
+            val restored = RawUpdater.parseJSON(JSONObject(json), name).single() as ConfigBean
+            assertEquals(source.toString(), JSONObject(restored.config).toString())
+            val link = entity.toStdLink(compact = true)
+            val shared = com.niefigger.hub.fmt.parseUniversal(link) as ConfigBean
+            assertEquals(bean.name, shared.name)
+            assertEquals(bean.config, shared.config)
+            assertEquals(bean.type, shared.type)
+        }
+    }
+
+    @Test fun incompleteOrRetargetedProtonGraphCannotFallBackToSeparateProfiles() {
+        val broken = generatedChain(false)
+        broken.getJSONObject("route").put("final", "direct")
+        assertTrue(runCatching { RawUpdater.parseJSON(broken) }.isFailure)
+        val missing = generatedChain(false).apply { remove("outbounds") }
+        assertTrue(runCatching { RawUpdater.parseJSON(missing) }.isFailure)
+    }
+
 }

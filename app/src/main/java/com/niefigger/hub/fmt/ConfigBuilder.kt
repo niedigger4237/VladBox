@@ -94,6 +94,7 @@ fun buildConfig(
     val globalOutbounds = HashMap<Long, String>()
     val selectorNames = ArrayList<String>()
     var hasAutoSelect = false
+    val warpRuntimeChains = mutableListOf<ProtonWarpRuntimeFence.Chain>()
     val userSelectionDigests = linkedMapOf<Long, String>()
     val exportNames = linkedMapOf<String, String>()
     val group = HubDatabase.groupDao.getById(proxy.groupId)
@@ -277,6 +278,23 @@ fun buildConfig(
                 trafficMap[tag] = listOf(entity)
                 if (forExport) exportNames[tag] = entity.displayName()
                 return tag
+            }
+            val warpProfiles = profileList.filter { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }
+            if (warpProfiles.isNotEmpty()) {
+                require(profileList.size == 1 && warpProfiles.single().id == entity.id) { "Proton over WARP must be used as a standalone managed profile" }
+                val bean = warpProfiles.single().requireBean() as ConfigBean
+                val exitTag = SelectorRoutingPolicy.proposedHopTag(chainId, 0, 0, entity.id, buildSelector) {
+                    SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames, setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
+                }
+                val outerTag = "c-$chainId-1-${entity.id}"
+                val rendered = com.niefigger.hub.fmt.config.ProtonWarpProfile.render(bean, exitTag, outerTag)
+                if (rendered.outerEndpoint) endpoints.add(rendered.outer) else outbounds.add(rendered.outer)
+                endpoints.add(rendered.inner)
+                warpRuntimeChains += ProtonWarpRuntimeFence.Chain(
+                    exitTag, outerTag, rendered.inner.config, rendered.outer.config, rendered.outerEndpoint)
+                trafficMap[exitTag] = listOf(entity)
+                if (forExport) exportNames[exitTag] = entity.displayName()
+                return exitTag
             }
             validateBuildChain(profileList)
             val chainTrafficSet = HashSet<ProxyEntity>().apply {
@@ -648,6 +666,7 @@ fun buildConfig(
                 ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
             }
         }
+        ProtonWarpRuntimeFence.check(merged, warpRuntimeChains)
         ConfigBuildResult(
             if (forExport) ProfileJsonNames.export(json, exportNames) else json,
             externalIndexMap,

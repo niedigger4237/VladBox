@@ -1,5 +1,8 @@
 package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.generator.warp.MasqueExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 import com.niefigger.hub.R
 
 import androidx.compose.ui.res.stringResource
@@ -7,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +41,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import com.niefigger.hub.config.wireguard.ProtonConfExporter as Conf
 
 @Composable
@@ -48,16 +53,15 @@ internal fun ProtonScreen(
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
     onShare: (String) -> Unit,
-    externalEditActions: Boolean = false
+    externalEditActions: Boolean = false,
+    onPickCatalog: () -> Unit = {},
+    scope: CoroutineScope,
+    onOpenLogs: () -> Unit
 ) {
     var paste by remember { mutableStateOf(false) }
     var domainDialog by remember { mutableStateOf(false) }
     // Shared operation state drives both editor and platform action panel.
     val busy = state.busy
-    val scope = rememberCoroutineScope()
-    DisposableEffect(state) {
-        onDispose { state.cancelOperation(); state.dismissReset() }
-    }
     val s = state.options
     val sources = state.sources
     val advanced = state.advanced
@@ -65,11 +69,12 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, onCopy, onSave, onImport, onShare, state::editConfiguration, reset)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, onOpenLogs, true)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GeneratorHeader(stringResource(R.string.generator_protonvpn_converter), stringResource(R.string.generator_convert_proton_wireguard_configurations), Icons.Filled.Security)
+        OutlinedButton(onClick = onOpenLogs) { Text(stringResource(R.string.generator_tool_view_logs)) }
         GeneratorCard(stringResource(R.string.generator_source_configuration), Icons.Filled.FolderOpen) {
             GeneratorActions {
                 FilledTonalButton(onClick = onPick, enabled = !busy) { Icon(Icons.Filled.FolderOpen, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_select_files)) }
@@ -83,6 +88,57 @@ internal fun ProtonScreen(
                 }
             }
         }
+        GeneratorCard(stringResource(R.string.generator_native_proton), Icons.Filled.Dns) {
+            GeneratorToggle(stringResource(R.string.generator_native_proton_enable), state.nativeTransport != null, !busy) {
+                state.selectNativeTransport(if (it) ProtonEndpointCatalog.Transport.UDP else null)
+            }
+            if (state.nativeTransport != null) {
+                FilledTonalButton(onClick = onPickCatalog, enabled = !busy) {
+                    Text(stringResource(R.string.generator_proton_catalog_pick))
+                }
+                Text(stringResource(R.string.generator_proton_catalog_count, state.catalog.size), style = MaterialTheme.typography.bodySmall)
+                if (state.catalog.isNotEmpty()) TextButton(onClick = state::clearCatalog, enabled = !busy) {
+                    Text(stringResource(R.string.generator_remove))
+                }
+                GeneratorChoice(stringResource(R.string.generator_proton_transport), ProtonEndpointCatalog.Transport.values().toList(),
+                    state.nativeTransport ?: ProtonEndpointCatalog.Transport.UDP, !busy, state::selectNativeTransport, Icons.Filled.Dns) {
+                    when (it) {
+                        ProtonEndpointCatalog.Transport.UDP -> "WireGuard UDP"
+                        ProtonEndpointCatalog.Transport.TCP -> "Proton TCP"
+                        ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
+                    }
+                }
+                if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
+                    GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
+                    if (state.overMasque) {
+                        Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
+                        if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
+                        if (state.warpAwg) {
+                            Text(stringResource(R.string.generator_proton_warp_awg_hint), style = MaterialTheme.typography.bodySmall)
+                            state.awgAttempt?.let { (index, total) -> Text(stringResource(R.string.generator_proton_awg_attempt, index, total)) }
+                        }
+                        Text(stringResource(if (!state.verifyChain) R.string.generator_tool_unverified
+                            else if (state.warpAwg && state.autoSelectAwg) when (state.awgSelectionMode) {
+                                ProtonAwgSelection.Mode.ADAPTIVE -> R.string.generator_tool_adaptive
+                                ProtonAwgSelection.Mode.FIRST_VERIFIED -> R.string.generator_tool_first
+                                ProtonAwgSelection.Mode.LOWEST_LATENCY -> R.string.generator_tool_full
+                            } else R.string.generator_proton_verify_chain),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (state.verifyChain) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
+                        if (!state.warpAwg) GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.Http.entries, state.masqueHttp,
+                            !busy, state::changeMasqueHttp, Icons.Filled.Dns) { http -> when (http) {
+                                MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
+                                MasqueExporter.Http.H3 -> "HTTP/3 (QUIC)"
+                                MasqueExporter.Http.AUTO -> stringResource(R.string.generator_masque_auto)
+                            } }
+                    }
+                }
+                OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
+                    enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.overMasque && state.catalog.isEmpty()) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
+                Text(stringResource(if (state.overMasque) R.string.generator_proton_chain_catalog_hint else R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        if (state.nativeTransport == null) {
         GeneratorChoice(stringResource(R.string.generator_config_format), Conf.Format.entries, s.format, !busy, { change(presets.selectFormat(s, it)) }, Icons.Filled.Description) {
                 when (it) {
                     Conf.Format.AWG -> "AmneziaWG (.conf)"
@@ -93,6 +149,12 @@ internal fun ProtonScreen(
             }
         GeneratorChoice(stringResource(R.string.generator_endpoint), listOf<Int?>(null) + Conf.ports, s.port, !busy, { change(s.copy(port = it)) }, Icons.Filled.Dns) {
             it?.let { port -> stringResource(R.string.generator_port, port) } ?: stringResource(R.string.generator_original_port)
+        }
+        if (state.canRestoreResult) {
+            Text(stringResource(R.string.generator_proton_restore_hint), style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = state::restoreResult, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.generator_proton_restore))
+            }
         }
         GeneratorSectionTile(stringResource(R.string.generator_advanced_settings), if (advanced) stringResource(R.string.generator_hide_advanced_settings) else stringResource(R.string.generator_show_advanced_settings), Icons.Filled.Tune, !busy, advanced) { state.advanced = !advanced }
         GeneratorExpandable(advanced) {
@@ -161,6 +223,7 @@ internal fun ProtonScreen(
                 }
             }
         }
+        }
         if (!externalEditActions) {
             if (busy) {
                 OutlinedButton(onClick = state::cancelWork, enabled = !state.resetRequested,
@@ -224,12 +287,18 @@ internal fun ProtonScreen(
 private fun ProtonResults(
     batch: ProtonStructuredExporter.Batch,
     format: Conf.Format,
+    native: Boolean,
+    overMasque: Boolean,
+    probeResult: ProtonMasqueChain.ProbeResult?,
+    selectedAwg: ProtonAwgSelection.Candidate?,
     onCopy: (String) -> Unit,
     onSave: (List<Conf.Output>) -> Unit,
     onImport: (String) -> Unit,
     onShare: (String) -> Unit,
     editConfiguration: () -> Unit,
-    reset: () -> Unit
+    reset: () -> Unit,
+    openDiagnostics: () -> Unit,
+    hasDiagnostics: Boolean
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -247,11 +316,14 @@ private fun ProtonResults(
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
-                        Text(if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        Text(if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
+                        if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.variant.name))
                     }
                 }
             }
         }
+        if (hasDiagnostics) item(key = "diagnostics") { OutlinedButton(onClick = openDiagnostics) { Text(stringResource(R.string.generator_warp_tab_logs)) } }
         item(key = "actions") {
             GeneratorCard(stringResource(R.string.generator_count, batch.outputs.size)) {
                 if (batch.outputs.size > 1) {
@@ -264,16 +336,22 @@ private fun ProtonResults(
         }
         items(batch.outputs, key = { "output:${it.fileName}" }) { output ->
             GeneratorCard(output.fileName) {
-                ConfigurationPreview(output.text)
+                if (native && !overMasque) Text(stringResource(R.string.generator_proton_import_dns_notice), style = MaterialTheme.typography.bodySmall)
+                if (overMasque) {
+                    var reveal by remember(output) { mutableStateOf(false) }
+                    GeneratorToggle(stringResource(R.string.generator_warp_show_key), reveal, true) { reveal = it }
+                    Text(stringResource(R.string.generator_proton_masque_secret), style = MaterialTheme.typography.bodySmall)
+                    ConfigurationPreview(if (reveal) output.text else redactChainKeys(output.text))
+                } else ConfigurationPreview(output.text)
                 GeneratorActions {
                     FilledTonalButton(onClick = { onCopy(output.text) }) { Icon(Icons.Filled.ContentCopy, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_copy)) }
                     FilledTonalButton(onClick = { onSave(listOf(output)) }) { Icon(Icons.Filled.FileDownload, null, Modifier.size(18.dp)); Spacer(Modifier.width(4.dp)); Text(stringResource(R.string.generator_save)) }
                     FilledTonalButton(onClick = { onShare(output.text) }) { Text(stringResource(R.string.generator_share)) }
-                    if (format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
+                    if (native || format == Conf.Format.AWG || format == Conf.Format.WIRESOCK) {
                         FilledTonalButton(onClick = { onImport(output.text) }) {
                             Icon(Icons.AutoMirrored.Filled.Input, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.generator_import))
+                            Text(stringResource(if (overMasque) R.string.generator_proton_import_chain else if (native) R.string.generator_proton_import_endpoint else R.string.generator_import))
                         }
                     }
                 }
@@ -300,3 +378,15 @@ private fun ProtonResults(
     }, confirmButton = { TextButton(onClick = { submit(value.trim()) }, enabled = value.isNotBlank()) { Text(stringResource(R.string.generator_confirm)) } },
         dismissButton = { TextButton(onClick = dismiss) { Text(stringResource(R.string.generator_cancel)) } })
 }
+
+private fun redactChainKeys(text: String): String = try {
+    fun redact(node: Any?) {
+        when (node) {
+            is org.json.JSONObject -> node.keys().asSequence().toList().forEach { key ->
+                if (key in setOf("private_key", "pre_shared_key")) node.put(key, "<hidden>") else redact(node.opt(key))
+            }
+            is org.json.JSONArray -> for (i in 0 until node.length()) redact(node.opt(i))
+        }
+    }
+    org.json.JSONObject(text).also(::redact).toString(2)
+} catch (_: Exception) { "<hidden>" }

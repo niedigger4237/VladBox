@@ -38,6 +38,13 @@ class ShareFieldInventoryTest {
             wgAllowedIps = "10.0.0.0/8,::/0"
             wgExtraPeers = """[{"fixture":true}]"""
             wgDialer = """{"tcp_fast_open":true}"""
+            wgTransport = "proton_stealth" // Synthetic field inventory, not a runtime configuration.
+            wgStealthServerName = "fixture.example"
+            wgStealthRecordFragment = true
+            wgStealthPadding = 128
+            wgStealthFragment = true
+            wgStealthFingerprint = "chrome_133"
+            wgStealthTimeout = 10
         }
         // Synthetic serialization fixture only: not a connectable AWG config.
         val defaults = WireGuardBean().apply { initializeDefaultValues() }

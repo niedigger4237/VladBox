@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.niefigger.hub.ui.profile.WireGuardEditorBindings
 import com.niefigger.hub.fmt.wireguard.automaticWireGuardMtu
 import com.niefigger.hub.fmt.wireguard.wireGuardReservedError
+import com.niefigger.hub.fmt.wireguard.wireGuardTransportError
 
 @Composable
 internal fun WireGuardProfileScreen(
@@ -29,6 +30,12 @@ internal fun WireGuardProfileScreen(
     fun checked(key: String): Boolean = bindings.checked(key)
     fun toggle(key: String, value: Boolean) = bindings.toggle(key, value)
     val awg = checked("awgEnabled")
+    val transport = read("wgTransport")
+    val transportError = wireGuardTransportError(transport, awg, read("serverAddress"),
+        read("serverPort").toIntOrNull() ?: 0, read("wgListenPort").toIntOrNull() ?: -1,
+        read("reserved"), read("wgExtraPeers"), read("wgStealthServerName"), checked("wgStealthRecordFragment"),
+        read("wgStealthPadding").toIntOrNull() ?: -1, checked("wgStealthFragment"),
+        read("wgStealthFingerprint"), read("wgStealthTimeout").toIntOrNull() ?: -1)
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
@@ -51,6 +58,7 @@ internal fun WireGuardProfileScreen(
         )
     } else null
     val error = when {
+        transportError != null -> stringResource(if (transport == "proton_stealth") R.string.wg_proton_stealth_invalid else R.string.wg_proton_tcp_invalid)
         reservedError != null -> stringResource(when (reservedError) {
             "Invalid additional peers JSON." -> R.string.editor_invalid_additional_peers_json
             "Reserved requires a single WireGuard peer." -> R.string.wg_reserved_single_peer
@@ -117,7 +125,35 @@ internal fun WireGuardProfileScreen(
             WgCard(profileSectionTitle("General")) {
                 WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
                 WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
+                    if (it == "awg") { write("wgTransport", ""); write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false); toggle("wgStealthFragment", false); write("wgStealthPadding", "0"); write("wgStealthFingerprint", ""); write("wgStealthTimeout", "0") }
                     toggle("awgEnabled",it == "awg")
+                }
+                if (!awg) {
+                    WgChoice(stringResource(R.string.wg_transport), transport.ifBlank { "udp" },
+                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP", "proton_stealth" to "Proton Stealth")) {
+                        write("wgTransport", if (it == "udp") "" else it)
+                        if (it == "proton_stealth") {
+                            if (read("wgStealthServerName").isBlank()) write("wgStealthServerName", "auto")
+                        } else { write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false); toggle("wgStealthFragment", false); write("wgStealthPadding", "0"); write("wgStealthFingerprint", ""); write("wgStealthTimeout", "0") }
+                    }
+                    if (transport == "proton_stealth") {
+                        WgText(stringResource(R.string.wg_proton_stealth_sni), read("wgStealthServerName")) { write("wgStealthServerName", it) }
+                        Text(stringResource(R.string.wg_proton_stealth_hint), style = MaterialTheme.typography.bodySmall)
+                        WgToggle(stringResource(R.string.wg_proton_stealth_record_fragment), checked("wgStealthRecordFragment")) { toggle("wgStealthRecordFragment", it) }
+                        Text(stringResource(R.string.wg_proton_stealth_record_fragment_hint), style = MaterialTheme.typography.bodySmall)
+                        WgToggle(stringResource(R.string.wg_proton_stealth_fragment), checked("wgStealthFragment")) { toggle("wgStealthFragment", it) }
+                        WgChoice(stringResource(R.string.wg_proton_stealth_fingerprint), read("wgStealthFingerprint").ifBlank { "auto" },
+                            listOf("auto" to stringResource(R.string.wg_proton_stealth_auto), "chrome_133" to "Chrome 133", "chrome_120_pq" to "Chrome 120 PQ", "chrome_115_pq" to "Chrome 115 PQ", "go" to "Go TLS")) {
+                            write("wgStealthFingerprint", if (it == "auto") "" else it)
+                            if (it == "go") write("wgStealthPadding", "0")
+                        }
+                        if (read("wgStealthFingerprint") != "go") {
+                            WgText(stringResource(R.string.wg_proton_stealth_padding), read("wgStealthPadding")) { write("wgStealthPadding", it) }
+                        }
+                        WgText(stringResource(R.string.wg_proton_stealth_timeout), read("wgStealthTimeout")) { write("wgStealthTimeout", it) }
+                    }
+                    if (transport == "proton_tcp") Text(stringResource(R.string.wg_proton_tcp_hint),
+                        style = MaterialTheme.typography.bodySmall)
                 }
             }
         }

@@ -10,6 +10,7 @@ internal object ProcessRuntimeState {
     @Volatile
     var serviceState = BaseService.State.Idle
 
+    @Volatile
     var vpnService: VpnService? = null
     var baseService: BaseService.Interface? = null
 

@@ -62,6 +62,14 @@ public class WireGuardBean extends AbstractBean {
     public String wgAllowedIps;
     public String wgExtraPeers;
     public String wgDialer;
+    // Empty is the historical UDP default; proton_tcp is opt-in.
+    public String wgTransport;
+    public String wgStealthServerName;
+    public Boolean wgStealthRecordFragment;
+    public Integer wgStealthPadding;
+    public Boolean wgStealthFragment;
+    public String wgStealthFingerprint;
+    public Integer wgStealthTimeout;
 
     /** Сбросить все параметры AmneziaWG (превратить в обычный WireGuard). */
     public void clearAmnezia() {
@@ -121,6 +129,13 @@ public class WireGuardBean extends AbstractBean {
         if (wgAllowedIps == null) wgAllowedIps = "0.0.0.0/0, ::/0";
         if (wgExtraPeers == null) wgExtraPeers = "";
         if (wgDialer == null) wgDialer = "";
+        if (wgTransport == null) wgTransport = "";
+        if (wgStealthServerName == null) wgStealthServerName = "";
+        if (wgStealthRecordFragment == null) wgStealthRecordFragment = false;
+        if (wgStealthPadding == null) wgStealthPadding = 0;
+        if (wgStealthFragment == null) wgStealthFragment = false;
+        if (wgStealthFingerprint == null) wgStealthFingerprint = "";
+        if (wgStealthTimeout == null) wgStealthTimeout = 0;
     }
 
     /** true when any AmneziaWG obfuscation parameter is set */
@@ -141,7 +156,7 @@ public class WireGuardBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(7);
+        output.writeInt(11);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -191,6 +206,13 @@ public class WireGuardBean extends AbstractBean {
         output.writeString(wgAllowedIps);
         output.writeString(wgExtraPeers);
         output.writeString(wgDialer);
+        output.writeString(wgTransport);
+        output.writeString(wgStealthServerName);
+        output.writeBoolean(wgStealthRecordFragment);
+        output.writeInt(wgStealthPadding);
+        output.writeBoolean(wgStealthFragment);
+        output.writeString(wgStealthFingerprint);
+        output.writeInt(wgStealthTimeout);
     }
 
     @Override
@@ -250,6 +272,15 @@ public class WireGuardBean extends AbstractBean {
             wgExtraPeers = input.readString();
         }
         if (version >= 7) wgDialer = input.readString();
+        if (version >= 8) wgTransport = input.readString();
+        if (version >= 9) wgStealthServerName = input.readString();
+        if (version >= 10) wgStealthRecordFragment = input.readBoolean();
+        if (version >= 11) {
+            wgStealthPadding = input.readInt();
+            wgStealthFragment = input.readBoolean();
+            wgStealthFingerprint = input.readString();
+            wgStealthTimeout = input.readInt();
+        }
     }
 
     @Override

@@ -9,6 +9,9 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.core.view.GravityCompat
+import androidx.drawerlayout.widget.DrawerLayout
+import com.niefigger.hub.ui.navigation.HubBackPolicy
 import android.os.RemoteException
 import android.view.KeyEvent
 import android.view.MenuItem
@@ -106,6 +109,12 @@ class MainActivity : ThemedActivity(),
         val restoredState = compatibleUiState(savedInstanceState)
         super.onCreate(restoredState)
 
+        // Remove legacy restored settings siblings before creating the owned child.
+        supportFragmentManager.findFragmentById(R.id.settings)?.let { old ->
+            if (old is NativeSettingsFragment || old is SettingsPreferenceFragment) {
+                supportFragmentManager.beginTransaction().remove(old).commitNowAllowingStateLoss()
+            }
+        }
         binding = LayoutMainBinding.inflate(layoutInflater)
         if (!NieFiggerHub.isTv) {
             val params = binding.navView.layoutParams as androidx.drawerlayout.widget.DrawerLayout.LayoutParams
@@ -126,6 +135,19 @@ class MainActivity : ThemedActivity(),
         navigation.setNavigationItemSelectedListener(this)
         }
         drawerSelection.value = restoredState?.getInt("hub_drawer_selection", R.id.nav_configuration) ?: R.id.nav_configuration
+        generatorLogReturn = restoredState?.getInt("hub_generator_log_origin", 0)
+            ?.takeIf { it == R.id.nav_warp || it == R.id.nav_proton }
+        if (!NieFiggerHub.isTv) {
+            binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
+            binding.drawerLayout.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
+                override fun onDrawerOpened(drawerView: android.view.View) {
+                    binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_UNLOCKED, GravityCompat.START)
+                }
+                override fun onDrawerClosed(drawerView: android.view.View) {
+                    binding.drawerLayout.setDrawerLockMode(DrawerLayout.LOCK_MODE_LOCKED_CLOSED, GravityCompat.START)
+                }
+            })
+        }
 
         val restoredFragment = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         if (restoredFragment == null) {
@@ -134,11 +156,21 @@ class MainActivity : ThemedActivity(),
             publishNavigation(restoredFragment)
         }
         onBackPressedDispatcher.addCallback {
-            if (!navigationPublication.hasPending &&
-                supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
-                moveTaskToBack(true)
-            } else {
-                displayFragmentWithId(R.id.nav_configuration)
+            val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder)
+            val settings = displayed as? SettingsFragment
+            when (HubBackPolicy.resolve(
+                drawerVisible = binding.drawerLayout.isDrawerVisible(GravityCompat.START),
+                settingsNested = settings?.canNavigateBack == true,
+                pending = navigationPublication.hasPending,
+                hasLogOrigin = displayed is LogcatFragment && generatorLogReturn != null,
+                configuration = displayed is ConfigurationFragment
+            )) {
+                HubBackPolicy.Action.CLOSE_DRAWER -> binding.drawerLayout.closeDrawers()
+                HubBackPolicy.Action.WAIT_FOR_NAVIGATION -> Unit
+                HubBackPolicy.Action.SETTINGS_HOME -> settings?.navigateBack()
+                HubBackPolicy.Action.RETURN_TO_ORIGIN -> generatorLogReturn?.let { displayFragmentWithId(it) }
+                HubBackPolicy.Action.CONFIGURATION -> displayFragmentWithId(R.id.nav_configuration)
+                HubBackPolicy.Action.SYSTEM -> moveTaskToBack(true)
             }
         }
 
@@ -187,6 +219,7 @@ class MainActivity : ThemedActivity(),
         super.onSaveInstanceState(outState)
         val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
         outState.putInt("hub_drawer_selection", destinationId(displayed) ?: drawerSelection.value)
+        generatorLogReturn?.let { outState.putInt("hub_generator_log_origin", it) }
     }
 
     override fun onRestoreInstanceState(savedInstanceState: Bundle) {
@@ -516,8 +549,18 @@ class MainActivity : ThemedActivity(),
         if (show) binding.stats.performShow() else binding.stats.performHide()
     }
 
+    private var generatorLogReturn: Int? = null
+
+    internal val canReturnFromGeneratorLogs: Boolean get() = generatorLogReturn != null
+
+    internal fun openGeneratorLogs(@IdRes origin: Int) {
+        if (origin != R.id.nav_warp && origin != R.id.nav_proton) return
+        if (displayFragmentWithId(R.id.nav_logcat)) generatorLogReturn = origin
+    }
+
     private fun navigate(fragment: ToolbarFragment): Boolean {
         val ticket = navigationPublication.begin(canNavigate()) ?: return false
+        generatorLogReturn = null
         importResults.invalidate()
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_holder, fragment)

@@ -24,6 +24,28 @@ class ManagedProtocolOptionsTest {
         }
     }
 
+    @Test fun nativeMasqueCustomJsonRetainsOriginalFormatting() {
+        val bean = ConfigBean().apply {
+            initializeDefaultValues()
+            type = 1
+            config = """{
+              "type": "masque",
+              "address": "192.0.2.1",
+              "port": 443,
+              "credentials": {
+                "private_key": "MAMCAQE=",
+                "public_key": "MAMCAQI=",
+                "ipv4": "192.0.2.2/32"
+              },
+              "tls": { "server_name": "example.com" }
+            }"""
+        }
+        for (export in listOf(false, true)) {
+            val option = buildManagedProtocolOptions(bean, export) as CustomSingBoxOption
+            assertEquals(bean.config, option.config)
+        }
+    }
+
     @Test fun wireGuardAndAwgRetainEndpointAndRuntimeExportDifference() {
         val bean = WireGuardConf.parse("""
             [Interface]

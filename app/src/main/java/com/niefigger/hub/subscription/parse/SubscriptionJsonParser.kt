@@ -4,6 +4,8 @@ import com.niefigger.hub.fmt.internal.AutoSelectAdmission
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.config.MasqueImport
+import com.niefigger.hub.fmt.wireguard.ProtonTcpJson
 import com.niefigger.hub.fmt.hysteria.parseHysteria1Json
 import com.niefigger.hub.fmt.shadowsocks.parseShadowsocks
 import com.niefigger.hub.fmt.trojan_go.parseTrojanGo
@@ -43,19 +45,25 @@ internal object SubscriptionJsonParser {
                 ?: ProfileJsonNames.fileName(fileName).orEmpty()
             return bean
         }
-        fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): ConfigBean =
-            ConfigBean().applyDefaultValues().apply {
+        fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): AbstractBean {
+            if (ProtonTcpJson.isProton(node)) return ProtonTcpJson.parse(node, ProfileJsonNames.importedName(node, container, fileName, single))
+            return ConfigBean().applyDefaultValues().apply {
+                val normalized = MasqueImport.normalize(node)
                 type = 1
-                config = ProfileJsonNames.cleanOutbound(node).toStringPretty()
+                config = ProfileJsonNames.cleanOutbound(normalized).toStringPretty()
                 name = ProfileJsonNames.importedName(node, container, fileName, single)
             }
+        }
         if (json is JSONObject) {
+            if (com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(json)) {
+                return listOf(com.niefigger.hub.fmt.config.ProtonWarpProfile.parse(json, fileName))
+            }
             return when {
                 json.has("outbounds") || json.has("endpoints") -> {
                     val nodes = ProfileJsonNames.proxies(json)
                     nodes.map { outbound(it, json, nodes.size == 1) }
                 }
-                ProfileJsonNames.isEndpoint(json) ||
+                ProtonTcpJson.isProton(json) || MasqueImport.isMasque(json) || ProfileJsonNames.isEndpoint(json) ||
                     (json.has("type") && json.has("server") && json.has("server_port")) ->
                     listOf(outbound(json))
                 json.has("server") && !json.has("type") && !json.has("server_port") && (json.has("up") || json.has("up_mbps")) ->

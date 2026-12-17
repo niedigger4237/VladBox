@@ -86,8 +86,18 @@ private fun String.asPrefix(): String {
  * The bundled patched core supports Reserved for plain single-peer WireGuard (WARP).
  */
 fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: Boolean = false): SingBoxOptions.Endpoint_WireGuardOptions {
+    requireValidWireGuardTransport(bean)
     return SingBoxOptions.Endpoint_WireGuardOptions().apply {
         type = "wireguard"
+        if (isProtonStreamTransport(bean.wgTransport)) transport = bean.wgTransport
+        if (bean.wgTransport == "proton_stealth") {
+            proton_stealth_server_name = bean.wgStealthServerName
+            if (bean.wgStealthRecordFragment) proton_stealth_record_fragment = true
+            if (bean.wgStealthPadding != 0) proton_stealth_padding = bean.wgStealthPadding
+            if (bean.wgStealthFragment) proton_stealth_fragment = bean.wgStealthFragment
+            if (bean.wgStealthFingerprint.isNotEmpty()) proton_stealth_fingerprint = bean.wgStealthFingerprint
+            if (bean.wgStealthTimeout != 0) proton_stealth_timeout = bean.wgStealthTimeout
+        }
         address = bean.localAddress.listByLineOrComma().map { it.asPrefix() }
         private_key = bean.privateKey
         mtu = effectiveWireGuardMtu(bean)

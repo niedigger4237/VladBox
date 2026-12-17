@@ -118,6 +118,7 @@ object WireGuardConf {
     }
 
     fun export(bean: WireGuardBean): String {
+        require(bean.wgTransport.orEmpty() in setOf("", "udp")) { "Proton TCP or Stealth cannot be exported as a standard WireGuard file; use SN Link" }
         require(bean.privateKey.isNotBlank() && bean.localAddress.isNotBlank() && bean.peerPublicKey.isNotBlank()) { "Required WireGuard fields are missing" }
         if (bean.isAmnezia) AwgValidation.requireValid(bean)
         else wireGuardReservedError(bean.reserved, bean.wgExtraPeers)?.let { throw IllegalArgumentException(it) }

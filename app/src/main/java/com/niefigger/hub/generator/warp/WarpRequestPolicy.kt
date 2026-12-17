@@ -1,8 +1,7 @@
 package com.niefigger.hub.generator.warp
 
 import java.io.IOException
-import javax.net.ssl.SSLHandshakeException
-import javax.net.ssl.SSLPeerUnverifiedException
+import javax.net.ssl.SSLException
 
 /** Only the idempotent account activation PATCH may be retried.
  * Transport failures after POST never replay account creation. */
@@ -20,8 +19,7 @@ internal object WarpRequestPolicy {
                 return result
             } catch (e: IOException) {
                 checkCancelled()
-                if (attempt == attempts || e is SSLPeerUnverifiedException ||
-                    e is SSLHandshakeException) throw e
+                if (attempt == attempts || e is SSLException) throw e
                 // Cancellation and rate limiting are checked again before retry.
                 onRetry(e)
             }
