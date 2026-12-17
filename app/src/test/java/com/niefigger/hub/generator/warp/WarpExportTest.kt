@@ -63,6 +63,59 @@ class WarpExportTest {
         }
     }
 
+    @Test fun standaloneProbePreservesNativeExportAndUsesOnlyWarp() {
+        val validAccount = WarpAccount(
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 1 }),
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 2 }),
+            "192.0.2.2", "2001:db8::2")
+        for (profile in com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.entries) {
+            val out = generator.render(validAccount, seed, settings.copy(
+                nativeProfile = profile, domain = "example.com",
+                i = listOf("", "<r 8>", "", "", "<t>")))
+            val root = JSONObject(com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity.standaloneWarpConfig(out))
+            assertEquals("proxy", root.getJSONObject("route").getString("final"))
+            assertFalse(root.has("outbounds"))
+            val endpoints = root.getJSONArray("endpoints")
+            assertEquals(1, endpoints.length())
+            val endpoint = endpoints.getJSONObject(0)
+            assertEquals("proxy", endpoint.getString("tag"))
+            assertFalse(endpoint.has("detour"))
+            assertEquals(1400, endpoint.getInt("mtu"))
+            val peer = endpoint.getJSONArray("peers").getJSONObject(0)
+            assertEquals("2001:db8::1", peer.getString("address"))
+            assertEquals(443, peer.getInt("port"))
+            assertEquals(25, peer.getInt("persistent_keepalive_interval"))
+            val awg = endpoint.getJSONObject("amnezia")
+            assertEquals(profile.protocol, awg.getString("ip"))
+            assertEquals(profile.browser, awg.optString("ib"))
+            assertEquals(if (profile.protocol == "stun") "" else "example.com", awg.optString("id"))
+            assertFalse(awg.has("i1"))
+            assertEquals("<r 8>", awg.getString("i2"))
+            assertEquals("<t>", awg.getString("i5"))
+            assertTrue(awg.getBoolean("random_trailers"))
+            assertTrue(awg.getBoolean("disable_cookies"))
+            val dns = root.getJSONObject("dns")
+            val servers = dns.getJSONArray("servers")
+            assertEquals("8.8.8.8", servers.getJSONObject(0).getString("server"))
+            for (index in 0 until servers.length()) assertEquals("proxy", servers.getJSONObject(index).getString("detour"))
+        }
+    }
+
+    @Test fun standaloneProbeRejectsUnsupportedSingleStackAndNonNumericPeer() {
+        val validAccount = WarpAccount(
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 1 }),
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 2 }),
+            "192.0.2.2", "2001:db8::2")
+        val native = settings.copy(nativeProfile = com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.DNS,
+            domain = "example.com", customEndpoint = "192.0.2.1:2408")
+        for (invalid in listOf(native.copy(ipv6 = false), native.copy(customEndpoint = "example.com:2408"))) {
+            val out = generator.render(validAccount, seed, invalid)
+            assertTrue(runCatching {
+                com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity.standaloneWarpConfig(out)
+            }.isFailure)
+        }
+    }
+
     @Test fun nativeAwgRejectsConflictsAndOtherFormatsBeforeRegistration() {
         val profile = com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.CHROME
         val native = settings.copy(nativeProfile = profile, domain = "example.com")
