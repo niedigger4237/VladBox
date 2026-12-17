@@ -150,6 +150,13 @@ SCOPED_COMMITS = (
     ("35288b20b02cf73f692764418e20bea46bce46ad", ("app/build.gradle.kts",)),
     ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/AndroidManifest.xml",)),
     ("e924766c3c37892636e89d007d1a091d5a40dbf3", ("app/build.gradle.kts",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("app/src/main/java/com/niefigger/hub/bg/ProcessRuntimeState.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceResourceCleanup.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt")),
+    ("b7f27ba30015d3b23074b0d30e1c4e4aaa0d269f", ("app/src/main/java/com/niefigger/hub/bg/BaseService.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceResourceCleanup.kt", "app/src/main/java/com/niefigger/hub/bg/ServiceSessionLifecycle.kt")),
+    ("a0eb447be29ea6a516cb013c34db3bcb50299b16", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt")),
+    ("726ff8f7227813c5387aa484d5e2ac6f8873425b", ("app/src/main/java/com/niefigger/hub/database/ProxyEntity.kt",)),
 )
 
 

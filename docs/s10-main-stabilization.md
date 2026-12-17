@@ -18,3 +18,15 @@ Base: `899e600aa7fbc62b9a318a4d6a4c604c8eca63c5`. Initial main audit run [501031
 - Other exact fences reported by the audit.
 
 Do not merge this audit branch until all remaining findings are individually reviewed and the complete CI is green. No runtime code, APK release or AWG experiment is changed in A1.
+
+## A2/A3 — binary codec and bounded VPN lifecycle replay
+
+A1 run [50104098212](https://github.com/niedigger4237/VladBox/actions/runs/50104098212) improved namespace from 8/26 to 10/26; architecture stayed 70/106. The new collector reports 27 outstanding exact paths. Main NF Core and ROOT DNS tests passed.
+
+Reviewed seven commits, restricted to seven unique existing paths (not their complete changes):
+
+- WireGuardBean v8–v11: four append-only format increments. Old field order unchanged, version-gated readers match new writers, default transport remains UDP, new optional fields default empty/false/zero. Independent migration fixtures cover v0–v10 reads and v11 writer, clone and full profile backup. The v11 fixture does not establish downgrade compatibility with old apps. No new Room schema was required; main Room schema check passed.
+- ProxyEntity: only a managed Proton/WARP JSON export branch was inserted; normal export and DAO declarations were not changed. Export requires validated graph and rejects custom JSON overrides. This review does not approve all managed graph import, runtime or subscription paths.
+- ProcessRuntimeState: add volatile visibility for vpnService only. BaseService adds one internal nullable startup lease. Cleanup and session lifecycle: keep VPN reference through socket/process teardown, cancel/join connecting job before normal stop, release startup gate after successful connection or in cleanup. ROOT restart policy remains unchanged in these exact deltas. The gate tests cover local admission, timeout, cancellation and idempotent release. Real multiprocess Android behavior still needs device validation. NativeInterface, protect IPC, and other runtime recovery changes are not included in replay.
+
+Evidence: [experimental Preview 50074867825](https://github.com/niedigger4237/VladBox/actions/runs/50074867825), including successful JVM regression and recovery bridge jobs. This is existing CI evidence; A2/A3 has not rebuilt an APK. No runtime files changed in this audit commit. Do not merge while remaining checks fail.
