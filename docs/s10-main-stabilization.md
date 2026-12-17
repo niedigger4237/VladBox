@@ -84,3 +84,12 @@ No main merge before all static checks pass; no APK/release changes. Any newly r
 ## A6b — correct audit revision typo
 
 Run [50113578463](https://github.com/niedigger4237/VladBox/actions/runs/50113578463) failed before evaluating architecture contracts because the A6a SettingsFragment entry contained a mistyped 35-character revision. Corrected to the existing 33d1223c472b65e785a0dc7d595bd9b208d9b31a commit; GitHub confirms SettingsFragment was modified there. Checked the length and hex format of all 238 revision entries and added fail-fast SHA validation. No change to the exact-source acceptance rules or application code. Previous valid counts remain 105/106 and 24/26 until a fresh run evaluates the complete audit.
+
+## A6c — generator state and related contracts
+
+Run [50115595851](https://github.com/niedigger4237/VladBox/actions/runs/50115595851): reviewed maintenance 266 paths passed, namespace 26/26, architecture 105/106. The only reported architecture failure is ProtonScreenState's historical relocation guard. Reviewed the state implementation and adjacent changed generator-state/config callers together rather than exposing each sequential assertion in a separate run.
+
+- Proton state: revision and operation IDs fence stale publication; source/catalog import tokens are distinct; native port and batch count admission; single-source managed chain; explicit reset/edit/restore. Tests cover stale imports/results, cancellation, validation and diagnostic redaction. Existing cancellation semantics not changed here.
+- WARP state: separate WG/MASQUE accounts and consent; cancellation and disposal guards; seed reuse and effective editor state; preferences hydrated into existing model; diagnostic events use fixed codes. Tests cover cache failures, account separation, cancellation, preview redaction and explicit configuration edits. Review of callers is not independent certification of Android encrypted storage or every network behavior.
+- Config/output: bounded catalog read, effective options only shared across matching batch inputs, managed single-endpoint imports without global DNS mutation, modern registration keeps one selected route before POST, disables automatic POST replay, validates responses and clears temporary key bytes. Existing registration preflight and transport behavior not changed in this audit.
+- Register only the 37 exact path transitions across 10 files; no new runtime code or bypassed checks. Existing successful experimental Preview is prior evidence, not a fresh JVM run. Final CI remains required.
