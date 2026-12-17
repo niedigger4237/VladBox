@@ -5,7 +5,8 @@ import org.json.JSONObject
 
 /** Pure composition of the already generated outer WireGuard configuration. */
 internal object ProtonAwgChain {
-    fun compose(proton: ProtonNativeExporter.Output, warp: ProtonParser.Config): ProtonMasqueChain.Prepared {
+    fun compose(proton: ProtonNativeExporter.Output, warp: ProtonParser.Config,
+                nativeProfile: ProtonNativeAwg.Profile? = null, nativeDomain: String = ""): ProtonMasqueChain.Prepared {
         val inner = ProtonMasqueChain.validateInner(proton)
         require(warp.allowedIps.contains("0.0.0.0/0") && warp.allowedIps.contains("::/0"))
         require(warp.awg.isNotEmpty()) { "WARP AWG configuration required" }
@@ -19,6 +20,7 @@ internal object ProtonAwgChain {
             if (key in numeric) amnezia.put(key, value.toInt().also { require(it >= 0) })
             else amnezia.put(key, value)
         }
+        if (nativeProfile != null) ProtonNativeAwg.applyGenerated(amnezia, nativeProfile, nativeDomain)
         val outer = JSONObject().put("type", "wireguard").put("tag", ProtonMasqueChain.OUTER)
             .put("address", JSONArray(warp.addresses)).put("private_key", warp.privateKey)
             .put("mtu", warp.mtu ?: 1280).put("amnezia", amnezia)

@@ -37,6 +37,21 @@ class ProtonAwgPreparationTest {
             .getJSONObject(0).getString("detour"))
         assertEquals(1, JSONObject(prepared.outerJson).getJSONArray("endpoints").length())
         session.prepare(proton)
+        for (candidate in ProtonAwgSelection.nativeCandidates) {
+            val native = session.prepare(proton, candidate = candidate)
+            val outerOnly = JSONObject(native.outerJson).getJSONArray("endpoints").getJSONObject(0)
+            val nodes = JSONObject(native.chainJson).getJSONArray("endpoints")
+            val masked = nodes.getJSONObject(0).getJSONObject("amnezia")
+            val profile = requireNotNull(candidate.nativeProfile)
+            assertEquals(profile.protocol, masked.getString("ip"))
+            assertEquals(profile.browser, masked.optString("ib"))
+            assertFalse(masked.has("i1"))
+            assertFalse(masked.has("i2"))
+            assertEquals(masked.toString(), outerOnly.getJSONObject("amnezia").toString())
+            assertEquals(key(1), nodes.getJSONObject(0).getString("private_key"))
+            assertFalse(nodes.getJSONObject(1).has("amnezia"))
+            assertEquals(key(3), nodes.getJSONObject(1).getString("private_key"))
+        }
         assertEquals(1, calls)
     }
 }

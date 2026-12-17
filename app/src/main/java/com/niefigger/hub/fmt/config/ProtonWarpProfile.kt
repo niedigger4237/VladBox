@@ -5,6 +5,7 @@ import com.niefigger.hub.fmt.ProfileJsonNames
 import com.niefigger.hub.fmt.wireguard.ProtonTcpJson
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.config.wireguard.proton.ProtonChainDns
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import org.json.JSONObject
 import org.json.JSONArray
 
@@ -60,8 +61,9 @@ internal object ProtonWarpProfile {
             if (awg) {
                 val options = node.getJSONObject("amnezia")
                 require(options.length() > 0 && options.keys().asSequence().all {
-                    it in setOf("jc","jmin","jmax","s1","s2","s3","s4","h1","h2","h3","h4","i1","i2","i3","i4","i5")
+                    it in setOf("jc","jmin","jmax","s1","s2","s3","s4","h1","h2","h3","h4","i1","i2","i3","i4","i5","ip","id","ib")
                 })
+                ProtonNativeAwg.validate(options)
             }
         }
         validateWireGuard(inner, false)

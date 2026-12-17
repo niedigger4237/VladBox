@@ -50,8 +50,10 @@ internal object ProtonAwgPreparation {
                         }
                     }
                 val prepared = withContext(Dispatchers.Default) {
-                    val output = generator.render(enrolled, generator.presets.newSeed(), settings)
-                    ProtonAwgChain.compose(proton, ProtonParser.parse(ProtonParser.Source(output.fileName, output.text)))
+                    val seed = generator.presets.newSeed()
+                    val output = generator.render(enrolled, seed, settings)
+                    ProtonAwgChain.compose(proton, ProtonParser.parse(ProtonParser.Source(output.fileName, output.text)),
+                        candidate.nativeProfile, seed.domain)
                 }
                 currentCoroutineContext().ensureActive()
                 prepared

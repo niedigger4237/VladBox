@@ -7,7 +7,8 @@ import kotlinx.coroutines.ensureActive
 /** Bounded serial verification of existing WARP generator presets.
  * A candidate is accepted only after both probes succeed. */
 internal object ProtonAwgSelection {
-    data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant)
+    data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant,
+                         val nativeProfile: ProtonNativeAwg.Profile? = null)
     enum class Mode { ADAPTIVE, FIRST_VERIFIED, LOWEST_LATENCY }
     class Selected(val candidate: Candidate, val prepared: ProtonMasqueChain.Prepared,
                    val latency: ProtonMasqueChain.ProbeResult, val attempts: Int,
@@ -28,6 +29,11 @@ internal object ProtonAwgSelection {
         Candidate("162.159.192.1:500", WarpConfExporter.Variant.SIP),
         Candidate("162.159.195.1:2408", WarpConfExporter.Variant.SIP)
     )
+
+    // Kept separate from the existing selection list until device integration is verified.
+    val nativeCandidates = ProtonNativeAwg.Profile.entries.map { profile ->
+        DEFAULT.copy(nativeProfile = profile)
+    }
 
     suspend fun select(
         choices: List<Candidate> = candidates,
