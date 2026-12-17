@@ -16,6 +16,23 @@ on:
 permissions:
   contents: read
 jobs:
+  recovery-bridge-contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.4'
+          cache: false
+      - name: Recovery ownership and DNS invalidation
+        working-directory: libcore
+        env:
+          GO111MODULE: 'off'
+          GOWORK: 'off'
+          GOTOOLCHAIN: local
+        run: go test -race -count=20 -timeout=2m -v network_refresh.go network_refresh_test.go
   compile-and-test:
     uses: ./.github/workflows/preview.yml
     with:

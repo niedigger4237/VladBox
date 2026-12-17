@@ -22,6 +22,7 @@ import (
 	"github.com/sagernet/sing-box/common/dialer"
 	"github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/route"
 	"github.com/sagernet/sing/service"
 	"github.com/sagernet/sing/service/pause"
 )
@@ -29,6 +30,13 @@ import (
 func init() {
 	dialer.DoNotSelectInterface = true
 }
+
+// Fail at compile time if the pinned core drops the recovery ownership API.
+type coordinatedAndroidRecovery interface {
+	TryCoordinatedAndroidRefresh(context.Context) (bool, error)
+}
+
+var _ coordinatedAndroidRecovery = (*route.NetworkManager)(nil)
 
 var mainInstance *BoxInstance
 
@@ -212,20 +220,36 @@ func (b *BoxInstance) refreshNetwork(refresh *adapter.AndroidNetworkRefresh) (er
 	if refresh != nil {
 		ctx = adapter.WithAndroidNetworkRefresh(ctx, *refresh)
 	}
-	b.Box.Network().ResetNetwork(ctx)
-	if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
-		router.ClearCache()
-	}
-	if refresh != nil {
-		for _, endpoint := range b.Box.Endpoint().Endpoints() {
-			if listener, ok := endpoint.(interface { RefreshAndroidNetwork(context.Context) error }); ok {
-				if err := listener.RefreshAndroidNetwork(ctx); err != nil {
-					return err
+	network := b.Box.Network()
+	physical := refresh != nil && refresh.PhysicalChanged
+	return runAndroidNetworkRefresh(ctx, physical,
+		func(ctx context.Context) (bool, error) {
+			coordinator, ok := network.(coordinatedAndroidRecovery)
+			if !ok {
+				return false, errors.New("core network recovery ownership API unavailable")
+			}
+			return coordinator.TryCoordinatedAndroidRefresh(ctx)
+		},
+		network.ResetNetwork,
+		func() {
+			if router := service.FromContext[adapter.DNSRouter](b.ctx); router != nil {
+				router.ClearCache()
+			}
+		},
+		func(ctx context.Context) error {
+			if refresh == nil {
+				return nil
+			}
+			for _, endpoint := range b.Box.Endpoint().Endpoints() {
+				if listener, ok := endpoint.(interface{ RefreshAndroidNetwork(context.Context) error }); ok {
+					if err := listener.RefreshAndroidNetwork(ctx); err != nil {
+						return err
+					}
 				}
 			}
-		}
-	}
-	return nil
+			return nil
+		},
+	)
 }
 
 // NotifyUnderlayRestored is a narrow recovery hint, not a network reset.
