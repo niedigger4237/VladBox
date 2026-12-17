@@ -80,3 +80,25 @@ when changing modes. Preserve generated domain in the edit path. Verify all six 
 through the actual WireGuardConf reader, advanced booleans, redaction, repeat rendering and
 invalid options. Prior CI 50154593362 passed. This is manual generation, not standalone auto
 selection; WP Toolkit and runtime Recovery remain separate. New CI required.
+
+## S11C.3b — standalone verified WARP generator
+
+S11C.3b.1 extracted standalone outer endpoint composition without changing Proton's
+two-hop requirements (CI 50159117574 passed). S11C.3b.2 uses Hub's real INI reader
+and endpoint builder for the actual exported profile, with an isolated HTTPS probe,
+numeric peer and full dual-stack routing (CI 50161725897 passed). S11C.3b.3 adds
+single-hop selection with the existing bounded candidate catalog, ordering and modes;
+it returns the exact successful rendering (CI 50164764005 passed).
+
+S11C.3b.4 exposes opt-in verified selection in Hub WARP Generator; manual generation
+remains the default. The same enrolled account is reused. The separate session-local
+hint cache uses physical network scope and registration route, bounded to eight
+contexts and thirty minutes. Known network changes abort publication; unknown
+network scope cannot use or store hints. Every reused hint must be probed again.
+Progress is localized; success shows measured HTTPS latency and selected endpoint/profile.
+Editing a verified output explicitly returns to manual mode and clears verification.
+Logs carry attempt count, validated profile label and latency, not domains or keys.
+No durable cache, WP Toolkit integration, runtime recovery or actual operator tests.
+Manual signature/endpoint overrides, restricted routes, single-stack and incompatible
+AWG 3.1 boolean options remain outside verified selection. New CI and real device
+verification required.
