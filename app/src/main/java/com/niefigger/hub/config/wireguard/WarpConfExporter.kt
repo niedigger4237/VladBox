@@ -1,6 +1,7 @@
 package com.niefigger.hub.config.wireguard
 
 import com.niefigger.hub.config.wireguard.model.WarpAccount
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
 import java.util.Locale
@@ -75,6 +76,30 @@ internal object WarpConfExporter {
         peer(lines, account, o)
         return Output("WARPv${variant.number}_$number.conf", lines.joinToString("\n", postfix = "\n"), account.privateKey)
     }
+    /** NF Core dialect: no baked-in I1 or I2, retain explicitly chosen I2–I5. */
+    fun nativeAwg(account: WarpAccount, o: Options, profile: ProtonNativeAwg.Profile,
+                  number: Int, domain: String): Output {
+        require(number in 10..99)
+        val signatures = WarpConfigValidation.signatures(o.i)
+        require(signatures.first().isEmpty()) { "Native I1 conflicts with manual I1" }
+        val options = org.json.JSONObject()
+        ProtonNativeAwg.applyGenerated(options, profile, domain)
+        val lines = common(account, o)
+        lines += "Ip = ${options.getString("ip")}"
+        if (options.has("id")) lines += "Id = ${single(options.getString("id"))}"
+        if (options.has("ib")) lines += "Ib = ${options.getString("ib")}"
+        signatures.forEachIndexed { index, value ->
+            if (value.isNotBlank()) lines += "I${index + 1} = ${single(value)}"
+        }
+        for ((key, value) in WarpConfigValidation.ranges(o.awg3)) lines += "$key = $value"
+        // Match the Hub INI reader's boolean syntax, without changing legacy output.
+        if (o.randomTrailers) lines += "RandomTrailers = true"
+        if (o.disableCookies) lines += "DisableCookies = true"
+        peer(lines, account, o)
+        return Output("WARP-NF-${profile.name.lowercase(Locale.ROOT)}_$number.conf",
+            lines.joinToString("\n", postfix = "\n"), account.privateKey)
+    }
+
     fun wireSock(account: WarpAccount, o: Options, number: Int,
                  domain: String, ip: String, ib: String): Output {
         require(number in 10..99)

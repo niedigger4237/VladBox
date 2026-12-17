@@ -69,3 +69,14 @@ all-field serialization fixture to exercise IP/ID/IB, and retain historical fixt
 Prime the exact Android 15 runtime alongside Android 14 with the existing SHA-512 checks
 and mirror fallback. Keep both cache keys independent. No test exclusions or compatibility
 relaxations. New full preview required.
+
+## S11C.3a — native I1 in Hub WARP Generator
+
+Add an opt-in native profile to AWG format (six supported profiles), with a distinct NF Core
+INI filename. Old AWG, WireSock, Mihomo and Xray export paths remain unchanged. Native mode
+uses declarative IP/ID/IB, no generated CPS I1/I2, and retains explicit I2–I5. Reject conflict
+and incompatible formats before registration; clear only previously automatic signatures
+when changing modes. Preserve generated domain in the edit path. Verify all six native outputs
+through the actual WireGuardConf reader, advanced booleans, redaction, repeat rendering and
+invalid options. Prior CI 50154593362 passed. This is manual generation, not standalone auto
+selection; WP Toolkit and runtime Recovery remain separate. New CI required.

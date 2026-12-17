@@ -140,7 +140,7 @@ internal class WarpViewModel(
         val original = originalWg
         var next = value
         if (applied != null && original != null && (value.format != before.format ||
-                value.variant != before.variant || value.domain != before.domain)) {
+                value.variant != before.variant || value.domain != before.domain || value.nativeProfile != before.nativeProfile)) {
             next = next.copy(i = next.i.mapIndexed { index, v ->
                 if (v == applied.i[index] && original.i[index].isBlank()) "" else v
             })
@@ -359,7 +359,7 @@ internal class WarpViewModel(
     private fun recoverAutomaticSettings(value: WarpGenerator.Settings): WarpGenerator.Settings {
         val applied = appliedWg ?: return value
         val original = originalWg ?: return value
-        val sameFormat = value.format == applied.format
+        val sameFormat = value.format == applied.format && value.nativeProfile == applied.nativeProfile
         val sameEndpoint = value.endpointMode == applied.endpointMode &&
             value.customEndpoint == applied.customEndpoint
         return value.copy(

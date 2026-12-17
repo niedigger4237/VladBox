@@ -40,6 +40,42 @@ class WarpExportTest {
         }
     }
 
+    @Test fun nativeAwgExportsAndImportsAllSixProfiles() {
+        for (profile in com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.entries) {
+            val selected = settings.copy(nativeProfile = profile, domain = "example.com",
+                i = listOf("", "<r 8>", "", "", "<t>"))
+            val rendered = generator.renderForEdit(account, seed, selected)
+            val out = rendered.output
+            val bean = com.niefigger.hub.fmt.wireguard.WireGuardConf.parse(out.text)
+            assertTrue(out.fileName.startsWith("WARP-NF-"))
+            assertEquals(profile.protocol, bean.awgIp)
+            assertEquals(profile.browser, bean.awgIb)
+            val domain = if (profile.protocol == "stun") "" else "example.com"
+            assertEquals(domain, bean.awgId)
+            assertEquals(domain, rendered.editorSettings.domain)
+            assertEquals("", bean.awgI1)
+            assertEquals("<r 8>", bean.awgI2)
+            assertEquals("<t>", bean.awgI5)
+            assertTrue(bean.awgRandomTrailers)
+            assertTrue(bean.awgDisableCookies)
+            assertFalse(out.previewText().contains(account.privateKey))
+            assertEquals(rendered.output.text, generator.render(account, seed, rendered.editorSettings).text)
+        }
+    }
+
+    @Test fun nativeAwgRejectsConflictsAndOtherFormatsBeforeRegistration() {
+        val profile = com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.CHROME
+        val native = settings.copy(nativeProfile = profile, domain = "example.com")
+        for (invalid in listOf(native.copy(i = listOf("<r 8>", "", "", "", "")),
+            native.copy(domain = "bad domain"), native.copy(format = WarpGenerator.Format.WIRESOCK),
+            native.copy(format = WarpGenerator.Format.XRAY), native.copy(format = WarpGenerator.Format.CLASH))) {
+            assertTrue(runCatching { generator.validate(invalid) }.isFailure)
+        }
+        val rendered = generator.renderForEdit(account, seed, native.copy(domain = ""))
+        assertEquals(seed.domain, rendered.editorSettings.domain)
+        assertTrue(rendered.output.text.contains("Id = ${seed.domain}"))
+    }
+
     @Test fun wiresockDoesNotInheritHiddenAwg3Settings() {
         val out = generator.render(account, seed, settings.copy(format = WarpGenerator.Format.WIRESOCK,
             domain = "example.com", wireSockIp = "DNS", wireSockIb = "Firefox"))

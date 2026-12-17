@@ -9,6 +9,7 @@ import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.*
@@ -101,7 +102,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             Text(stringResource(R.string.generator_warp_private_hint), style = MaterialTheme.typography.bodySmall)
         } else {
         GeneratorChoice(stringResource(R.string.generator_config_format), WarpGenerator.Format.entries, s.format, enabled,
-                { model.settings(s.copy(format = it)) }, Icons.Filled.Description, { format -> when (format) {
+                { model.settings(s.copy(format = it, nativeProfile = if (it == WarpGenerator.Format.AWG) s.nativeProfile else null)) }, Icons.Filled.Description, { format -> when (format) {
                     WarpGenerator.Format.AWG -> "AmneziaWG (.conf)"
                     WarpGenerator.Format.WIRESOCK -> "WireSock (.conf)"
                     WarpGenerator.Format.CLASH -> "Clash / Mihomo (.yaml)"
@@ -115,10 +116,28 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         GeneratorExpandable(advancedExpanded) {
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.XRAY) {
             GeneratorCard(stringResource(R.string.generator_configuration_options)) {
-                if (s.format == WarpGenerator.Format.AWG)
-                    GeneratorChoice(stringResource(R.string.generator_variant), WarpConfExporter.Variant.entries, s.variant, enabled,
-                        { model.settings(s.copy(variant = it)) })
-                if (s.format == WarpGenerator.Format.XRAY || s.variant == WarpConfExporter.Variant.DOMAIN)
+                if (s.format == WarpGenerator.Format.AWG) {
+                    GeneratorChoice(stringResource(R.string.awg_native_protocol),
+                        listOf("CPS") + ProtonNativeAwg.Profile.entries.map { it.name },
+                        s.nativeProfile?.name ?: "CPS", enabled,
+                        { choice -> model.settings(s.copy(nativeProfile = ProtonNativeAwg.Profile.entries.firstOrNull { it.name == choice })) },
+                        display = { choice -> when (choice) {
+                            "CPS" -> "CPS (I1–I5)"
+                            "QUIC" -> "QUIC Generic"
+                            "CHROME" -> "QUIC Chrome"
+                            "FIREFOX" -> "QUIC Firefox"
+                            else -> choice
+                        } })
+                    if (s.nativeProfile == null) {
+                        GeneratorChoice(stringResource(R.string.generator_variant), WarpConfExporter.Variant.entries, s.variant, enabled,
+                            { model.settings(s.copy(variant = it)) })
+                    } else {
+                        Text(stringResource(R.string.awg_native_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (s.format == WarpGenerator.Format.XRAY || (s.format == WarpGenerator.Format.AWG &&
+                    (s.nativeProfile?.let { it != ProtonNativeAwg.Profile.STUN }
+                        ?: (s.variant == WarpConfExporter.Variant.DOMAIN))))
                     GeneratorField(stringResource(R.string.generator_domain), s.domain, enabled) { model.settings(s.copy(domain = it)) }
             }
         }
@@ -158,7 +177,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 { model.settings(s.copy(wireSockIb = it)) })
         } else {
             SignatureEditor(s.i, s.format == WarpGenerator.Format.XRAY, enabled,
-                stringResource(R.string.generator_empty_fields_use_the_selected_variant_or),
+                stringResource(if (s.nativeProfile != null) R.string.awg_native_hint else R.string.generator_empty_fields_use_the_selected_variant_or),
                 { model.settings(s.copy(i = it)) })
         }
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.CLASH) {
