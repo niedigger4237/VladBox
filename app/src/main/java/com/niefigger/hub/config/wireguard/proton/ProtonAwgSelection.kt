@@ -101,13 +101,7 @@ internal object ProtonAwgSelection {
         prepare: suspend (Candidate) -> ProtonMasqueChain.Prepared,
         verify: suspend (ProtonMasqueChain.Prepared) -> ProtonMasqueChain.ProbeResult
     ): Selected {
-        require(choices.isNotEmpty() && choices.size <= TOTAL_LIMIT &&
-            choices.distinct().size == choices.size && choices.all(::isSupportedCandidate))
-        val cached = preferred?.takeIf { it in choices }
-        val remaining = choices.filter { it != cached }
-        val ordered = listOfNotNull(cached) + if (mode == Mode.ADAPTIVE) {
-            remaining.sortedBy(::tier)
-        } else remaining
+        val (ordered, cached) = orderedChoices(choices, mode, preferred)
         var warpFailures = 0
         var protonFailures = 0
         var best: Selected? = null
@@ -144,4 +138,69 @@ internal object ProtonAwgSelection {
         return best?.let { Selected(it.candidate, it.prepared, it.latency, attempted, successful, false) }
             ?: throw Exhausted(attempted, warpFailures, protonFailures)
     }
+
+    private fun orderedChoices(choices: List<Candidate>, mode: Mode, preferred: Candidate?):
+        Pair<List<Candidate>, Candidate?> {
+        require(choices.isNotEmpty() && choices.size <= TOTAL_LIMIT &&
+            choices.distinct().size == choices.size && choices.all(::isSupportedCandidate))
+        val cached = preferred?.takeIf { it in choices }
+        val remaining = choices.filter { it != cached }
+        val ordered = listOfNotNull(cached) + if (mode == Mode.ADAPTIVE) {
+            remaining.sortedBy(::tier)
+        } else remaining
+        return ordered to cached
+    }
+
+    class StandaloneSelected<T>(val candidate: Candidate, val prepared: T, val latencyMs: Int,
+                                val attempts: Int, val successful: Int, val reused: Boolean) {
+        override fun toString() = "WarpSelected(redacted config)"
+    }
+
+    class StandaloneExhausted(val attempted: Int, val failures: Int) :
+        IllegalStateException("No verified WARP configuration ($attempted attempts; failures: $failures)")
+
+    /** Verification is a single WARP probe. A preparation failure is terminal;
+     * only an explicitly classified probe failure advances to another candidate. */
+    suspend fun <T> selectStandalone(
+        choices: List<Candidate>,
+        mode: Mode = Mode.FIRST_VERIFIED,
+        preferred: Candidate? = null,
+        onAttempt: (Int, Int) -> Unit = { _, _ -> },
+        prepare: suspend (Candidate) -> T,
+        verify: suspend (T) -> Int
+    ): StandaloneSelected<T> {
+        val (ordered, cached) = orderedChoices(choices, mode, preferred)
+        var best: StandaloneSelected<T>? = null
+        var attempted = 0
+        var successful = 0
+        var failures = 0
+        for (candidate in ordered) {
+            currentCoroutineContext().ensureActive()
+            if (mode == Mode.ADAPTIVE && best?.let { tier(candidate) > tier(it.candidate) } == true) break
+            attempted++
+            onAttempt(attempted, choices.size)
+            val prepared = prepare(candidate)
+            currentCoroutineContext().ensureActive()
+            val latency = try {
+                verify(prepared)
+            } catch (e: ProtonWarpProbe.Failure) {
+                if (e.stage != ProtonWarpProbe.Stage.WARP) throw e
+                failures++
+                continue
+            }
+            currentCoroutineContext().ensureActive()
+            if (latency <= 0) {
+                failures++
+                continue
+            }
+            successful++
+            val entry = StandaloneSelected(candidate, prepared, latency, attempted, successful, candidate == cached)
+            if (mode == Mode.FIRST_VERIFIED || (mode == Mode.ADAPTIVE && candidate == cached)) return entry
+            if (best?.let { latency < it.latencyMs } != false) best = entry
+        }
+        currentCoroutineContext().ensureActive()
+        return best?.let { StandaloneSelected(it.candidate, it.prepared, it.latencyMs, attempted, successful, false) }
+            ?: throw StandaloneExhausted(attempted, failures)
+    }
+
 }
