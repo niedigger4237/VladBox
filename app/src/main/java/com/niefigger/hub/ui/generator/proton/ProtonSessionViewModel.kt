@@ -19,7 +19,9 @@ internal class ProtonSessionViewModel(application: Application) : AndroidViewMod
         masqueSession = ProtonMasquePreparation.Session { route -> WarpApi.registerMasque(route, DataStore.mixedPort) },
         awgSession = ProtonAwgPreparation.Session(::asset, { route -> WarpApi.register(route, DataStore.mixedPort) }),
         chainProbe = { config -> ProtonNativeConnectivity.probe(config) },
-        initialPreferences = GeneratorPreferenceStore(application).read())
+        initialPreferences = GeneratorPreferenceStore(application).read(),
+        diagnosticSink = { event, line -> com.niefigger.hub.util.logging.Logs.generator(
+            com.niefigger.hub.util.logging.GeneratorLogPolicy.Source.PROTON, event, line) })
     override fun onCleared() {
         state.reset()
         super.onCleared()

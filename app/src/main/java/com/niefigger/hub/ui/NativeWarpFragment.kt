@@ -109,8 +109,8 @@ open class NativeWarpFragment : ToolbarFragment() {
                             WarpScreen(warp, onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutput, onImport = ::importConfig,
                                 onShare = { requireContext().shareGeneratedConfiguration(it) },
-                                dpiSettings = { dismiss -> WarpDpiSettingsDialog(dismiss) },
-                                externalEditActions = true)
+                                externalEditActions = true,
+                                onOpenLogs = { (requireActivity() as MainActivity).openGeneratorLogs(R.id.nav_warp) })
                         }
                         if (state.canShowEditActions) WarpEditActionBar(warp, state)
                     }

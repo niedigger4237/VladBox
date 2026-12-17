@@ -188,4 +188,10 @@
     <string name="generator_tool_wg_api">WireGuard / AWG API connection</string>
     <string name="generator_tool_masque_api">MASQUE API connection</string>
     <string name="generator_tool_awg_mode">AWG selection mode</string>
+    <string name="generator_tool_view_logs">View logs</string>
+    <string name="generator_tool_remember_wg">Remember WireGuard / AWG account</string>
+    <string name="generator_tool_remember_masque">Remember MASQUE account</string>
+    <string name="generator_tool_logs_all">All sources</string>
+    <string name="generator_tool_logs_other">Other</string>
+    <string name="generator_tool_logs_follow">Follow latest entries</string>
 </resources>

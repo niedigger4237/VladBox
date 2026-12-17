@@ -34,6 +34,8 @@ import com.niefigger.hub.util.documents.ensureExportExtension
 import com.niefigger.hub.ui.compose.HubTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import libcore.Libcore
+import com.niefigger.hub.util.logging.GeneratorLogPolicy
+import androidx.compose.foundation.horizontalScroll
 import com.niefigger.hub.util.diagnostics.SendLog
 import com.niefigger.hub.subscription.http.SubscriptionSnapshot
 import com.niefigger.hub.util.android.app
@@ -77,21 +79,23 @@ class LogcatFragment : ToolbarFragment() {
             HubTheme {
                 var query by remember { mutableStateOf("") }
                 var errorsOnly by remember { mutableStateOf(false) }
+                var source by remember { mutableStateOf(GeneratorLogPolicy.Filter.ALL) }
+                var follow by remember { mutableStateOf(true) }
                 var confirmClear by remember { mutableStateOf(false) }
                 var exportMenu by remember { mutableStateOf(false) }
                 val scroll = rememberScrollState()
-                val lines = remember(logs.value, query, errorsOnly) {
-                    logs.value.lineSequence().filter { it.contains(query, ignoreCase = true) &&
-                        (!errorsOnly || it.contains("ERROR[") || it.contains(" [Error]") || it.contains("WARN[") || it.contains(" [Warning]")) }.toList()
+                val lines = remember(logs.value, query, errorsOnly, source) {
+                    logs.value.lineSequence().filter { GeneratorLogPolicy.matches(it, source) && it.contains(query, ignoreCase = true) &&
+                        (!errorsOnly || it.contains("ERROR[") || it.contains("[Error]") || it.contains("WARN[") || it.contains("[Warning]")) }.toList()
                 }
                 val colors = MaterialTheme.colorScheme
                 val annotated = remember(lines, colors) {
                     buildAnnotatedString {
                         lines.forEachIndexed { index, line ->
                             val color = when {
-                                line.contains("ERROR[") || line.contains(" [Error]") -> colors.error
-                                line.contains("WARN[") || line.contains(" [Warning]") -> colors.tertiary
-                                line.contains("INFO[") || line.contains(" [Info]") -> colors.primary
+                                line.contains("ERROR[") || line.contains("[Error]") -> colors.error
+                                line.contains("WARN[") || line.contains("[Warning]") -> colors.tertiary
+                                line.contains("INFO[") || line.contains("[Info]") -> colors.primary
                                 else -> colors.onSurface
                             }
                             withStyle(SpanStyle(color = color)) { append(line) }
@@ -99,7 +103,7 @@ class LogcatFragment : ToolbarFragment() {
                         }
                     }
                 }
-                LaunchedEffect(logs.value) { scroll.scrollTo(scroll.maxValue) }
+                LaunchedEffect(lines, follow) { if (follow) scroll.scrollTo(scroll.maxValue) }
                 Column(Modifier.fillMaxSize().navigationBarsPadding()) {
                     HubTopAppBar(title = getString(R.string.menu_log),
                         onNavigation = { (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) },
@@ -124,6 +128,24 @@ class LogcatFragment : ToolbarFragment() {
                     Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(selected = !errorsOnly, onClick = { errorsOnly = false }, label = { Text(getString(R.string.ui_all)) })
                         FilterChip(selected = errorsOnly, onClick = { errorsOnly = true }, label = { Text(getString(R.string.logs_warnings_errors)) })
+                    }
+                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        GeneratorLogPolicy.Filter.entries.forEach { filter ->
+                            FilterChip(selected = source == filter, onClick = { source = filter }, label = {
+                                Text(when (filter) {
+                                    GeneratorLogPolicy.Filter.ALL -> getString(R.string.generator_tool_logs_all)
+                                    GeneratorLogPolicy.Filter.WARP -> "WARP"
+                                    GeneratorLogPolicy.Filter.PROTON -> "Proton"
+                                    GeneratorLogPolicy.Filter.OTHER -> getString(R.string.generator_tool_logs_other)
+                                })
+                            })
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(getString(R.string.generator_tool_logs_follow), Modifier.weight(1f))
+                        Switch(checked = follow, onCheckedChange = { follow = it })
                     }
                     if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Surface(Modifier.weight(1f).fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large, color = colors.surfaceVariant.copy(alpha = .35f)) {

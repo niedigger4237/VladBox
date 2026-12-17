@@ -3,6 +3,7 @@ package com.niefigger.hub.ui.compose
 import android.content.Context
 import android.widget.Toast
 import androidx.preference.PreferenceCategory
+import androidx.preference.Preference
 import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreference
 import androidx.preference.ListPreference
@@ -16,7 +17,8 @@ import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 
 /** Native settings category; its preferences deliberately do not write service settings. */
 internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
-                                     warp: WarpViewModel, proton: ProtonScreenState) {
+                                     warp: WarpViewModel, proton: ProtonScreenState,
+                                     openDpi: () -> Unit) {
     val store = GeneratorPreferenceStore(context)
     var preferences = store.read()
     val group = PreferenceCategory(context).apply { setTitle(R.string.generator_tools_settings) }
@@ -69,6 +71,39 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
         preferences.wg.name, true) { preferences.copy(wg = GeneratorPreferences.Registration.valueOf(it)) }
     list("toolMasqueRegistration", R.string.generator_tool_masque_api, routes.take(3).map { it.name },
         labels.take(3), preferences.masque.name, true) { preferences.copy(masque = GeneratorPreferences.Registration.valueOf(it)) }
+    fun accountToggle(keyName: String, titleId: Int, protocol: WarpViewModel.Protocol) {
+        group.addPreference(SwitchPreference(context).apply {
+            key = keyName
+            isPersistent = false
+            setTitle(titleId)
+            setSummary(R.string.generator_warp_remember_hint)
+            isEnabled = warp.supportsAccountStorage(protocol)
+            isChecked = warp.remembersAccount(protocol)
+            setOnPreferenceChangeListener { _, proposed ->
+                if (warp.state.value.busy || warp.state.value.resetRequested) {
+                    Toast.makeText(context, R.string.generator_tool_busy, Toast.LENGTH_SHORT).show()
+                    false
+                } else if (proposed is Boolean && warp.rememberAccountFor(protocol, proposed)) true
+                else {
+                    Toast.makeText(context, R.string.generator_tool_save_failed, Toast.LENGTH_SHORT).show()
+                    false
+                }
+            }
+        })
+    }
+    accountToggle("toolRememberWg", R.string.generator_tool_remember_wg, WarpViewModel.Protocol.WIREGUARD)
+    accountToggle("toolRememberMasque", R.string.generator_tool_remember_masque, WarpViewModel.Protocol.MASQUE)
+    group.addPreference(Preference(context).apply {
+        key = "toolByeDpi"
+        isPersistent = false
+        setTitle(R.string.generator_byedpi_settings)
+        setOnPreferenceClickListener {
+            if (warp.state.value.busy || warp.state.value.resetRequested || proton.busy || proton.resetRequested)
+                Toast.makeText(context, R.string.generator_tool_busy, Toast.LENGTH_SHORT).show()
+            else openDpi()
+            true
+        }
+    })
     toggle("toolVerifyChain", R.string.generator_proton_verify_chain, preferences.verify) { preferences.copy(verify = it) }
     toggle("toolLocalProxy", R.string.generator_proton_masque_proxy, preferences.proxy) { preferences.copy(proxy = it) }
     toggle("toolAutoAwg", R.string.generator_proton_awg_auto, preferences.auto) { preferences.copy(auto = it) }

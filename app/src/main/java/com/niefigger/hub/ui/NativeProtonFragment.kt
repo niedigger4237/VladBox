@@ -252,7 +252,8 @@ open class NativeProtonFragment : ToolbarFragment() {
                                 onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutputs, onImport = ::importConfig,
                                 onShare = { requireContext().shareGeneratedConfiguration(it) },
-                                externalEditActions = true, scope = scope
+                                externalEditActions = true, scope = scope,
+                                onOpenLogs = { (requireActivity() as MainActivity).openGeneratorLogs(R.id.nav_proton) }
                             )
                         }
                         if (proton.isEditing) {

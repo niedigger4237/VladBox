@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.core.view.GravityCompat
 import android.os.RemoteException
 import android.view.KeyEvent
 import android.view.MenuItem
@@ -134,7 +135,14 @@ class MainActivity : ThemedActivity(),
             publishNavigation(restoredFragment)
         }
         onBackPressedDispatcher.addCallback {
-            if (!navigationPublication.hasPending &&
+            if (binding.drawerLayout.isDrawerOpen(GravityCompat.START)) {
+                binding.drawerLayout.closeDrawers()
+            } else if (!navigationPublication.hasPending &&
+                supportFragmentManager.findFragmentById(R.id.fragment_holder) is LogcatFragment &&
+                generatorLogReturn != null) {
+                val destination = requireNotNull(generatorLogReturn)
+                if (displayFragmentWithId(destination)) generatorLogReturn = null
+            } else if (!navigationPublication.hasPending &&
                 supportFragmentManager.findFragmentById(R.id.fragment_holder) is ConfigurationFragment) {
                 moveTaskToBack(true)
             } else {
@@ -516,8 +524,16 @@ class MainActivity : ThemedActivity(),
         if (show) binding.stats.performShow() else binding.stats.performHide()
     }
 
+    private var generatorLogReturn: Int? = null
+
+    internal fun openGeneratorLogs(@IdRes origin: Int) {
+        if (origin != R.id.nav_warp && origin != R.id.nav_proton) return
+        if (displayFragmentWithId(R.id.nav_logcat)) generatorLogReturn = origin
+    }
+
     private fun navigate(fragment: ToolbarFragment): Boolean {
         val ticket = navigationPublication.begin(canNavigate()) ?: return false
+        generatorLogReturn = null
         importResults.invalidate()
         supportFragmentManager.beginTransaction()
             .replace(R.id.fragment_holder, fragment)

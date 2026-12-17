@@ -337,4 +337,23 @@ class ProtonScreenStateTest {
         assertFalse(state.canConvert)
     }
 
+    @Test fun ordinaryConversionEmitsSafeEventsToInjectedSink() = kotlinx.coroutines.runBlocking {
+        val events = mutableListOf<Pair<String, String>>()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val state = ProtonScreenState(ProtonConfExporter.Options(),
+            diagnosticSink = { event, line -> events += event to line },
+            convertBatch = { _, _ ->
+                entered.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            })
+        state.updateSources(listOf(ProtonParser.Source("test.conf", "synthetic-secret")))
+        state.convert(this)
+        entered.await()
+        assertTrue(events.any { it.first == "BEGIN" })
+        assertTrue(state.diagnosticLines.isEmpty())
+        state.cancelOperation()
+        assertTrue(events.any { it.first == "CANCELLED" })
+        assertFalse(events.any { it.second.contains("synthetic-secret") })
+    }
+
 }

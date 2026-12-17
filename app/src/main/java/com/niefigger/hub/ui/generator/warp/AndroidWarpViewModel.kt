@@ -21,7 +21,9 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),
         registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },
-        initialPreferences = GeneratorPreferenceStore(application).read()
+        initialPreferences = GeneratorPreferenceStore(application).read(),
+        diagnosticSink = { event, line -> com.niefigger.hub.util.logging.Logs.generator(
+            com.niefigger.hub.util.logging.GeneratorLogPolicy.Source.WARP, event, line) }
     )
     override fun onCleared() {
         model.dispose()

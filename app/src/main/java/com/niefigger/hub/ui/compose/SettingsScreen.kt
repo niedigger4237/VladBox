@@ -18,7 +18,8 @@ import com.niefigger.hub.R
 import com.niefigger.hub.bg.root.RootShell.Access
 import androidx.compose.ui.res.stringResource
 
-fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: SettingsViewModel, changed: () -> Unit) {
+fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: SettingsViewModel,
+                          overlay: @Composable () -> Unit = {}, changed: () -> Unit) {
     host.setContent {
         HubTheme {
             val state by model.state.collectAsState()
@@ -81,6 +82,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                     }
                 }
             }
+            overlay()
         }
     }
 }

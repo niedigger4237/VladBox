@@ -50,10 +50,8 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                         onImport: (String) -> Unit,
                         onShare: (String) -> Unit,
                         externalEditActions: Boolean = false,
-                        dpiSettings: (@Composable (() -> Unit) -> Unit)? = null) {
+                        onOpenLogs: () -> Unit) {
     val state by model.state.collectAsState()
-    val logs by model.logs.collectAsState()
-    var logsOpen by rememberSaveable { mutableStateOf(false) }
     val s = state.settings
     val enabled = !state.busy
     val useExternalActions = externalEditActions && state.canShowEditActions
@@ -65,19 +63,6 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
     Column(Modifier.fillMaxSize().verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         GeneratorHeader(stringResource(R.string.generator_warp_generator), stringResource(R.string.generator_generate_a_cloudflare_warp_configuration), Icons.Filled.Cloud)
-        TabRow(selectedTabIndex = if (logsOpen) 1 else 0) {
-            Tab(selected = !logsOpen, onClick = { logsOpen = false }, text = { Text(stringResource(R.string.generator_warp_tab_config)) })
-            Tab(selected = logsOpen, onClick = { logsOpen = true }, text = { Text(stringResource(R.string.generator_warp_tab_logs)) })
-        }
-        if (logsOpen) {
-            Text(stringResource(R.string.generator_warp_logs_hint), style = MaterialTheme.typography.bodySmall)
-            GeneratorActions {
-                TextButton(enabled = logs.isNotEmpty(), onClick = { onCopy(model.logsText()) }) { Text(stringResource(R.string.generator_copy)) }
-                TextButton(enabled = logs.isNotEmpty() && !state.busy, onClick = model::clearLogs) { Text(stringResource(R.string.generator_warp_logs_clear)) }
-            }
-            if (logs.isEmpty()) Text(stringResource(R.string.generator_warp_logs_empty))
-            else SelectionContainer { Text(logs.joinToString("\n"), style = MaterialTheme.typography.bodySmall) }
-        } else {
         if (state.accountAddress != null) {
             Text(stringResource(R.string.generator_using_the_existing_warp_account_no_new),
                 style = MaterialTheme.typography.bodySmall)
@@ -86,17 +71,6 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         GeneratorChoice(stringResource(R.string.generator_warp_protocol), WarpViewModel.Protocol.entries, state.protocol,
             enabled && !state.resetRequested, model::protocol, Icons.Filled.Cloud) {
             if (it == WarpViewModel.Protocol.MASQUE) "MASQUE" else "WireGuard / AmneziaWG"
-        }
-        if (dpiSettings != null && state.protocol == WarpViewModel.Protocol.WIREGUARD) {
-            var dpiOpen by remember { mutableStateOf(false) }
-            if (dpiOpen) dpiSettings { dpiOpen = false }
-            TextButton(onClick = { dpiOpen = true }, enabled = enabled && !state.resetRequested) {
-                Text(stringResource(R.string.generator_byedpi_settings))
-            }
-        }
-        if (model.canRememberAccount) {
-            GeneratorToggle(stringResource(R.string.generator_warp_remember), state.rememberAccount, enabled && !state.resetRequested, model::rememberAccount)
-            Text(stringResource(R.string.generator_warp_remember_hint), style = MaterialTheme.typography.bodySmall)
         }
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         if (state.protocol == WarpViewModel.Protocol.MASQUE) {
@@ -293,6 +267,8 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 Text(stringResource(R.string.generator_reset_account))
             }
         }
+        OutlinedButton(onClick = onOpenLogs, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.generator_tool_view_logs))
         }
     }
     if (state.resetRequested) {
@@ -313,47 +289,3 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
     }
 }
 
-@Composable
-private fun WarpTransportChoice(value: WarpViewModel.Transport, enabled: Boolean, options: List<WarpViewModel.Transport>, change: (WarpViewModel.Transport) -> Unit, dpiSettings: (@Composable (() -> Unit) -> Unit)?) {
-    var expanded by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
-    LaunchedEffect(enabled) {
-        if (!enabled) {
-            expanded = false
-            settings = false
-        }
-    }
-    val byedpiLabel = stringResource(R.string.generator_byedpi_automatic)
-    val proxyLabel = stringResource(R.string.generator_local_proxy)
-    val directLabel = stringResource(R.string.generator_direct)
-    val autoLabel = stringResource(R.string.generator_warp_auto)
-    fun label(t: WarpViewModel.Transport) = when (t) {
-        WarpViewModel.Transport.AUTO -> autoLabel
-        WarpViewModel.Transport.DIRECT -> directLabel
-        WarpViewModel.Transport.LOCAL_PROXY -> proxyLabel
-        WarpViewModel.Transport.BYEDPI -> byedpiLabel
-    }
-    Box {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) { GeneratorTile(stringResource(R.string.generator_api_connection), label(value), Icons.Filled.AccountTree, enabled, expanded) { expanded = true } }
-            if (dpiSettings != null && (value == WarpViewModel.Transport.BYEDPI ||
-                (value == WarpViewModel.Transport.AUTO && WarpViewModel.Transport.BYEDPI in options))) IconButton(onClick = { settings = true }, enabled = enabled) {
-                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_byedpi_settings))
-            }
-        }
-        DropdownMenu(expanded && enabled, { expanded = false }) {
-            options.forEach { option ->
-                DropdownMenuItem(text = { Text(label(option)) },
-                    onClick = { expanded = false; change(option) },
-                    trailingIcon = if (option == WarpViewModel.Transport.BYEDPI) {
-                        {
-                            IconButton(onClick = { expanded = false; settings = true }) {
-                                Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.generator_byedpi_settings))
-                            }
-                        }
-                    } else null)
-            }
-        }
-    }
-    if (settings && enabled) dpiSettings?.invoke { settings = false }
-}

@@ -25,7 +25,8 @@ internal class WarpViewModel(
     private val accountStore: WarpAccountStore? = null,
     private val masqueStore: MasqueAccountStore? = null,
     private val registerMasqueNetwork: suspend (WarpApi.Connection) -> MasqueAccount = { WarpApi.registerMasque(it) },
-    initialPreferences: GeneratorPreferences = GeneratorPreferences()
+    initialPreferences: GeneratorPreferences = GeneratorPreferences(),
+    private val diagnosticSink: ((String, String) -> Unit)? = null
 ) {
     val availableTransports get() = if (registerDpi == null || state.value.protocol == Protocol.MASQUE)
         listOf(Transport.AUTO, Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
@@ -87,7 +88,8 @@ internal class WarpViewModel(
             code?.let { append(" code=").append(it.name) }
             attempt?.takeIf { it in 1..10000 }?.let { append(" attempt=").append(it) }
         }
-        mutableLogs.update { (it + line).takeLast(200) }
+        if (diagnosticSink == null) mutableLogs.update { (it + line).takeLast(200) }
+        else diagnosticSink.invoke(event.name, line)
     }
     fun clearLogs() { if (!disposed && !state.value.busy) mutableLogs.value = emptyList() }
     fun logsText(): String = "WARP Generator diagnostics v1 (epoch milliseconds; generation only)\n" + logs.value.joinToString("\n")
@@ -156,22 +158,32 @@ internal class WarpViewModel(
         mutableState.value = s.copy(transport = if (s.protocol == Protocol.MASQUE) masqueTransport else wgTransport)
     }
 
-    /** Explicit opt-in; disabling removes the persisted copy immediately. */
-    fun rememberAccount(value: Boolean) {
-        val masque = mutableState.value.protocol == Protocol.MASQUE
-        if (!canRememberAccount) return
-        if (disposed || mutableState.value.busy || mutableState.value.resetRequested ||
-            mutableState.value.rememberAccount == value) return
-        try {
+    fun remembersAccount(protocol: Protocol): Boolean =
+        if (protocol == Protocol.MASQUE) rememberMasque else rememberWg
+
+    fun supportsAccountStorage(protocol: Protocol): Boolean =
+        if (protocol == Protocol.MASQUE) masqueStore != null else accountStore != null
+
+    /** Change either account's opt-in without switching the editor protocol or output. */
+    fun rememberAccountFor(protocol: Protocol, value: Boolean): Boolean {
+        val s = mutableState.value
+        if (disposed || s.busy || s.resetRequested || !supportsAccountStorage(protocol)) return false
+        if (remembersAccount(protocol) == value) return true
+        val masque = protocol == Protocol.MASQUE
+        return try {
             if (!value) {
                 if (masque) masqueStore?.clear() else accountStore?.clear()
             }
             if (masque) rememberMasque = value else rememberWg = value
-            mutableState.value = mutableState.value.copy(rememberAccount = value, error = null)
+            if (s.protocol == protocol) mutableState.value = s.copy(rememberAccount = value, error = null)
+            true
         } catch (_: Exception) {
-            mutableState.value = mutableState.value.copy(error = "Cannot clear saved WARP account")
+            if (s.protocol == protocol) mutableState.value = s.copy(error = "Cannot clear saved WARP account")
+            false
         }
     }
+
+    fun rememberAccount(value: Boolean) { rememberAccountFor(mutableState.value.protocol, value) }
 
     fun editConfiguration() {
         if (!disposed && !mutableState.value.busy && !mutableState.value.resetRequested) {

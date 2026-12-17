@@ -37,6 +37,7 @@ internal class ProtonScreenState(
     private val awgSession: ProtonAwgPreparation.Session? = null,
     private val chainProbe: (suspend (String) -> Int)? = null,
     initialPreferences: GeneratorPreferences = GeneratorPreferences(),
+    private val diagnosticSink: ((String, String) -> Unit)? = null,
     private val convertBatch: suspend (List<ProtonParser.Source>, ProtonConfExporter.Options) -> ProtonStructuredExporter.Batch =
         { input, options ->
             withContext(Dispatchers.Default) {
@@ -49,7 +50,8 @@ internal class ProtonScreenState(
         private set
     private fun recordDiagnostic(entry: ProtonDiagnostics.Entry) {
         val line = "${System.currentTimeMillis()} ${entry.line()}"
-        diagnosticLines = (diagnosticLines + line).takeLast(200)
+        if (diagnosticSink == null) diagnosticLines = (diagnosticLines + line).takeLast(200)
+        else diagnosticSink.invoke(entry.event.name, line)
     }
     fun clearDiagnostics() { if (!busy) diagnosticLines = emptyList() }
     fun diagnosticsText(): String = "NieFigger Hub Proton diagnostics v1 (epoch milliseconds)\n" + diagnosticLines.joinToString("\n")
@@ -337,8 +339,10 @@ internal class ProtonScreenState(
     }
 
     /** Owned by the activity session; explicit cancel or session destruction ends work. */
+    private var conversionDiagnosticActive = false
     fun cancelOperation() {
-        if (operationBusy && overMasque) recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANCELLED))
+        if (operationBusy && conversionDiagnosticActive) recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.CANCELLED))
+        conversionDiagnosticActive = false
         operationId++
         val active = operation
         operation = null
@@ -362,6 +366,7 @@ internal class ProtonScreenState(
             finally {
                 if (id == operationId) {
                     operationBusy = false
+                    conversionDiagnosticActive = false
                     awgAttempt = null
                     operation = null
                 }
@@ -388,10 +393,11 @@ internal class ProtonScreenState(
         val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
+            conversionDiagnosticActive = true
             val report: (ProtonDiagnostics.Entry) -> Unit = { entry ->
-                if (chain && id == operationId && revision == expected) recordDiagnostic(entry)
+                if (id == operationId && revision == expected) recordDiagnostic(entry)
             }
-            if (chain) report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.BEGIN))
+            report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.BEGIN))
             try {
                 var measured: ProtonMasqueChain.ProbeResult? = null
                 var selected: ProtonAwgSelection.Candidate? = null
@@ -442,7 +448,11 @@ internal class ProtonScreenState(
                     probeResult = measured
                     selectedAwg = selected
                     if (autoAwg && remember) preferredAwg = selected
-                    report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SUCCESS))
+                    report(ProtonDiagnostics.Entry(when {
+                        converted.outputs.isEmpty() -> ProtonDiagnostics.Event.FAILURE
+                        converted.errors.isNotEmpty() -> ProtonDiagnostics.Event.PARTIAL_SUCCESS
+                        else -> ProtonDiagnostics.Event.SUCCESS
+                    }))
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
