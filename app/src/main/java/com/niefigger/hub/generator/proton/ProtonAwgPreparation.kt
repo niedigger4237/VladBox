@@ -25,6 +25,9 @@ internal object ProtonAwgPreparation {
         private val generator = WarpGenerator(readAsset)
         private val mutex = Mutex()
         private var account: WarpAccount? = null
+        // Hold the generated native domain constant for this session so the
+        // cached strategy rechecks the same domain as well as the same endpoint.
+        private var nativeSeed: WarpPresets.Seed? = null
 
         suspend fun prepare(proton: ProtonNativeExporter.Output,
                             connection: WarpApi.Connection = WarpApi.Connection.Direct,
@@ -50,7 +53,8 @@ internal object ProtonAwgPreparation {
                         }
                     }
                 val prepared = withContext(Dispatchers.Default) {
-                    val seed = generator.presets.newSeed()
+                    val seed = if (candidate.nativeProfile == null) generator.presets.newSeed()
+                    else nativeSeed ?: generator.presets.newSeed().also { nativeSeed = it }
                     val output = generator.render(enrolled, seed, settings)
                     ProtonAwgChain.compose(proton, ProtonParser.parse(ProtonParser.Source(output.fileName, output.text)),
                         candidate.nativeProfile, seed.domain)

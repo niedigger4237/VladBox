@@ -224,4 +224,53 @@ class ProtonAwgSelectionTest {
         assertEquals(2, attempts)
     }
 
+    @Test fun integratedAdaptiveRanksNativeQuicBeforeOtherTiers() = runBlocking {
+        val choices = ProtonAwgSelection.integratedCandidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val nativeQuic = choices.filter { it.nativeProfile?.protocol == "quic" }
+        assertEquals(12, choices.size)
+        assertEquals(12, choices.distinct().size)
+        val result = ProtonAwgSelection.select(choices, mode = ProtonAwgSelection.Mode.ADAPTIVE,
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain") },
+            verify = { ProtonMasqueChain.ProbeResult(20, 100 - attempts.size) })
+        assertEquals(nativeQuic, attempts)
+        assertEquals(nativeQuic.last(), result.candidate)
+    }
+
+    @Test fun integratedAdaptiveFallsBackToLegacyWithoutRepeatingFailedNative() = runBlocking {
+        val choices = ProtonAwgSelection.integratedCandidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val cached = choices.last { it.nativeProfile != null }
+        val result = ProtonAwgSelection.select(choices, mode = ProtonAwgSelection.Mode.ADAPTIVE,
+            preferred = cached,
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain") },
+            verify = {
+                if (attempts.last().nativeProfile != null) throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP)
+                ProtonMasqueChain.ProbeResult(20, 80)
+            })
+        assertEquals(listOf(cached) + choices.filter { it.nativeProfile?.protocol == "quic" } +
+            ProtonAwgSelection.candidates.take(3), attempts)
+        assertNull(result.candidate.nativeProfile)
+    }
+
+    @Test fun integratedSelectionCanVerifyAllNativeAndLegacyChoices() = runBlocking {
+        val choices = ProtonAwgSelection.integratedCandidates
+        val attempts = mutableListOf<ProtonAwgSelection.Candidate>()
+        val result = ProtonAwgSelection.select(choices, mode = ProtonAwgSelection.Mode.LOWEST_LATENCY,
+            prepare = { attempts += it; ProtonMasqueChain.Prepared("outer", "chain") },
+            verify = { ProtonMasqueChain.ProbeResult(30, 100 - attempts.size) })
+        assertEquals(choices, attempts)
+        assertEquals(12, result.successful)
+        assertEquals(choices.last(), result.candidate)
+    }
+
+    @Test fun nativeDiagnosticUsesActualStrategyAndStableLegacyIds() {
+        val legacy = ProtonAwgSelection.candidates.first()
+        assertEquals(0, ProtonAwgSelection.diagnosticCandidates.indexOf(legacy))
+        val native = ProtonAwgSelection.nativeCandidates.first { it.nativeProfile == ProtonNativeAwg.Profile.FIREFOX }
+        val line = ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SELECTED,
+            candidate = ProtonAwgSelection.diagnosticCandidates.indexOf(native)).line()
+        assertTrue(line.endsWith("NATIVE_FIREFOX"))
+    }
+
 }

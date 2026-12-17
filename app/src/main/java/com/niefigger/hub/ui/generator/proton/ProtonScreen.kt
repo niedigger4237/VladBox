@@ -318,7 +318,7 @@ private fun ProtonResults(
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
                         Text(if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                         if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
-                        if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.variant.name))
+                        if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.strategyLabel))
                     }
                 }
             }

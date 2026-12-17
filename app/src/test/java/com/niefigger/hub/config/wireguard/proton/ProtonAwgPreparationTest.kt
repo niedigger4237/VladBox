@@ -37,6 +37,7 @@ class ProtonAwgPreparationTest {
             .getJSONObject(0).getString("detour"))
         assertEquals(1, JSONObject(prepared.outerJson).getJSONArray("endpoints").length())
         session.prepare(proton)
+        var nativeDomain: String? = null
         for (candidate in ProtonAwgSelection.nativeCandidates) {
             val native = session.prepare(proton, candidate = candidate)
             val outerOnly = JSONObject(native.outerJson).getJSONArray("endpoints").getJSONObject(0)
@@ -47,6 +48,11 @@ class ProtonAwgPreparationTest {
             assertEquals(profile.browser, masked.optString("ib"))
             assertFalse(masked.has("i1"))
             assertFalse(masked.has("i2"))
+            if (profile.protocol != "stun") {
+                val domain = masked.getString("id")
+                nativeDomain?.let { assertEquals(it, domain) }
+                nativeDomain = domain
+            }
             assertEquals(masked.toString(), outerOnly.getJSONObject("amnezia").toString())
             assertEquals(key(1), nodes.getJSONObject(0).getString("private_key"))
             assertFalse(nodes.getJSONObject(1).has("amnezia"))

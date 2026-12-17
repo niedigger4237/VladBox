@@ -25,8 +25,8 @@ internal object ProtonDiagnostics {
             append(event.name)
             code?.let { append(" code=").append(it.name) }
             ms?.takeIf { it in 1..30000 }?.let { append(" ms=").append(it) }
-            candidate?.let { i -> ProtonAwgSelection.candidates.getOrNull(i)?.let {
-                append(" preset=").append(i + 1).append(" ").append(it.endpoint).append(" ").append(it.variant.name)
+            candidate?.let { i -> ProtonAwgSelection.diagnosticCandidates.getOrNull(i)?.let {
+                append(" preset=").append(i + 1).append(" ").append(it.endpoint).append(" ").append(it.strategyLabel)
             } }
         }
     }

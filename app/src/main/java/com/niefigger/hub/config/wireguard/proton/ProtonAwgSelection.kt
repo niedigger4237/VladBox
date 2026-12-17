@@ -8,7 +8,9 @@ import kotlinx.coroutines.ensureActive
  * A candidate is accepted only after both probes succeed. */
 internal object ProtonAwgSelection {
     data class Candidate(val endpoint: String, val variant: WarpConfExporter.Variant,
-                         val nativeProfile: ProtonNativeAwg.Profile? = null)
+                         val nativeProfile: ProtonNativeAwg.Profile? = null) {
+        val strategyLabel: String get() = nativeProfile?.let { "NATIVE_" + it.name } ?: variant.name
+    }
     enum class Mode { ADAPTIVE, FIRST_VERIFIED, LOWEST_LATENCY }
     class Selected(val candidate: Candidate, val prepared: ProtonMasqueChain.Prepared,
                    val latency: ProtonMasqueChain.ProbeResult, val attempts: Int,
@@ -30,10 +32,20 @@ internal object ProtonAwgSelection {
         Candidate("162.159.195.1:2408", WarpConfExporter.Variant.SIP)
     )
 
-    // Kept separate from the existing selection list until device integration is verified.
     val nativeCandidates = ProtonNativeAwg.Profile.entries.map { profile ->
         DEFAULT.copy(nativeProfile = profile)
     }
+
+    // Preserve existing diagnostic IDs for legacy presets. Native profiles are
+    // a bounded addition, not a cross product of every port and strategy.
+    val diagnosticCandidates = candidates + nativeCandidates
+    private fun tier(candidate: Candidate): Int = when {
+        candidate.nativeProfile?.protocol == "quic" -> 0
+        candidate.nativeProfile == null && candidate.variant == WarpConfExporter.Variant.QUIC -> 1
+        candidate.nativeProfile != null -> 2
+        else -> 3
+    }
+    val integratedCandidates = diagnosticCandidates.sortedBy(::tier)
 
     suspend fun select(
         choices: List<Candidate> = candidates,
@@ -43,13 +55,12 @@ internal object ProtonAwgSelection {
         prepare: suspend (Candidate) -> ProtonMasqueChain.Prepared,
         verify: suspend (ProtonMasqueChain.Prepared) -> ProtonMasqueChain.ProbeResult
     ): Selected {
-        require(choices.isNotEmpty() && choices.size <= candidates.size &&
-            choices.distinct().size == choices.size && choices.all { it in candidates })
+        require(choices.isNotEmpty() && choices.size <= diagnosticCandidates.size &&
+            choices.distinct().size == choices.size && choices.all { it in diagnosticCandidates })
         val cached = preferred?.takeIf { it in choices }
         val remaining = choices.filter { it != cached }
         val ordered = listOfNotNull(cached) + if (mode == Mode.ADAPTIVE) {
-            remaining.filter { it.variant == WarpConfExporter.Variant.QUIC } +
-                remaining.filter { it.variant == WarpConfExporter.Variant.SIP }
+            remaining.sortedBy(::tier)
         } else remaining
         var warpFailures = 0
         var protonFailures = 0
@@ -58,9 +69,9 @@ internal object ProtonAwgSelection {
         var attempted = 0
         for ((index, candidate) in ordered.withIndex()) {
             currentCoroutineContext().ensureActive()
-            // Adaptive only ranks within the first successful family.
-            // A failed cached SIP candidate is not retried after the QUIC tier.
-            if (mode == Mode.ADAPTIVE && candidate.variant == WarpConfExporter.Variant.SIP && best?.candidate?.variant == WarpConfExporter.Variant.QUIC) break
+            // Adaptive ranks within the first verified tier. A cached choice
+            // is reverified once before any tier is considered.
+            if (mode == Mode.ADAPTIVE && best?.let { tier(candidate) > tier(it.candidate) } == true) break
             attempted = index + 1
             onAttempt(attempted, choices.size)
             val prepared = prepare(candidate)
