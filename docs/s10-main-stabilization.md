@@ -80,3 +80,7 @@ A5c [50110695452](https://github.com/niedigger4237/VladBox/actions/runs/50110695
 - Register the exact A5c audit implementation change (SRS comparison) so the audit also protects its own reviewed source.
 
 No main merge before all static checks pass; no APK/release changes. Any newly revealed discrepancy remains a blocker.
+
+## A6b — correct audit revision typo
+
+Run [50113578463](https://github.com/niedigger4237/VladBox/actions/runs/50113578463) failed before evaluating architecture contracts because the A6a SettingsFragment entry contained a mistyped 35-character revision. Corrected to the existing 33d1223c472b65e785a0dc7d595bd9b208d9b31a commit; GitHub confirms SettingsFragment was modified there. Checked the length and hex format of all 238 revision entries and added fail-fast SHA validation. No change to the exact-source acceptance rules or application code. Previous valid counts remain 105/106 and 24/26 until a fresh run evaluates the complete audit.

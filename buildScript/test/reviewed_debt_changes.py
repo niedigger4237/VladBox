@@ -245,7 +245,7 @@ SCOPED_COMMITS = (
     ("ee347cdf71b18c85f1cf9a9f8c923dacb47ab253", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
     ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
     ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt",)),
-    ("33d1223c472b65e785a0dc7d595bd9b31a", ("app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt",)),
     ("f74b1c9d77725018e4dcf90d95c0c203025690d1", ("libcore/hub.go",)),
     ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", ("libcore/build.sh",)),
     ("0d5816b13682d01c69ee8017b18de11b2df0362f", (".github/workflows/native-build.yml",)),
@@ -261,6 +261,8 @@ def git(*args):
 def changes():
     revisions = {}
     for commit, scope in (*((commit, None) for commit in COMMITS), *SCOPED_COMMITS):
+        if len(commit) != 40 or any(c not in '0123456789abcdef' for c in commit):
+            raise SystemExit(f"Invalid reviewed commit SHA: {commit}")
         modified = git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=M", "-r", commit).splitlines()
         if scope is not None:
             if not scope or len(set(scope)) != len(scope) or not set(scope).issubset(modified):
