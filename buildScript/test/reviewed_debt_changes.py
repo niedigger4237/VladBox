@@ -287,6 +287,7 @@ SCOPED_COMMITS = (
     ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpRegistration.kt",)),
     ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
     ("5a9f48fb6b1786e947eaeb5a1eb713e09e60b308", ("app/src/main/java/com/niefigger/hub/generator/warp/WarpApi.kt",)),
+    ("5c7214f01ec2044d6804c7c98bbc98d7c2165f48", ("app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt",)),
 )
 
 
