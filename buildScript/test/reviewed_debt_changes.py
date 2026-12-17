@@ -141,6 +141,18 @@ COMMITS = (
 )
 
 
+# Review narrowly: a commit may contain unrelated runtime changes. Only the
+# listed, byte-exact paths are admitted; all other paths remain visible.
+SCOPED_COMMITS = (
+    ("2c3d4b02fc9f8e0b469ef86b87368d54f0bb1824", ("app/build.gradle.kts",)),
+    ("2aadc3cb4e88b6d3a16c72e87ec9152825eddf58", ("app/build.gradle.kts",)),
+    ("5a9f48fb6b1786e947eaeb5a1eb713e09e60b308", ("app/build.gradle.kts",)),
+    ("35288b20b02cf73f692764418e20bea46bce46ad", ("app/build.gradle.kts",)),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/AndroidManifest.xml",)),
+    ("e924766c3c37892636e89d007d1a091d5a40dbf3", ("app/build.gradle.kts",)),
+)
+
+
 def git(*args):
     return subprocess.check_output(["git", "-C", str(ROOT), *args], text=True)
 
@@ -148,8 +160,14 @@ def git(*args):
 @cache
 def changes():
     revisions = {}
-    for commit in COMMITS:
-        paths = git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=M", "-r", commit).splitlines()
+    for commit, scope in (*((commit, None) for commit in COMMITS), *SCOPED_COMMITS):
+        modified = git("diff-tree", "--no-commit-id", "--name-only", "--diff-filter=M", "-r", commit).splitlines()
+        if scope is not None:
+            if not scope or len(set(scope)) != len(scope) or not set(scope).issubset(modified):
+                raise SystemExit(f"Invalid reviewed path scope: {commit}")
+            paths = scope
+        else:
+            paths = modified
         for path in paths:
             before = git("show", f"{commit}^:{path}")
             after = git("show", f"{commit}:{path}")
@@ -168,13 +186,23 @@ def historical_working_source(path, current):
 
 if __name__ == "__main__":
     paths = changes()
-    for path, revisions in paths.items():
-        current = (ROOT / path).read_text(encoding="utf-8")
+    failures = []
+    for path, revisions in sorted(paths.items()):
+        source = ROOT / path
+        if not source.is_file():
+            failures.append(f"Reviewed debt path missing: {path}")
+            continue
+        current = source.read_text(encoding="utf-8")
         if current != revisions[-1][1]:
-            raise SystemExit(f"Reviewed debt change differs: {path}")
+            failures.append(f"Reviewed debt change differs: {path}")
+            continue
         before = revisions[0][0]
         if historical_working_source(path, current) != before:
-            raise SystemExit(f"Reviewed debt chain is discontinuous: {path}")
+            failures.append(f"Reviewed debt chain is discontinuous: {path}")
         if historical_working_source(path, current + "\n// unreviewed\n") == before:
-            raise SystemExit(f"Unreviewed debt change was accepted: {path}")
+            failures.append(f"Unreviewed debt change was accepted: {path}")
+    if failures:
+        for failure in failures:
+            print(failure)
+        raise SystemExit(f"Reviewed debt verification failed: {len(failures)} findings")
     print(f"Reviewed maintenance edits verified at {len(paths)} exact paths")
