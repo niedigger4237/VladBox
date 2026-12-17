@@ -116,6 +116,57 @@ class WarpExportTest {
         }
     }
 
+    @Test fun adaptivePreparationExportsTheExactVerifiedCandidate() = kotlinx.coroutines.runBlocking {
+        val validAccount = WarpAccount(
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 1 }),
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 2 }),
+            "192.0.2.2", "2001:db8::2")
+        val tested = mutableListOf<String>()
+        val attempts = mutableListOf<Pair<Int, Int>>()
+        val selection = WarpAdaptivePreparation.select(generator, validAccount, seed,
+            WarpGenerator.Settings(), com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection.Mode.FIRST_VERIFIED,
+            onAttempt = { index, total -> attempts += index to total },
+            probe = { config -> tested += config; if (tested.size == 1) -1 else 123 })
+        assertEquals(2, selection.attempts)
+        assertEquals(123, selection.latencyMs)
+        assertEquals(listOf(1 to 16, 2 to 16), attempts)
+        assertEquals(tested.last(),
+            com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity.standaloneWarpConfig(selection.prepared.output))
+        assertEquals(selection.candidate.endpoint, selection.prepared.editorSettings.customEndpoint)
+        assertEquals(selection.candidate.nativeProfile, selection.prepared.editorSettings.nativeProfile)
+    }
+
+    @Test fun adaptivePreparationDoesNotOverwriteManualSettings() {
+        val base = WarpGenerator.Settings()
+        WarpAdaptivePreparation.validate(base)
+        for (invalid in listOf(base.copy(ipv6 = false),
+            base.copy(endpointMode = WarpPresets.EndpointMode.CUSTOM),
+            base.copy(domain = "example.com"),
+            base.copy(i = listOf("<r 8>", "", "", "", "")),
+            base.copy(format = WarpGenerator.Format.XRAY),
+            base.copy(awg31Enabled = true))) {
+            assertTrue(runCatching { WarpAdaptivePreparation.validate(invalid) }.isFailure)
+        }
+    }
+
+    @Test fun standaloneSelectionReverifiesPreferenceAndRanksLatency() = kotlinx.coroutines.runBlocking {
+        val policy = com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
+        val choices = policy.integratedCandidates
+        val preferred = choices.last()
+        val visited = mutableListOf<com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection.Candidate>()
+        val cached = policy.selectStandalone(choices, com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection.Mode.ADAPTIVE,
+            preferred, prepare = { it }, verify = { visited += it; 100 })
+        assertEquals(listOf(preferred), visited)
+        assertTrue(cached.reused)
+        visited.clear()
+        val ranked = policy.selectStandalone(choices, com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection.Mode.LOWEST_LATENCY,
+            preferred, prepare = { it }, verify = { visited += it; if (it == choices.first()) 1 else 100 })
+        assertEquals(choices.size, ranked.attempts)
+        assertEquals(choices.first(), ranked.candidate)
+        assertEquals(1, ranked.latencyMs)
+        assertEquals(choices.size, visited.size)
+    }
+
     @Test fun nativeAwgRejectsConflictsAndOtherFormatsBeforeRegistration() {
         val profile = com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.Profile.CHROME
         val native = settings.copy(nativeProfile = profile, domain = "example.com")
