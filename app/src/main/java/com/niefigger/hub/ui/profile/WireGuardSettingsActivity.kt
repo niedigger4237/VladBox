@@ -239,6 +239,9 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val awgH2 = pbm.add(PreferenceBinding(Type.Text, "awgH2"))
     private val awgH3 = pbm.add(PreferenceBinding(Type.Text, "awgH3"))
     private val awgH4 = pbm.add(PreferenceBinding(Type.Text, "awgH4"))
+    private val awgIp = pbm.add(PreferenceBinding(Type.Text, "awgIp"))
+    private val awgId = pbm.add(PreferenceBinding(Type.Text, "awgId"))
+    private val awgIb = pbm.add(PreferenceBinding(Type.Text, "awgIb"))
     private val awgI1 = pbm.add(PreferenceBinding(Type.Text, "awgI1"))
     private val awgI2 = pbm.add(PreferenceBinding(Type.Text, "awgI2"))
     private val awgI3 = pbm.add(PreferenceBinding(Type.Text, "awgI3"))
@@ -263,7 +266,10 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         pbm.fromCacheAll(this)
         // переключатель AmneziaWG выключен — профиль становится обычным WireGuard
         if (!DataStore.profileCacheStore.getBoolean("awgEnabled", false)) clearAmnezia()
-        else reserved = ""
+        else {
+            reserved = ""
+            com.niefigger.hub.fmt.wireguard.AwgValidation.requireValid(this)
+        }
         com.niefigger.hub.fmt.wireguard.requireValidWireGuardTransport(this)
     }
 

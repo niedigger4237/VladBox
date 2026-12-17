@@ -7,7 +7,7 @@ import org.json.JSONObject
 object WireGuardConf {
     data class ImportResult(val bean: WireGuardBean, val warnings: List<String>)
     private val awgInts = mapOf("jc" to "awgJc","jmin" to "awgJmin","jmax" to "awgJmax","s1" to "awgS1","s2" to "awgS2","s3" to "awgS3","s4" to "awgS4")
-    private val awgStrings = mapOf("h1" to "awgH1","h2" to "awgH2","h3" to "awgH3","h4" to "awgH4","i1" to "awgI1","i2" to "awgI2","i3" to "awgI3","i4" to "awgI4","i5" to "awgI5","hpk" to "awgHpk","cpa" to "awgCpa","header_protection_key" to "awgHpk","content_padding_addition" to "awgCpa","rekey_after_time" to "awgRekeyAfter","rekey_timeout" to "awgRekeyTimeout","reject_after_time" to "awgRejectAfter","keepalive_timeout" to "awgKeepaliveTimeout","max_handshake_attempts" to "awgMaxHandshake")
+    private val awgStrings = mapOf("h1" to "awgH1","h2" to "awgH2","h3" to "awgH3","h4" to "awgH4","ip" to "awgIp","id" to "awgId","ib" to "awgIb","i1" to "awgI1","i2" to "awgI2","i3" to "awgI3","i4" to "awgI4","i5" to "awgI5","hpk" to "awgHpk","cpa" to "awgCpa","header_protection_key" to "awgHpk","content_padding_addition" to "awgCpa","rekey_after_time" to "awgRekeyAfter","rekey_timeout" to "awgRekeyTimeout","reject_after_time" to "awgRejectAfter","keepalive_timeout" to "awgKeepaliveTimeout","max_handshake_attempts" to "awgMaxHandshake")
     private val awgBools = mapOf("random_trailers" to "awgRandomTrailers","disable_cookies" to "awgDisableCookies")
     // Official AWG INI uses CamelCase; accept historical aliases as well.
     private val officialAwgNames = mapOf(
@@ -54,6 +54,7 @@ object WireGuardConf {
             val allowed = if (target === iface) setOf("privatekey","address","mtu","listenport","reserved") + awgInts.keys + awgStrings.keys + awgBools.keys
                 else setOf("publickey","presharedkey","endpoint","allowedips","persistentkeepalive","reserved")
             if (key !in allowed) {
+                require(key !in setOf("ip", "id", "ib")) { "Native AWG fields belong in [Interface]" }
                 warnings.add(if (key == "dns") "DNS from file was not applied; global DNS is unchanged." else "Ignored unsupported option: $key")
                 continue
             }

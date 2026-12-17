@@ -48,3 +48,14 @@ No new network permissions, SSID collection, subscriber identifiers, credentials
 Scope snapshots are not a continuous handover monitor and cannot identify a reconnect as the same
 network after the handle changes. Runtime recovery, durable carrier-level cache and standalone
 AWG editor are not implemented here. Previous CI 50142759456 and 50143782938 passed.
+
+## S11C.2a — standalone AWG profile schema and editor
+
+Append IP/ID/IB to WireGuardBean binary layout v12; v0–11 retain independent fixtures.
+Expose the fields in AWG 2.0 editor, with EN/RU labels, INI import/export and native endpoint
+options. Preserve I2–I5 and reject manual I1 conflicts instead of silently clearing user data.
+Plain WG and Proton stream admission remain unchanged; switching off AWG clears new fields.
+Standalone sing-box JSON continues to use the existing custom ConfigBean path; no automatic
+conversion to editable WireGuardBean is added. INI with IP/ID/IB is an NF Core extension,
+not a promise of compatibility with arbitrary external clients. WARP Generator remains next.
+New CI required; network-cache CI was running at start of this step.

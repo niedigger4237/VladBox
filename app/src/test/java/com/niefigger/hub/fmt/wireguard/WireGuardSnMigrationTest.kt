@@ -52,6 +52,7 @@ class WireGuardSnMigrationTest {
             if (version >= 9) b.writeString("fixture.example")
             if (version >= 10) b.writeBoolean(true)
             if (version >= 11) { b.writeInt(128); b.writeBoolean(true); b.writeString("chrome_133"); b.writeInt(10) }
+            if (version >= 12) { b.writeString("quic"); b.writeString("fixture.example"); b.writeString("firefox") }
             b.writeInt(1); b.writeString("Legacy WG"); b.writeString(""); b.writeString("")
         }
         return out.toByteArray()
@@ -59,7 +60,7 @@ class WireGuardSnMigrationTest {
 
     @Test fun historicalLayoutsKeepValuesAndInitializeOnlyMissingFields() {
         val defaults = WireGuardBean().apply { initializeDefaultValues() }
-        for (version in 0..10) {
+        for (version in 0..11) {
             val bytes = historical(version)
             for (link in listOf("sn://wg:" + Base64.getEncoder().encodeToString(bytes),
                 "sn://wg?" + SnPayload.encode(bytes))) {
@@ -87,6 +88,9 @@ class WireGuardSnMigrationTest {
                 assertEquals(if (version >= 8) "proton_tcp" else "", bean.wgTransport)
                 assertEquals(if (version >= 9) "fixture.example" else "", bean.wgStealthServerName)
                 assertEquals(version >= 10, bean.wgStealthRecordFragment)
+                assertEquals("", bean.awgIp)
+                assertEquals("", bean.awgId)
+                assertEquals("", bean.awgIb)
                 assertEquals(bean.toUniversalLink(), parseUniversal(bean.toUniversalLink()).toUniversalLink())
             }
         }
@@ -162,7 +166,8 @@ class WireGuardSnMigrationTest {
         8 to mapOf("wgTransport" to "proton_tcp"),
         9 to mapOf("wgStealthServerName" to "fixture.example"),
         10 to mapOf("wgStealthRecordFragment" to true),
-        11 to mapOf("wgStealthPadding" to 128, "wgStealthFragment" to true, "wgStealthFingerprint" to "chrome_133", "wgStealthTimeout" to 10)
+        11 to mapOf("wgStealthPadding" to 128, "wgStealthFragment" to true, "wgStealthFingerprint" to "chrome_133", "wgStealthTimeout" to 10),
+        12 to mapOf("awgIp" to "quic", "awgId" to "fixture.example", "awgIb" to "firefox")
     )
 
     private fun expectedFields(version: Int): Map<String, Any> = buildMap {
@@ -199,29 +204,29 @@ class WireGuardSnMigrationTest {
     }
 
     @Test fun historicalBinaryLayoutsPreserveEveryFieldInRoomAndBackupDecoders() {
-        for (version in 0..10) {
+        for (version in 0..11) {
             val bytes = historical(version)
             assertStoredFields(version, KryoConverters.wireguardDeserialize(bytes))
             assertStoredFields(version, KryoConverters.deserializeBackup(WireGuardBean(), bytes))
         }
     }
 
-    @Test fun currentWriterMatchesIndependentVersionElevenLayout() {
+    @Test fun currentWriterMatchesIndependentVersionTwelveLayout() {
         val bean = WireGuardBean().apply {
             initializeDefaultValues()
             serverAddress = "example.org"
             serverPort = 51820
             name = "Legacy WG"
         }
-        for ((name, value) in expectedFields(11)) {
+        for ((name, value) in expectedFields(12)) {
             WireGuardBean::class.java.getField(name).set(bean, value)
         }
-        assertArrayEquals(historical(11), KryoConverters.serialize(bean))
-        assertStoredFields(11, bean.clone())
+        assertArrayEquals(historical(12), KryoConverters.serialize(bean))
+        assertStoredFields(12, bean.clone())
     }
 
     @Test fun fullProfileBackupPreservesAllWireGuardVariantsAndLocalOverrides() {
-        for (version in listOf(0, 3, 4, 5, 6, 7, 8, 9, 10, 11)) {
+        for (version in listOf(0, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)) {
             val bean = KryoConverters.deserializeBackup(WireGuardBean(), historical(version))
             bean.peerPreSharedKey = key
             bean.customOutboundJson = """{"tag":"fixture"}"""

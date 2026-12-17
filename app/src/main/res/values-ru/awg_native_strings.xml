@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="awg_native_protocol">Протокол I1</string>
+    <string name="awg_native_domain">Домен маскировки (ID)</string>
+    <string name="awg_native_browser">Профиль QUIC (IB)</string>
+    <string name="awg_native_hint">Для нативного I1 очистите ручное поле I1. I2–I5 остаются независимыми.</string>
+    <string name="awg_native_invalid">Неверные параметры нативного I1. Проверьте IP, ID, IB и очистите конфликтующее поле I1.</string>
+</resources>

@@ -32,6 +32,9 @@ public class WireGuardBean extends AbstractBean {
     public String awgH2;
     public String awgH3;
     public String awgH4;
+    public String awgIp;
+    public String awgId;
+    public String awgIb;
     public String awgI1;
     public String awgI2;
     public String awgI3;
@@ -75,6 +78,7 @@ public class WireGuardBean extends AbstractBean {
     public void clearAmnezia() {
         awgJc = 0; awgJmin = 0; awgJmax = 0; awgS1 = 0; awgS2 = 0; awgS3 = 0; awgS4 = 0;
         awgH1 = ""; awgH2 = ""; awgH3 = ""; awgH4 = "";
+        awgIp = ""; awgId = ""; awgIb = "";
         awgI1 = ""; awgI2 = ""; awgI3 = ""; awgI4 = ""; awgI5 = "";
         awgHpk = ""; awgCpa = ""; awgRekeyAfter = ""; awgRekeyTimeout = ""; awgRejectAfter = "";
         awgKeepaliveTimeout = ""; awgMaxHandshake = "";
@@ -101,6 +105,9 @@ public class WireGuardBean extends AbstractBean {
         if (awgH2 == null) awgH2 = "";
         if (awgH3 == null) awgH3 = "";
         if (awgH4 == null) awgH4 = "";
+        if (awgIp == null) awgIp = "";
+        if (awgId == null) awgId = "";
+        if (awgIb == null) awgIb = "";
         if (awgI1 == null) awgI1 = "";
         if (awgI2 == null) awgI2 = "";
         if (awgI3 == null) awgI3 = "";
@@ -143,6 +150,7 @@ public class WireGuardBean extends AbstractBean {
         return awgJc > 0 || awgJmin > 0 || awgJmax > 0
                 || awgS1 > 0 || awgS2 > 0 || awgS3 > 0 || awgS4 > 0
                 || !awgH1.isEmpty() || !awgH2.isEmpty() || !awgH3.isEmpty() || !awgH4.isEmpty()
+                || !awgIp.isEmpty() || !awgId.isEmpty() || !awgIb.isEmpty()
                 || !awgI1.isEmpty() || !awgI2.isEmpty() || !awgI3.isEmpty()
                 || !awgI4.isEmpty() || !awgI5.isEmpty() || is31();
     }
@@ -156,7 +164,7 @@ public class WireGuardBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(11);
+        output.writeInt(12);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -213,6 +221,10 @@ public class WireGuardBean extends AbstractBean {
         output.writeBoolean(wgStealthFragment);
         output.writeString(wgStealthFingerprint);
         output.writeInt(wgStealthTimeout);
+        // version 12: declarative NF Core I1 profile (append-only)
+        output.writeString(awgIp);
+        output.writeString(awgId);
+        output.writeString(awgIb);
     }
 
     @Override
@@ -280,6 +292,11 @@ public class WireGuardBean extends AbstractBean {
             wgStealthFragment = input.readBoolean();
             wgStealthFingerprint = input.readString();
             wgStealthTimeout = input.readInt();
+        }
+        if (version >= 12) {
+            awgIp = input.readString();
+            awgId = input.readString();
+            awgIb = input.readString();
         }
     }
 
