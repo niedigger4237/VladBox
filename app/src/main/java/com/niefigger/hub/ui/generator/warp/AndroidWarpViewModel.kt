@@ -13,6 +13,7 @@ import com.niefigger.hub.database.DataStore
 
 internal class AndroidWarpViewModel(application: Application) : AndroidViewModel(application) {
     private val dpi = WarpDpiTransport(application)
+    private val preferences = GeneratorPreferenceStore(application)
     val model = WarpViewModel(
         { name -> application.assets.open(name).bufferedReader().use { it.readText() } },
         viewModelScope,
@@ -21,7 +22,10 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),
         registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },
-        initialPreferences = GeneratorPreferenceStore(application).read(),
+        initialPreferences = preferences.read(),
+        initialRememberWg = preferences.rememberAccount(false),
+        initialRememberMasque = preferences.rememberAccount(true),
+        saveRememberConsent = preferences::saveRememberAccount,
         diagnosticSink = { event, line -> com.niefigger.hub.util.logging.Logs.generator(
             com.niefigger.hub.util.logging.GeneratorLogPolicy.Source.WARP, event, line) }
     )

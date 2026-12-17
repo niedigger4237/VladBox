@@ -26,7 +26,10 @@ internal class WarpViewModel(
     private val masqueStore: MasqueAccountStore? = null,
     private val registerMasqueNetwork: suspend (WarpApi.Connection) -> MasqueAccount = { WarpApi.registerMasque(it) },
     initialPreferences: GeneratorPreferences = GeneratorPreferences(),
-    private val diagnosticSink: ((String, String) -> Unit)? = null
+    private val diagnosticSink: ((String, String) -> Unit)? = null,
+    initialRememberWg: Boolean? = null,
+    initialRememberMasque: Boolean? = null,
+    private val saveRememberConsent: ((Boolean, Boolean) -> Boolean)? = null
 ) {
     val availableTransports get() = if (registerDpi == null || state.value.protocol == Protocol.MASQUE)
         listOf(Transport.AUTO, Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
@@ -55,7 +58,8 @@ internal class WarpViewModel(
         val transport = Transport.valueOf(value.name)
         return if (transport == Transport.BYEDPI && (masque || registerDpi == null)) Transport.AUTO else transport
     }
-    private val mutableState = MutableStateFlow(State(rememberAccount = accountStore?.exists() == true,
+    private val mutableState = MutableStateFlow(State(rememberAccount =
+        accountStore != null && (initialRememberWg ?: accountStore.exists()),
         transport = registration(initialPreferences.wg, false)))
     val state = mutableState.asStateFlow()
     private val mutableLogs = MutableStateFlow<List<String>>(emptyList())
@@ -95,8 +99,8 @@ internal class WarpViewModel(
     fun logsText(): String = "WARP Generator diagnostics v1 (epoch milliseconds; generation only)\n" + logs.value.joinToString("\n")
     private var account: WarpAccount? = null
     private var masqueAccount: MasqueAccount? = null
-    private var rememberWg = accountStore?.exists() == true
-    private var rememberMasque = masqueStore?.exists() == true
+    private var rememberWg = mutableState.value.rememberAccount
+    private var rememberMasque = masqueStore != null && (initialRememberMasque ?: masqueStore.exists())
     private var wgTransport = registration(initialPreferences.wg, false)
     private var masqueTransport = registration(initialPreferences.masque, true)
     private var seed: WarpPresets.Seed? = null
@@ -174,6 +178,7 @@ internal class WarpViewModel(
             if (!value) {
                 if (masque) masqueStore?.clear() else accountStore?.clear()
             }
+            if (saveRememberConsent?.invoke(masque, value) == false) return false
             if (masque) rememberMasque = value else rememberWg = value
             if (s.protocol == protocol) mutableState.value = s.copy(rememberAccount = value, error = null)
             true

@@ -27,6 +27,15 @@ internal class GeneratorPreferenceStore(context: Context) {
         bool("verify", true), bool("proxy", false), bool("auto", true),
         choice("mode", ProtonAwgSelection.Mode.ADAPTIVE), bool("reuse", true)
     ).normalized()
+    // Separate non-secret consent flags; existing encrypted accounts migrate
+    // using their presence only if no explicit consent flag exists.
+    fun rememberAccount(masque: Boolean): Boolean? = runCatching {
+        val key = if (masque) "remember_masque" else "remember_wg"
+        if (store.contains(key)) store.getBoolean(key, false) else null
+    }.getOrNull()
+    fun saveRememberAccount(masque: Boolean, value: Boolean): Boolean = runCatching {
+        store.edit().putBoolean(if (masque) "remember_masque" else "remember_wg", value).commit()
+    }.getOrDefault(false)
     fun save(value: GeneratorPreferences): Boolean = runCatching {
         val p = value.normalized()
         store.edit().putString("wg", p.wg.name).putString("masque", p.masque.name)

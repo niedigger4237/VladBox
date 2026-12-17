@@ -39,30 +39,36 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
     }
     fun list(keyName: String, titleId: Int, choices: List<String>, labels: List<Int>, selected: String,
              isWarp: Boolean, change: (String) -> GeneratorPreferences) {
-        group.addPreference(SimpleMenuPreference(context).apply {
+        val item = SimpleMenuPreference(context).apply {
             key = keyName
             isPersistent = false
             setTitle(titleId)
             entries = labels.map { context.getString(it) }.toTypedArray()
             entryValues = choices.toTypedArray()
             summaryProvider = ListPreference.SimpleSummaryProvider.getInstance()
-            this.value = selected
+            setDefaultValue(selected)
             setOnPreferenceChangeListener { _, proposed ->
                 val name = proposed as? String
                 name != null && name in choices && update(change(name), isWarp)
             }
-        })
+        }
+        group.addPreference(item)
+        // PreferenceDataStore attachment dispatches an initial value even for
+        // nonpersistent items. Hydrate only after attachment.
+        item.value = selected
     }
     fun toggle(keyName: String, titleId: Int, selected: Boolean, change: (Boolean) -> GeneratorPreferences) {
-        group.addPreference(SwitchPreference(context).apply {
+        val item = SwitchPreference(context).apply {
             key = keyName
             isPersistent = false
             setTitle(titleId)
-            isChecked = selected
+            setDefaultValue(selected)
             setOnPreferenceChangeListener { _, proposed ->
                 proposed is Boolean && update(change(proposed), false)
             }
-        })
+        }
+        group.addPreference(item)
+        item.isChecked = selected
     }
     val routes = GeneratorPreferences.Registration.entries
     val labels = listOf(R.string.generator_tool_auto, R.string.generator_tool_direct,
@@ -72,13 +78,13 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
     list("toolMasqueRegistration", R.string.generator_tool_masque_api, routes.take(3).map { it.name },
         labels.take(3), preferences.masque.name, true) { preferences.copy(masque = GeneratorPreferences.Registration.valueOf(it)) }
     fun accountToggle(keyName: String, titleId: Int, protocol: WarpViewModel.Protocol) {
-        group.addPreference(SwitchPreference(context).apply {
+        val item = SwitchPreference(context).apply {
             key = keyName
             isPersistent = false
             setTitle(titleId)
             setSummary(R.string.generator_warp_remember_hint)
             isEnabled = warp.supportsAccountStorage(protocol)
-            isChecked = warp.remembersAccount(protocol)
+            setDefaultValue(warp.remembersAccount(protocol))
             setOnPreferenceChangeListener { _, proposed ->
                 if (warp.state.value.busy || warp.state.value.resetRequested) {
                     Toast.makeText(context, R.string.generator_tool_busy, Toast.LENGTH_SHORT).show()
@@ -89,7 +95,9 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
                     false
                 }
             }
-        })
+        }
+        group.addPreference(item)
+        item.isChecked = warp.remembersAccount(protocol)
     }
     accountToggle("toolRememberWg", R.string.generator_tool_remember_wg, WarpViewModel.Protocol.WIREGUARD)
     accountToggle("toolRememberMasque", R.string.generator_tool_remember_masque, WarpViewModel.Protocol.MASQUE)
