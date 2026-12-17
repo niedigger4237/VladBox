@@ -32,6 +32,71 @@ class WarpViewModelTest {
         override fun clear() { cached = null; broken = false }
     }
 
+    private fun validAccount() = WarpAccount(
+        java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 1 }),
+        java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 2 }),
+        "192.0.2.2", "2001:db8::2")
+
+    private fun network(handle: Long) = com.niefigger.hub.fmt.PersistentDnsPolicy.NetworkScope(
+        1, handle, "test0", listOf("192.0.2.53"), false, null)
+
+    @Test fun verifiedSelectionReusesAccountAndRechecksHintThenEditsManually() = runBlocking {
+        var registrations = 0
+        var probes = 0
+        val model = WarpViewModel(::asset, this,
+            registerNetwork = { registrations++; validAccount() },
+            networkScope = { network(1) }, monotonicMs = { 1000L },
+            warpProbe = { probes++; 42 })
+        assertEquals(WarpViewModel.SelectionMode.MANUAL, model.state.value.selectionMode)
+        model.selectionMode(WarpViewModel.SelectionMode.FIRST_VERIFIED)
+        model.generate()
+        val first = idle(model)
+        assertNotNull(first.output)
+        assertEquals(42, first.verifiedLatencyMs)
+        val candidate = requireNotNull(first.selectedAwg)
+        assertEquals(1, probes)
+        model.regenerate()
+        val second = idle(model)
+        assertEquals(candidate, second.selectedAwg)
+        assertEquals(2, probes)
+        assertEquals(1, registrations)
+        assertTrue(model.logs.value.any { "AWG_HINT" in it })
+        model.editConfiguration()
+        assertEquals(WarpViewModel.SelectionMode.MANUAL, model.state.value.selectionMode)
+        assertNull(model.state.value.verifiedLatencyMs)
+        assertEquals(candidate.endpoint, model.state.value.settings.customEndpoint)
+        model.generate()
+        assertNotNull(idle(model).output)
+        assertEquals(2, probes)
+        assertEquals(1, registrations)
+    }
+
+    @Test fun networkChangeCannotPublishVerifiedOutput() = runBlocking {
+        var current = network(1)
+        var probes = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = { validAccount() },
+            networkScope = { current }, monotonicMs = { 1000L },
+            warpProbe = { probes++; current = network(2); 42 })
+        model.selectionMode(WarpViewModel.SelectionMode.FIRST_VERIFIED)
+        model.generate()
+        val result = idle(model)
+        assertNotNull(result.error)
+        assertNull(result.output)
+        assertNull(result.verifiedLatencyMs)
+        assertNull(result.selectedAwg)
+        assertEquals(1, probes)
+    }
+
+    @Test fun adaptiveInvalidSettingsStopBeforeAccountRegistration() = runBlocking {
+        var registrations = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = { registrations++; validAccount() })
+        model.settings(model.state.value.settings.copy(ipv6 = false))
+        model.selectionMode(WarpViewModel.SelectionMode.ADAPTIVE)
+        model.generate()
+        assertNotNull(idle(model).error)
+        assertEquals(0, registrations)
+    }
+
     @Test fun persistentReuseIsOptInAndRestoresAcrossSessions() = runBlocking {
         val store = MemoryStore()
         var calls = 0
