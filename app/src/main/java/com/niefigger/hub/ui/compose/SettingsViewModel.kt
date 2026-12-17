@@ -27,6 +27,12 @@ class SettingsViewModel : ViewModel() {
         it.copy(rootAccess = access, checkingRoot = false, revision = it.revision + 1)
     }
     fun refresh() = mutable.update { it.copy(revision = it.revision + 1) }
+    val canNavigateBack: Boolean get() = mutable.value.category != null || mutable.value.query.isNotEmpty()
+    fun navigateBack(): Boolean {
+        if (!canNavigateBack) return false
+        select(null)
+        return true
+    }
     fun select(category: String?) = mutable.update { it.copy(category = category, query = "") }
     fun search(query: String) = mutable.update { it.copy(query = query) }
 }

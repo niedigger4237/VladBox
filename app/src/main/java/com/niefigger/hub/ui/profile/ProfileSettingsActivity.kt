@@ -316,14 +316,12 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
     }
 
     override fun onOptionsItemSelected(item: MenuItem): Boolean =
-        (supportFragmentManager.findFragmentById(R.id.settings) as? MyPreferenceFragmentCompat)
+        if (item.itemId == android.R.id.home) onSupportNavigateUp()
+        else (supportFragmentManager.findFragmentById(R.id.settings) as? MyPreferenceFragmentCompat)
             ?.onOptionsItemSelected(item) ?: false
 
 
-    override fun onSupportNavigateUp(): Boolean {
-        if (!super.onSupportNavigateUp()) finish()
-        return true
-    }
+    override fun onSupportNavigateUp(): Boolean = super.onSupportNavigateUp()
 
     override fun onDestroy() {
         dirtyState.destroy { DataStore.profileCacheStore.unregisterChangeListener(this) }

@@ -31,7 +31,10 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
     private lateinit var globalCustomConfig: EditConfigPreference
 
 
-    private val model by lazy { androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.SettingsViewModel::class.java] }
+    private val model by lazy {
+        (parentFragment as? SettingsFragment)?.settingsModel
+            ?: androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.SettingsViewModel::class.java]
+    }
     private val toolDpiOpen = androidx.compose.runtime.mutableStateOf(false)
     private lateinit var screen: PreferenceScreen
     private fun <T : Preference> findPreference(key: CharSequence): T? = screen.findPreference<T>(key)
@@ -57,22 +60,6 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
                 if (toolDpiOpen.value) com.niefigger.hub.ui.generator.warp.WarpDpiSettingsDialog { toolDpiOpen.value = false }
             }) { model.refresh() }
         }
-    }
-
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        requireActivity().onBackPressedDispatcher.addCallback(viewLifecycleOwner,
-            object : androidx.activity.OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (model.state.value.category != null || model.state.value.query.isNotEmpty()) {
-                        model.select(null)
-                    } else {
-                        isEnabled = false
-                        try { requireActivity().onBackPressedDispatcher.onBackPressed() }
-                        finally { isEnabled = true }
-                    }
-                }
-            })
     }
 
     private val reloadListener = Preference.OnPreferenceChangeListener { _, _ ->

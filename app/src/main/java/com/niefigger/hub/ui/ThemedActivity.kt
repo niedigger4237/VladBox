@@ -84,6 +84,12 @@ abstract class ThemedActivity : AppCompatActivity {
         })
     }
 
+    // Up/Close follows the same guarded path as system Back.
+    override fun onSupportNavigateUp(): Boolean {
+        onBackPressedDispatcher.onBackPressed()
+        return true
+    }
+
     override fun setTheme(resId: Int) {
         super.setTheme(resId)
 

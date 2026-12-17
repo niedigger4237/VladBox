@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.R
 import android.os.Bundle
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -74,6 +75,8 @@ class DnsRulesActivity : ThemedActivity() {
         var copyPicker by session.copyPicker
         val ready = baseline != null
         val busy = editorState.busy
+        // Match disabled toolbar Back while a rule transaction is publishing.
+        BackHandler(enabled = busy) { }
         var error by session.error
         var editor by session.editor
         var deleting by session.deleting
@@ -151,7 +154,7 @@ class DnsRulesActivity : ThemedActivity() {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { finish() }, enabled = !busy) { Text(stringResource(R.string.sc_ui_back)) }
+                    TextButton(onClick = { onBackPressedDispatcher.onBackPressed() }, enabled = !busy) { Text(stringResource(R.string.sc_ui_back)) }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.editor_dns_rules), style = MaterialTheme.typography.titleLarge)
                         Text(profileName, style = MaterialTheme.typography.labelMedium)

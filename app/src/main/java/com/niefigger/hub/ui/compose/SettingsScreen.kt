@@ -36,12 +36,7 @@ fun installSettingsScreen(host: ComposeView, screen: PreferenceScreen, model: Se
                 if (category != null && groups.none { it.title.toString() == category }) model.select(null)
             }
             Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
-                if (category != null) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { model.select(null) }) { Text("‹") }
-                        Text(groups.firstOrNull { it.title.toString() == category }?.title?.toString().orEmpty(), style = MaterialTheme.typography.titleLarge)
-                    }
-                } else {
+                if (category == null) {
                     OutlinedTextField(query, { model.search(it) }, Modifier.fillMaxWidth().padding(vertical = 8.dp), label = { Text(stringResource(R.string.settings_search)) }, singleLine = true)
                 }
                 val tetherTitle = stringResource(R.string.cat_tethering)

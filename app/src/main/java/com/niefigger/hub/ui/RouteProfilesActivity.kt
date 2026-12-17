@@ -39,7 +39,17 @@ class RouteProfilesActivity : ThemedActivity() {
             textSize = 23f
             setPadding(0, 0, 0, dp(16))
         }
-        root.addView(header)
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(androidx.appcompat.widget.AppCompatImageButton(this@RouteProfilesActivity).apply {
+                setImageResource(R.drawable.baseline_arrow_back_24)
+                contentDescription = getString(R.string.sc_ui_back)
+                setBackgroundResource(android.R.color.transparent)
+                setOnClickListener { onBackPressedDispatcher.onBackPressed() }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            addView(header, LinearLayout.LayoutParams(0, -2, 1f))
+        })
         val add = MaterialButton(this).apply {
             text = "+ New profile"
             isAllCaps = false
