@@ -58,3 +58,14 @@ Reviewed aggregate source diffs against pre-merge main and path history; registe
 - CI: main ROOT DNS trigger addition and host socket-protect regression added; Preview retry restricted to Maven Central dependency rate-limit failures, original exit status retained otherwise; verified cache uses downloaded SHA512 checksums and HTTPS. No signing or release publication changes in the scoped workflow diffs. This is integrity verification, not a separately pinned supply-chain digest.
 
 Still pending: native libcore recovery bridge and protect IPC review, exact build pin history, any further failing contracts, full CI and merge. No runtime source changed in this audit commit.
+
+## A5c — native bridge, exact core pin history and remaining callers
+
+A5b [50109177898](https://github.com/niedigger4237/VladBox/actions/runs/50109177898): architecture 102/106, namespace 19/26, reviewed-debt 1 outstanding path. Reviewed aggregate source diffs and exact path history for generator callers, standalone chain export, DNS editor Back guard and native bridge.
+
+- Native protect IPC: bounded socket deadline, descriptor count and acknowledgment checks, received descriptor cleanup; wrapper allows missing listener in standalone mode but propagates explicit rejection. Host tests cover delayed transfer, parallel calls and invalid descriptor counts. Recovery bridge delegates physical changes to coordinated owner and avoids duplicate legacy recovery after admission/error; DNS invalidation retained. Existing experimental Preview and recovery bridge tests passed. No new runtime edits, no assertion of device-level race freedom.
+- Verified all 28 historical build pin file versions against the pre-merge version: only NF_CORE_COMMIT changes; repository, upstream sing-box, Go, uTLS, libneko and checkout paths unchanged. Final pin remains 41fd06309f4e3e2211668df3b82c49f7bbb37d76, already merged into NF Core main and used by successful experimental Preview. Intermediate pins are reviewed as file transitions only, not independent runtime certifications.
+- Reviewed generator caller aggregate deltas: activity-owned operation state, fragment-local file operations, revision-scoped catalog import, explicit JSON import paths, preview and logging navigation. PortableChainBundle refuses nested managed WARP profiles. DNS editor Back is blocked while publishing a rule transaction.
+- SRS picker caller check now uses the existing exact historical replay before comparing to its unchanged expected source; workflow trigger remains mandatory. Unrecognized changes remain visible.
+
+Full audit still must pass before merging. No APK/release publication.

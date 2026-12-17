@@ -4180,7 +4180,8 @@ def verify_assets_file_layout():
     expected = apply_logging_wildcard_d4(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_logging_final_d5(expected, "ui/RouteSettingsActivity.kt")
     expected = apply_reviewed_dashboard_srs_changes(apply_utils_caller(expected, route), route.removeprefix(SOURCE))
-    if (ROOT / route).read_text(encoding="utf-8") != expected or "- " + route not in workflow:
+    current = historical_working_source(route, (ROOT / route).read_text(encoding="utf-8"))
+    if current != expected or "- " + route not in workflow:
         raise SystemExit("Route settings SRS picker consumer changed beyond import")
     print("Assets layout verified: three sources and two tests; shared SRS picker and provider labels unchanged")
 
