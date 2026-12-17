@@ -45,3 +45,16 @@ Scoped review of 17 commits, 19 existing paths:
 - Narrow navigation changes: common Up dispatches through system Back; group/route/profile screens delegate Up rather than bypassing editor guards. RouteProfiles adds a Back control, SettingsViewModel clears its nested category/search, and custom JSON editor recognizes the managed graph. MainActivity, NativeSettingsFragment, LogcatFragment and larger WireGuard editor changes remain for separate review.
 
 Still outstanding: explicit DAO transaction ownership (distinguish Room from FragmentManager lexical matches), remaining UI and producer diagnostics, native bridge, build workflows and pins, complete CI. No blanket replay or runtime edit in this commit. Previous successful Preview is not a new test run.
+
+## A5b — remaining editor, chain descriptor and build workflow review
+
+A4/A5a [50107990192](https://github.com/niedigger4237/VladBox/actions/runs/50107990192): architecture 91/106, namespace 16/26, reviewed-debt 11 outstanding paths. Overall failure remains.
+
+Reviewed aggregate source diffs against pre-merge main and path history; register 16 narrowly scoped historical revisions covering 14 existing paths. No whole-commit acceptance.
+
+- Chain description: TCP requirement for Proton TCP/Stealth, UDP for ordinary WG/AWG and TUIC; standalone-only admission for managed WARP graph. This addresses the remaining chain validation comparison without weakening the original extraction gate.
+- WireGuard editor: native transport selection, defaults, validation before save, explicit Proton JSON export/import (not lossy .conf), EN/RU additions including the outer TLS certificate warning. No codec changes in this audit.
+- WARP structured preview: private key passed to existing preview redactor, output unchanged. WARP screen only reveals keys on explicit request, preserves explicit export/import actions and protocol-specific format choices. Settings ownership, navigation and log source filter changes reviewed at caller level. No claim of exhaustive producer privacy audit or device verification. MainActivity's additional FragmentManager transaction is not a Room transaction; replay its exact reviewed path instead of loosening the lexical DAO fence.
+- CI: main ROOT DNS trigger addition and host socket-protect regression added; Preview retry restricted to Maven Central dependency rate-limit failures, original exit status retained otherwise; verified cache uses downloaded SHA512 checksums and HTTPS. No signing or release publication changes in the scoped workflow diffs. This is integrity verification, not a separately pinned supply-chain digest.
+
+Still pending: native libcore recovery bridge and protect IPC review, exact build pin history, any further failing contracts, full CI and merge. No runtime source changed in this audit commit.

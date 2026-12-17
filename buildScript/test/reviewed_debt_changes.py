@@ -174,6 +174,22 @@ SCOPED_COMMITS = (
     ("bea0b38acc25aabf74e61cfcecfe49bb0e470792", ("app/src/main/java/com/niefigger/hub/fmt/ConfigBuilder.kt",)),
     ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/util/logging/Logs.kt",)),
     ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/GroupSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteProfilesActivity.kt", "app/src/main/java/com/niefigger/hub/ui/RouteSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/profile/ProfileSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/ThemedActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/SettingsViewModel.kt")),
+    ("306f1e863789e9c145f03fccebe0fd2f1a202306", (".github/workflows/nf-persistent-dns-app.yml",)),
+    ("cb65e7561af4b4cad9e9fa1598b60e596601f9be", (".github/workflows/nf-core-migration.yml",)),
+    ("f74b1c9d77725018e4dcf90d95c0c203025690d1", (".github/workflows/nf-core-migration.yml",)),
+    ("9fde5cae9b9bc5dd6fde57db72f274a618c0a8bc", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt", "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("6fc0b5f5e0828043472ee937365f715397f00ae1", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt", "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("ac1e2aa7654b04e3e81d9a741a36c702f82f22f2", ("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("c7ae7dd2eea74b2d1420af9efcf098c2d44f2b84", ("app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/WireGuardProfileScreen.kt", "app/src/main/res/values/strings.xml", "app/src/main/res/values-ru/strings.xml")),
+    ("e79b01a98abfb4247f01dc1c9ec73a007a09b10f", ("app/src/main/java/com/niefigger/hub/config/wireguard/WarpStructuredExporter.kt",)),
+    ("a4887cfc4145451d2767876b801de006d87bf212", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt",)),
+    ("1e8f398a574607415b7c45da6618ed9c055f2211", (".github/workflows/preview.yml",)),
+    ("35288b20b02cf73f692764418e20bea46bce46ad", (".github/workflows/preview.yml",)),
+    ("a1303f04ca26e07578352b9bc3f52b20694b3ffe", ("app/src/main/java/com/niefigger/hub/fmt/ProxyChainTransportDescription.kt",)),
+    ("69339e7cd63198297abb1ef2f9b455a7de21618c", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt",)),
+    ("f5aae9074a26ebb7e3f9f05e5a9d17ed652644d5", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt", "app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt")),
+    ("e3b98bb6ebfa27036299916558b5058811eee25a", ("app/src/main/java/com/niefigger/hub/ui/generator/warp/WarpScreen.kt", "app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt", "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt", "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt")),
+    ("33d1223c472b65e785a0dc7d595bd9b208d9b31a", ("app/src/main/java/com/niefigger/hub/ui/NativeSettingsFragment.kt", "app/src/main/java/com/niefigger/hub/ui/MainActivity.kt", "app/src/main/java/com/niefigger/hub/ui/LogcatFragment.kt", "app/src/main/java/com/niefigger/hub/ui/profile/ConfigEditActivity.kt")),
 )
 
 
