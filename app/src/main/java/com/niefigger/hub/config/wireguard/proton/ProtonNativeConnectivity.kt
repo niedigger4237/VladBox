@@ -5,9 +5,55 @@ import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.database.ProxyEntity
 import com.niefigger.hub.fmt.config.ConfigBean
 import java.net.URI
+import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.fmt.wireguard.WireGuardConf
+import com.niefigger.hub.fmt.wireguard.buildSingBoxEndpointWireguardBean
+import org.json.JSONArray
+import org.json.JSONObject
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** Ephemeral test instance: no database writes, no running VPN replacement. */
 internal object ProtonNativeConnectivity {
+    /** Build the probe from the exported INI through Hub's actual AWG importer and
+     * endpoint builder. No rewriting of manual I2-I5 or advanced options. */
+    fun standaloneWarpConfig(output: WarpConfExporter.Output): String {
+        val source = ProtonParser.parse(ProtonParser.Source(output.fileName, output.text))
+        val imported = WireGuardConf.parseWithWarnings(output.text)
+        require(imported.warnings.all { it == "DNS from file was not applied; global DNS is unchanged." }) {
+            "Unsupported WARP probe configuration"
+        }
+        val bean = imported.bean
+        require(bean.isAmnezia && !bean.system && bean.wgListenPort == 0 &&
+            JSONArray(bean.wgExtraPeers.ifBlank { "[]" }).length() == 0 &&
+            bean.wgDialer.isBlank() && bean.wgTransport in setOf("", "udp"))
+        require("0.0.0.0/0" in source.allowedIps && "::/0" in source.allowedIps) {
+            "Standalone WARP probe requires full dual-stack routing"
+        }
+        val endpoint = JSONObject(buildSingBoxEndpointWireguardBean(bean).asMap())
+            .put("tag", ProtonMasqueChain.EXIT)
+        ProtonMasqueChain.requireNumericPeer(endpoint)
+        val fragment = JSONObject().put("endpoints", JSONArray().put(endpoint))
+            .put("route", JSONObject().put("final", ProtonMasqueChain.EXIT))
+        if (source.dns.isNotEmpty()) {
+            val servers = JSONArray()
+            source.dns.forEachIndexed { index, address ->
+                servers.put(JSONObject().put("type", "udp").put("tag", "warp-dns-$index")
+                    .put("server", address).put("server_port", 53).put("detour", ProtonMasqueChain.EXIT))
+            }
+            fragment.put("dns", JSONObject().put("servers", servers).put("final", "warp-dns-0"))
+        }
+        return ProtonWarpProbe.config(fragment.toString(), ProtonWarpProbe.Stage.WARP)
+    }
+
+    suspend fun probeWarp(output: WarpConfExporter.Output): Int {
+        currentCoroutineContext().ensureActive()
+        val latency = probe(standaloneWarpConfig(output))
+        currentCoroutineContext().ensureActive()
+        require(latency > 0) { "WARP connectivity probe failed" }
+        return latency
+    }
+
     suspend fun probe(config: String): Int {
         val url = DataStore.connectionTestURL
         val uri = URI(url)
