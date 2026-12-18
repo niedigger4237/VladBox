@@ -3986,6 +3986,12 @@ public class SingBoxOptions {
 
         public String h4;
 
+        public String ip;
+
+        public String id;
+
+        public String ib;
+
         public String i1;
 
         public String i2;

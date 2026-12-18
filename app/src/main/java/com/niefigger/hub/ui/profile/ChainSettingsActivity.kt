@@ -84,13 +84,12 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
         val params = legacy.layoutParams
         supportActionBar?.hide()
         findViewById<View>(R.id.appbar)?.visibility = View.GONE
-        findViewById<View>(R.id.settings)?.let { it.layoutParams = it.layoutParams.apply { height = -1 } }
         parent.removeView(legacy)
         val host = ComposeView(requireContext())
         host.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         parent.addView(host,index,params)
         host.setContent {
-            HubTheme {
+            ProfileEditorTheme {
                 ChainProfileScreen(draft.profiles, draft.loaded, draft.missingIds, actions,
                     onDiscardMissing = { if (ownsEditorCache() && draft.discardMissing()) DataStore.dirty = true },
                     onRestore = { i, entry -> if (ownsEditorCache() && draft.restore(i, entry)) DataStore.dirty = true },

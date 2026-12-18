@@ -83,6 +83,7 @@
 
         <activity
             android:name="com.niefigger.hub.ui.MainActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode"
             android:exported="false"
             android:launchMode="singleTask" />
@@ -177,64 +178,84 @@
             android:taskAffinity="" />
         <activity
             android:name="com.niefigger.hub.ui.profile.ConfigEditActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.SocksSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.HttpSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.ShadowsocksSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.VMessSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.TrojanSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.TrojanGoSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.MieruSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.NaiveSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.HysteriaSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.SSHSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.WireGuardSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.TuicSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.profile.ChainSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.proxy.shadowtls.ShadowTLSSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.proxy.anytls.AnyTLSSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.proxy.config.ConfigSettingActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.GroupSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.DnsRulesActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.RouteSettingsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:configChanges="uiMode" />
         <activity
             android:name="com.niefigger.hub.ui.RouteProfilesActivity"
@@ -293,10 +314,12 @@
             android:targetActivity="com.niefigger.hub.ui.QuickDisableShortcut" />
         <activity
             android:name="com.niefigger.hub.ui.profile.AutoSelectDetailsActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/auto_select_details" />
         <activity
             android:name="com.niefigger.hub.ui.HappKeysActivity"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/happ_local_keys_title" />
         <activity

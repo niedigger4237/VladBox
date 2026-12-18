@@ -50,7 +50,7 @@ internal fun GeneratorHeader(title: String, subtitle: String, icon: ImageVector)
     }
 }
 @Composable internal fun GeneratorField(label: String, value: String, enabled: Boolean, singleLine: Boolean = true, change: (String) -> Unit) {
-    OutlinedTextField(value, change, Modifier.fillMaxWidth(), enabled = enabled, singleLine = singleLine, label = { Text(label) })
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), enabled = enabled, singleLine = singleLine, maxLines = if (singleLine) 1 else 6, label = { Text(label) })
 }
 
 @Composable internal fun GeneratorToggle(label: String, value: Boolean, enabled: Boolean, change: (Boolean) -> Unit) {

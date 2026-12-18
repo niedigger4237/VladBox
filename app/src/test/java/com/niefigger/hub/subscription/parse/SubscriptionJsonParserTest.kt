@@ -195,6 +195,30 @@ class SubscriptionJsonParserTest {
         }
     }
 
+    @Test fun generatedNativeAwgChainPreservesDeclarativeOptions() {
+        val source = generatedChain(true)
+        val outer = source.getJSONArray("endpoints").getJSONObject(0)
+        val options = outer.getJSONObject("amnezia").put("ip", "quic").put("id", "example.com").put("ib", "firefox")
+        val bean = RawUpdater.parseJSON(source, "native-awg.json").single() as ConfigBean
+        val copy = bean.clone()
+        val rendered = com.niefigger.hub.fmt.config.ProtonWarpProfile.render(copy, "exit", "outer")
+        assertEquals(options.toString(), JSONObject(rendered.outer.config).getJSONObject("amnezia").toString())
+        assertFalse(JSONObject(rendered.inner.config).has("amnezia"))
+        val exported = JSONObject(com.niefigger.hub.fmt.config.ProtonWarpProfile.export(copy))
+        assertEquals(source.toString(), exported.toString())
+        for (invalid in listOf(
+            JSONObject(options.toString()).put("i1","<r 64>"),
+            JSONObject(options.toString()).put("ib","curl"),
+            JSONObject(options.toString()).put("id","bad domain"),
+            JSONObject(options.toString()).put("ip","dns"),
+            JSONObject(options.toString()).put("ip",true),
+            JSONObject(options.toString()).apply { remove("ip") }
+        )) {
+            outer.put("amnezia",invalid)
+            assertFalse(com.niefigger.hub.fmt.config.ProtonWarpProfile.validate(source))
+        }
+    }
+
     @Test fun brokenGeneratedChainIsRejectedInsteadOfFlattened() {
         val source = generatedChain(false)
         source.getJSONArray("endpoints").getJSONObject(0).put("detour", "direct")

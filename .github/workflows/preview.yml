@@ -59,6 +59,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+      - name: Profile editor IME source regression
+        run: python3 buildScript/test/test_profile_ime.py
       - name: Resolve Preview version from accepted main
         if: ${{ !inputs.compile_only }}
         run: |
@@ -146,11 +148,18 @@ jobs:
         with:
           path: ~/.cache/niefigger-robolectric-maven/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7
           key: robolectric-android14-i7-sha512-v1-${{ runner.os }}
+      - name: Cache Robolectric Android 15 runtime
+        if: ${{ inputs.run_unit_tests }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.cache/niefigger-robolectric-maven/org/robolectric/android-all-instrumented/15-robolectric-12650502-i7
+          key: robolectric-android15-i7-sha512-v1-${{ runner.os }}
       - name: Prepare verified Robolectric runtime
         if: ${{ inputs.run_unit_tests }}
         run: |
           bash buildScript/test/robolectric_runtime_cache_test.sh
           bash buildScript/ci/prepare-robolectric-runtime.sh "$HOME/.cache/niefigger-robolectric-maven"
+          bash buildScript/ci/prepare-robolectric-runtime.sh "$HOME/.cache/niefigger-robolectric-maven" 15-robolectric-12650502-i7
           echo "NF_ROBOLECTRIC_MAVEN_REPO=$HOME/.cache/niefigger-robolectric-maven" >> "$GITHUB_ENV"
       - name: JVM regression tests
         if: ${{ inputs.run_unit_tests }}

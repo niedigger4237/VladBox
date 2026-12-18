@@ -192,6 +192,9 @@ fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: B
                 bean.awgH2.trim().takeIf { it.isNotEmpty() }?.let { h2 = it }
                 bean.awgH3.trim().takeIf { it.isNotEmpty() }?.let { h3 = it }
                 bean.awgH4.trim().takeIf { it.isNotEmpty() }?.let { h4 = it }
+                bean.awgIp.trim().takeIf { it.isNotEmpty() }?.let { ip = it }
+                bean.awgId.trim().takeIf { it.isNotEmpty() }?.let { id = it }
+                bean.awgIb.trim().takeIf { it.isNotEmpty() }?.let { ib = it }
                 bean.awgI1.trim().takeIf { it.isNotEmpty() }?.let { i1 = it }
                 bean.awgI2.trim().takeIf { it.isNotEmpty() }?.let { i2 = it }
                 bean.awgI3.trim().takeIf { it.isNotEmpty() }?.let { i3 = it }

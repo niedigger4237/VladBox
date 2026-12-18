@@ -150,7 +150,7 @@ class ConfigEditActivity : ThemedActivity() {
             v.updateLayoutParams<MarginLayoutParams> {
                 // systemBar insets are applied to the bottom of the keyboard
                 if (imeVisible) {
-                    bottomMargin = imeInsets.bottom - systemBarInsets.bottom
+                    bottomMargin = (imeInsets.bottom - systemBarInsets.bottom).coerceAtLeast(0)
                 } else {
                     bottomMargin = 0
                 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="awg_native_protocol">I1 protocol</string>
+    <string name="awg_native_domain">Masking domain (ID)</string>
+    <string name="awg_native_browser">QUIC profile (IB)</string>
+    <string name="awg_native_hint">Native I1 requires an empty manual I1 field. I2–I5 remain independent.</string>
+    <string name="awg_native_invalid">Invalid native I1 settings. Check IP, ID, IB and clear conflicting manual I1.</string>
+</resources>

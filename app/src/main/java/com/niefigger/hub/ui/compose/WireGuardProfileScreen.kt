@@ -41,7 +41,7 @@ internal fun WireGuardProfileScreen(
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
     val reservedError = if (awg) null else wireGuardReservedError(read("reserved"), read("wgExtraPeers"))
     val awgNumbers = listOf("awgJc","awgJmin","awgJmax","awgS1","awgS2","awgS3","awgS4")
-    val awgTexts = (1..4).map { "awgH$it" } + (1..5).map { "awgI$it" } + listOf("awgHpk","awgCpa","awgRekeyAfter","awgRekeyTimeout","awgRejectAfter","awgKeepaliveTimeout","awgMaxHandshake")
+    val awgTexts = (1..4).map { "awgH$it" } + (1..5).map { "awgI$it" } + listOf("awgIp","awgId","awgIb","awgHpk","awgCpa","awgRekeyAfter","awgRekeyTimeout","awgRejectAfter","awgKeepaliveTimeout","awgMaxHandshake")
     fun validKey(key: String, optional: Boolean = false): Boolean {
         val value = read(key).trim()
         return (optional && value.isEmpty()) || runCatching { android.util.Base64.decode(value,android.util.Base64.DEFAULT).size == 32 }.getOrDefault(false)
@@ -57,6 +57,7 @@ internal fun WireGuardProfileScreen(
             read("awgHpk"), (1..5).map { read("awgI$it") }
         )
     } else null
+    val nativeAwgError = if (awg) AwgValidation.nativeI1Error(read("awgIp"), read("awgId"), read("awgIb"), read("awgI1")) else null
     val error = when {
         transportError != null -> stringResource(if (transport == "proton_stealth") R.string.wg_proton_stealth_invalid else R.string.wg_proton_tcp_invalid)
         reservedError != null -> stringResource(when (reservedError) {
@@ -77,6 +78,7 @@ internal fun WireGuardProfileScreen(
         read("wgAllowedIps").isBlank() -> stringResource(R.string.profile_allowed_ips_are_required)
         read("wgListenPort").toIntOrNull()?.let { it in 0..65535 } != true -> stringResource(R.string.profile_invalid_listen_port)
         awg && awgNumbers.any { read(it).toIntOrNull()?.let { n -> n >= 0 } != true } -> stringResource(R.string.profile_invalid_amneziawg_numeric_parameter)
+        nativeAwgError != null -> stringResource(R.string.awg_native_invalid)
         awgError != null -> awgIssueMessage(awgError)
         awg && awgNumbers.none { (read(it).toIntOrNull() ?: 0) > 0 } && awgTexts.none { read(it).isNotBlank() } && !checked("awgRandomTrailers") && !checked("awgDisableCookies") -> stringResource(R.string.profile_configure_amneziawg_parameters_before_saving)
         else -> null
@@ -237,6 +239,24 @@ internal fun WireGuardProfileScreen(
                         else -> group
                     }
                     WgCard(title) {
+                        if (group == "AWG 2.0") {
+                            WgChoice(stringResource(R.string.awg_native_protocol), read("awgIp"),
+                                listOf("" to "CPS (I1–I5)", "quic" to "QUIC", "dns" to "DNS", "stun" to "STUN", "sip" to "SIP")) {
+                                write("awgIp", it)
+                                if (it != "quic") write("awgIb", "")
+                                if (it.isEmpty()) write("awgId", "")
+                            }
+                            if (read("awgIp").isNotEmpty()) {
+                                if (read("awgIp") != "stun" || read("awgId").isNotEmpty()) {
+                                    WgText(stringResource(R.string.awg_native_domain), read("awgId")) { write("awgId", it) }
+                                }
+                                if (read("awgIp") == "quic") {
+                                    WgChoice(stringResource(R.string.awg_native_browser), read("awgIb"),
+                                        listOf("" to "Generic", "chrome" to "Chrome", "firefox" to "Firefox")) { write("awgIb", it) }
+                                }
+                                Text(stringResource(R.string.awg_native_hint), style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
                         fields.forEach { (label,key) -> WgText(label,read(key),key == "awgHpk") { write(key,it) } }
                         if (section == "AWG 3.1") {
                             WgToggle(stringResource(R.string.editor_random_trailers),checked("awgRandomTrailers")) { toggle("awgRandomTrailers",it) }
@@ -263,7 +283,7 @@ internal fun WireGuardProfileScreen(
     }
 }
 @Composable private fun WgText(label: String, value: String, secret: Boolean = false, change: (String) -> Unit) {
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label = { Text(label) },visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label = { Text(label) },maxLines = 6, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 @Composable private fun WgToggle(label: String,value: Boolean,change: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {

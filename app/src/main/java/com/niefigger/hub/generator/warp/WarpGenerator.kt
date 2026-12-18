@@ -3,6 +3,7 @@ package com.niefigger.hub.generator.warp
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import com.niefigger.hub.config.wireguard.WarpStructuredExporter
 import com.niefigger.hub.protocol.quic.QuicI1Generator
 import com.niefigger.hub.config.wireguard.validation.ProtonAwgValidation
@@ -33,7 +34,8 @@ internal class WarpGenerator(readAsset: (String) -> String) {
         val wireSockIb: String = "Chrome",
         val junkOverrides: Map<String, String> = emptyMap(),
         val paddingHeaders: Map<String, String> = emptyMap(),
-        val i: List<String> = List(5) { "" }
+        val i: List<String> = List(5) { "" },
+        val nativeProfile: ProtonNativeAwg.Profile? = null
     )
 
     fun validate(s: Settings) {
@@ -41,6 +43,14 @@ internal class WarpGenerator(readAsset: (String) -> String) {
         if (!s.noJunk) WarpConfigValidation.junk(s.junkOverrides, s.format == Format.XRAY, s.format == Format.WIRESOCK)
         if (!s.noJunk && s.format != Format.XRAY) ProtonAwgValidation.paddingHeaders(s.paddingHeaders)
         if (s.format != Format.WIRESOCK) WarpConfigValidation.signatures(s.i, s.format == Format.XRAY)
+        val native = s.nativeProfile
+        if (native != null) {
+            require(s.format == Format.AWG) { "Native I1 requires AmneziaWG format" }
+            require(s.i.first().isBlank()) { "Native I1 conflicts with manual I1" }
+            if (native != ProtonNativeAwg.Profile.STUN && s.domain.isNotBlank()) {
+                require(ProtonNativeAwg.validDomain(WarpConfigValidation.domain(s.domain))) { "Invalid native AWG domain" }
+            }
+        }
         require(presets.dns.any { it.id == s.dnsId }) { "Unknown DNS preset" }
         if (s.endpointMode == WarpPresets.EndpointMode.CUSTOM && s.customEndpoint.isNotBlank()) {
             WarpConfigValidation.endpoint(s.customEndpoint)
@@ -72,7 +82,8 @@ internal class WarpGenerator(readAsset: (String) -> String) {
                       settings: Settings): Rendered {
         val s = settings
         validate(s)
-        val domain = if (s.format == Format.WIRESOCK || s.format == Format.XRAY ||
+        val native = s.nativeProfile
+        val domain = if (native == ProtonNativeAwg.Profile.STUN) "" else if (native != null || s.format == Format.WIRESOCK || s.format == Format.XRAY ||
             (s.format == Format.AWG && s.variant == WarpConfExporter.Variant.DOMAIN))
             WarpConfigValidation.domain(s.domain.trim().ifEmpty { seed.domain })
         else seed.domain
@@ -94,7 +105,7 @@ internal class WarpGenerator(readAsset: (String) -> String) {
             customEndpoint = options.endpoint,
             // Bundled Xray packets do not carry a known source domain in the seed.
             // Do not display an unrelated randomly selected domain for them.
-            domain = if (s.format == Format.WIRESOCK ||
+            domain = if (native != null || s.format == Format.WIRESOCK ||
                 (s.format == Format.XRAY && s.domain.isNotBlank()) ||
                 (s.format == Format.AWG && s.variant == WarpConfExporter.Variant.DOMAIN)) domain else s.domain,
             junkOverrides = if (s.noJunk) s.junkOverrides else WarpConfigValidation.junk(s.junkOverrides,
@@ -103,7 +114,10 @@ internal class WarpGenerator(readAsset: (String) -> String) {
                 (s.format == Format.CLASH && s.paddingHeaders.values.any { it.isNotBlank() })))
                 ProtonAwgValidation.paddingHeaders(s.paddingHeaders) else s.paddingHeaders)
         val output = when (s.format) {
-            Format.AWG -> {
+            Format.AWG -> if (native != null) {
+                applied = applied.copy(i = WarpConfigValidation.signatures(s.i))
+                WarpConfExporter.nativeAwg(account, options, native, seed.number, domain)
+            } else {
                 val packets = if (s.variant == WarpConfExporter.Variant.DOMAIN)
                     mapOf("I1" to QuicI1Generator.generate(domain))
                 else presets.awgPackets(s.variant)

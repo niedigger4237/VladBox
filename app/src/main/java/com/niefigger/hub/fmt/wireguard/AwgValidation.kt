@@ -132,7 +132,19 @@ object AwgValidation {
               ranges: Map<String, String>, hpk: String, signatures: List<String>): String? =
         issue(junk, padding, headers, ranges, hpk, signatures)?.message
 
-    fun error(bean: WireGuardBean): String? = error(
+    fun nativeI1Error(ip: String, id: String, ib: String, i1: String): String? {
+        val protocol = ip.trim()
+        val domain = id.trim()
+        val browser = ib.trim()
+        if (protocol.isEmpty() && domain.isEmpty() && browser.isEmpty()) return null
+        return try {
+            com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg.validate(org.json.JSONObject()
+                .put("ip", protocol).put("id", domain).put("ib", browser).put("i1", i1.trim()))
+            null
+        } catch (e: IllegalArgumentException) { e.message ?: "Invalid native AWG profile" }
+    }
+
+    fun error(bean: WireGuardBean): String? = nativeI1Error(bean.awgIp, bean.awgId, bean.awgIb, bean.awgI1) ?: error(
         listOf(bean.awgJc, bean.awgJmin, bean.awgJmax),
         listOf(bean.awgS1, bean.awgS2, bean.awgS3, bean.awgS4),
         listOf(bean.awgH1, bean.awgH2, bean.awgH3, bean.awgH4),

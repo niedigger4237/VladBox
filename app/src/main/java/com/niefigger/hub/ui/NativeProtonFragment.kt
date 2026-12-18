@@ -38,7 +38,7 @@ import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.ui.generator.proton.ProtonScreen
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
-import com.niefigger.hub.ui.compose.HubTheme
+import com.niefigger.hub.ui.compose.ProfileEditorTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension
@@ -240,8 +240,9 @@ open class NativeProtonFragment : ToolbarFragment() {
         ComposeView(requireContext()).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
-                HubTheme {
+                ProfileEditorTheme {
                     val scope = session.viewModelScope
+                    val keyboardVisible = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) > 0
                     Column(Modifier.fillMaxSize()) {
                         HubTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
@@ -256,7 +257,7 @@ open class NativeProtonFragment : ToolbarFragment() {
                                 onOpenLogs = { (requireActivity() as MainActivity).openGeneratorLogs(R.id.nav_proton) }
                             )
                         }
-                        if (proton.isEditing) {
+                        if (!keyboardVisible && proton.isEditing) {
                             Surface(Modifier.fillMaxWidth(), tonalElevation = 3.dp) {
                                 Column {
                                     HorizontalDivider()

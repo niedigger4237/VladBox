@@ -9,6 +9,7 @@ import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.config.wireguard.validation.WarpConfigValidation
 import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.*
@@ -73,6 +74,10 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             if (it == WarpViewModel.Protocol.MASQUE) "MASQUE" else "WireGuard / AmneziaWG"
         }
         state.strategyProgress?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+        state.selectionAttempt?.let { (attempt, total) ->
+            Text(stringResource(R.string.generator_proton_awg_attempt, attempt, total),
+                style = MaterialTheme.typography.bodySmall)
+        }
         if (state.protocol == WarpViewModel.Protocol.MASQUE) {
             val ms = state.masqueSettings
             GeneratorChoice(stringResource(R.string.generator_config_format), MasqueExporter.availableFormats, ms.format, enabled, { format ->
@@ -101,12 +106,27 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             Text(stringResource(R.string.generator_warp_private_hint), style = MaterialTheme.typography.bodySmall)
         } else {
         GeneratorChoice(stringResource(R.string.generator_config_format), WarpGenerator.Format.entries, s.format, enabled,
-                { model.settings(s.copy(format = it)) }, Icons.Filled.Description, { format -> when (format) {
+                { model.settings(s.copy(format = it, nativeProfile = if (it == WarpGenerator.Format.AWG) s.nativeProfile else null)) }, Icons.Filled.Description, { format -> when (format) {
                     WarpGenerator.Format.AWG -> "AmneziaWG (.conf)"
                     WarpGenerator.Format.WIRESOCK -> "WireSock (.conf)"
                     WarpGenerator.Format.CLASH -> "Clash / Mihomo (.yaml)"
                     WarpGenerator.Format.XRAY -> "Xray (.json)"
                 } })
+        if (s.format == WarpGenerator.Format.AWG) {
+            GeneratorChoice(stringResource(R.string.generator_tool_awg_mode), WarpViewModel.SelectionMode.entries,
+                state.selectionMode, enabled, model::selectionMode, Icons.Filled.Tune) { mode ->
+                stringResource(when (mode) {
+                    WarpViewModel.SelectionMode.MANUAL -> R.string.generator_tool_unverified
+                    WarpViewModel.SelectionMode.ADAPTIVE -> R.string.generator_tool_adaptive
+                    WarpViewModel.SelectionMode.FIRST_VERIFIED -> R.string.generator_tool_first
+                    WarpViewModel.SelectionMode.LOWEST_LATENCY -> R.string.generator_tool_full
+                })
+            }
+            if (state.selectionMode != WarpViewModel.SelectionMode.MANUAL) {
+                GeneratorToggle(stringResource(R.string.generator_proton_awg_reuse), state.reuseAwg, enabled, model::reuseAwg)
+                Text(stringResource(R.string.generator_warp_adaptive_requirements), style = MaterialTheme.typography.bodySmall)
+            }
+        }
         GeneratorChoice(stringResource(R.string.generator_endpoint), WarpPresets.EndpointMode.entries, s.endpointMode, enabled,
                 { model.settings(s.copy(endpointMode = it)) }, Icons.Filled.Dns)
             if (s.endpointMode == WarpPresets.EndpointMode.CUSTOM)
@@ -115,10 +135,28 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         GeneratorExpandable(advancedExpanded) {
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.XRAY) {
             GeneratorCard(stringResource(R.string.generator_configuration_options)) {
-                if (s.format == WarpGenerator.Format.AWG)
-                    GeneratorChoice(stringResource(R.string.generator_variant), WarpConfExporter.Variant.entries, s.variant, enabled,
-                        { model.settings(s.copy(variant = it)) })
-                if (s.format == WarpGenerator.Format.XRAY || s.variant == WarpConfExporter.Variant.DOMAIN)
+                if (s.format == WarpGenerator.Format.AWG) {
+                    GeneratorChoice(stringResource(R.string.awg_native_protocol),
+                        listOf("CPS") + ProtonNativeAwg.Profile.entries.map { it.name },
+                        s.nativeProfile?.name ?: "CPS", enabled,
+                        { choice -> model.settings(s.copy(nativeProfile = ProtonNativeAwg.Profile.entries.firstOrNull { it.name == choice })) },
+                        display = { choice -> when (choice) {
+                            "CPS" -> "CPS (I1–I5)"
+                            "QUIC" -> "QUIC Generic"
+                            "CHROME" -> "QUIC Chrome"
+                            "FIREFOX" -> "QUIC Firefox"
+                            else -> choice
+                        } })
+                    if (s.nativeProfile == null) {
+                        GeneratorChoice(stringResource(R.string.generator_variant), WarpConfExporter.Variant.entries, s.variant, enabled,
+                            { model.settings(s.copy(variant = it)) })
+                    } else {
+                        Text(stringResource(R.string.awg_native_hint), style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (s.format == WarpGenerator.Format.XRAY || (s.format == WarpGenerator.Format.AWG &&
+                    (s.nativeProfile?.let { it != ProtonNativeAwg.Profile.STUN }
+                        ?: (s.variant == WarpConfExporter.Variant.DOMAIN))))
                     GeneratorField(stringResource(R.string.generator_domain), s.domain, enabled) { model.settings(s.copy(domain = it)) }
             }
         }
@@ -158,7 +196,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 { model.settings(s.copy(wireSockIb = it)) })
         } else {
             SignatureEditor(s.i, s.format == WarpGenerator.Format.XRAY, enabled,
-                stringResource(R.string.generator_empty_fields_use_the_selected_variant_or),
+                stringResource(if (s.nativeProfile != null) R.string.awg_native_hint else R.string.generator_empty_fields_use_the_selected_variant_or),
                 { model.settings(s.copy(i = it)) })
         }
         if (s.format == WarpGenerator.Format.AWG || s.format == WarpGenerator.Format.CLASH) {
@@ -226,11 +264,16 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
         state.output?.let { output ->
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(stringResource(R.string.generator_ready_to_use)) }
+                    Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(if (state.verifiedLatencyMs != null) stringResource(R.string.generator_warp_verified_latency, state.verifiedLatencyMs!!)
+                        else stringResource(R.string.generator_ready_to_use)) }
                 }
             }
             GeneratorCard(stringResource(R.string.generator_configuration)) {
                 Text(output.fileName)
+                state.selectedAwg?.let { candidate ->
+                    Text(stringResource(R.string.generator_proton_awg_selected, candidate.endpoint, candidate.strategyLabel),
+                        style = MaterialTheme.typography.bodySmall)
+                }
                 var revealKey by remember(output) { mutableStateOf(false) }
                 GeneratorToggle(stringResource(R.string.generator_warp_show_key), revealKey, true) { revealKey = it }
                 ConfigurationPreview(output.previewText(revealKey))

@@ -3,6 +3,11 @@ package com.niefigger.hub.ui.generator.warp
 import com.niefigger.hub.generator.warp.*
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.WarpConfExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgNetworkCache
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity
+import com.niefigger.hub.bg.VpnDnsCacheNetwork
+import com.niefigger.hub.fmt.PersistentDnsPolicy
 import com.niefigger.hub.ui.generator.common.GeneratorPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -29,12 +34,20 @@ internal class WarpViewModel(
     private val diagnosticSink: ((String, String) -> Unit)? = null,
     initialRememberWg: Boolean? = null,
     initialRememberMasque: Boolean? = null,
-    private val saveRememberConsent: ((Boolean, Boolean) -> Boolean)? = null
+    private val saveRememberConsent: ((Boolean, Boolean) -> Boolean)? = null,
+    private val networkScope: () -> PersistentDnsPolicy.NetworkScope? = { VpnDnsCacheNetwork.capture() },
+    private val monotonicMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
+    private val warpProbe: suspend (String) -> Int = { ProtonNativeConnectivity.probe(it) }
 ) {
     val availableTransports get() = if (registerDpi == null || state.value.protocol == Protocol.MASQUE)
         listOf(Transport.AUTO, Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
     enum class Transport { AUTO, DIRECT, LOCAL_PROXY, BYEDPI }
     enum class Protocol { WIREGUARD, MASQUE }
+    enum class SelectionMode(val policy: ProtonAwgSelection.Mode?) {
+        MANUAL(null), ADAPTIVE(ProtonAwgSelection.Mode.ADAPTIVE),
+        FIRST_VERIFIED(ProtonAwgSelection.Mode.FIRST_VERIFIED),
+        LOWEST_LATENCY(ProtonAwgSelection.Mode.LOWEST_LATENCY)
+    }
     data class State(
         val settings: WarpGenerator.Settings = WarpGenerator.Settings(),
         val transport: Transport = Transport.AUTO,
@@ -46,12 +59,37 @@ internal class WarpViewModel(
         val resetRequested: Boolean = false,
         val rememberAccount: Boolean = false,
         val protocol: Protocol = Protocol.WIREGUARD,
-        val masqueSettings: MasqueExporter.Settings = MasqueExporter.Settings()
+        val masqueSettings: MasqueExporter.Settings = MasqueExporter.Settings(),
+        val selectionMode: SelectionMode = SelectionMode.MANUAL,
+        val reuseAwg: Boolean = true,
+        val selectionAttempt: Pair<Int, Int>? = null,
+        val selectedAwg: ProtonAwgSelection.Candidate? = null,
+        val verifiedLatencyMs: Int? = null
     ) {
         /** An existing account can be reapplied without another registration. */
         val canShowEditActions: Boolean get() = accountAddress != null && (output == null || busy)
     }
     private val generator = WarpGenerator(readAsset)
+    private data class AwgScope(val network: PersistentDnsPolicy.NetworkScope, val transport: Transport)
+    private val awgCache = ProtonAwgNetworkCache<AwgScope>(monotonicMs)
+    private fun physicalScope(): PersistentDnsPolicy.NetworkScope? =
+        networkScope()?.takeIf { it.bootCount >= 0 && it.handle != 0L && it.interfaceName.isNotBlank() }
+
+    fun selectionMode(value: SelectionMode) {
+        val s = state.value
+        if (disposed || s.busy || s.resetRequested || s.protocol != Protocol.WIREGUARD ||
+            s.settings.format != WarpGenerator.Format.AWG || value == s.selectionMode) return
+        mutableState.value = s.copy(selectionMode = value, output = null, error = null,
+            selectedAwg = null, verifiedLatencyMs = null)
+    }
+
+    fun reuseAwg(value: Boolean) {
+        val s = state.value
+        if (disposed || s.busy || s.resetRequested || s.protocol != Protocol.WIREGUARD ||
+            s.selectionMode == SelectionMode.MANUAL) return
+        if (!value) awgCache.clear()
+        mutableState.value = s.copy(reuseAwg = value)
+    }
     val presets get() = generator.presets
     val canRememberAccount: Boolean get() = if (state.value.protocol == Protocol.MASQUE) masqueStore != null else accountStore != null
     private fun registration(value: GeneratorPreferences.Registration, masque: Boolean): Transport {
@@ -68,7 +106,8 @@ internal class WarpViewModel(
     private enum class LogEvent {
         BEGIN, INVALID_SETTINGS, CACHE_LOAD, CACHE_HIT, CACHE_MISS, SESSION_REUSE,
         REGISTER, DIRECT_PREFLIGHT, PREFLIGHT_UNAVAILABLE, BYEDPI_ATTEMPT,
-        REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET
+        REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET,
+        AWG_ATTEMPT, AWG_HINT, AWG_VERIFIED
     }
     private enum class LogCode { DNS, TLS, TIMEOUT, NETWORK, PREFLIGHT, INVALID_INPUT, OTHER }
     private fun classify(error: Exception): LogCode = when (error) {
@@ -82,7 +121,8 @@ internal class WarpViewModel(
     }
 
     // No raw error text, strategy strings, addresses, account IDs or credentials.
-    private fun log(id: Long, event: LogEvent, code: LogCode? = null, attempt: Int? = null) {
+    private fun log(id: Long, event: LogEvent, code: LogCode? = null, attempt: Int? = null,
+                    latencyMs: Int? = null, candidate: ProtonAwgSelection.Candidate? = null) {
         if (disposed || id != revision) return
         val s = state.value
         val line = buildString {
@@ -91,6 +131,10 @@ internal class WarpViewModel(
             if (s.protocol == Protocol.MASQUE) append(" http=").append(s.masqueSettings.http.name)
             code?.let { append(" code=").append(it.name) }
             attempt?.takeIf { it in 1..10000 }?.let { append(" attempt=").append(it) }
+            latencyMs?.takeIf { it > 0 }?.let { append(" latency_ms=").append(it) }
+            candidate?.takeIf(ProtonAwgSelection::isSupportedCandidate)?.let {
+                append(" profile=").append(it.strategyLabel)
+            }
         }
         if (diagnosticSink == null) mutableLogs.update { (it + line).takeLast(200) }
         else diagnosticSink.invoke(event.name, line)
@@ -117,6 +161,7 @@ internal class WarpViewModel(
         val masque = value == Protocol.MASQUE
         if (s.protocol == Protocol.MASQUE) masqueTransport = s.transport else wgTransport = s.transport
         mutableState.value = s.copy(protocol = value, output = null, error = null,
+            selectedAwg = null, verifiedLatencyMs = null,
             transport = if (masque) masqueTransport else wgTransport,
             accountAddress = if (masque) masqueAccount?.let { it.ipv4.ifEmpty { it.ipv6 } } else account?.ipv4,
             rememberAccount = if (masque) rememberMasque else rememberWg)
@@ -140,12 +185,14 @@ internal class WarpViewModel(
         val original = originalWg
         var next = value
         if (applied != null && original != null && (value.format != before.format ||
-                value.variant != before.variant || value.domain != before.domain)) {
+                value.variant != before.variant || value.domain != before.domain || value.nativeProfile != before.nativeProfile)) {
             next = next.copy(i = next.i.mapIndexed { index, v ->
                 if (v == applied.i[index] && original.i[index].isBlank()) "" else v
             })
         }
-        mutableState.value = mutableState.value.copy(settings = next, error = null, output = null)
+        mutableState.value = mutableState.value.copy(settings = next, error = null, output = null,
+            selectionMode = if (next.format == WarpGenerator.Format.AWG) state.value.selectionMode else SelectionMode.MANUAL,
+            selectedAwg = null, verifiedLatencyMs = null)
     }
 
     fun transport(value: Transport) {
@@ -194,6 +241,9 @@ internal class WarpViewModel(
         if (!disposed && !mutableState.value.busy && !mutableState.value.resetRequested) {
             val s = mutableState.value
             mutableState.value = s.copy(output = null, error = null,
+                selectionMode = if (s.protocol == Protocol.WIREGUARD && s.output != null)
+                    SelectionMode.MANUAL else s.selectionMode,
+                selectedAwg = null, verifiedLatencyMs = null,
                 settings = if (s.protocol == Protocol.WIREGUARD && s.output != null)
                     appliedWg ?: s.settings else s.settings)
         }
@@ -233,9 +283,11 @@ internal class WarpViewModel(
             return
         }
         log(revision, LogEvent.ACCOUNT_RESET)
-        if (masque) masqueAccount = null else { account = null; seed = null; appliedWg = null; originalWg = null }
+        if (masque) masqueAccount = null else {
+            account = null; seed = null; appliedWg = null; originalWg = null; awgCache.clear()
+        }
         mutableState.value = mutableState.value.copy(accountAddress = null, output = null,
-            error = null, resetRequested = false)
+            error = null, resetRequested = false, selectedAwg = null, verifiedLatencyMs = null)
     }
 
     /** End this session permanently; invalidate callbacks before cancelling work. */
@@ -248,6 +300,7 @@ internal class WarpViewModel(
         seed = null
         appliedWg = null
         originalWg = null
+        awgCache.clear()
         val active = job
         job = null
         mutableState.value = State()
@@ -359,7 +412,7 @@ internal class WarpViewModel(
     private fun recoverAutomaticSettings(value: WarpGenerator.Settings): WarpGenerator.Settings {
         val applied = appliedWg ?: return value
         val original = originalWg ?: return value
-        val sameFormat = value.format == applied.format
+        val sameFormat = value.format == applied.format && value.nativeProfile == applied.nativeProfile
         val sameEndpoint = value.endpointMode == applied.endpointMode &&
             value.customEndpoint == applied.customEndpoint
         return value.copy(
@@ -380,11 +433,13 @@ internal class WarpViewModel(
         }
         val id = ++revision
         log(id, LogEvent.BEGIN)
-        val editor = mutableState.value.copy(output = null)
+        val editor = mutableState.value.copy(output = null, selectedAwg = null, verifiedLatencyMs = null)
         val automatic = recoverAutomaticSettings(editor.settings)
         val snapshot = if (newSeed) editor.copy(settings = automatic) else editor
+        val mode = snapshot.selectionMode.policy
         try {
             generator.validate(snapshot.settings)
+            if (mode != null) WarpAdaptivePreparation.validate(snapshot.settings)
         } catch (e: IllegalArgumentException) {
             log(id, LogEvent.INVALID_SETTINGS, classify(e))
             mutableState.value = snapshot.copy(error = e.message, output = null)
@@ -392,6 +447,12 @@ internal class WarpViewModel(
         }
         val existing = account
         val previousSeed = seed
+        val physical = if (mode != null) physicalScope() else null
+        val cacheKey = physical?.let { AwgScope(it, snapshot.transport) }
+        val preferred = if (mode != null && snapshot.reuseAwg) awgCache.get(cacheKey) else null
+        fun ensureNetwork() {
+            if (physical != null && physicalScope() != physical) throw java.io.IOException("Physical network changed")
+        }
         mutableState.value = snapshot.copy(busy = true, error = null, output = null)
         val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
@@ -416,27 +477,52 @@ internal class WarpViewModel(
                 val currentSeed = if (newSeed || previousSeed == null) presets.newSeed() else previousSeed
                 seed = currentSeed
                 log(id, LogEvent.RENDER)
-                val output = withContext(Dispatchers.Default) {
+                val selected = if (mode != null) {
+                    ensureNetwork()
+                    if (preferred != null) log(id, LogEvent.AWG_HINT, candidate = preferred)
+                    WarpAdaptivePreparation.select(generator, current, currentSeed, snapshot.settings, mode, preferred,
+                        onAttempt = { index, total ->
+                            ensureNetwork()
+                            log(id, LogEvent.AWG_ATTEMPT, attempt = index)
+                            if (id == revision) mutableState.update { it.copy(selectionAttempt = index to total) }
+                        },
+                        probe = { config ->
+                            ensureNetwork()
+                            warpProbe(config).also { ensureNetwork() }
+                        })
+                } else null
+                val output = selected?.prepared ?: withContext(Dispatchers.Default) {
                     generator.renderForEdit(current, currentSeed, snapshot.settings)
                 }
                 currentCoroutineContext().ensureActive()
+                ensureNetwork()
                 if (id == revision) {
-                    originalWg = automatic
+                    originalWg = if (selected != null) snapshot.settings else automatic
                     appliedWg = output.editorSettings
+                    if (selected != null) {
+                        if (snapshot.reuseAwg) awgCache.remember(cacheKey, selected.candidate)
+                        log(id, LogEvent.AWG_VERIFIED, attempt = selected.attempts,
+                            latencyMs = selected.latencyMs, candidate = selected.candidate)
+                    }
                     log(id, LogEvent.SUCCESS)
-                    mutableState.value = mutableState.value.copy(output = output.output)
+                    mutableState.value = mutableState.value.copy(output = output.output,
+                        selectedAwg = selected?.candidate, verifiedLatencyMs = selected?.latencyMs)
                 }
             } catch (e: CancellationException) {
                 log(id, LogEvent.CANCELLED)
                 throw e
             } catch (e: Exception) {
                 log(id, LogEvent.FAILED, classify(e))
-                if (id == revision) mutableState.value = mutableState.value.copy(
-                    error = e.message ?: "WARP generation failed", output = null)
+                if (id == revision) {
+                    if (e is ProtonAwgSelection.StandaloneExhausted && physicalScope() == physical) awgCache.forget(cacheKey)
+                    mutableState.value = mutableState.value.copy(
+                        error = if (mode != null) "WARP verification failed — see diagnostics" else e.message ?: "WARP generation failed",
+                        output = null, selectedAwg = null, verifiedLatencyMs = null)
+                }
             } finally {
                 if (id == revision) {
                     job = null
-                    mutableState.value = mutableState.value.copy(busy = false, strategyProgress = null)
+                    mutableState.value = mutableState.value.copy(busy = false, strategyProgress = null, selectionAttempt = null)
                 }
             }
         }

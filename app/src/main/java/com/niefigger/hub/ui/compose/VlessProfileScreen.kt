@@ -279,7 +279,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
 }
 @Composable private fun ProfileText(label: String, key: String, value: String, write: (String,String)->Unit) = ProfileText(label,key,value,write,false)
 @Composable private fun ProfileText(label: String, key: String, value: String, write: (String,String)->Unit, secret: Boolean) {
-    OutlinedTextField(value, { write(key,it) }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), visualTransformation = if (secret || key == "tlsClientKey") PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(value, { write(key,it) }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), maxLines = 6, visualTransformation = if (secret || key == "tlsClientKey") PasswordVisualTransformation() else VisualTransformation.None)
 }
 @Composable private fun ProfileSwitch(label: String, value: Boolean, change: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
@@ -422,13 +422,13 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
                             }
                             update(key,parsed)
                         }.onSuccess { error = false }.onFailure { error = true }
-                    },label = { Text(label) },modifier = Modifier.fillMaxWidth(),isError = error)
+                    },label = { Text(label) },modifier = Modifier.fillMaxWidth(),maxLines = 6,isError = error)
                 }
             }
         }
     }
     TextButton(onClick = { showRaw = !showRaw }) { Text(if (showRaw) stringResource(R.string.profile_hide_extra_json) else stringResource(R.string.profile_show_extra_json)) }
-    if (showRaw || json == null) OutlinedTextField(raw,change,label = { Text(stringResource(R.string.profile_extra_json)) },modifier = Modifier.fillMaxWidth())
+    if (showRaw || json == null) OutlinedTextField(raw,change,label = { Text(stringResource(R.string.profile_extra_json)) },modifier = Modifier.fillMaxWidth(), maxLines = 10)
 }
 
 @Composable internal fun VlessDialer(raw: String, change: (String)->Unit) {

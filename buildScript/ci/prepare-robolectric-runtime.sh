@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Prime only the pinned Robolectric Android 14 runtime, in its Maven layout.
+# Prime the pinned Robolectric Android 14 or 15 runtime in its Maven layout.
 set -euo pipefail
 repo="${1:?Local Maven cache directory required}"
-version=14-robolectric-10818077-i7
+version="${2:-14-robolectric-10818077-i7}"
+case "$version" in
+    14-robolectric-10818077-i7|15-robolectric-12650502-i7) ;;
+    *) echo "Unsupported Robolectric runtime version" >&2; exit 2 ;;
+esac
 relative="org/robolectric/android-all-instrumented/$version"
 base="android-all-instrumented-$version"
 dir="$repo/$relative"
@@ -17,7 +21,7 @@ verified() {
 }
 
 if verified "$dir/$base.jar" && verified "$dir/$base.pom"; then
-    echo "Robolectric Android 14 runtime: verified cache hit"
+    echo "Robolectric $version runtime: verified cache hit"
     exit 0
 fi
 
@@ -46,4 +50,4 @@ done
 for name in "$base.pom.sha512" "$base.pom" "$base.jar.sha512" "$base.jar"; do
     mv "$tmp/$name" "$dir/$name"
 done
-echo "Robolectric Android 14 runtime: verified download"
+echo "Robolectric $version runtime: verified download"

@@ -26,15 +26,12 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             .map { item -> item.title.toString() to { this@WireGuardSettingsActivity.onOptionsItemSelected(item); Unit } }
         supportActionBar?.hide()
         findViewById<android.view.View>(R.id.appbar)?.visibility = android.view.View.GONE
-        findViewById<android.view.View>(R.id.settings)?.let { container ->
-            container.layoutParams = container.layoutParams.apply { height = android.view.ViewGroup.LayoutParams.MATCH_PARENT }
-        }
         parent.removeView(legacyList)
         val host = androidx.compose.ui.platform.ComposeView(requireContext())
         host.setViewCompositionStrategy(androidx.compose.ui.platform.ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
         parent.addView(host, index, params)
         host.setContent {
-            com.niefigger.hub.ui.compose.HubTheme {
+            com.niefigger.hub.ui.compose.ProfileEditorTheme {
                 com.niefigger.hub.ui.compose.WireGuardProfileScreen(
                     bindings = editorBindings,
                     onImport = {
@@ -239,6 +236,9 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val awgH2 = pbm.add(PreferenceBinding(Type.Text, "awgH2"))
     private val awgH3 = pbm.add(PreferenceBinding(Type.Text, "awgH3"))
     private val awgH4 = pbm.add(PreferenceBinding(Type.Text, "awgH4"))
+    private val awgIp = pbm.add(PreferenceBinding(Type.Text, "awgIp"))
+    private val awgId = pbm.add(PreferenceBinding(Type.Text, "awgId"))
+    private val awgIb = pbm.add(PreferenceBinding(Type.Text, "awgIb"))
     private val awgI1 = pbm.add(PreferenceBinding(Type.Text, "awgI1"))
     private val awgI2 = pbm.add(PreferenceBinding(Type.Text, "awgI2"))
     private val awgI3 = pbm.add(PreferenceBinding(Type.Text, "awgI3"))
@@ -263,7 +263,10 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         pbm.fromCacheAll(this)
         // переключатель AmneziaWG выключен — профиль становится обычным WireGuard
         if (!DataStore.profileCacheStore.getBoolean("awgEnabled", false)) clearAmnezia()
-        else reserved = ""
+        else {
+            reserved = ""
+            com.niefigger.hub.fmt.wireguard.AwgValidation.requireValid(this)
+        }
         com.niefigger.hub.fmt.wireguard.requireValidWireGuardTransport(this)
     }
 

@@ -194,4 +194,6 @@
     <string name="generator_tool_logs_all">Все источники</string>
     <string name="generator_tool_logs_other">Остальные</string>
     <string name="generator_tool_logs_follow">Автопрокрутка к новым событиям</string>
+    <string name="generator_warp_adaptive_requirements">Для проверенного подбора необходимы автоматический endpoint и сигнатуры, полная маршрутизация IPv4/IPv6 и отсутствие булевых переопределений AWG 3.1.</string>
+    <string name="generator_warp_verified_latency">HTTPS-подключение проверено: %1$d мс</string>
 </resources>
