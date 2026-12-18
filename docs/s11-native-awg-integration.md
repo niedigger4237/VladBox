@@ -121,3 +121,16 @@ cause a handshake timeout. S10 supports local readiness and graph ordering,
 not proof of inner HTTPS health. No extra reconnect owner or service changes.
 The WP Toolkit probe uses the separate generator snapshot ba0bcd8 without
 runtime recovery. See [device checks](s11-device-checks.md) before promotion.
+
+## S11G.1 — experimental core synchronization
+
+ROOT and embedded VPN now use the same reviewed NF Core snapshot 0977990a113b854732d2562ef1329461d5f1ca09.
+This includes S11F.2, S11D.2 and S11F.3a/b: CPS publication, bounded TCP
+listener recovery, owner-managed detour AWG trials, IPv6 length validation
+and AWG 3.1 ambiguous transport authentication. No editor/import/generator
+default is changed. The existing full JSON profile may explicitly opt in
+on a numeric single-peer QUIC AWG ClientBind with a real detour; S10 owns
+the network reset. The native physical path keeps its separate admission.
+Do not opt in on unrelated protocols or infer remote reachability from a
+logical ClientBind reset. The original profile remains unchanged.
+The Preview build and real device matrix are required; do not release.
