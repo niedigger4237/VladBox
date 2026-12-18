@@ -46,6 +46,8 @@ internal object SubscriptionJsonParser {
             return bean
         }
         fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): AbstractBean {
+            if (com.niefigger.hub.fmt.config.ProtonS13Profile.recognizes(node))
+                return com.niefigger.hub.fmt.config.ProtonS13Profile.parse(node, ProfileJsonNames.importedName(node, container, fileName, single))
             if (ProtonTcpJson.isProton(node)) return ProtonTcpJson.parse(node, ProfileJsonNames.importedName(node, container, fileName, single))
             return ConfigBean().applyDefaultValues().apply {
                 val normalized = MasqueImport.normalize(node)
@@ -63,7 +65,7 @@ internal object SubscriptionJsonParser {
                     val nodes = ProfileJsonNames.proxies(json)
                     nodes.map { outbound(it, json, nodes.size == 1) }
                 }
-                ProtonTcpJson.isProton(json) || MasqueImport.isMasque(json) || ProfileJsonNames.isEndpoint(json) ||
+                com.niefigger.hub.fmt.config.ProtonS13Profile.recognizes(json) || ProtonTcpJson.isProton(json) || MasqueImport.isMasque(json) || ProfileJsonNames.isEndpoint(json) ||
                     (json.has("type") && json.has("server") && json.has("server_port")) ->
                     listOf(outbound(json))
                 json.has("server") && !json.has("type") && !json.has("server_port") && (json.has("up") || json.has("up_mbps")) ->

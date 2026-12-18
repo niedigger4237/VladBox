@@ -95,6 +95,7 @@ fun buildConfig(
     val selectorNames = ArrayList<String>()
     var hasAutoSelect = false
     val warpRuntimeChains = mutableListOf<ProtonWarpRuntimeFence.Chain>()
+    val s13RuntimeEndpoints = mutableListOf<CustomSingBoxOption>()
     val userSelectionDigests = linkedMapOf<Long, String>()
     val exportNames = linkedMapOf<String, String>()
     val group = HubDatabase.groupDao.getById(proxy.groupId)
@@ -279,11 +280,23 @@ fun buildConfig(
                 if (forExport) exportNames[tag] = entity.displayName()
                 return tag
             }
-            if (profileList.size > 1 || entity.requireBean() is ChainBean) {
-                require(profileList.none { entry ->
-                    val raw = (entry.requireBean() as? ConfigBean)?.config.orEmpty()
-                    raw.contains("proton_udp_byedpi") && runCatching { org.json.JSONObject(raw).optString("transport") }.getOrNull() == "proton_udp_byedpi"
-                }) { "S13 requires a standalone endpoint" }
+            val s13Profiles = profileList.filter { entry ->
+                (entry.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonS13Profile::isProfile) == true
+            }
+            if (s13Profiles.isNotEmpty()) {
+                require(profileList.size == 1 && s13Profiles.single().id == entity.id && entity.requireBean() !is ChainBean) {
+                    "S13 requires a standalone endpoint"
+                }
+                val bean = s13Profiles.single().requireBean() as ConfigBean
+                val tag = SelectorRoutingPolicy.proposedHopTag(chainId, 0, 0, entity.id, buildSelector) {
+                    SelectorRoutingPolicy.allocateName(entity.displayName(), selectorNames, setOf(TAG_PROXY, TAG_DIRECT, TAG_BYPASS, TAG_BLOCK))
+                }
+                val rendered = com.niefigger.hub.fmt.config.ProtonS13Profile.render(bean, tag)
+                endpoints.add(rendered)
+                s13RuntimeEndpoints += rendered
+                trafficMap[tag] = listOf(entity)
+                if (forExport) exportNames[tag] = entity.displayName()
+                return tag
             }
             val warpProfiles = profileList.filter { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }
             if (warpProfiles.isNotEmpty()) {
@@ -673,6 +686,7 @@ fun buildConfig(
             }
         }
         ProtonWarpRuntimeFence.check(merged, warpRuntimeChains)
+        com.niefigger.hub.fmt.config.ProtonS13Profile.checkRuntime(merged, s13RuntimeEndpoints)
         ConfigBuildResult(
             if (forExport) ProfileJsonNames.export(json, exportNames) else json,
             externalIndexMap,

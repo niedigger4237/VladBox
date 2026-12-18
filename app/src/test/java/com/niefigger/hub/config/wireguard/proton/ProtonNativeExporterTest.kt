@@ -9,7 +9,7 @@ import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog as Catalo
 
 class ProtonNativeExporterTest {
     @Test fun s13ExplicitStrategiesOnly() {
-        val plain = ProtonNativeExporter.Output("""{"peers":[{"address":"192.0.2.1"}]}""", emptyList())
+        val plain = ProtonNativeExporter.Output("""{"type":"wireguard","peers":[{"address":"192.0.2.1","port":51820}]}""", emptyList())
         for (strategy in listOf("baseline", "fake_once")) {
             val node = JSONObject(ProtonNativeExporter.diagnostic(plain, strategy).endpointJson)
             assertEquals("proton_udp_byedpi", node.getString("transport"))
@@ -19,6 +19,23 @@ class ProtonNativeExporterTest {
         assertFalse(JSONObject(plain.endpointJson).has("transport"))
         assertTrue(runCatching { ProtonNativeExporter.diagnostic(plain, "adaptive") }.isFailure)
     }
+    @Test fun s13DiagnosticRejectsMissingOrMutatedPeerFields() {
+        val valid = """{"type":"wireguard","peers":[{"address":"192.0.2.1","port":51820}]}"""
+        for (input in listOf(
+            valid.replace("\"type\":\"wireguard\"", "\"type\":\"socks\""),
+            valid.replace(",\"port\":51820", ""),
+            valid.replace("51820", "0"),
+            valid.replace("51820", "65536"),
+            valid.replace("51820", "51820.5"),
+            valid.replace("51820", "51820,\"reserved\":[0,0,0]"),
+            valid.replace("\"peers\"", "\"amnezia\":{},\"peers\"")
+        )) {
+            assertTrue(runCatching {
+                ProtonNativeExporter.diagnostic(ProtonNativeExporter.Output(input, emptyList()), "baseline")
+            }.isFailure)
+        }
+    }
+
     private val privateKey = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
     private val publicKey = "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg="
     private val source = """
@@ -97,6 +114,50 @@ class ProtonNativeExporterTest {
             assertTrue(ordinary.outputs.isEmpty())
             assertEquals(1, ordinary.errors.size)
         }
+    }
+
+    @Test fun s13ExportImportStorageAndRuntimeFence() {
+        for (strategy in listOf("baseline", "fake_once")) {
+            val batch = ProtonNativeExporter.convertS13(listOf(ProtonParser.Source("fixture.conf", source)),
+                emptyList(), Catalog.Transport.UDP, null, strategy) {}
+            val fragment = JSONObject(batch.outputs.single().text)
+            val original = fragment.getJSONArray("endpoints").getJSONObject(0)
+            val bean = com.niefigger.hub.subscription.parse.SubscriptionJsonParser.parseJSON(fragment).single()
+                as com.niefigger.hub.fmt.config.ConfigBean
+            val restored = bean.clone()
+            assertEquals("192.0.2.1", restored.serverAddress)
+            assertEquals(51820, restored.serverPort.toInt())
+            val managed = com.niefigger.hub.fmt.config.ProtonS13Profile
+            val endpoint = managed.render(restored, "proxy")
+            val expected = com.google.gson.JsonParser.parseString(original.put("tag", "proxy").toString()).asJsonObject
+            val options = com.niefigger.hub.SingBoxOptions.MyOptions().apply {
+                endpoints = mutableListOf(endpoint)
+            }
+            val serialized = com.niefigger.hub.fmt.serializeManagedConfig(options) { "" }
+            val runtime = com.google.gson.JsonParser.parseString(serialized).asJsonObject
+            assertEquals(expected, runtime.getAsJsonArray("endpoints")[0].asJsonObject)
+            managed.checkRuntime(runtime, listOf(endpoint))
+            for (field in listOf("transport", "byedpi", "peers")) {
+                val changed = runtime.deepCopy()
+                changed.getAsJsonArray("endpoints")[0].asJsonObject.remove(field)
+                assertTrue(runCatching { managed.checkRuntime(changed, listOf(endpoint)) }.isFailure)
+            }
+            val malformed = JSONObject(original.toString()).apply { remove("transport") }
+            assertTrue(runCatching {
+                com.niefigger.hub.subscription.parse.SubscriptionJsonParser.parseJSON(malformed)
+            }.isFailure)
+        }
+    }
+
+    @Test fun baselineChangesOnlyTheExplicitTransportFields() {
+        val ordinary = JSONObject(export(Catalog.Transport.UDP, ports = listOf(51820)).endpointJson)
+        val batch = ProtonNativeExporter.convertS13(listOf(ProtonParser.Source("fixture.conf", source)),
+            emptyList(), Catalog.Transport.UDP, null, "baseline") {}
+        val endpoint = JSONObject(batch.outputs.single().text).getJSONArray("endpoints").getJSONObject(0)
+        endpoint.remove("transport")
+        endpoint.remove("byedpi")
+        assertEquals(ordinary.keys().asSequence().toSet(), endpoint.keys().asSequence().toSet())
+        for (key in ordinary.keys()) assertEquals(ordinary.get(key).toString(), endpoint.get(key).toString())
     }
 
     @Test fun nativeTransportsAndAddresses() {

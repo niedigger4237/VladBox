@@ -38,8 +38,15 @@ internal object ProtonNativeExporter {
     fun diagnostic(output: Output, strategy: String): Output {
         require(strategy == "baseline" || strategy == "fake_once")
         val node = JSONObject(output.endpointJson)
-        require(!node.has("transport") && !node.has("detour") && node.getJSONArray("peers").length() == 1)
-        val host = node.getJSONArray("peers").getJSONObject(0).getString("address")
+        require(node.opt("type") == "wireguard" && !node.has("transport") && !node.has("detour") &&
+            !node.has("byedpi") && !node.has("amnezia") && !node.has("listen_port") &&
+            node.getJSONArray("peers").length() == 1) { "S13 requires one plain UDP peer" }
+        val peer = node.getJSONArray("peers").getJSONObject(0)
+        val port = peer.opt("port") as? Number ?: throw IllegalArgumentException("Invalid S13 port")
+        require(port.toDouble() == port.toInt().toDouble() && port.toInt() in 1..65535 && !peer.has("reserved")) {
+            "S13 requires a valid port without reserved bytes"
+        }
+        val host = peer.getString("address")
         require(host.matches(Regex("[0-9a-fA-F:.]+")) && (':' in host ||
             (host.split('.').size == 4 && host.split('.').all { (it.toIntOrNull() ?: -1) in 0..255 && it.toInt().toString() == it }))) { "S13 requires a numeric IP" }
         val ip = try { java.net.InetAddress.getByName(host) } catch (_: java.net.UnknownHostException) { throw IllegalArgumentException("Invalid S13 IP") }

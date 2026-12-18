@@ -57,6 +57,10 @@ public class ConfigBean extends InternalBean {
                     return json.has("outbounds") ? "Proton over MASQUE" : "Proton over AmneziaWG";
                 }
                 if (json != null && json.has("type")) {
+                    if ("wireguard".equals(json.get("type").getAsString()) && json.has("transport") &&
+                            "proton_udp_byedpi".equals(json.get("transport").getAsString())) {
+                        return "Proton UDP + ByeDPI (S13)";
+                    }
                     if ("masque".equals(json.get("type").getAsString())) {
                         return "MASQUE (NF Core)";
                     }
