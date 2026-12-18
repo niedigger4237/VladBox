@@ -97,6 +97,19 @@ class DecemberWireGuardConfRoundTripTest {
         assertEquals(true, awg.disable_cookies)
     }
 
+    @Test fun legacyAwgBooleanAliasesRoundTrip() {
+        for (value in listOf("on", "ON", "true", "1", "off", "OFF", "false", "0")) {
+            val expected = value.lowercase() in setOf("on", "true", "1")
+            val bean = WireGuardConf.parse(conf("I1 = <r 8>\nDisableCookies = $value\nRandomTrailers = $value"))
+            assertEquals(expected, bean.awgDisableCookies)
+            assertEquals(expected, bean.awgRandomTrailers)
+            val restored = WireGuardConf.parse(WireGuardConf.export(bean))
+            assertEquals(expected, restored.awgDisableCookies)
+            assertEquals(expected, restored.awgRandomTrailers)
+        }
+        assertTrue(runCatching { WireGuardConf.parse(conf("DisableCookies = maybe")) }.isFailure)
+    }
+
     @Test fun nativeAwgIniSnAndRuntimeRoundTrip() {
         for ((protocol, browser) in listOf("quic" to "", "quic" to "chrome", "quic" to "firefox",
             "dns" to "", "stun" to "", "sip" to "")) {
