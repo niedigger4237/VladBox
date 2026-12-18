@@ -41,7 +41,22 @@ internal suspend fun importGeneratedProtonEndpoint(text: String): Int = withCont
         require(fragment.keys().asSequence().all { it == "endpoints" || it == "dns" })
         val endpoints = fragment.getJSONArray("endpoints")
         require(endpoints.length() == 1)
-        val bean = ProtonTcpJson.parseGenerated(endpoints.getJSONObject(0))
+        val node = endpoints.getJSONObject(0)
+        val bean = if (node.opt("transport") == "proton_udp_byedpi") {
+            val opts = node.getJSONObject("byedpi")
+            require(opts.length() == 2 && opts.get("adaptive") == false)
+            val plain = JSONObject(node.toString()).apply { remove("transport"); remove("byedpi") }
+            require(plain.keys().asSequence().all { it in setOf("type", "tag", "address", "private_key", "mtu", "peers") })
+            ProtonTcpJson.parseGenerated(plain)
+            val exporter = com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
+            val output = com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter.Output(plain.toString(), emptyList())
+            com.niefigger.hub.fmt.config.ConfigBean().apply {
+                initializeDefaultValues()
+                type = 1
+                name = plain.getString("tag") + " · S13 " + opts.getString("strategy")
+                config = exporter.diagnostic(output, opts.getString("strategy")).endpointJson
+            }
+        } else ProtonTcpJson.parseGenerated(node)
         val group = DataStore.selectedGroupForImport()
         ProfileManager.createProfile(group, bean)
         DataStore.editingGroup = group

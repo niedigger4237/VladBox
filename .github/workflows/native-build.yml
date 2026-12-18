@@ -15,6 +15,7 @@ on:
         type: boolean
         default: false
 env:
+  NF_S13_PREVIEW: ${{ github.ref == 'refs/heads/feature/proton-udp-byedpi' && '1' || '0' }}
   GO_VERSION: "1.26.4"
 jobs:
   libcore:
@@ -125,6 +126,11 @@ jobs:
           set -e
           source buildScript/lib/core/get_source_env.sh
           grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
+          if [[ "$NF_S13_PREVIEW" == 1 ]]; then
+            for kind in root embedded; do
+              grep '^tags=' "app/libs/nf-$kind-build-info.txt" | cut -d= -f2 | tr ',' '\n' | grep -Fx s13
+            done
+          fi
           grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
           test -s app/libs/libcore.aar
           unzip -tq app/libs/libcore.aar

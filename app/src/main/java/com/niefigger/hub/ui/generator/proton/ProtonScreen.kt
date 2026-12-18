@@ -109,6 +109,9 @@ internal fun ProtonScreen(
                     }
                 }
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
+                    if (!state.overMasque) GeneratorChoice("Proton UDP + ByeDPI (S13 Preview)",
+                        listOf("UDP", "baseline", "fake_once"), state.s13Mode, !busy,
+                        state::selectS13, Icons.Filled.Dns) { if (it == "UDP") "WireGuard UDP" else it }
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
                     if (state.overMasque) {
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)

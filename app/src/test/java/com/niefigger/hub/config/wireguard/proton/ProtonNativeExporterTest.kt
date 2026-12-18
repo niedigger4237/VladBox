@@ -8,6 +8,17 @@ import org.junit.Test
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog as Catalog
 
 class ProtonNativeExporterTest {
+    @Test fun s13ExplicitStrategiesOnly() {
+        val plain = ProtonNativeExporter.Output("""{"peers":[{"address":"192.0.2.1"}]}""", emptyList())
+        for (strategy in listOf("baseline", "fake_once")) {
+            val node = JSONObject(ProtonNativeExporter.diagnostic(plain, strategy).endpointJson)
+            assertEquals("proton_udp_byedpi", node.getString("transport"))
+            assertEquals(strategy, node.getJSONObject("byedpi").getString("strategy"))
+            assertEquals(false, node.getJSONObject("byedpi").getBoolean("adaptive"))
+        }
+        assertFalse(JSONObject(plain.endpointJson).has("transport"))
+        assertTrue(runCatching { ProtonNativeExporter.diagnostic(plain, "adaptive") }.isFailure)
+    }
     private val privateKey = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc="
     private val publicKey = "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg="
     private val source = """

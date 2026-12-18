@@ -35,9 +35,29 @@ internal object ProtonNativeExporter {
         }
     }
 
+    fun diagnostic(output: Output, strategy: String): Output {
+        require(strategy == "baseline" || strategy == "fake_once")
+        val node = JSONObject(output.endpointJson)
+        require(!node.has("transport") && !node.has("detour") && node.getJSONArray("peers").length() == 1)
+        val host = node.getJSONArray("peers").getJSONObject(0).getString("address")
+        require(host.matches(Regex("[0-9a-fA-F:.]+")) && (':' in host ||
+            (host.split('.').size == 4 && host.split('.').all { (it.toIntOrNull() ?: -1) in 0..255 && it.toInt().toString() == it }))) { "S13 requires a numeric IP" }
+        val ip = try { java.net.InetAddress.getByName(host) } catch (_: java.net.UnknownHostException) { throw IllegalArgumentException("Invalid S13 IP") }
+        require(!ip.isMulticastAddress && !ip.isAnyLocalAddress)
+        node.put("transport", "proton_udp_byedpi")
+            .put("byedpi", JSONObject().put("strategy", strategy).put("adaptive", false))
+        return output.copy(endpointJson = node.toString(2))
+    }
+
     fun convert(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
                 transport: ProtonEndpointCatalog.Transport, selectedPort: Int? = null,
-                checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
+                checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch =
+        convertS13(sources, records, transport, selectedPort, null, checkCancelled)
+
+    fun convertS13(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
+                   transport: ProtonEndpointCatalog.Transport, selectedPort: Int?, strategy: String?,
+                   checkCancelled: () -> Unit): ProtonStructuredExporter.Batch {
+        require(strategy == null || transport == ProtonEndpointCatalog.Transport.UDP)
         require(sources.size <= ProtonImport.MAX_FILES) { "Too many configurations" }
         val outputs = mutableListOf<ProtonConfExporter.Output>()
         val errors = mutableListOf<String>()
@@ -54,7 +74,7 @@ internal object ProtonNativeExporter {
                     errors += "Configuration ${index + 1}: duplicate (skipped)"
                     return@forEachIndexed
                 }
-                val output = export(config, records, transport, selectedPort = selectedPort)
+                val output = export(config, records, transport, selectedPort = selectedPort).let { if (strategy == null) it else diagnostic(it, strategy) }
                 // Numeric prefix guarantees distinct safe filenames regardless of input names.
                 outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())
             } catch (e: java.util.concurrent.CancellationException) {

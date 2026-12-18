@@ -61,6 +61,16 @@ internal class ProtonScreenState(
     fun diagnosticsText(): String = "NieFigger Hub Proton diagnostics v1 (epoch milliseconds)\n" + diagnosticLines.joinToString("\n")
     var catalog by mutableStateOf<List<ProtonEndpointCatalog.Record>>(emptyList())
         private set
+    var s13Mode by mutableStateOf("UDP")
+        private set
+
+    fun selectS13(mode: String) {
+        if (busy || resetRequested || overMasque || nativeTransport != ProtonEndpointCatalog.Transport.UDP) return
+        require(mode in listOf("UDP", "baseline", "fake_once"))
+        s13Mode = mode
+        invalidate()
+    }
+
     var nativeTransport by mutableStateOf<ProtonEndpointCatalog.Transport?>(null)
         private set
     var nativePort by mutableStateOf("")
@@ -134,6 +144,7 @@ internal class ProtonScreenState(
     fun selectOverMasque(value: Boolean) {
         if (busy || resetRequested || nativeTransport != ProtonEndpointCatalog.Transport.UDP || overMasque == value) return
         overMasque = value
+        s13Mode = "UDP"
         previousResult = null; previousOptions = null
         invalidate()
     }
@@ -153,6 +164,7 @@ internal class ProtonScreenState(
     fun selectNativeTransport(value: ProtonEndpointCatalog.Transport?) {
         if (busy || resetRequested || nativeTransport == value) return
         nativeTransport = value
+        s13Mode = "UDP"
         if (value != ProtonEndpointCatalog.Transport.UDP) overMasque = false
         nativePort = ""
         previousResult = null; previousOptions = null
@@ -335,6 +347,7 @@ internal class ProtonScreenState(
         sources = emptyList()
         catalog = emptyList()
         nativeTransport = null
+        s13Mode = "UDP"
         nativePort = ""
         overMasque = false
         warpAwg = false
@@ -387,6 +400,7 @@ internal class ProtonScreenState(
         val snapshot = options
         val input = sources
         val transport = nativeTransport
+        val diagnosticMode = s13Mode.takeUnless { it == "UDP" }
         val records = catalog
         val port = nativePort.toIntOrNull()
         val chain = overMasque
@@ -466,7 +480,7 @@ internal class ProtonScreenState(
                 } else if (transport == null) convertBatch(input, snapshot) else
                     withContext(Dispatchers.Default) {
                         val context = currentCoroutineContext()
-                        ProtonNativeExporter.convert(input, records, transport, port) { context.ensureActive() }
+                        ProtonNativeExporter.convertS13(input, records, transport, port, diagnosticMode) { context.ensureActive() }
                     }
                 currentCoroutineContext().ensureActive()
                 ensureNetwork()

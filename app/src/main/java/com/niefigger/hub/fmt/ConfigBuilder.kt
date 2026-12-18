@@ -279,6 +279,12 @@ fun buildConfig(
                 if (forExport) exportNames[tag] = entity.displayName()
                 return tag
             }
+            if (profileList.size > 1 || entity.requireBean() is ChainBean) {
+                require(profileList.none { entry ->
+                    val raw = (entry.requireBean() as? ConfigBean)?.config.orEmpty()
+                    raw.contains("proton_udp_byedpi") && runCatching { org.json.JSONObject(raw).optString("transport") }.getOrNull() == "proton_udp_byedpi"
+                }) { "S13 requires a standalone endpoint" }
+            }
             val warpProfiles = profileList.filter { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }
             if (warpProfiles.isNotEmpty()) {
                 require(profileList.size == 1 && warpProfiles.single().id == entity.id) { "Proton over WARP must be used as a standalone managed profile" }
