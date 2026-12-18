@@ -283,7 +283,7 @@ internal fun WireGuardProfileScreen(
     }
 }
 @Composable private fun WgText(label: String, value: String, secret: Boolean = false, change: (String) -> Unit) {
-    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label = { Text(label) },visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(value,change,Modifier.fillMaxWidth(),label = { Text(label) },maxLines = 6, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 @Composable private fun WgToggle(label: String,value: Boolean,change: (Boolean)->Unit) {
     Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {

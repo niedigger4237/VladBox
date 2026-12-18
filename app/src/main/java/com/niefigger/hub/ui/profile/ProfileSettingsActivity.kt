@@ -22,6 +22,8 @@ import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.isVisible
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.updatePadding
 import androidx.preference.EditTextPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceDataStore
@@ -45,7 +47,6 @@ import com.niefigger.hub.util.coroutines.onMainDispatcher
 import com.niefigger.hub.util.coroutines.runOnDefaultDispatcher
 import com.niefigger.hub.util.coroutines.runOnMainDispatcher
 import com.niefigger.hub.ui.ThemedActivity
-import com.niefigger.hub.ui.layout.ListListener
 import kotlinx.parcelize.Parcelize
 import kotlin.properties.Delegates
 
@@ -373,7 +374,13 @@ abstract class ProfileSettingsActivity<T : AbstractBean>(
             super.onViewCreated(view, savedInstanceState)
             if (activity?.ownsEditorCache() != true) return
 
-            ViewCompat.setOnApplyWindowInsetsListener(listView, ListListener)
+            ViewCompat.setOnApplyWindowInsetsListener(listView) { list, insets ->
+                // Compose replacements own their own insets; this is only the legacy list.
+                list.updatePadding(bottom = insets.getInsets(
+                    WindowInsetsCompat.Type.navigationBars() or WindowInsetsCompat.Type.ime()
+                ).bottom)
+                insets
+            }
 
             activity?.apply {
                 viewCreated(view, savedInstanceState)

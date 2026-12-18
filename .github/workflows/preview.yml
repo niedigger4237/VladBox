@@ -59,6 +59,8 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+      - name: Profile editor IME source regression
+        run: python3 buildScript/test/test_profile_ime.py
       - name: Resolve Preview version from accepted main
         if: ${{ !inputs.compile_only }}
         run: |

@@ -139,7 +139,7 @@ fun SimpleProxyScreen(shadowsocks: Boolean, onSave: () -> Unit, onClose: () -> U
     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { Text(title, style = MaterialTheme.typography.titleLarge); content() } }
 }
 @Composable internal fun SimpleField(label: String, value: String, secret: Boolean = false, change: (String) -> Unit) {
-    OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+    OutlinedTextField(value, change, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), maxLines = 6, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
 }
 
 @Composable internal fun SimpleToggle(label: String, value: Boolean, change: (Boolean)->Unit) {
