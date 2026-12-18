@@ -43,7 +43,7 @@ class ProtonScreenStateTest {
         state.selectS13("baseline")
         assertFalse(state.canConvert)
         state.updateSources(listOf(source))
-        for (strategy in listOf("baseline", "fake_once")) {
+        for (strategy in state.s13Choices.filter { it != "UDP" }) {
             state.selectS13(strategy)
             assertTrue(state.isS13Direct)
             assertTrue(state.canConvert)

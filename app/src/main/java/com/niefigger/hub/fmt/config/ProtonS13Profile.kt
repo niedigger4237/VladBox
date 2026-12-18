@@ -18,14 +18,31 @@ internal object ProtonS13Profile {
     private fun validated(node: JSONObject): JSONObject {
         require(node.opt("transport") == "proton_udp_byedpi") { "S13 transport is missing" }
         val opts = node.getJSONObject("byedpi")
-        require(opts.length() == 2 && opts.opt("adaptive") == false) { "S13 adaptive mode is unsupported" }
         val strategy = opts.opt("strategy") as? String ?: error("Missing S13 strategy")
+        require(opts.opt("adaptive") == (strategy == "adaptive")) { "Invalid S13 adaptive flag" }
+        val allowed = mutableSetOf("strategy", "adaptive")
+        if (ProtonNativeExporter.hasL1(strategy)) allowed += "l1_domain"
+        if (ProtonNativeExporter.hasJunk(strategy)) allowed += listOf("jc", "jmin", "jmax")
+        require(opts.keys().asSequence().all { it in allowed }) { "Unsupported S13 option" }
+        fun integer(name: String, fallback: Int): Int {
+            if (!opts.has(name)) return fallback
+            val n = opts.opt(name) as? Number ?: error("Invalid S13 number")
+            require(n.toDouble() == n.toInt().toDouble()) { "Invalid S13 integer" }
+            return n.toInt()
+        }
+        val settings = ProtonNativeExporter.HybridSettings(
+            if (opts.has("l1_domain")) opts.opt("l1_domain") as? String ?: error("Invalid L1 domain") else "example.com",
+            integer("jc", 3), integer("jmin", 32), integer("jmax", 128)
+        )
+        if (ProtonNativeExporter.hasJunk(strategy)) {
+            require(listOf("jc", "jmin", "jmax").count(opts::has) in setOf(0, 3)) { "Incomplete S13 junk settings" }
+        }
         val plain = JSONObject(node.toString()).apply { remove("transport"); remove("byedpi") }
         require(plain.keys().asSequence().all {
             it in setOf("type", "tag", "address", "private_key", "mtu", "peers")
         }) { "Unsupported S13 endpoint field" }
         ProtonTcpJson.parseGenerated(plain)
-        val verified = ProtonNativeExporter.diagnostic(ProtonNativeExporter.Output(plain.toString(), emptyList()), strategy)
+        val verified = ProtonNativeExporter.diagnostic(ProtonNativeExporter.Output(plain.toString(), emptyList()), strategy, settings)
         return JSONObject(verified.endpointJson)
     }
 

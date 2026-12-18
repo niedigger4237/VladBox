@@ -111,9 +111,23 @@ internal fun ProtonScreen(
                     }
                 }
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
-                    if (!state.overMasque) GeneratorChoice("Proton UDP + ByeDPI (S13 Preview)",
-                        listOf("UDP", "baseline", "fake_once"), state.s13Mode, !busy,
-                        state::selectS13, Icons.Filled.Dns) { if (it == "UDP") "WireGuard UDP" else it }
+                    if (!state.overMasque) {
+                        GeneratorChoice("Proton UDP Hybrid (S13 Preview)",
+                            state.s13Choices, state.s13Mode, !busy,
+                            state::selectS13, Icons.Filled.Dns) { if (it == "UDP") "WireGuard UDP" else it }
+                        if (state.s13HasL1) OutlinedTextField(state.s13Domain,
+                            { state.editS13(domain = it) }, modifier = Modifier.fillMaxWidth(),
+                            enabled = !busy, singleLine = true, label = { Text("L1 / I1 domain") })
+                        if (state.s13HasJunk) {
+                            OutlinedTextField(state.s13Jc, { state.editS13(jc = it) },
+                                modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("Jc (1–16)") })
+                            OutlinedTextField(state.s13Jmin, { state.editS13(jmin = it) },
+                                modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("Jmin (1–1200)") })
+                            OutlinedTextField(state.s13Jmax, { state.editS13(jmax = it) },
+                                modifier = Modifier.fillMaxWidth(), enabled = !busy, singleLine = true, label = { Text("Jmax (Jmin–1200)") })
+                        }
+                        if (!state.s13SettingsValid) Text("Invalid S13 domain or junk range", color = MaterialTheme.colorScheme.error)
+                    }
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
                     if (state.overMasque) {
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)

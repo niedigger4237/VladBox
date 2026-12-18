@@ -64,9 +64,42 @@ internal class ProtonScreenState(
     var s13Mode by mutableStateOf("UDP")
         private set
 
+    val s13Choices = listOf("UDP") + ProtonNativeExporter.s13Strategies
+    val s13HasL1 get() = ProtonNativeExporter.hasL1(s13Mode)
+    val s13HasJunk get() = ProtonNativeExporter.hasJunk(s13Mode)
+    var s13Domain by mutableStateOf("example.com")
+        private set
+    var s13Jc by mutableStateOf("3")
+        private set
+    var s13Jmin by mutableStateOf("32")
+        private set
+    var s13Jmax by mutableStateOf("128")
+        private set
+
+    fun editS13(domain: String = s13Domain, jc: String = s13Jc, jmin: String = s13Jmin, jmax: String = s13Jmax) {
+        if (busy || resetRequested || !isS13Direct) return
+        s13Domain = domain.take(254)
+        s13Jc = jc.take(3)
+        s13Jmin = jmin.take(4)
+        s13Jmax = jmax.take(4)
+        invalidate()
+    }
+
+    private fun s13Settings(): ProtonNativeExporter.HybridSettings? = runCatching {
+        val settings = ProtonNativeExporter.HybridSettings(
+            if (s13HasL1) s13Domain else "example.com",
+            if (s13HasJunk) requireNotNull(s13Jc.toIntOrNull()) else 3,
+            if (s13HasJunk) requireNotNull(s13Jmin.toIntOrNull()) else 32,
+            if (s13HasJunk) requireNotNull(s13Jmax.toIntOrNull()) else 128)
+        ProtonNativeExporter.hybridOptions(s13Mode, settings)
+        settings
+    }.getOrNull()
+
+    val s13SettingsValid get() = !isS13Direct || s13Settings() != null
+
     fun selectS13(mode: String) {
         if (busy || resetRequested || overMasque || nativeTransport != ProtonEndpointCatalog.Transport.UDP) return
-        require(mode in listOf("UDP", "baseline", "fake_once"))
+        require(mode in s13Choices)
         s13Mode = mode
         invalidate()
     }
@@ -219,8 +252,8 @@ internal class ProtonScreenState(
         private set
     val isEditing: Boolean get() = result?.outputs.isNullOrEmpty()
     val isS13Direct: Boolean get() = !overMasque && nativeTransport == ProtonEndpointCatalog.Transport.UDP &&
-        s13Mode in listOf("baseline", "fake_once")
-    val canConvert: Boolean get() = isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
+        s13Mode in ProtonNativeExporter.s13Strategies
+    val canConvert: Boolean get() = s13SettingsValid && isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
         (!overMasque || sources.size == 1) &&
         (nativeTransport == null || ((overMasque || isS13Direct || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
             (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true)))
@@ -403,6 +436,7 @@ internal class ProtonScreenState(
         val input = sources
         val transport = nativeTransport
         val diagnosticMode = s13Mode.takeUnless { it == "UDP" }
+        val hybridSettings = if (diagnosticMode != null) s13Settings() ?: return else ProtonNativeExporter.HybridSettings()
         val records = catalog
         val port = nativePort.toIntOrNull()
         val chain = overMasque
@@ -482,7 +516,7 @@ internal class ProtonScreenState(
                 } else if (transport == null) convertBatch(input, snapshot) else
                     withContext(Dispatchers.Default) {
                         val context = currentCoroutineContext()
-                        ProtonNativeExporter.convertS13(input, records, transport, port, diagnosticMode) { context.ensureActive() }
+                        ProtonNativeExporter.convertS13(input, records, transport, port, diagnosticMode, hybridSettings) { context.ensureActive() }
                     }
                 currentCoroutineContext().ensureActive()
                 ensureNetwork()

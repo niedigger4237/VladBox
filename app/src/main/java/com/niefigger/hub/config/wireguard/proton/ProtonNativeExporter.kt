@@ -35,8 +35,35 @@ internal object ProtonNativeExporter {
         }
     }
 
-    fun diagnostic(output: Output, strategy: String): Output {
-        require(strategy == "baseline" || strategy == "fake_once")
+
+    val s13Strategies = listOf("baseline", "fake_once", "l1_only", "junk_only", "hybrid", "hybrid_full", "fake_junk", "l1_junk", "adaptive")
+
+    data class HybridSettings(val domain: String = "example.com", val jc: Int = 3, val jmin: Int = 32, val jmax: Int = 128)
+
+    fun hasL1(strategy: String) = strategy in setOf("l1_only", "hybrid", "hybrid_full", "l1_junk", "adaptive")
+    fun hasJunk(strategy: String) = strategy in setOf("junk_only", "hybrid_full", "fake_junk", "l1_junk", "adaptive")
+
+    fun hybridOptions(strategy: String, settings: HybridSettings): JSONObject {
+        require(strategy in s13Strategies) { "Invalid S13 strategy" }
+        val node = JSONObject().put("strategy", strategy).put("adaptive", strategy == "adaptive")
+        if (hasL1(strategy)) {
+            val domain = settings.domain.removeSuffix(".")
+            require(domain.length in 1..253 && domain.split('.').all {
+                it.length in 1..63 && it.matches(Regex("[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?"))
+            } && !domain.matches(Regex("[0-9.]+"))) { "Invalid L1 domain" }
+            node.put("l1_domain", domain)
+        }
+        if (hasJunk(strategy)) {
+            require(settings.jc in 1..16 && settings.jmin in 1..1200 && settings.jmax in settings.jmin..1200) {
+                "Jc 1–16; 1 ≤ Jmin ≤ Jmax ≤ 1200"
+            }
+            node.put("jc", settings.jc).put("jmin", settings.jmin).put("jmax", settings.jmax)
+        }
+        return node
+    }
+
+    fun diagnostic(output: Output, strategy: String, settings: HybridSettings = HybridSettings()): Output {
+        val hybrid = hybridOptions(strategy, settings)
         val node = JSONObject(output.endpointJson)
         require(node.opt("type") == "wireguard" && !node.has("transport") && !node.has("detour") &&
             !node.has("byedpi") && !node.has("amnezia") && !node.has("listen_port") &&
@@ -52,17 +79,17 @@ internal object ProtonNativeExporter {
         val ip = try { java.net.InetAddress.getByName(host) } catch (_: java.net.UnknownHostException) { throw IllegalArgumentException("Invalid S13 IP") }
         require(!ip.isMulticastAddress && !ip.isAnyLocalAddress)
         node.put("transport", "proton_udp_byedpi")
-            .put("byedpi", JSONObject().put("strategy", strategy).put("adaptive", false))
+            .put("byedpi", hybrid)
         return output.copy(endpointJson = node.toString(2))
     }
 
     fun convert(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
                 transport: ProtonEndpointCatalog.Transport, selectedPort: Int? = null,
                 checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch =
-        convertS13(sources, records, transport, selectedPort, null, checkCancelled)
+        convertS13(sources, records, transport, selectedPort, null, checkCancelled = checkCancelled)
 
     fun convertS13(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
-                   transport: ProtonEndpointCatalog.Transport, selectedPort: Int?, strategy: String?,
+                   transport: ProtonEndpointCatalog.Transport, selectedPort: Int?, strategy: String?, settings: HybridSettings = HybridSettings(),
                    checkCancelled: () -> Unit): ProtonStructuredExporter.Batch {
         require(strategy == null || transport == ProtonEndpointCatalog.Transport.UDP)
         require(sources.size <= ProtonImport.MAX_FILES) { "Too many configurations" }
@@ -85,7 +112,7 @@ internal object ProtonNativeExporter {
                     export(config, records, transport, selectedPort = selectedPort)
                 } else {
                     // S13 compares the original UDP peer, independent of any loaded catalog.
-                    diagnostic(render(config, transport, config.host, selectedPort ?: config.port), strategy)
+                    diagnostic(render(config, transport, config.host, selectedPort ?: config.port), strategy, settings)
                 }
                 // Numeric prefix guarantees distinct safe filenames regardless of input names.
                 outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())

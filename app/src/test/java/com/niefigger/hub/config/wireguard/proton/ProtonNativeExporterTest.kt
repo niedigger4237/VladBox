@@ -10,14 +10,24 @@ import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog as Catalo
 class ProtonNativeExporterTest {
     @Test fun s13ExplicitStrategiesOnly() {
         val plain = ProtonNativeExporter.Output("""{"type":"wireguard","peers":[{"address":"192.0.2.1","port":51820}]}""", emptyList())
-        for (strategy in listOf("baseline", "fake_once")) {
+        for (strategy in ProtonNativeExporter.s13Strategies) {
             val node = JSONObject(ProtonNativeExporter.diagnostic(plain, strategy).endpointJson)
             assertEquals("proton_udp_byedpi", node.getString("transport"))
             assertEquals(strategy, node.getJSONObject("byedpi").getString("strategy"))
-            assertEquals(false, node.getJSONObject("byedpi").getBoolean("adaptive"))
+            assertEquals(strategy == "adaptive", node.getJSONObject("byedpi").getBoolean("adaptive"))
         }
         assertFalse(JSONObject(plain.endpointJson).has("transport"))
-        assertTrue(runCatching { ProtonNativeExporter.diagnostic(plain, "adaptive") }.isFailure)
+        for (strategy in ProtonNativeExporter.s13Strategies) {
+            val node = JSONObject(ProtonNativeExporter.diagnostic(plain, strategy).endpointJson)
+            val hybrid = node.getJSONObject("byedpi")
+            assertEquals(strategy == "adaptive", hybrid.getBoolean("adaptive"))
+            assertEquals(ProtonNativeExporter.hasL1(strategy), hybrid.has("l1_domain"))
+            assertEquals(ProtonNativeExporter.hasJunk(strategy), hybrid.has("jc"))
+            if (hybrid.has("jc")) assertEquals(3, hybrid.getInt("jc"))
+        }
+        assertTrue(runCatching { ProtonNativeExporter.diagnostic(plain, "invalid") }.isFailure)
+        assertTrue(runCatching { ProtonNativeExporter.diagnostic(plain, "junk_only",
+            ProtonNativeExporter.HybridSettings(jc = 17)) }.isFailure)
     }
     @Test fun s13DiagnosticRejectsMissingOrMutatedPeerFields() {
         val valid = """{"type":"wireguard","peers":[{"address":"192.0.2.1","port":51820}]}"""
@@ -62,7 +72,7 @@ class ProtonNativeExporterTest {
         val input = listOf(ProtonParser.Source("fixture.conf", source),
             ProtonParser.Source("ipv6.conf", source.replace("192.0.2.1:51820", "[2001:db8::1]:12345")))
         val unrelated = records.map { it.copy(online = false) }
-        for (strategy in listOf("baseline", "fake_once")) {
+        for (strategy in ProtonNativeExporter.s13Strategies) {
             for (catalog in listOf(emptyList(), unrelated)) {
                 val batch = ProtonNativeExporter.convertS13(input, catalog, Catalog.Transport.UDP, null, strategy) {}
                 assertTrue(batch.errors.isEmpty())
@@ -75,7 +85,7 @@ class ProtonNativeExporterTest {
                     assertEquals(if (index == 0) 51820 else 12345, peer.getInt("port"))
                     assertEquals("proton_udp_byedpi", endpoint.getString("transport"))
                     assertEquals(strategy, endpoint.getJSONObject("byedpi").getString("strategy"))
-                    assertFalse(endpoint.getJSONObject("byedpi").getBoolean("adaptive"))
+                    assertEquals(strategy == "adaptive", endpoint.getJSONObject("byedpi").getBoolean("adaptive"))
                     assertEquals(privateKey, endpoint.getString("private_key"))
                     assertEquals(publicKey, peer.getString("public_key"))
                     assertEquals(1280, endpoint.getInt("mtu"))
@@ -93,7 +103,7 @@ class ProtonNativeExporterTest {
     }
 
     @Test fun s13DirectRejectsInvalidEndpointOrPortWithoutCatalog() {
-        for (strategy in listOf("baseline", "fake_once")) {
+        for (strategy in ProtonNativeExporter.s13Strategies) {
             for (endpoint in listOf("example.com:51820", "0.0.0.0:51820", "224.0.0.1:51820",
                 "256.0.0.1:51820", "[::]:51820", "[ff02::1]:51820", "192.0.2.1:0", "192.0.2.1:65536")) {
                 val input = ProtonParser.Source("bad.conf", source.replace("192.0.2.1:51820", endpoint))
@@ -117,7 +127,7 @@ class ProtonNativeExporterTest {
     }
 
     @Test fun s13ExportImportStorageAndRuntimeFence() {
-        for (strategy in listOf("baseline", "fake_once")) {
+        for (strategy in ProtonNativeExporter.s13Strategies) {
             val batch = ProtonNativeExporter.convertS13(listOf(ProtonParser.Source("fixture.conf", source)),
                 emptyList(), Catalog.Transport.UDP, null, strategy) {}
             val fragment = JSONObject(batch.outputs.single().text)
