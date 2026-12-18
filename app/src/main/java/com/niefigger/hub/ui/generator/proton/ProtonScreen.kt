@@ -93,12 +93,14 @@ internal fun ProtonScreen(
                 state.selectNativeTransport(if (it) ProtonEndpointCatalog.Transport.UDP else null)
             }
             if (state.nativeTransport != null) {
-                FilledTonalButton(onClick = onPickCatalog, enabled = !busy) {
-                    Text(stringResource(R.string.generator_proton_catalog_pick))
-                }
-                Text(stringResource(R.string.generator_proton_catalog_count, state.catalog.size), style = MaterialTheme.typography.bodySmall)
-                if (state.catalog.isNotEmpty()) TextButton(onClick = state::clearCatalog, enabled = !busy) {
-                    Text(stringResource(R.string.generator_remove))
+                if (!state.isS13Direct) {
+                    FilledTonalButton(onClick = onPickCatalog, enabled = !busy) {
+                        Text(stringResource(R.string.generator_proton_catalog_pick))
+                    }
+                    Text(stringResource(R.string.generator_proton_catalog_count, state.catalog.size), style = MaterialTheme.typography.bodySmall)
+                    if (state.catalog.isNotEmpty()) TextButton(onClick = state::clearCatalog, enabled = !busy) {
+                        Text(stringResource(R.string.generator_remove))
+                    }
                 }
                 GeneratorChoice(stringResource(R.string.generator_proton_transport), ProtonEndpointCatalog.Transport.values().toList(),
                     state.nativeTransport ?: ProtonEndpointCatalog.Transport.UDP, !busy, state::selectNativeTransport, Icons.Filled.Dns) {
@@ -137,8 +139,12 @@ internal fun ProtonScreen(
                     }
                 }
                 OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
-                    enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.overMasque && state.catalog.isEmpty()) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
-                Text(stringResource(if (state.overMasque) R.string.generator_proton_chain_catalog_hint else R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+                    enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.isS13Direct || (state.overMasque && state.catalog.isEmpty())) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
+                Text(stringResource(when {
+                    state.isS13Direct -> R.string.generator_proton_s13_direct_hint
+                    state.overMasque -> R.string.generator_proton_chain_catalog_hint
+                    else -> R.string.generator_proton_native_hint
+                }), style = MaterialTheme.typography.bodySmall)
             }
         }
         if (state.nativeTransport == null) {

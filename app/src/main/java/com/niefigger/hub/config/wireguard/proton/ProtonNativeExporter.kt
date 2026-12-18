@@ -74,7 +74,12 @@ internal object ProtonNativeExporter {
                     errors += "Configuration ${index + 1}: duplicate (skipped)"
                     return@forEachIndexed
                 }
-                val output = export(config, records, transport, selectedPort = selectedPort).let { if (strategy == null) it else diagnostic(it, strategy) }
+                val output = if (strategy == null) {
+                    export(config, records, transport, selectedPort = selectedPort)
+                } else {
+                    // S13 compares the original UDP peer, independent of any loaded catalog.
+                    diagnostic(render(config, transport, config.host, selectedPort ?: config.port), strategy)
+                }
                 // Numeric prefix guarantees distinct safe filenames regardless of input names.
                 outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())
             } catch (e: java.util.concurrent.CancellationException) {
@@ -101,7 +106,7 @@ internal object ProtonNativeExporter {
     }
 
     /** The inner hop remains the original plain WireGuard transport. A catalog
-     * is optional in this mode only; a supplied catalog is never silently ignored. */
+     * is optional for this chain; a supplied catalog must match the profile. */
     fun exportForWarpChain(config: ProtonParser.Config, records: List<ProtonEndpointCatalog.Record>,
                            selectedPort: Int? = null): Output {
         if (records.isEmpty()) {

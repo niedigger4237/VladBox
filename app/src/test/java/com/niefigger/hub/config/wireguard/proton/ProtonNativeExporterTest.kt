@@ -41,6 +41,64 @@ class ProtonNativeExporterTest {
                        rows: List<Catalog.Record> = records, ports: List<Int> = emptyList()) =
         ProtonNativeExporter.export(c, rows, t, ports)
 
+    @Test fun s13DirectUsesConfEndpointWithOrWithoutCatalog() {
+        val input = listOf(ProtonParser.Source("fixture.conf", source),
+            ProtonParser.Source("ipv6.conf", source.replace("192.0.2.1:51820", "[2001:db8::1]:12345")))
+        val unrelated = records.map { it.copy(online = false) }
+        for (strategy in listOf("baseline", "fake_once")) {
+            for (catalog in listOf(emptyList(), unrelated)) {
+                val batch = ProtonNativeExporter.convertS13(input, catalog, Catalog.Transport.UDP, null, strategy) {}
+                assertTrue(batch.errors.isEmpty())
+                assertEquals(2, batch.outputs.size)
+                for ((index, output) in batch.outputs.withIndex()) {
+                    val fragment = JSONObject(output.text)
+                    val endpoint = fragment.getJSONArray("endpoints").getJSONObject(0)
+                    val peer = endpoint.getJSONArray("peers").getJSONObject(0)
+                    assertEquals(if (index == 0) "192.0.2.1" else "2001:db8::1", peer.getString("address"))
+                    assertEquals(if (index == 0) 51820 else 12345, peer.getInt("port"))
+                    assertEquals("proton_udp_byedpi", endpoint.getString("transport"))
+                    assertEquals(strategy, endpoint.getJSONObject("byedpi").getString("strategy"))
+                    assertFalse(endpoint.getJSONObject("byedpi").getBoolean("adaptive"))
+                    assertEquals(privateKey, endpoint.getString("private_key"))
+                    assertEquals(publicKey, peer.getString("public_key"))
+                    assertEquals(1280, endpoint.getInt("mtu"))
+                    assertEquals(17, peer.getInt("persistent_keepalive_interval"))
+                    assertTrue(fragment.has("dns"))
+                }
+            }
+            val overridden = ProtonNativeExporter.convertS13(input.take(1), emptyList(),
+                Catalog.Transport.UDP, 443, strategy) {}
+            assertTrue(overridden.errors.isEmpty())
+            val peer = JSONObject(overridden.outputs.single().text).getJSONArray("endpoints")
+                .getJSONObject(0).getJSONArray("peers").getJSONObject(0)
+            assertEquals(443, peer.getInt("port"))
+        }
+    }
+
+    @Test fun s13DirectRejectsInvalidEndpointOrPortWithoutCatalog() {
+        for (strategy in listOf("baseline", "fake_once")) {
+            for (endpoint in listOf("example.com:51820", "0.0.0.0:51820", "224.0.0.1:51820",
+                "256.0.0.1:51820", "[::]:51820", "[ff02::1]:51820", "192.0.2.1:0", "192.0.2.1:65536")) {
+                val input = ProtonParser.Source("bad.conf", source.replace("192.0.2.1:51820", endpoint))
+                val batch = ProtonNativeExporter.convertS13(listOf(input), emptyList(), Catalog.Transport.UDP, null, strategy) {}
+                assertTrue(endpoint, batch.outputs.isEmpty())
+                assertEquals(1, batch.errors.size)
+                assertFalse(batch.errors.single().contains(privateKey))
+            }
+            for (port in listOf(0, 65536)) {
+                val batch = ProtonNativeExporter.convertS13(listOf(ProtonParser.Source("fixture.conf", source)),
+                    emptyList(), Catalog.Transport.UDP, port, strategy) {}
+                assertTrue(batch.outputs.isEmpty())
+                assertEquals(1, batch.errors.size)
+            }
+        }
+        for (transport in Catalog.Transport.values()) {
+            val ordinary = ProtonNativeExporter.convert(listOf(ProtonParser.Source("fixture.conf", source)), emptyList(), transport)
+            assertTrue(ordinary.outputs.isEmpty())
+            assertEquals(1, ordinary.errors.size)
+        }
+    }
+
     @Test fun nativeTransportsAndAddresses() {
         for ((transport, name, address, port) in listOf(
             Expected(Catalog.Transport.UDP, "", "192.0.2.1", 51820),

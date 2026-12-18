@@ -36,6 +36,41 @@ class ProtonScreenStateTest {
         assertFalse(state.busy)
     }
 
+    @Test fun s13DirectAllowsNoCatalogButKeepsPortAndTransportGates() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("test.conf", "test")
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.UDP)
+        state.selectS13("baseline")
+        assertFalse(state.canConvert)
+        state.updateSources(listOf(source))
+        for (strategy in listOf("baseline", "fake_once")) {
+            state.selectS13(strategy)
+            assertTrue(state.isS13Direct)
+            assertTrue(state.canConvert)
+            for (invalid in listOf("0", "65536")) {
+                state.changeNativePort(invalid)
+                assertFalse(state.canConvert)
+            }
+            state.changeNativePort("65535")
+            assertTrue(state.canConvert)
+            state.changeNativePort("")
+            assertTrue(state.canConvert)
+        }
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertTrue(state.canConvert)
+        state.selectOverMasque(true)
+        assertFalse(state.isS13Direct)
+        assertFalse(state.canConvert)
+        state.selectOverMasque(false)
+        assertEquals("UDP", state.s13Mode)
+        assertFalse(state.canConvert)
+        for (transport in ProtonEndpointCatalog.Transport.values()) {
+            state.selectNativeTransport(transport)
+            assertFalse(state.isS13Direct)
+            assertFalse(state.canConvert)
+        }
+    }
+
     @Test fun nativeModeRequiresCatalogAndValidPort() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         val source = ProtonParser.Source("test.conf", "test")

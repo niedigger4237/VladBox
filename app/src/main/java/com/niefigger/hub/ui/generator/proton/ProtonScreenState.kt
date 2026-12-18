@@ -218,9 +218,11 @@ internal class ProtonScreenState(
     var resetRequested by mutableStateOf(false)
         private set
     val isEditing: Boolean get() = result?.outputs.isNullOrEmpty()
+    val isS13Direct: Boolean get() = !overMasque && nativeTransport == ProtonEndpointCatalog.Transport.UDP &&
+        s13Mode in listOf("baseline", "fake_once")
     val canConvert: Boolean get() = isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
         (!overMasque || sources.size == 1) &&
-        (nativeTransport == null || ((overMasque || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
+        (nativeTransport == null || ((overMasque || isS13Direct || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
             (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true)))
     private var operation: Job? = null
     private var operationId = 0L
