@@ -97,7 +97,7 @@ object WireGuardConf {
             for ((key, field) in awgInts) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it.toInt().also { n -> require(n >= 0) }) }
             for ((key, field) in awgStrings) iface[key]?.let { WireGuardBean::class.java.getField(field).set(this,it) }
             for ((key, field) in awgBools) iface[key]?.let {
-                val value = when (it.lowercase()) { "true","1" -> true; "false","0" -> false; else -> error("Invalid $key") }
+                val value = when (it.lowercase()) { "true","1","on" -> true; "false","0","off" -> false; else -> error("Invalid $key") }
                 WireGuardBean::class.java.getField(field).set(this,value)
             }
             if (isAmnezia && declarations.any { it.isNotBlank() }) {
