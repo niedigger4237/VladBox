@@ -320,6 +320,7 @@ SCOPED_COMMITS = (
     ("ab4e49a33c2feb53c7f21ecff9d97d34f8bf51d0", ("buildScript/test/audit_architecture.py",)),
     ("3878e94568efb98f2ea1d2cf6e4f67183dee1d6a", ("app/src/main/java/com/niefigger/hub/database/preference/PreferenceStoreObservers.kt", "app/src/main/java/com/niefigger/hub/ui/ServiceControlActivity.kt", "app/src/main/java/com/niefigger/hub/ui/compose/GroupCard.kt", "app/src/main/java/com/niefigger/hub/ui/compose/GroupEditor.kt", "app/src/main/java/com/niefigger/hub/ui/compose/MieruProfileScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/NaiveProfileScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/ProfileHeader.kt", "app/src/main/java/com/niefigger/hub/ui/compose/QuicProfileScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/SimpleProxyScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/SshProfileScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/TlsProxyScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/TrojanGoProfileScreen.kt", "app/src/main/java/com/niefigger/hub/ui/compose/VlessProfileScreen.kt", "app/src/main/res/values-ru/strings.xml", "app/src/main/res/values/strings.xml")),
     ("35f8d6b0fe8b4a9e4ad20bbe3d422219e3b79290", ("app/build.gradle.kts", "buildScript/test/transport-jvm/build.gradle.kts", "buildScript/test/audit_parent_layout.py")),
+    ("7a6ad2993e42a7f4194277de20744e7e71e5c955", ("app/src/main/java/com/niefigger/hub/SingBoxOptions.java",)),
 )
 
 
