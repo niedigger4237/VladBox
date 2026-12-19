@@ -2,6 +2,10 @@ package com.niefigger.hub.fmt
 
 import com.google.gson.Gson
 import com.google.gson.JsonParser
+import com.niefigger.hub.SingBoxOptions.CustomSingBoxOption
+import com.niefigger.hub.SingBoxOptions.DNSOptions
+import com.niefigger.hub.SingBoxOptions.DNSServerOptions
+import com.niefigger.hub.SingBoxOptions.MyOptions
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +25,30 @@ class S16DependencyCompatibilityTest {
         val decoded = JsonParser.parseString(Gson().toJson(original))
         assertEquals(original, decoded)
         assertEquals("9007199254740993", decoded.asJsonObject.get("counter").asString)
+    }
+
+    @Test
+    fun typedAndCustomOptionsPreserveNestedOverrides() {
+        val options = MyOptions().apply {
+            dns = DNSOptions().apply {
+                final_ = "local"
+                servers = listOf(DNSServerOptions().apply {
+                    type = "local"
+                    tag = "local"
+                    _hack_config_map["strategy"] = "prefer_ipv4"
+                    _hack_custom_config = """{"strategy":"ipv4_only"}"""
+                })
+            }
+            outbounds = listOf(CustomSingBoxOption("""{"type":"direct","tag":"test"}""").apply {
+                _hack_config_map["detour"] = "first"
+                _hack_custom_config = """{"detour":"last"}"""
+            })
+        }
+        val actual = Gson().toJsonTree(options.asMap())
+        val expected = JsonParser.parseString(
+            """{"dns":{"final":"local","servers":[{"type":"local","tag":"local","strategy":"ipv4_only"}]},"outbounds":[{"type":"direct","tag":"test","detour":"last"}]}"""
+        )
+        assertEquals(expected, actual)
     }
 
     @Test
