@@ -16,7 +16,7 @@ import com.niefigger.hub.database.DataStore
 @Composable
 fun SimpleProxyScreen(shadowsocks: Boolean, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>>) {
     val store = DataStore.profileCacheStore
-    var revision by remember { mutableStateOf(0) }
+    var revision by remember { mutableIntStateOf(0) }
     var section by rememberSaveable { mutableStateOf("") }
     val version = remember(revision, DataStore.profileCacheStore.observableRevision) { if (shadowsocks) 2 else DataStore.serverProtocolInt }
     val name = remember(revision, DataStore.profileCacheStore.observableRevision) { if (shadowsocks) store.getString("name", "").orEmpty() else DataStore.profileName }

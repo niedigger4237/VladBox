@@ -26,8 +26,8 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
         HubTheme {
             val revision by activity.editorRevision.collectAsState()
             var name by remember { mutableStateOf(DataStore.groupName) }
-            var type by remember { mutableStateOf(DataStore.groupType) }
-            var order by remember { mutableStateOf(DataStore.groupOrder) }
+            var type by remember { mutableIntStateOf(DataStore.groupType) }
+            var order by remember { mutableIntStateOf(DataStore.groupOrder) }
             var selector by remember { mutableStateOf(DataStore.groupIsSelector) }
             var link by remember { mutableStateOf(DataStore.subscriptionLink) }
             var resolve by remember { mutableStateOf(DataStore.subscriptionForceResolve) }
@@ -35,9 +35,9 @@ fun installGroupEditor(activity: GroupSettingsActivity, host: ComposeView) {
             var connected by remember { mutableStateOf(DataStore.subscriptionUpdateWhenConnectedOnly) }
             var agent by remember { mutableStateOf(DataStore.subscriptionUserAgent) }
             var headers by remember { mutableStateOf(DataStore.subscriptionRequestHeaders) }
-            var selection by remember { mutableStateOf(DataStore.subscriptionSelection) }
-            var cleanup by remember { mutableStateOf(DataStore.subscriptionCleanup) }
-            var responseFormat by remember { mutableStateOf(DataStore.subscriptionResponseFormat) }
+            var selection by remember { mutableIntStateOf(DataStore.subscriptionSelection) }
+            var cleanup by remember { mutableIntStateOf(DataStore.subscriptionCleanup) }
+            var responseFormat by remember { mutableIntStateOf(DataStore.subscriptionResponseFormat) }
             var sendId by remember { mutableStateOf(DataStore.subscriptionSendDeviceId) }
             var sendInfo by remember { mutableStateOf(DataStore.subscriptionSendDeviceInfo) }
             val validHeaders = com.niefigger.hub.subscription.http.SubscriptionRequestOptions.validHeaders(headers)

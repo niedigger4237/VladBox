@@ -13,7 +13,7 @@ import com.niefigger.hub.database.DataStore
 
 @Composable
 fun MieruProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>>) {
-    var revision by remember { mutableStateOf(0) }
+    var revision by remember { mutableIntStateOf(0) }
     var section by rememberSaveable { mutableStateOf("") }
     val valid = remember(revision, DataStore.profileCacheStore.observableRevision) {
         DataStore.serverAddress.isNotBlank() && DataStore.serverPort in 1..65535 &&

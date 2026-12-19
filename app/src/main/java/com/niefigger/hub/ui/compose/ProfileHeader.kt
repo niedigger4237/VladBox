@@ -68,8 +68,8 @@ fun installProfileHeader(fragment: ConfigurationFragment, root: View) {
     groupHost.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     groupHost.setContent {
         HubTheme {
-            var revision by remember { mutableStateOf(0) }
-            var selected by remember { mutableStateOf(pager.currentItem) }
+            var revision by remember { mutableIntStateOf(0) }
+            var selected by remember { mutableIntStateOf(pager.currentItem) }
             DisposableEffect(adapter, pager) {
                 val observer = object : RecyclerView.AdapterDataObserver() {
                     override fun onChanged() { revision++ }
@@ -143,7 +143,7 @@ private val profileMiscMenu = listOf(
 private fun HeaderMenu(menu: List<ProfileMenuEntry>, icon: Int, description: String, fragment: ConfigurationFragment) {
     var expanded by remember { mutableStateOf(false) }
     var current by remember { mutableStateOf(menu) }
-    var order by remember { mutableStateOf(fragment.currentProfileOrder()) }
+    var order by remember { mutableIntStateOf(fragment.currentProfileOrder()) }
     val testing by fragment.urlTestRunning.collectAsState()
     Box {
         IconButton(onClick = { current = menu; order = fragment.currentProfileOrder(); expanded = true }) { Icon(painterResource(icon), description) }

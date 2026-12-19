@@ -24,7 +24,7 @@ fun installGroupCard(host: ComposeView, state: StateFlow<GroupCardState?>,
         HubTheme {
             val item by state.collectAsState()
             item?.let { group ->
-                var menu by remember(group.id) { mutableStateOf(0) }
+                var menu by remember(group.id) { mutableIntStateOf(0) }
                 val colors = MaterialTheme.colorScheme
                 Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     shape = RoundedCornerShape(22.dp),

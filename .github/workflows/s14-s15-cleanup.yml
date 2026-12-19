@@ -49,6 +49,7 @@ jobs:
           }
           run_check runner-tests buildScript/test/test_architecture_check_runner.py
           run_check lint-debt-policy-tests buildScript/test/test_oss_native_lint.py
+          run_check s16-resources buildScript/test/test_s16_resources.py
           run_check reviewed-debt buildScript/test/reviewed_debt_changes.py
           run_check version-policy buildScript/test/test_version_code.py
           run_check architecture buildScript/test/audit_architecture.py --collect

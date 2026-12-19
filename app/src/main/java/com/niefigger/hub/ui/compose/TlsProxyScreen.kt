@@ -14,7 +14,7 @@ import com.niefigger.hub.database.DataStore
 @Composable
 fun TlsProxyScreen(shadow: Boolean, onSave: () -> Unit, onClose: () -> Unit, menuItems: List<Pair<String, () -> Unit>>) {
     val store = DataStore.profileCacheStore
-    var revision by remember { mutableStateOf(0) }
+    var revision by remember { mutableIntStateOf(0) }
     var section by rememberSaveable { mutableStateOf("") }
     fun read(key: String) = store.getString(key, "").orEmpty()
     fun write(key: String, value: String) { store.putString(key,value); revision++ }

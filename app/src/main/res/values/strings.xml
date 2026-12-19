@@ -685,7 +685,7 @@
     <string name="sc_schedule_enable">Run by schedule</string>
     <string name="sc_start_cron">Start (cron)</string>
     <string name="sc_stop_cron">Stop (cron)</string>
-    <string name="sc_cron_sum">Five fields: minute hour day month weekday, e.g. 0 8 * * 1-5</string>
+    <string name="sc_cron_sum">Five fields: minute hour day month weekday, e.g. 0 8 * * 1,2,3,4,5</string>
     <string name="sc_wifi_enable">Control by Wi-Fi</string>
     <string name="sc_wifi_sum">Rules need an SSID or BSSID; start and stop for the same event are mutually exclusive</string>
     <string name="sc_wifi_connect_start">On connect: start</string>

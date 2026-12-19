@@ -586,7 +586,7 @@
     <string name="sc_schedule_enable">Работать по расписанию</string>
     <string name="sc_start_cron">Запуск (cron)</string>
     <string name="sc_stop_cron">Остановка (cron)</string>
-    <string name="sc_cron_sum">Пять полей: минута час день месяц день_недели, например 0 8 * * 1-5</string>
+    <string name="sc_cron_sum">Пять полей: минута час день месяц день_недели, например 0 8 * * 1,2,3,4,5</string>
     <string name="sc_wifi_enable">Управление по Wi-Fi</string>
     <string name="sc_wifi_sum">Для правила нужен SSID или BSSID; запуск и остановка для одного события взаимоисключающие</string>
     <string name="sc_wifi_connect_start">При подключении: запуск</string>

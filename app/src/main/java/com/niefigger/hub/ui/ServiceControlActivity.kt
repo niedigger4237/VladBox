@@ -51,7 +51,7 @@ class ServiceControlActivity : ThemedActivity(), OnPreferenceDataStoreChangeList
     private var connection: HubConnection? = null
     private var snapshotJob: Job? = null
     private var active = false
-    private var preferencesRevision by mutableStateOf(0L)
+    private var preferencesRevision by mutableLongStateOf(0L)
     private var rootMode by mutableStateOf(false)
     private var snapshot by mutableStateOf(ServiceControlSnapshot.EMPTY)
 

@@ -23,7 +23,7 @@ fun VlessProfileScreen(onSave: () -> Unit, onClose: () -> Unit, menuItems: List<
     val isTrojan = protocol == "Trojan"
     val isHttp = protocol == "HTTP"
     val store = DataStore.profileCacheStore
-    var revision by remember { mutableStateOf(0) }
+    var revision by remember { mutableIntStateOf(0) }
     fun read(key: String) = store.getString(key, "") ?: ""
     val transport = remember(revision, DataStore.profileCacheStore.observableRevision) { read("type").ifBlank { "tcp" } }
     val security = remember(revision, DataStore.profileCacheStore.observableRevision) { read("security").ifBlank { "none" } }
