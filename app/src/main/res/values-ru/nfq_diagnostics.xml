@@ -1,0 +1,20 @@
+<resources>
+    <string name="nfq_title">Диагностика NFQWS2</string>
+    <string name="nfq_summary">Экспериментальный ROOT-контроль и локальная целостность</string>
+    <string name="nfq_intro">Только локальная диагностика. Сначала остановите Hub и другие обработчики очереди. Реальный VPN-трафик не перехватывается. Выход с экрана или смена сети останавливает сеанс.</string>
+    <string name="nfq_binary">Установленный бинарник: /data/local/tmp/s15-test/nfqws2 (root, права 700). Не входит в APK.</string>
+    <string name="nfq_probe">Проверить ROOT и NFQUEUE</string>
+    <string name="nfq_probe_pass">Предварительная проверка пройдена. RAW-сокеты ещё не проверены.</string>
+    <string name="nfq_trust">Я сверил SHA-256 с доверенной установкой и разрешаю запуск этого бинарника от ROOT.</string>
+    <string name="nfq_start">Запуск очереди (15 секунд, без правил)</string>
+    <string name="nfq_local">Локальный тест SHA-256 (8 соединений)</string>
+    <string name="nfq_stop">Остановить диагностику</string>
+    <string name="nfq_back">Назад</string>
+    <string name="nfq_pass">Диагностика пройдена</string>
+    <string name="nfq_failed">Остановлено или ошибка. Проверьте лог и результат очистки.</string>
+    <string name="nfq_network_unknown">Сеть: отсутствует или другая</string>
+    <string name="nfq_network_wifi">Сеть: Wi-Fi</string>
+    <string name="nfq_network_cell">Сеть: мобильная</string>
+    <string name="nfq_network_vpn">Сеть: VPN</string>
+    <string name="nfq_network_changed">Сеть изменилась; диагностика останавливается.</string>
+</resources>

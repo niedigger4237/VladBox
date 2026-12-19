@@ -1,0 +1,21 @@
+name: S15E NFQWS2 diagnostics Preview
+on:
+  push:
+    branches: [experiment/nfqws2-lifecycle]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 buildScript/test/test_s15e_contract.py
+  preview:
+    needs: contract
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+    secrets: inherit

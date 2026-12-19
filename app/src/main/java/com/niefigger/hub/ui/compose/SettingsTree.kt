@@ -101,6 +101,7 @@ fun buildSettingsTree(manager: PreferenceManager): PreferenceScreen {
         addPreference(SwitchPreference(ctx).apply { key = "rootHevMultiQueue"; setTitle(R.string.root_hev_multiqueue); setDefaultValue(true) })
         addPreference(SwitchPreference(ctx).apply { key = "rootHevTcpFastOpen"; setTitle(R.string.root_hev_tfo); setDefaultValue(true) })
         addPreference(Preference(ctx).apply { key = "serviceControl"; setTitle(R.string.service_control); setSummary(R.string.service_control_sum) })
+        addPreference(Preference(ctx).apply { key = "nfqDiagnostics"; setTitle(R.string.nfq_title); setSummary(R.string.nfq_summary); isPersistent = false })
         addPreference(SwitchPreference(ctx).apply { key = "startOnBoot"; setTitle(R.string.start_on_boot); setSummary(R.string.start_on_boot_sum); setDefaultValue(false) })
     }
     category(R.string.cat_security) {

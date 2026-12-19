@@ -322,6 +322,7 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false"
             android:label="@string/happ_local_keys_title" />
+        <activity android:name="com.niefigger.hub.ui.NfqDiagnosticActivity" android:exported="false" />
         <activity
             android:name="com.niefigger.hub.ui.ServiceControlActivity"
             android:exported="false"

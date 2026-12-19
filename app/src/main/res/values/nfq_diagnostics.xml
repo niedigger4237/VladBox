@@ -1,0 +1,20 @@
+<resources>
+    <string name="nfq_title">NFQWS2 diagnostics</string>
+    <string name="nfq_summary">Experimental ROOT lifecycle and local integrity</string>
+    <string name="nfq_intro">Local diagnostics only. Stop Hub and other queue consumers first. No real VPN traffic is intercepted. Leaving this screen or changing networks stops the session.</string>
+    <string name="nfq_binary">Installed binary: /data/local/tmp/s15-test/nfqws2 (root, mode 700). Not included in this APK.</string>
+    <string name="nfq_probe">Check ROOT and NFQUEUE</string>
+    <string name="nfq_probe_pass">Preflight passed. RAW startup is not yet tested.</string>
+    <string name="nfq_trust">I verified the SHA-256 against my trusted installation and authorize this binary to run as ROOT.</string>
+    <string name="nfq_start">Start queue (15 seconds, no rules)</string>
+    <string name="nfq_local">Local SHA-256 test (8 connections)</string>
+    <string name="nfq_stop">Stop diagnostic</string>
+    <string name="nfq_back">Back</string>
+    <string name="nfq_pass">Diagnostic passed</string>
+    <string name="nfq_failed">Stopped or failed. Review the log and cleanup result.</string>
+    <string name="nfq_network_unknown">Network: unavailable or other</string>
+    <string name="nfq_network_wifi">Network: Wi-Fi</string>
+    <string name="nfq_network_cell">Network: mobile</string>
+    <string name="nfq_network_vpn">Network: VPN</string>
+    <string name="nfq_network_changed">Network changed; stopping diagnostic.</string>
+</resources>

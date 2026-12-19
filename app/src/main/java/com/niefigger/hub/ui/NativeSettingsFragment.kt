@@ -254,6 +254,9 @@ class NativeSettingsFragment : androidx.fragment.app.Fragment() {
             "rootHevMultiQueue", "rootHevTcpFastOpen", "rootFlowMetadata", "rootEbpfMatcher")) {
             findPreference<Preference>(k)!!.onPreferenceChangeListener = reloadListener
         }
+        findPreference<Preference>("nfqDiagnostics")!!.setOnPreferenceClickListener {
+            startActivity(Intent(requireContext(), NfqDiagnosticActivity::class.java)); true
+        }
         findPreference<Preference>("serviceControl")!!.setOnPreferenceClickListener {
             startActivity(android.content.Intent(requireContext(), ServiceControlActivity::class.java)); true
         }
