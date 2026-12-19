@@ -1,0 +1,582 @@
+{
+  "schema": 1,
+  "source_run": 50542593862,
+  "scope": "OSS nativeNaive preview lint only; exact known debt, not a release/policy approval",
+  "reasons": {
+    "BatteryLife": "Existing explicit battery exemption UI for background VPN; OSS-only review. Play policy eligibility not established.",
+    "GradleDependency": "Dependency upgrade deferred: preserve Kotlin/minSdk/native/Room and serialization compatibility.",
+    "NewerVersionAvailable": "Dependency upgrade deferred: preserve current compatibility and run a separate upgrade matrix.",
+    "ParcelCreator": "Existing local display-only UserAutoSelectRef; not a persisted or supported parcel format. Verify call sites before changing serialization.",
+    "GetInstance": "Existing protocol implementation uses a single AES block for a header operation, not general ECB message encryption; do not alter wire format in this cleanup.",
+    "PermissionNamingConvention": "Existing signature permission identity is an Android compatibility contract; renaming would break consumers.",
+    "QueryAllPackagesPermission": "Existing app enumeration for per-app VPN routing; review Play policy separately.",
+    "ObsoleteSdkInt": "Native preview minSdk 24; shared app also builds for API 21. Preserve shared fallbacks during stability cleanup.",
+    "VectorPath": "Existing visual asset performance advisory; redesign/optimization deferred.",
+    "Overdraw": "Existing visual layout advisory; preserve theme/background and ripple behavior.",
+    "TypographyDashes": "Cron example uses literal ASCII hyphen required by expression syntax.",
+    "IconLauncherShape": "Existing branded launcher asset; redesign deferred.",
+    "MonochromeLauncherIcon": "Existing branded adaptive icon; monochrome artwork requires separate visual review."
+  },
+  "issues": [
+    {
+      "id": "BatteryLife",
+      "path": "app/src/main/java/com/niefigger/hub/ui/AboutFragment.kt",
+      "message": "Use of `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` violates the Play Store Content Policy regarding acceptable use cases, as described in https://developer.android.com/training/monitoring-device-state/doze-standby.html",
+      "source": "Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,",
+      "line": 154
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.compose:compose-bom than 2024.09.03 is available: 2026.12.00",
+      "source": "implementation(platform(\"androidx.compose:compose-bom:2024.09.03\"))",
+      "line": 91
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.6.4 is available: 1.7.3",
+      "source": "implementation(\"org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4\")",
+      "line": 101
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.core:core-ktx than 1.9.0 is available: 1.20.0",
+      "source": "implementation(\"androidx.core:core-ktx:1.9.0\")",
+      "line": 102
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.recyclerview:recyclerview than 1.3.0 is available: 1.4.0",
+      "source": "implementation(\"androidx.recyclerview:recyclerview:1.3.0\")",
+      "line": 103
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.activity:activity-ktx than 1.10.1 is available: 1.13.1",
+      "source": "implementation(\"androidx.activity:activity-ktx:1.10.1\")",
+      "line": 104
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.activity:activity-compose than 1.10.1 is available: 1.13.1",
+      "source": "implementation(\"androidx.activity:activity-compose:1.10.1\")",
+      "line": 105
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.fragment:fragment-ktx than 1.5.6 is available: 1.9.2",
+      "source": "implementation(\"androidx.fragment:fragment-ktx:1.5.6\")",
+      "line": 106
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.browser:browser than 1.5.0 is available: 1.10.0",
+      "source": "implementation(\"androidx.browser:browser:1.5.0\")",
+      "line": 107
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.swiperefreshlayout:swiperefreshlayout than 1.1.0 is available: 1.2.0",
+      "source": "implementation(\"androidx.swiperefreshlayout:swiperefreshlayout:1.1.0\")",
+      "line": 108
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.constraintlayout:constraintlayout than 2.1.4 is available: 2.2.2",
+      "source": "implementation(\"androidx.constraintlayout:constraintlayout:2.1.4\")",
+      "line": 109
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.preference:preference-ktx than 1.2.0 is available: 1.2.1",
+      "source": "implementation(\"androidx.preference:preference-ktx:1.2.0\")",
+      "line": 110
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.appcompat:appcompat than 1.6.1 is available: 1.8.0",
+      "source": "implementation(\"androidx.appcompat:appcompat:1.6.1\")",
+      "line": 111
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.work:work-runtime-ktx than 2.8.1 is available: 2.12.0",
+      "source": "implementation(\"androidx.work:work-runtime-ktx:2.8.1\")",
+      "line": 112
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.work:work-multiprocess than 2.8.1 is available: 2.12.0",
+      "source": "implementation(\"androidx.work:work-multiprocess:2.8.1\")",
+      "line": 113
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.google.android.material:material than 1.8.0 is available: 1.14.0",
+      "source": "implementation(\"com.google.android.material:material:1.8.0\")",
+      "line": 115
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.documentfile:documentfile than 1.0.1 is available: 1.1.0",
+      "source": "implementation(\"androidx.documentfile:documentfile:1.0.1\")",
+      "line": 131
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of org.yaml:snakeyaml than 1.30 is available: 2.3",
+      "source": "implementation(\"org.yaml:snakeyaml:1.30\")",
+      "line": 132
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.room:room-runtime than 2.6.1 is available: 2.8.5",
+      "source": "implementation(\"androidx.room:room-runtime:2.6.1\")",
+      "line": 142
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.room:room-compiler than 2.6.1 is available: 2.8.5",
+      "source": "ksp(\"androidx.room:room-compiler:2.6.1\")",
+      "line": 143
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of androidx.room:room-ktx than 2.6.1 is available: 2.8.5",
+      "source": "implementation(\"androidx.room:room-ktx:2.6.1\")",
+      "line": 144
+    },
+    {
+      "id": "GradleDependency",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.android.tools:desugar_jdk_libs than 2.0.3 is available: 2.1.5",
+      "source": "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.0.3\")",
+      "line": 148
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of org.json:json than 20240303 is available: 20250517",
+      "source": "testImplementation(\"org.json:json:20240303\")",
+      "line": 87
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.google.code.gson:gson than 2.9.0 is available: 2.14.0",
+      "source": "implementation(\"com.google.code.gson:gson:2.9.0\")",
+      "line": 116
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.github.jenly1314:zxing-lite than 2.1.1 is available: 3.2.0",
+      "source": "implementation(\"com.github.jenly1314:zxing-lite:2.1.1\")",
+      "line": 120
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.blacksquircle.ui:language-base than 2.6.0 is available: 2.9.0",
+      "source": "implementation(\"com.blacksquircle.ui:language-base:2.6.0\")",
+      "line": 124
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.blacksquircle.ui:language-json than 2.6.0 is available: 2.9.0",
+      "source": "implementation(\"com.blacksquircle.ui:language-json:2.6.0\")",
+      "line": 125
+    },
+    {
+      "id": "NewerVersionAvailable",
+      "path": "app/build.gradle.kts",
+      "message": "A newer version of com.esotericsoftware:kryo than 5.2.1 is available: 5.6.2",
+      "source": "implementation(\"com.esotericsoftware:kryo:5.2.1\")",
+      "line": 135
+    },
+    {
+      "id": "ParcelCreator",
+      "path": "app/src/main/java/com/niefigger/hub/fmt/internal/UserAutoSelectRef.kt",
+      "message": "This class implements `Parcelable` but does not provide a `CREATOR` field",
+      "source": "internal class UserAutoSelectRef(private val owner: String, private val label: String? = null) : InternalBean() {",
+      "line": 4
+    },
+    {
+      "id": "GetInstance",
+      "path": "app/src/main/java/com/niefigger/hub/protocol/quic/QuicI1Generator.kt",
+      "message": "ECB encryption mode should not be used (was \"AES/ECB/NoPadding\")",
+      "source": "val mask = Cipher.getInstance(\"AES/ECB/NoPadding\").apply {",
+      "line": 61
+    },
+    {
+      "id": "PermissionNamingConvention",
+      "path": "app/src/main/AndroidManifest.xml",
+      "message": "`${applicationId}.SERVICE does not follow recommended naming convention`",
+      "source": "android:name=\"${applicationId}.SERVICE\"",
+      "line": 9
+    },
+    {
+      "id": "QueryAllPackagesPermission",
+      "path": "app/src/main/AndroidManifest.xml",
+      "message": "A `<queries>` declaration should generally be used instead of QUERY_ALL_PACKAGES; see https://g.co/dev/packagevisibility for details",
+      "source": "android:name=\"android.permission.QUERY_ALL_PACKAGES\"",
+      "line": 25
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/ui/AboutFragment.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 143
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/AndroidManifest.xml",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "tools:targetApi=\"n\">",
+      "line": 411
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/BaseService.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode",
+      "line": 48
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/BootReceiver.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "val unlocked = Build.VERSION.SDK_INT < 24 || NieFiggerHub.user.isUserUnlocked",
+      "line": 32
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 68
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (Build.VERSION.SDK_INT == 23) {  // workarounds for OEM bugs",
+      "line": 150
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "in 24 until 26 -> @TargetApi(24) {",
+      "line": 187
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/ui/generator/common/GeneratorTextActions.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= 24) {",
+      "line": 14
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (Build.VERSION.SDK_INT < 24) {",
+      "line": 92
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (Build.VERSION.SDK_INT < 23) {",
+      "line": 59
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= 23) update(notify = false) {}",
+      "line": 110
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "private fun supported() = Build.VERSION.SDK_INT >= 23",
+      "line": 39
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 23",
+      "source": "@RequiresApi(23)",
+      "line": 123
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 23",
+      "source": "@RequiresApi(23)",
+      "line": 136
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 23",
+      "source": "@RequiresApi(23)",
+      "line": 145
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/NativeInterface.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (network == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {",
+      "line": 37
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/NieFiggerHub.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0",
+      "line": 241
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/plugin/Plugins.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= 24) {",
+      "line": 105
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "val idle = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&",
+      "line": 160
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 23",
+      "source": "@RequiresApi(23)",
+      "line": 21
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "@android.annotation.TargetApi(24)",
+      "line": 35
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (Build.VERSION.SDK_INT < 24) return",
+      "line": 76
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 46
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 104
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceNetworkMonitor.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 68
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0",
+      "line": 52
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/io/nekohasekai/sagernet/bg/TileService.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "@RequiresApi(24)",
+      "line": 6
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/TileService.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "@RequiresApi(24)",
+      "line": 12
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
+      "line": 25
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt",
+      "message": "Unnecessary; `SDK_INT` is never < 24",
+      "source": "if (Build.VERSION.SDK_INT < 24) return@runCatching null",
+      "line": 31
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/bg/VpnService.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {",
+      "line": 224
+    },
+    {
+      "id": "ObsoleteSdkInt",
+      "path": "app/src/main/java/com/niefigger/hub/util/android/WebViewUtil.kt",
+      "message": "Unnecessary; `SDK_INT` is always >= 24",
+      "source": "if (Build.VERSION.SDK_INT >= 23 && error != null) {",
+      "line": 16
+    },
+    {
+      "id": "VectorPath",
+      "path": "app/src/main/res/drawable/ic_action_copyright.xml",
+      "message": "Very long vector path (979 characters), which is bad for performance. Considering reducing precision, removing minor details or rasterizing vector.",
+      "source": "android:pathData=\"M10.08,10.86c0.05,-0.33 0.16,-0.62 0.3,-0.87s0.34,-0.46 0.59,-0.62c0.24,-0.15 0.54,-0.22 0.91,-0.23 0.23,0.01 0.44,0.05 0.63,0.13 0.2,0.09 0.38,0.21 0.52,0.36s0.25,0.33 0.34,0.53 0.13,0.42 0.14,0.64h1.79c-0.02,-0.47 -0.11,-0.9 -0.28,-1.29s-0.4,-0.73 -0.7,-1.01 -0.66,-0.5 -1.08,-0.66 -0.88,-0.23 -1.39,-0.23c-0.65,0 -1.22,0.11 -1.7,0.34s-0.88,0.53 -1.2,0.92 -0.56,0.84 -0.71,1.36S8,11.29 8,11.87v0.27c0,0.58 0.08,1.12 0.23,1.64s0.39,0.97 0.71,1.35 0.72,0.69 1.2,0.91 1.05,0.34 1.7,0.34c0.47,0 0.91,-0.08 1.32,-0.23s0.77,-0.36 1.08,-0.63 0.56,-0.58 0.74,-0.94 0.29,-0.74 0.3,-1.15h-1.79c-0.01,0.21 -0.06,0.4 -0.15,0.58s-0.21,0.33 -0.36,0.46 -0.32,0.23 -0.52,0.3c-0.19,0.07 -0.39,0.09 -0.6,0.1 -0.36,-0.01 -0.66,-0.08 -0.89,-0.23 -0.25,-0.16 -0.45,-0.37 -0.59,-0.62s-0.25,-0.55 -0.3,-0.88 -0.08,-0.67 -0.08,-1v-0.27c0,-0.35 0.03,-0.68 0.08,-1.01zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z\" />",
+      "line": 10
+    },
+    {
+      "id": "VectorPath",
+      "path": "app/src/main/res/drawable/ic_action_settings.xml",
+      "message": "Very long vector path (871 characters), which is bad for performance. Considering reducing precision, removing minor details or rasterizing vector.",
+      "source": "android:pathData=\"M19.43,12.98c0.04,-0.32 0.07,-0.64 0.07,-0.98s-0.03,-0.66 -0.07,-0.98l2.11,-1.65c0.19,-0.15 0.24,-0.42 0.12,-0.64l-2,-3.46c-0.12,-0.22 -0.39,-0.3 -0.61,-0.22l-2.49,1c-0.52,-0.4 -1.08,-0.73 -1.69,-0.98l-0.38,-2.65C14.46,2.18 14.25,2 14,2h-4c-0.25,0 -0.46,0.18 -0.49,0.42l-0.38,2.65c-0.61,0.25 -1.17,0.59 -1.69,0.98l-2.49,-1c-0.23,-0.09 -0.49,0 -0.61,0.22l-2,3.46c-0.13,0.22 -0.07,0.49 0.12,0.64l2.11,1.65c-0.04,0.32 -0.07,0.65 -0.07,0.98s0.03,0.66 0.07,0.98l-2.11,1.65c-0.19,0.15 -0.24,0.42 -0.12,0.64l2,3.46c0.12,0.22 0.39,0.3 0.61,0.22l2.49,-1c0.52,0.4 1.08,0.73 1.69,0.98l0.38,2.65c0.03,0.24 0.24,0.42 0.49,0.42h4c0.25,0 0.46,-0.18 0.49,-0.42l0.38,-2.65c0.61,-0.25 1.17,-0.59 1.69,-0.98l2.49,1c0.23,0.09 0.49,0 0.61,-0.22l2,-3.46c0.12,-0.22 0.07,-0.49 -0.12,-0.64l-2.11,-1.65zM12,15.5c-1.93,0 -3.5,-1.57 -3.5,-3.5s1.57,-3.5 3.5,-3.5 3.5,1.57 3.5,3.5 -1.57,3.5 -3.5,3.5z\"/>",
+      "line": 9
+    },
+    {
+      "id": "VectorPath",
+      "path": "app/src/main/res/drawable/ic_baseline_fingerprint_24.xml",
+      "message": "Very long vector path (2085 characters), which is bad for performance. Considering reducing precision, removing minor details or rasterizing vector.",
+      "source": "android:pathData=\"M17.81,4.47c-0.08,0 -0.16,-0.02 -0.23,-0.06C15.66,3.42 14,3 12.01,3c-1.98,0 -3.86,0.47 -5.57,1.41 -0.24,0.13 -0.54,0.04 -0.68,-0.2 -0.13,-0.24 -0.04,-0.55 0.2,-0.68C7.82,2.52 9.86,2 12.01,2c2.13,0 3.99,0.47 6.03,1.52 0.25,0.13 0.34,0.43 0.21,0.67 -0.09,0.18 -0.26,0.28 -0.44,0.28zM3.5,9.72c-0.1,0 -0.2,-0.03 -0.29,-0.09 -0.23,-0.16 -0.28,-0.47 -0.12,-0.7 0.99,-1.4 2.25,-2.5 3.75,-3.27C9.98,4.04 14,4.03 17.15,5.65c1.5,0.77 2.76,1.86 3.75,3.25 0.16,0.22 0.11,0.54 -0.12,0.7 -0.23,0.16 -0.54,0.11 -0.7,-0.12 -0.9,-1.26 -2.04,-2.25 -3.39,-2.94 -2.87,-1.47 -6.54,-1.47 -9.4,0.01 -1.36,0.7 -2.5,1.7 -3.4,2.96 -0.08,0.14 -0.23,0.21 -0.39,0.21zM9.75,21.79c-0.13,0 -0.26,-0.05 -0.35,-0.15 -0.87,-0.87 -1.34,-1.43 -2.01,-2.64 -0.69,-1.23 -1.05,-2.73 -1.05,-4.34 0,-2.97 2.54,-5.39 5.66,-5.39s5.66,2.42 5.66,5.39c0,0.28 -0.22,0.5 -0.5,0.5s-0.5,-0.22 -0.5,-0.5c0,-2.42 -2.09,-4.39 -4.66,-4.39 -2.57,0 -4.66,1.97 -4.66,4.39 0,1.44 0.32,2.77 0.93,3.85 0.64,1.15 1.08,1.64 1.85,2.42 0.19,0.2 0.19,0.51 0,0.71 -0.11,0.1 -0.24,0.15 -0.37,0.15zM16.92,19.94c-1.19,0 -2.24,-0.3 -3.1,-0.89 -1.49,-1.01 -2.38,-2.65 -2.38,-4.39 0,-0.28 0.22,-0.5 0.5,-0.5s0.5,0.22 0.5,0.5c0,1.41 0.72,2.74 1.94,3.56 0.71,0.48 1.54,0.71 2.54,0.71 0.24,0 0.64,-0.03 1.04,-0.1 0.27,-0.05 0.53,0.13 0.58,0.41 0.05,0.27 -0.13,0.53 -0.41,0.58 -0.57,0.11 -1.07,0.12 -1.21,0.12zM14.91,22c-0.04,0 -0.09,-0.01 -0.13,-0.02 -1.59,-0.44 -2.63,-1.03 -3.72,-2.1 -1.4,-1.39 -2.17,-3.24 -2.17,-5.22 0,-1.62 1.38,-2.94 3.08,-2.94 1.7,0 3.08,1.32 3.08,2.94 0,1.07 0.93,1.94 2.08,1.94s2.08,-0.87 2.08,-1.94c0,-3.77 -3.25,-6.83 -7.25,-6.83 -2.84,0 -5.44,1.58 -6.61,4.03 -0.39,0.81 -0.59,1.76 -0.59,2.8 0,0.78 0.07,2.01 0.67,3.61 0.1,0.26 -0.03,0.55 -0.29,0.64 -0.26,0.1 -0.55,-0.04 -0.64,-0.29 -0.49,-1.31 -0.73,-2.61 -0.73,-3.96 0,-1.2 0.23,-2.29 0.68,-3.24 1.33,-2.79 4.28,-4.6 7.51,-4.6 4.55,0 8.25,3.51 8.25,7.83 0,1.62 -1.38,2.94 -3.08,2.94s-3.08,-1.32 -3.08,-2.94c0,-1.07 -0.93,-1.94 -2.08,-1.94s-2.08,0.87 -2.08,1.94c0,1.71 0.66,3.31 1.87,4.51 0.95,0.94 1.86,1.46 3.27,1.85 0.27,0.07 0.42,0.35 0.35,0.61 -0.05,0.23 -0.26,0.38 -0.47,0.38z\"/>",
+      "line": 9
+    },
+    {
+      "id": "VectorPath",
+      "path": "app/src/main/res/drawable/ic_service_active.xml",
+      "message": "Very long vector path (3419 characters), which is bad for performance. Considering reducing precision, removing minor details or rasterizing vector.",
+      "source": "android:pathData=\"M43.667,125.333C43.3,124.967 43,123.218 43,121.448 43,118.448 42.645,118.116 37.75,116.536 27.256,113.149 19.944,107.167 15.413,98.261 14.361,96.192 13.381,94.306 13.236,94.07 13.091,93.833 11.421,95.333 9.525,97.403 6.202,101.031 4,101.446 4,98.444 4,97.653 5.507,95.317 7.349,93.253L10.699,89.5 10.251,75.5c-0.256,-8.003 0.038,-16.999 0.685,-21 0.623,-3.85 1.563,-12.985 2.089,-20.299 0.526,-7.314 1.427,-14.177 2.001,-15.25 1.705,-3.186 6.067,-2.483 10.028,1.615 1.895,1.961 4.84,4.43 6.543,5.487l3.097,1.921 5.403,-2.905C46.109,21.837 54.064,19.386 61.25,18.552 75.611,16.884 74.892,17.13 76.92,13.187 79.634,7.911 84.125,4.016 88.27,3.344 93.218,2.541 95.95,5.521 98.924,14.964c1.438,4.565 3.239,8.163 4.638,9.263 1.258,0.989 4.641,4.757 7.518,8.373l5.232,6.575 2.417,-3.088C120.058,34.389 121.787,33 122.572,33c2.344,0 1.628,4.181 -1.225,7.159l-2.653,2.769 2.903,6.286C124.347,55.169 124.5,56.211 124.5,69c0,12.627 -0.177,13.879 -2.741,19.351 -1.747,3.729 -4.985,8.013 -8.929,11.812l-6.188,5.962 1.736,2.94c0.955,1.617 1.459,3.389 1.12,3.938 -1.173,1.898 -3.453,0.986 -4.996,-1.997l-1.549,-2.995 -5.227,2.907C86.635,117.086 76.718,119.174 59.25,119.021L47,118.913v3.544c0,3.335 -1.543,4.667 -3.333,2.877zM82.168,113.374c2.933,-0.862 8.366,-3.152 12.075,-5.09l6.743,-3.524 -0.62,-3.88c-0.49,-3.064 -0.304,-3.88 0.885,-3.88 0.828,0 2.194,1.013 3.035,2.25l1.529,2.25 4.646,-4.5c2.555,-2.475 6.085,-7.416 7.843,-10.979 2.992,-6.064 3.194,-7.152 3.165,-17 -0.026,-8.607 -0.453,-11.58 -2.347,-16.338 -2.152,-5.408 -2.437,-5.707 -4.047,-4.25C114.122,49.295 112.59,50 111.671,50 109.577,50 109.464,46.69 111.5,45 112.325,44.315 113,43.245 113,42.62 113,40.752 104.839,31.394 99.762,27.441 95.841,24.387 95.127,23.342 95.621,21.375 96.267,18.802 93.774,11.549 91.295,8.787 89.924,7.26 89.458,7.229 87,8.5 85.484,9.284 83.304,11.405 82.155,13.213L80.067,16.5l2.211,0.544c1.216,0.299 2.359,1.312 2.54,2.25C85.108,20.801 84.085,21 76.031,21 60.747,21 48.739,24.178 39.748,30.604 37.134,32.472 34.801,34 34.563,34c-0.238,0 -3.875,-2.736 -8.084,-6.081 -4.208,-3.344 -7.813,-5.919 -8.01,-5.722 -0.197,0.197 -0.858,4.379 -1.469,9.294 -0.847,6.818 -0.827,9.465 0.084,11.168 0.963,1.8 0.884,2.886 -0.409,5.611 -0.882,1.859 -2.12,6.709 -2.751,10.778 -1.158,7.465 -0.904,24.306 0.386,25.596 0.383,0.383 1.737,-0.28 3.008,-1.473C19.977,80.673 23,80.309 23,82.487c0,0.818 -1.629,2.979 -3.62,4.804l-3.62,3.318 2.213,4.338c3.507,6.874 10.352,13.477 17.119,16.515 5.848,2.624 7.408,2.671 7.408,0.22 0,-1.798 3.446,-2.017 4.003,-0.254 1.654,5.238 0.468,4.926 15.941,4.195 8.049,-0.38 16.742,-1.37 19.724,-2.247zM37,66c-2.465,-2.465 -2.71,-9.541 -0.443,-12.777 2.015,-2.877 8.208,-3.043 11.583,-0.311 3.073,2.488 3.33,9.807 0.456,12.983C46.05,68.708 39.764,68.764 37,66ZM44.8,62.8C47.604,59.996 44.952,54.037 41.49,55.365 39.254,56.224 38.577,58.776 39.847,61.564 41.056,64.217 42.918,64.682 44.8,62.8ZM56.75,61.92C54.568,60.649 54.432,57 56.566,57c0.861,0 2.49,0.495 3.62,1.099 1.653,0.885 2.608,0.69 4.894,-1C68.627,54.477 71,54.408 71,56.927c0,4.538 -9.385,7.826 -14.25,4.992zM76.571,52.662C73.499,49.59 73.123,44.294 75.75,41.08 78.154,38.139 84.231,37.266 87.481,39.395 89.654,40.819 90,41.782 90,46.401c0,6.156 -0.891,7.239 -6.729,8.172 -3.581,0.573 -4.471,0.319 -6.7,-1.911zM85.5,46.5c0,-2.482 -0.446,-3.052 -2.586,-3.301 -3.498,-0.407 -5.433,1.963 -3.917,4.797 0.81,1.513 1.908,2.035 3.819,1.814C85.063,49.551 85.5,49.011 85.5,46.5Z\"",
+      "line": 7
+    },
+    {
+      "id": "Overdraw",
+      "path": "app/src/main/res/layout/item_keyboard_key.xml",
+      "message": "Possible overdraw: Root element paints background `?selectableItemBackground` with a theme that also paints a background (inferred theme is `@style/Theme.Start`)",
+      "source": "android:background=\"?selectableItemBackground\"",
+      "line": 22
+    },
+    {
+      "id": "Overdraw",
+      "path": "app/src/main/res/layout/layout_appbar.xml",
+      "message": "Possible overdraw: Root element paints background `?attr/colorPrimary` with a theme that also paints a background (inferred theme is `@style/Theme.Start`)",
+      "source": "android:background=\"?attr/colorPrimary\"",
+      "line": 7
+    },
+    {
+      "id": "Overdraw",
+      "path": "app/src/main/res/layout/layout_group_compose.xml",
+      "message": "Possible overdraw: Root element paints background `?attr/colorSurface` with a theme that also paints a background (inferred theme is `@style/Theme.Start`)",
+      "source": "android:background=\"?attr/colorSurface\"",
+      "line": 8
+    },
+    {
+      "id": "Overdraw",
+      "path": "app/src/main/res/layout/layout_group_list.xml",
+      "message": "Possible overdraw: Root element paints background `?attr/colorSurface` with a theme that also paints a background (inferred theme is `@style/Theme.Start`)",
+      "source": "android:background=\"?attr/colorSurface\"",
+      "line": 8
+    },
+    {
+      "id": "TypographyDashes",
+      "path": "app/src/main/res/values-ru/strings.xml",
+      "message": "Replace \"-\" with an \"en dash\" character (–, &#8211;) ?",
+      "source": "<string name=\"sc_cron_sum\">Пять полей: минута час день месяц день_недели, например 0 8 * * 1-5</string>",
+      "line": 589
+    },
+    {
+      "id": "TypographyDashes",
+      "path": "app/src/main/res/values/strings.xml",
+      "message": "Replace \"-\" with an \"en dash\" character (–, &#8211;) ?",
+      "source": "<string name=\"sc_cron_sum\">Five fields: minute hour day month weekday, e.g. 0 8 * * 1-5</string>",
+      "line": 688
+    },
+    {
+      "id": "IconLauncherShape",
+      "path": "app/src/main/res/mipmap-hdpi/ic_launcher.png",
+      "message": "Launcher icons should not fill every pixel of their square region; see the design guide for details",
+      "source": "",
+      "line": 0
+    },
+    {
+      "id": "IconLauncherShape",
+      "path": "app/src/main/res/mipmap-mdpi/ic_launcher.png",
+      "message": "Launcher icons should not fill every pixel of their square region; see the design guide for details",
+      "source": "",
+      "line": 0
+    },
+    {
+      "id": "IconLauncherShape",
+      "path": "app/src/main/res/mipmap-xhdpi/ic_launcher.png",
+      "message": "Launcher icons should not fill every pixel of their square region; see the design guide for details",
+      "source": "",
+      "line": 0
+    },
+    {
+      "id": "IconLauncherShape",
+      "path": "app/src/main/res/mipmap-xxhdpi/ic_launcher.png",
+      "message": "Launcher icons should not fill every pixel of their square region; see the design guide for details",
+      "source": "",
+      "line": 0
+    },
+    {
+      "id": "IconLauncherShape",
+      "path": "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png",
+      "message": "Launcher icons should not fill every pixel of their square region; see the design guide for details",
+      "source": "",
+      "line": 0
+    },
+    {
+      "id": "MonochromeLauncherIcon",
+      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
+      "message": "The application adaptive icon is missing a monochrome tag",
+      "source": "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">",
+      "line": 2
+    }
+  ]
+}

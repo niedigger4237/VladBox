@@ -316,6 +316,7 @@ SCOPED_COMMITS = (
     ("67ae0705ffcccbbbb610e2e351bc5931a4509da2", ("app/src/main/java/com/niefigger/hub/fmt/UniversalFmt.kt", "app/src/main/java/com/niefigger/hub/fmt/wireguard/WireGuardBean.java", "app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreen.kt", "app/src/main/java/com/niefigger/hub/ui/generator/proton/ProtonScreenState.kt", "app/src/main/java/com/niefigger/hub/ui/profile/WireGuardSettingsActivity.kt", "app/src/test/java/com/niefigger/hub/fmt/wireguard/WireGuardSnMigrationTest.kt", "app/src/test/java/com/niefigger/hub/generator/proton/ProtonScreenStateTest.kt")),
     ("4b2bedc5401f004d13346d537fbc6a6fd2236e87", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
     ("fc71e9981b948de28ddf0684920409ee6405ba3a", ("app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt",)),
+    ("10f8087674c1c9b671492f6dba6840eb854a90ea", ("app/src/main/java/com/niefigger/hub/bg/SubscriptionUpdater.kt", "app/src/main/AndroidManifest.xml", "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt")),
 )
 
 

@@ -48,6 +48,7 @@ jobs:
             echo "::endgroup::"
           }
           run_check runner-tests buildScript/test/test_architecture_check_runner.py
+          run_check lint-debt-policy-tests buildScript/test/test_oss_native_lint.py
           run_check reviewed-debt buildScript/test/reviewed_debt_changes.py
           run_check version-policy buildScript/test/test_version_code.py
           run_check architecture buildScript/test/audit_architecture.py --collect
@@ -163,7 +164,14 @@ jobs:
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           bash buildScript/test/verify_nf_build_inputs.sh
-          bash gradlew --no-daemon -PpreviewArm64Only=true -PnativeNaive=true :app:lintOssDebug
+          set -euo pipefail
+          rm -f app/build/reports/lint-results-ossDebug.xml
+          set +e
+          bash gradlew --console=plain --no-daemon -PpreviewArm64Only=true -PnativeNaive=true :app:lintOssDebug 2>&1 | tee "$RUNNER_TEMP/oss-native-lint.log"
+          result=("${PIPESTATUS[@]}")
+          set -e
+          test "${result[1]}" = 0
+          python3 buildScript/test/verify_oss_native_lint.py app/build/reports/lint-results-ossDebug.xml "$RUNNER_TEMP/oss-native-lint.log" "${result[0]}" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Summarize complete lint errors
         if: always()
         run: |
