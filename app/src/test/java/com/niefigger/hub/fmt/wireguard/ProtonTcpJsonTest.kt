@@ -8,6 +8,20 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProtonTcpJsonTest {
+    @Test fun archivedS14ProfileCannotReachStableRuntime() {
+        val archived = ProtonTcpJson.parse(source(), "fixture").apply {
+            wgTransport = "proton_tcp_byedpi"
+            wgTcpByeDpiStrategy = "adaptive"
+        }
+        val restored = archived.clone()
+        assertEquals("proton_tcp_byedpi", restored.wgTransport)
+        assertEquals("adaptive", restored.wgTcpByeDpiStrategy)
+        assertTrue(runCatching { buildSingBoxEndpointWireguardBean(restored) }.isFailure)
+        assertTrue(runCatching { ProtonTcpJson.parse(source().put("transport", "proton_tcp_byedpi"), "fixture") }.isFailure)
+        restored.wgTransport = "proton_tcp"
+        restored.wgTcpByeDpiStrategy = ""
+        assertEquals("proton_tcp", buildSingBoxEndpointWireguardBean(restored).transport)
+    }
     private fun source() = JSONObject("""{"type":"wireguard","tag":"Proton CH","transport":"proton_tcp","address":["10.2.0.2/32"],"private_key":"fixture","peers":[{"address":"192.0.2.1","port":443,"public_key":"fixture-peer","allowed_ips":["0.0.0.0/0"],"persistent_keepalive_interval":25}]}""")
     @Test fun nativeEndpointIsEditableAndRoundTrips() {
         val bean = SubscriptionJsonParser.parseJSON(source()).single() as WireGuardBean

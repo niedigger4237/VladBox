@@ -40,6 +40,7 @@ class ShareFieldInventoryTest {
             wgExtraPeers = """[{"fixture":true}]"""
             wgDialer = """{"tcp_fast_open":true}"""
             wgTransport = "proton_stealth" // Synthetic field inventory, not a runtime configuration.
+            wgTcpByeDpiStrategy = "adaptive"
             wgStealthServerName = "fixture.example"
             wgStealthRecordFragment = true
             wgStealthPadding = 128

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proton_manual_tcp_ip">IP TCP-эндпоинта</string>
+    <string name="proton_manual_tcp_port">Порт TCP-эндпоинта</string>
+    <string name="proton_manual_tcp_hint">Укажите подтверждённые TCP IP и порт одного профиля. Исходный UDP-адрес не подставляется автоматически.</string>
+</resources>

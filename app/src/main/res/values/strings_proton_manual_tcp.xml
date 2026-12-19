@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="proton_manual_tcp_ip">TCP endpoint IP</string>
+    <string name="proton_manual_tcp_port">TCP endpoint port</string>
+    <string name="proton_manual_tcp_hint">Enter the verified TCP IP and port for one profile. The original UDP endpoint is not inferred.</string>
+</resources>

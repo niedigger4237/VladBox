@@ -268,6 +268,8 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
             com.niefigger.hub.fmt.wireguard.AwgValidation.requireValid(this)
         }
         com.niefigger.hub.fmt.wireguard.requireValidWireGuardTransport(this)
+        // A successful explicit save in a supported mode retires the archived S14 strategy.
+        wgTcpByeDpiStrategy = ""
     }
 
     override fun PreferenceFragmentCompat.createPreferences(savedInstanceState: Bundle?, rootKey: String?) {

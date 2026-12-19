@@ -22,6 +22,7 @@ fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
         if (stealthFingerprint == "go" && stealthPadding != 0) return "Stealth padding requires uTLS"
     }
     if (transport in setOf("", "udp")) return null
+    if (transport == "proton_tcp_byedpi") return "Experimental S14 transport is retired; select a supported transport"
     if (!isProtonStreamTransport(transport)) return "Unsupported WireGuard transport"
     if (amnezia) return "Proton TCP does not support AmneziaWG"
     if (listenPort != 0) return "Proton TCP requires listen port zero"

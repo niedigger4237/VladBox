@@ -1,0 +1,154 @@
+name: S14/S15 clean integration audit
+on:
+  push:
+    branches: [audit/s14-s15-final-cleanup]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HUB_AUDIT_DIFF: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify retired diagnostics are absent from app source
+        run: |
+          set -eu
+          if git ls-files app | grep -Ei 'nfqws2|zapret2|nfq.diagnostic|/diagnostics/nfq/'; then exit 1; fi
+          if git grep -inE 'nfqws2|zapret2|NfqDiagnosticActivity|NfqDiagnostic|LoopbackIntegrity' -- app/src/main; then exit 1; else test "$?" = 1; fi
+      - name: Run all static checks without building APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/technical-debt"
+          mkdir -p "$report"
+          git rev-parse HEAD > "$report/revision.txt"
+          printf 'Check\tExit code\n' > "$report/status.tsv"
+          failed=0
+          run_check() {
+            local label="$1"
+            shift
+            local rc=0
+            echo "::group::$label"
+            if python3 -B "$@" 2>&1 | tee "$report/$label.txt"; then
+              rc=0
+            else
+              rc=$?
+              failed=1
+            fi
+            printf '%s\t%s\n' "$label" "$rc" >> "$report/status.tsv"
+            echo "::endgroup::"
+          }
+          run_check runner-tests buildScript/test/test_architecture_check_runner.py
+          run_check reviewed-debt buildScript/test/reviewed_debt_changes.py
+          run_check version-policy buildScript/test/test_version_code.py
+          run_check architecture buildScript/test/audit_architecture.py --collect
+          run_check namespace buildScript/test/verify_namespace_contract.py
+          run_check legacy-identifiers buildScript/test/verify_legacy_identifiers.py
+          run_check room buildScript/test/verify_room_schema_baseline.py
+          run_check structure buildScript/test/verify_structure_contracts.py
+          run_check packages buildScript/test/audit_package_structure.py
+          run_check localization buildScript/test/verify_localization.py
+          {
+            echo '### Static audit'
+            echo ''
+            echo '| Check | Exit code |'
+            echo '| --- | --- |'
+            tail -n +2 "$report/status.tsv" | while IFS=$'\t' read -r label rc; do
+              printf '| %s | %s |\n' "$label" "$rc"
+            done
+            echo ''
+            echo '### Architecture failures'
+            echo '~~~'
+            grep -E '^(FAIL |ERROR |TOTAL )' "$report/architecture.txt" || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$failed"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: technical-debt-audit
+          path: ${{ runner.temp }}/technical-debt/
+          if-no-files-found: error
+          retention-days: 14
+  root-regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: ROOT host regressions
+        run: |
+          set -eu
+          for script in root_cleanup_journal root_process_guard root_recovery_gate root_service_handoff root_sysctl_wal boot_tether_parser tether_crash_recovery; do
+            bash "buildScript/test/$script.sh"
+          done
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit
+  apk-inspection:
+    needs: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: APKs
+          path: apks
+      - name: Inspect actual APK payloads and sizes
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile, re
+          apks = list(Path("apks").rglob("*.apk"))
+          assert apks, "No APK artifact"
+          for apk in apks:
+              with zipfile.ZipFile(apk) as z:
+                  assert z.testzip() is None
+                  for name in z.namelist():
+                      assert not re.search(r"nfqws2|zapret2|nfq.diagnostic", name, re.I), name
+                      if name.endswith(".dex") or name == "AndroidManifest.xml":
+                          blob = z.read(name).lower()
+                          for marker in (b"nfqws2", b"zapret2", b"nfqdiagnosticactivity", b"loopbackintegrity"):
+                              assert marker not in blob, (name, marker)
+              print(apk.name, apk.stat().st_size)
+          PY
+  lint:
+    needs: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: go-core
+          path: app
+      - uses: actions/download-artifact@v7
+        with:
+          name: native-helpers
+          path: app/src/main/jniLibs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Lint
+        env:
+          BUILD_PLUGIN: none
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          bash buildScript/test/verify_nf_build_inputs.sh
+          bash gradlew --no-daemon -PpreviewArm64Only=true -PnativeNaive=true :app:lintOssDebug

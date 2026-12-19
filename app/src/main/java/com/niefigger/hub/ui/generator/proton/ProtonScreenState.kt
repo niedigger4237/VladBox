@@ -65,6 +65,10 @@ internal class ProtonScreenState(
         private set
     var nativePort by mutableStateOf("")
         private set
+    var nativeHost by mutableStateOf("")
+        private set
+    val manualTcpMode: Boolean get() = nativeTransport == ProtonEndpointCatalog.Transport.TCP && catalog.isEmpty()
+    val manualTcpEndpointValid: Boolean get() = ProtonNativeExporter.validManualTcpEndpoint(nativeHost, nativePort.toIntOrNull())
     private var catalogImportToken: Long? = null
     var overMasque by mutableStateOf(false)
         private set
@@ -155,6 +159,14 @@ internal class ProtonScreenState(
         nativeTransport = value
         if (value != ProtonEndpointCatalog.Transport.UDP) overMasque = false
         nativePort = ""
+        nativeHost = ""
+        previousResult = null; previousOptions = null
+        invalidate()
+    }
+
+    fun changeNativeHost(value: String) {
+        if (busy || resetRequested || !manualTcpMode || value.length > 64) return
+        nativeHost = value
         previousResult = null; previousOptions = null
         invalidate()
     }
@@ -169,6 +181,8 @@ internal class ProtonScreenState(
     fun clearCatalog() {
         if (busy || resetRequested) return
         catalog = emptyList()
+        nativeHost = ""
+        if (nativeTransport == ProtonEndpointCatalog.Transport.TCP) nativePort = ""
         previousResult = null; previousOptions = null
         invalidate()
     }
@@ -179,6 +193,8 @@ internal class ProtonScreenState(
         if (!isCatalogImport(token)) return false
         finishImport(token)
         catalog = records.toList()
+        nativeHost = ""
+        if (nativeTransport == ProtonEndpointCatalog.Transport.TCP) nativePort = ""
         previousResult = null; previousOptions = null
         invalidate()
         return true
@@ -208,8 +224,9 @@ internal class ProtonScreenState(
     val isEditing: Boolean get() = result?.outputs.isNullOrEmpty()
     val canConvert: Boolean get() = isEditing && !busy && !resetRequested && sources.isNotEmpty() &&
         (!overMasque || sources.size == 1) &&
-        (nativeTransport == null || ((overMasque || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
-            (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true)))
+        (nativeTransport == null || if (manualTcpMode) sources.size == 1 && manualTcpEndpointValid
+            else (overMasque || catalog.isNotEmpty()) && sources.size <= ProtonImport.MAX_FILES &&
+                (nativePort.isBlank() || nativePort.toIntOrNull()?.let { it in 1..65535 } == true))
     private var operation: Job? = null
     private var operationId = 0L
 
@@ -236,6 +253,7 @@ internal class ProtonScreenState(
     fun updateSources(next: List<ProtonParser.Source>) {
         if (sources == next) return
         cancelImport()
+        if (manualTcpMode) { nativeHost = ""; nativePort = "" }
         sources = next.toList()
         previousResult = null
         previousOptions = null
@@ -336,6 +354,7 @@ internal class ProtonScreenState(
         catalog = emptyList()
         nativeTransport = null
         nativePort = ""
+        nativeHost = ""
         overMasque = false
         warpAwg = false
         awgCache.clear()
@@ -389,6 +408,7 @@ internal class ProtonScreenState(
         val transport = nativeTransport
         val records = catalog
         val port = nativePort.toIntOrNull()
+        val manualHost = nativeHost.takeIf { manualTcpMode }
         val chain = overMasque
         val awg = warpAwg
         val verify = chain && verifyChain
@@ -466,7 +486,7 @@ internal class ProtonScreenState(
                 } else if (transport == null) convertBatch(input, snapshot) else
                     withContext(Dispatchers.Default) {
                         val context = currentCoroutineContext()
-                        ProtonNativeExporter.convert(input, records, transport, port) { context.ensureActive() }
+                        ProtonNativeExporter.convert(input, records, transport, port, manualHost = manualHost) { context.ensureActive() }
                     }
                 currentCoroutineContext().ensureActive()
                 ensureNetwork()

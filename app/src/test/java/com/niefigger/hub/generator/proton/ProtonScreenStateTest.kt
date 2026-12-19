@@ -55,6 +55,66 @@ class ProtonScreenStateTest {
         assertTrue(state.canConvert)
     }
 
+    @Test fun manualTcpEndpointEnablesConversionWithoutCatalog() {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("fixture.conf", "synthetic")
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        assertTrue(state.manualTcpMode)
+        assertFalse(state.canConvert)
+        state.changeNativeHost("192.0.2.20")
+        assertFalse(state.canConvert)
+        state.changeNativePort("443")
+        assertTrue(state.canConvert)
+        state.changeNativeHost("::")
+        assertFalse(state.canConvert)
+        state.changeNativeHost("[2001:db8::20]")
+        state.changeNativePort("65536")
+        assertFalse(state.canConvert)
+        state.changeNativePort("8443")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source, source.copy(name = "second.conf")))
+        assertFalse(state.canConvert)
+        state.updateSources(listOf(source))
+        assertFalse(state.canConvert)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.STEALTH)
+        assertFalse(state.canConvert)
+        assertEquals("", state.nativeHost)
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        state.changeNativeHost("192.0.2.20")
+        state.changeNativePort("443")
+        state.reset()
+        assertEquals("", state.nativeHost)
+        assertEquals("", state.nativePort)
+    }
+
+    @Test fun manualTcpConvertActionProducesManualJsonWithoutCatalog() = runBlocking {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("fixture.conf", """
+            [Interface]
+            PrivateKey = BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+            Address = 10.2.0.2/32
+            [Peer]
+            PublicKey = CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=
+            AllowedIPs = 0.0.0.0/0
+            Endpoint = 192.0.2.1:51820
+        """.trimIndent())
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)
+        state.changeNativeHost("198.51.100.20")
+        state.changeNativePort("443")
+        assertTrue(state.canConvert)
+        state.convert(this)
+        kotlinx.coroutines.withTimeout(5000) { while (state.busy) yield() }
+        val batch = requireNotNull(state.result)
+        assertTrue(batch.errors.isEmpty())
+        val endpoint = org.json.JSONObject(batch.outputs.single().text).getJSONArray("endpoints").getJSONObject(0)
+        assertEquals("proton_tcp", endpoint.getString("transport"))
+        val peer = endpoint.getJSONArray("peers").getJSONObject(0)
+        assertEquals("198.51.100.20", peer.getString("address"))
+        assertEquals(443, peer.getInt("port"))
+    }
+
     @Test fun resetClearsNativeSessionAndRejectsLateCatalog() {
         val state = ProtonScreenState(ProtonConfExporter.Options())
         state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP)

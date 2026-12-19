@@ -96,7 +96,7 @@ internal object SnProfileSchema {
         "naive" to Entry(4, ::NaiveBean),
         "hysteria" to Entry(10, ::HysteriaBean),
         "ssh" to Entry(2, ::SSHBean),
-        "wg" to Entry(12, ::WireGuardBean),
+        "wg" to Entry(13, ::WireGuardBean),
         "tuic" to Entry(4, ::TuicBean),
         "anytls" to Entry(3, ::AnyTLSBean),
         "shadowtls" to Entry(0, ::ShadowTLSBean),
@@ -133,7 +133,10 @@ internal fun AbstractBean.toUniversalLinkBounded(charge: (Int) -> Unit): String 
     require(bytes.size >= 4) { "Invalid serialized SN profile" }
     val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
     try {
-        require(input.readInt() == schema.maxVersion) { "SN serialization schema mismatch" }
+        val version = input.readInt()
+        // WireGuard intentionally retains v12 for profiles without an S14 strategy.
+        val expectedVersion = if (this is WireGuardBean && wgTcpByeDpiStrategy.isNullOrEmpty()) 12 else schema.maxVersion
+        require(version == expectedVersion) { "SN serialization schema mismatch" }
     } finally {
         input.close()
     }
