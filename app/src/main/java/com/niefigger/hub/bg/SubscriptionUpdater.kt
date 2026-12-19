@@ -1,6 +1,10 @@
 package com.niefigger.hub.bg
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
@@ -82,7 +86,12 @@ object SubscriptionUpdater {
                     // Notification permission/availability is not a prerequisite
                     // for updating a subscription.
                     try {
-                        nm.notify(2, notification.build())
+                        if (Build.VERSION.SDK_INT < 33 ||
+                            ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.POST_NOTIFICATIONS) ==
+                            PackageManager.PERMISSION_GRANTED
+                        ) {
+                            nm.notify(2, notification.build())
+                        }
                     } catch (e: Exception) {
                         Logs.w(e)
                     }

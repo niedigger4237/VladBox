@@ -1341,7 +1341,7 @@ class ConfigurationFragment @JvmOverloads constructor(
             override fun onBindViewHolder(holder: ConfigurationHolder, position: Int) {
                 try {
                     val item = getItemAt(position)
-                    holder.heading.value = when {
+                    holder.heading.intValue = when {
                         select || proxyGroup.type != GroupType.SUBSCRIPTION -> 0
                         position == 0 && item.isAutoGroup() -> R.string.as_sub_section
                         position > 0 && !item.isAutoGroup() && getItemAt(position - 1).isAutoGroup() -> R.string.as_sub_servers
