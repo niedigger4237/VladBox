@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s14_lookup_lookup">Найти TCP-эндпоинт через Proton</string>
+    <string name="s14_lookup_manual">Указать эндпоинт вручную</string>
+    <string name="s14_lookup_found">Эндпоинт сопоставлен по IP и публичному ключу. Подключение не проверено.</string>
+    <string name="s14_lookup_ports">Порты из API Proton: %1$s</string>
+    <string name="s14_lookup_missing_ports">TCP IP найден, но Proton не предоставил порты. Укажите известный TCP-порт вручную.</string>
+    <string name="s14_lookup_no_match">Соответствующий сервер Proton не найден. Укажите известный эндпоинт вручную.</string>
+    <string name="s14_lookup_ambiguous">Найдено несколько эндпоинтов; автоподбор остановлен.</string>
+    <string name="s14_lookup_offline">Сервер отмечен как недоступный.</string>
+    <string name="s14_lookup_invalid">Некорректный конфиг или TCP-метаданные. Эндпоинт не выбран.</string>
+    <string name="s14_lookup_denied">Proton API отказал в гостевом доступе. Укажите известный эндпоинт или импортируйте каталог.</string>
+    <string name="s14_lookup_unavailable">Proton API недоступен. Доступны ручной ввод и импорт каталога.</string>
+    <string name="s14_lookup_cache">Метаданные из кеша (до 15 минут).</string>
+</resources>

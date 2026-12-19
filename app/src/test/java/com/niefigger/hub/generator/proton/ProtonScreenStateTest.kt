@@ -1,6 +1,7 @@
 package com.niefigger.hub.generator.proton
 
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonTcpEndpointLookup
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
@@ -86,6 +87,50 @@ class ProtonScreenStateTest {
         state.reset()
         assertEquals("", state.nativeHost)
         assertEquals("", state.nativePort)
+    }
+
+    @Test fun s14OfficialLookupFillsOnlyMatchedFieldsAndChecksPortChoice() = runBlocking {
+        val state = ProtonScreenState(ProtonConfExporter.Options())
+        val source = ProtonParser.Source("fixture.conf", """
+            [Interface]
+            PrivateKey = BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc=
+            Address = 10.2.0.2/32
+            [Peer]
+            PublicKey = CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=
+            AllowedIPs = 0.0.0.0/0
+            Endpoint = 192.0.2.1:51820
+        """.trimIndent())
+        state.updateSources(listOf(source))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.TCP_BYEDPI)
+        assertTrue(state.canLookupTcp)
+        state.findTcpEndpoint(this) { host, peer ->
+            assertEquals("192.0.2.1", host)
+            assertEquals("CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=", peer)
+            ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.FOUND, "198.51.100.20", listOf(443, 8443))
+        }
+        kotlinx.coroutines.withTimeout(5000) { while (state.busy) yield() }
+        assertEquals("198.51.100.20", state.nativeHost)
+        assertEquals("", state.nativePort)
+        assertFalse(state.canConvert)
+        state.changeNativePort("444")
+        assertFalse(state.canConvert)
+        state.changeNativePort("8443")
+        assertTrue(state.canConvert)
+        state.updateSources(listOf(source.copy(name = "other.conf")))
+        assertEquals("", state.nativeHost)
+        assertFalse(state.canConvert)
+        state.findTcpEndpoint(this) { _, _ ->
+            ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.FOUND, "198.51.100.20", listOf(8443))
+        }
+        kotlinx.coroutines.withTimeout(5000) { while (state.busy) yield() }
+        assertEquals("8443", state.nativePort)
+        assertTrue(state.canConvert)
+        state.convert(this)
+        kotlinx.coroutines.withTimeout(5000) { while (state.busy) yield() }
+        val output = requireNotNull(state.result).outputs.single().text
+        val peer = org.json.JSONObject(output).getJSONArray("endpoints").getJSONObject(0).getJSONArray("peers").getJSONObject(0)
+        assertEquals("198.51.100.20", peer.getString("address"))
+        assertEquals(8443, peer.getInt("port"))
     }
 
     @Test fun s14ConvertActionProducesManualJsonWithoutCatalog() = runBlocking {

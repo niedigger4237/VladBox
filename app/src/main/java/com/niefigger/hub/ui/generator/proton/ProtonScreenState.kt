@@ -13,6 +13,7 @@ import com.niefigger.hub.generator.warp.MasqueExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonTcpEndpointLookup
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
@@ -69,8 +70,52 @@ internal class ProtonScreenState(
         private set
     val manualTcpMode: Boolean get() =
         nativeTransport == ProtonEndpointCatalog.Transport.TCP_BYEDPI && catalog.isEmpty()
+    private val tcpLookup = ProtonTcpEndpointLookup()
+    var tcpLookupResult by mutableStateOf<ProtonTcpEndpointLookup.Result?>(null)
+        private set
     val manualTcpEndpointValid: Boolean get() =
-        ProtonNativeExporter.validManualTcpEndpoint(nativeHost, nativePort.toIntOrNull())
+        ProtonNativeExporter.validManualTcpEndpoint(nativeHost, nativePort.toIntOrNull()) &&
+            (tcpLookupResult?.ports.orEmpty().let { it.isEmpty() || nativePort.toIntOrNull()?.let(it::contains) == true })
+    val canLookupTcp: Boolean get() = manualTcpMode && sources.size == 1 && isEditing && !busy && !resetRequested
+
+    fun useManualTcpEndpoint() {
+        if (!manualTcpMode || busy || resetRequested) return
+        tcpLookupResult = null
+        previousResult = null; previousOptions = null
+        invalidate()
+    }
+
+    private fun clearTcpLookup() {
+        if (tcpLookupResult?.host != null) {
+            nativeHost = ""
+            nativePort = ""
+        }
+        tcpLookupResult = null
+    }
+
+    fun findTcpEndpoint(scope: CoroutineScope,
+                        lookup: (String, String) -> ProtonTcpEndpointLookup.Result = tcpLookup::lookup) {
+        if (!canLookupTcp) return
+        val source = sources.single()
+        val snapshot = sourceRevision
+        clearTcpLookup()
+        launchOperation(scope) { id ->
+            val found = withContext(Dispatchers.IO) {
+                val parsed = try { ProtonParser.parse(source) } catch (_: Exception) { null }
+                if (parsed == null) ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.INVALID)
+                else lookup(parsed.host, parsed.publicKey)
+            }
+            currentCoroutineContext().ensureActive()
+            if (id != operationId || snapshot != sourceRevision || !manualTcpMode) return@launchOperation
+            tcpLookupResult = found
+            found.host?.let { host ->
+                nativeHost = host
+                nativePort = found.ports.singleOrNull()?.toString().orEmpty()
+                previousResult = null; previousOptions = null
+                invalidate()
+            }
+        }
+    }
     private var catalogImportToken: Long? = null
     var overMasque by mutableStateOf(false)
         private set
@@ -158,6 +203,7 @@ internal class ProtonScreenState(
 
     fun selectNativeTransport(value: ProtonEndpointCatalog.Transport?) {
         if (busy || resetRequested || nativeTransport == value) return
+        clearTcpLookup()
         nativeTransport = value
         if (value != ProtonEndpointCatalog.Transport.UDP) overMasque = false
         nativePort = ""
@@ -168,6 +214,10 @@ internal class ProtonScreenState(
 
     fun changeNativeHost(value: String) {
         if (busy || resetRequested || !manualTcpMode || value.length > 64) return
+        if (tcpLookupResult?.host != null && nativeHost != value) {
+            tcpLookupResult = null
+            nativePort = ""
+        }
         nativeHost = value
         previousResult = null; previousOptions = null
         invalidate()
@@ -192,6 +242,7 @@ internal class ProtonScreenState(
     fun publishCatalog(token: Long, records: List<ProtonEndpointCatalog.Record>): Boolean {
         if (!isCatalogImport(token)) return false
         finishImport(token)
+        clearTcpLookup()
         catalog = records.toList()
         nativeHost = ""
         if (nativeTransport == ProtonEndpointCatalog.Transport.TCP_BYEDPI) nativePort = ""
@@ -253,6 +304,7 @@ internal class ProtonScreenState(
     fun updateSources(next: List<ProtonParser.Source>) {
         if (sources == next) return
         cancelImport()
+        clearTcpLookup()
         sources = next.toList()
         previousResult = null
         previousOptions = null
@@ -349,6 +401,7 @@ internal class ProtonScreenState(
         cancelImport()
         resetRequested = false
         sourceRevision++
+        clearTcpLookup()
         sources = emptyList()
         catalog = emptyList()
         nativeTransport = null

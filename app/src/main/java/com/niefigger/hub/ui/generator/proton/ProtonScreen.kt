@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonTcpEndpointLookup
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
@@ -135,6 +136,29 @@ internal fun ProtonScreen(
                     }
                 }
                 if (state.manualTcpMode) {
+                    FilledTonalButton(onClick = { state.findTcpEndpoint(scope) }, enabled = state.canLookupTcp) {
+                        Text(stringResource(R.string.s14_lookup_lookup))
+                    }
+                    state.tcpLookupResult?.let { lookup ->
+                        val message = when (lookup.status) {
+                            ProtonTcpEndpointLookup.Status.FOUND -> stringResource(R.string.s14_lookup_found)
+                            ProtonTcpEndpointLookup.Status.PORTS_UNAVAILABLE -> stringResource(R.string.s14_lookup_missing_ports)
+                            ProtonTcpEndpointLookup.Status.NO_MATCH -> stringResource(R.string.s14_lookup_no_match)
+                            ProtonTcpEndpointLookup.Status.AMBIGUOUS -> stringResource(R.string.s14_lookup_ambiguous)
+                            ProtonTcpEndpointLookup.Status.OFFLINE -> stringResource(R.string.s14_lookup_offline)
+                            ProtonTcpEndpointLookup.Status.INVALID -> stringResource(R.string.s14_lookup_invalid)
+                            ProtonTcpEndpointLookup.Status.ACCESS_DENIED -> stringResource(R.string.s14_lookup_denied)
+                            ProtonTcpEndpointLookup.Status.UNAVAILABLE -> stringResource(R.string.s14_lookup_unavailable)
+                        }
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                        if (lookup.cached) Text(stringResource(R.string.s14_lookup_cache), style = MaterialTheme.typography.bodySmall)
+                        if (lookup.ports.isNotEmpty()) {
+                            Text(stringResource(R.string.s14_lookup_ports, lookup.ports.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (lookup.host != null) TextButton(onClick = state::useManualTcpEndpoint, enabled = !busy) {
+                            Text(stringResource(R.string.s14_lookup_manual))
+                        }
+                    }
                     OutlinedTextField(state.nativeHost, state::changeNativeHost, Modifier.fillMaxWidth(),
                         enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.s14_tcp_ip)) })
                     OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
