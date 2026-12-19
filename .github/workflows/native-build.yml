@@ -14,6 +14,12 @@ on:
       native_naive:
         type: boolean
         default: false
+      artifact_suffix:
+        type: string
+        default: ''
+      build_helpers:
+        type: boolean
+        default: true
 env:
   GO_VERSION: "1.26.4"
 jobs:
@@ -136,7 +142,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: go-core
+          name: go-core${{ inputs.artifact_suffix }}
           path: |
             app/libs/libcore.aar
             app/libs/nf-root-build-info.txt
@@ -145,6 +151,7 @@ jobs:
           if-no-files-found: error
   native:
     name: Native Compile Check (ROOT helpers)
+    if: inputs.build_helpers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -217,6 +224,6 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: native-helpers
+          name: native-helpers${{ inputs.artifact_suffix }}
           path: app/src/main/jniLibs/
           if-no-files-found: error

@@ -55,6 +55,13 @@ class AutoSelectValidationTest {
         assertThrows(IllegalArgumentException::class.java) { AutoSelectValidator.validate(bean) }
     }
 
+    @Test fun booleanTokensAreConsumedWithoutWeakeningStreamValidation() {
+        AutoSelectValidator.checkJson("""{"enabled":true,"disabled":false,"values":[true,false]}""")
+        for (bad in listOf("""{"enabled":tru}""", """{"enabled":false,"enabled":true}""", """{"enabled":true} false""")) {
+            assertThrows(IllegalArgumentException::class.java) { AutoSelectValidator.checkJson(bad) }
+        }
+    }
+
     @Test fun strictStrategyAndMonitoring() {
         fun reject(edit: (JSONObject) -> Unit) {
             assertThrows(IllegalArgumentException::class.java) { XrayAutoSelectDefinition.prepare(fixture().apply(edit)) }

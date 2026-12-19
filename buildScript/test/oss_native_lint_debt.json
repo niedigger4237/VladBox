@@ -133,13 +133,6 @@
     {
       "id": "GradleDependency",
       "path": "app/build.gradle.kts",
-      "message": "A newer version of org.yaml:snakeyaml than 1.30 is available: 2.3",
-      "source": "implementation(\"org.yaml:snakeyaml:1.30\")",
-      "line": 132
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
       "message": "A newer version of androidx.room:room-runtime than 2.6.1 is available: 2.8.5",
       "source": "implementation(\"androidx.room:room-runtime:2.6.1\")",
       "line": 142
@@ -178,13 +171,6 @@
       "message": "A newer version of com.github.jenly1314:zxing-lite than 2.1.1 is available: 3.2.0",
       "source": "implementation(\"com.github.jenly1314:zxing-lite:2.1.1\")",
       "line": 120
-    },
-    {
-      "id": "NewerVersionAvailable",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of com.esotericsoftware:kryo than 5.2.1 is available: 5.6.2",
-      "source": "implementation(\"com.esotericsoftware:kryo:5.2.1\")",
-      "line": 135
     },
     {
       "id": "ParcelCreator",

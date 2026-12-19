@@ -89,6 +89,18 @@ class SubscriptionClashParserTest {
         assertEquals("native", tuic.udpRelayMode)
     }
 
+    @Test fun standardScalarTagsWorkAndArbitraryJavaTagsAreRejected() {
+        val input = """
+            proxies:
+              - {name: !!str 123, type: socks5, server: example.org, port: 1080, username: !!str 001, password: fixture}
+        """.trimIndent()
+        val item = SubscriptionClashParser.parse(input, mutableListOf()).single() as SOCKSBean
+        assertEquals("123", item.name)
+        assertEquals("001", item.username)
+        val rejected = "proxies: []\nignored: !!java.util.ArrayList []"
+        assertThrows(YAMLException::class.java) { SubscriptionClashParser.parse(rejected, mutableListOf()) }
+    }
+
     @Test fun malformedYamlAndInvalidFieldsKeepDistinctExceptions() = runBlocking {
         assertTrue(runCatching {
             SubscriptionClashParser.parse("proxies: [", mutableListOf())

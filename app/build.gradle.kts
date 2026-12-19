@@ -129,7 +129,7 @@ dependencies {
     // This distribution supports Jetifier without multi-release Java 25 classes.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
     implementation("androidx.documentfile:documentfile:1.0.1")
-    implementation("org.yaml:snakeyaml:1.30")
+    implementation("org.yaml:snakeyaml:2.4")
     implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
     implementation("com.jakewharton:process-phoenix:2.1.2")
     implementation("com.esotericsoftware:kryo:5.2.1")

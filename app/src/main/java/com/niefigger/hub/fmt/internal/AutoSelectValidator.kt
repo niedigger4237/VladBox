@@ -86,7 +86,7 @@ internal object AutoSelectValidator {
                     }
                     JsonToken.STRING -> if (!(reader.nextString().length <= 65536)) DefinitionProblem.LIMIT_EXCEEDED.reject()
                     JsonToken.NUMBER -> if (!(reader.nextString().length <= 64)) DefinitionProblem.LIMIT_EXCEEDED.reject()
-                    JsonToken.BOOLEAN -> reader.nextBoolean()
+                    JsonToken.BOOLEAN -> reader.skipValue()
                     JsonToken.NULL -> {
                         require(envelope)
                         reader.nextNull()

@@ -135,19 +135,23 @@ jobs:
                               assert marker not in blob, (name, marker)
               print(apk.name, apk.stat().st_size)
           PY
-  lint:
-    needs: preview
+  api21-native:
+    uses: ./.github/workflows/native-build.yml
+    with:
+      ref: ${{ github.sha }}
+      fast: true
+      native_naive: false
+      artifact_suffix: '-api21'
+      build_helpers: false
+  api21-manifest:
+    needs: api21-native
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
-          name: go-core
+          name: go-core-api21
           path: app
-      - uses: actions/download-artifact@v7
-        with:
-          name: native-helpers
-          path: app/src/main/jniLibs
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -175,8 +179,31 @@ jobs:
               sdk = ET.parse(manifest).getroot().find("uses-sdk")
               assert sdk is not None and sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion") == "21", manifest
           PY
+  lint:
+    needs: preview
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          name: go-core
+          path: app
+      - uses: actions/download-artifact@v7
+        with:
+          name: native-helpers
+          path: app/src/main/jniLibs
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
+      - uses: gradle/actions/setup-gradle@v5
       - name: Lint
-        if: always()
         env:
           BUILD_PLUGIN: none
         run: |
