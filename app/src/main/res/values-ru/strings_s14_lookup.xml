@@ -12,4 +12,5 @@
     <string name="s14_lookup_denied">Proton API отклонил запрос. Подробности в логах; доступны ручной ввод и импорт каталога.</string>
     <string name="s14_lookup_unavailable">Поиск через Proton API не удался. Подробности в логах; доступны ручной ввод и импорт каталога.</string>
     <string name="s14_lookup_cache">Метаданные из кеша (до 15 минут).</string>
+    <string name="s14_lookup_guest_2064">Proton отклонил гостевую сессию (API 2064). Причина не подтверждена. Вход в аккаунт в этой Preview недоступен; используйте проверенный TCP-эндпоинт или каталог.</string>
 </resources>

@@ -148,6 +148,7 @@ internal fun ProtonScreen(
                             ProtonTcpEndpointLookup.Status.OFFLINE -> stringResource(R.string.s14_lookup_offline)
                             ProtonTcpEndpointLookup.Status.INVALID -> stringResource(R.string.s14_lookup_invalid)
                             ProtonTcpEndpointLookup.Status.ACCESS_DENIED -> stringResource(R.string.s14_lookup_denied)
+                            ProtonTcpEndpointLookup.Status.GUEST_REJECTED_2064 -> stringResource(R.string.s14_lookup_guest_2064)
                             ProtonTcpEndpointLookup.Status.UNAVAILABLE -> stringResource(R.string.s14_lookup_unavailable)
                         }
                         Text(message, style = MaterialTheme.typography.bodySmall)

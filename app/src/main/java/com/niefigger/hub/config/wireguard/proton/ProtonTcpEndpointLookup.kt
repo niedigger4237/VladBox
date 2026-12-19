@@ -26,7 +26,7 @@ internal class ProtonTcpEndpointLookup(
     internal class Reply(val http: Int, val json: JSONObject) {
         override fun toString() = "ApiReply(redacted)"
     }
-    enum class Status { FOUND, PORTS_UNAVAILABLE, NO_MATCH, AMBIGUOUS, OFFLINE, INVALID, ACCESS_DENIED, UNAVAILABLE }
+    enum class Status { FOUND, PORTS_UNAVAILABLE, NO_MATCH, AMBIGUOUS, OFFLINE, INVALID, ACCESS_DENIED, GUEST_REJECTED_2064, UNAVAILABLE }
     enum class Stage { INPUT, CACHE, GUEST, CATALOG, MATCH, PORTS, FINISH }
     enum class Kind { OK, DNS, TLS, TIMEOUT, NETWORK, HTTP, API, JSON, SCHEMA, LIMIT }
     data class Trace(val stage: Stage, val apiHost: ApiHost? = null, val kind: Kind = Kind.OK,
@@ -95,6 +95,11 @@ internal class ProtonTcpEndpointLookup(
             } catch (failure: Failure) {
                 // Do not retry authorization, rate-limit, challenge, TLS or invalid payload failures
                 // against another host. The previous guest token is never reused across domains.
+                // 2064 is not documented in upstream ResponseCodes. Report the observed guest
+                // rejection without guessing its cause or treating it as a credential error.
+                if (failure.api == 2064 && trace.lastOrNull()?.stage == Stage.GUEST) {
+                    return finish(Result(Status.GUEST_REJECTED_2064))
+                }
                 val retryable = failure.kind in setOf(Kind.DNS, Kind.TIMEOUT, Kind.NETWORK) ||
                     (failure.kind == Kind.HTTP && failure.http?.let { it in 500..599 } == true)
                 if (apiHost == ApiHost.PRIMARY && retryable) continue

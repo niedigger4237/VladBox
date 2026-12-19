@@ -12,4 +12,5 @@
     <string name="s14_lookup_denied">Proton API rejected the request. See logs; manual entry and catalog import are available.</string>
     <string name="s14_lookup_unavailable">Proton API lookup failed. See logs; manual entry and catalog import remain available.</string>
     <string name="s14_lookup_cache">Cached metadata (up to 15 minutes).</string>
+    <string name="s14_lookup_guest_2064">Proton rejected the guest session (API 2064). The reason is not confirmed. Account login is not available in this Preview; use a verified TCP endpoint or catalog.</string>
 </resources>

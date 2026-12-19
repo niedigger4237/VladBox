@@ -137,6 +137,40 @@ class ProtonTcpEndpointLookupTest {
         assertTrue(log.contains("http=200"))
     }
 
+    @Test fun guest2064StopsWithoutEndpointOrAccountAssumption() {
+        var calls = 0
+        val client = ProtonTcpEndpointLookup(request = { host, _, path, session ->
+            calls++
+            assertEquals(ProtonTcpEndpointLookup.ApiHost.PRIMARY, host)
+            assertEquals("auth/v4/sessions", path)
+            assertNull(session)
+            ProtonTcpEndpointLookup.Reply(400, JSONObject("""{"Code":2064,"Error":"sensitive fixture"}"""))
+        })
+        repeat(2) {
+            val result = client.lookup(source, peer)
+            assertEquals(ProtonTcpEndpointLookup.Status.GUEST_REJECTED_2064, result.status)
+            assertNull(result.host)
+            assertTrue(result.ports.isEmpty())
+            assertFalse(result.cached)
+            assertEquals(ProtonTcpEndpointLookup.Stage.GUEST, result.trace.first().stage)
+            assertEquals(400, result.trace.first().http)
+            assertEquals(2064, result.trace.first().api)
+            assertFalse(result.trace.joinToString { it.line() }.contains("sensitive fixture"))
+        }
+        assertEquals(2, calls)
+    }
+
+    @Test fun catalog2064IsNotGuestRejection() {
+        val result = ProtonTcpEndpointLookup(request = { _, _, path, _ ->
+            if (path == "auth/v4/sessions")
+                ProtonTcpEndpointLookup.Reply(200, JSONObject("""{"UID":"fixture","AccessToken":"fixture"}"""))
+            else ProtonTcpEndpointLookup.Reply(400, JSONObject("""{"Code":2064}"""))
+        }).lookup(source, peer)
+        assertEquals(ProtonTcpEndpointLookup.Status.UNAVAILABLE, result.status)
+        assertNull(result.host)
+        assertEquals(ProtonTcpEndpointLookup.Stage.CATALOG, result.trace[1].stage)
+    }
+
     @Test fun authAndRateLimitAndTlsNeverRetryAlternateHost() {
         for (http in listOf(401, 403, 422, 429)) {
             var calls = 0
