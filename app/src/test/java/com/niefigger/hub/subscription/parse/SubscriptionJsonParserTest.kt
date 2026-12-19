@@ -34,6 +34,16 @@ class SubscriptionJsonParserTest {
         }
     }
 
+    @Test fun retiredS14JsonCannotFallThroughToCustomOutbound() {
+        val node = JSONObject().put("type", "wireguard").put("tag", "fixture")
+            .put("transport", "proton_tcp_byedpi").put("peers", JSONArray())
+        for (input in listOf(node, JSONObject().put("endpoints", JSONArray().put(node)), JSONArray().put(node))) {
+            val failure = runCatching { SubscriptionJsonParser.parseJSON(input) }.exceptionOrNull()
+            assertTrue(failure is IllegalArgumentException)
+            assertTrue(failure!!.message.orEmpty().contains("Experimental S14 transport is retired"))
+        }
+    }
+
     private fun lxNode(mode: String) = JSONObject()
         .put("type", "masque").put("tag", "LxBox WARP")
         .put("server", "192.0.2.1").put("server_port", 443)

@@ -46,6 +46,10 @@ internal object SubscriptionJsonParser {
             return bean
         }
         fun outbound(node: JSONObject, container: JSONObject? = null, single: Boolean = true): AbstractBean {
+            require(node.opt("type") != "wireguard" ||
+                (node.opt("transport") != "proton_tcp_byedpi" && !node.has("proton_tcp_byedpi_strategy"))) {
+                "Experimental S14 transport is retired; recreate the profile using a supported transport"
+            }
             if (ProtonTcpJson.isProton(node)) return ProtonTcpJson.parse(node, ProfileJsonNames.importedName(node, container, fileName, single))
             return ConfigBean().applyDefaultValues().apply {
                 val normalized = MasqueImport.normalize(node)

@@ -82,10 +82,19 @@ jobs:
       - uses: actions/checkout@v5
       - name: ROOT host regressions
         run: |
-          set -eu
+          set -u
+          failed=0
           for script in root_cleanup_journal root_process_guard root_recovery_gate root_service_handoff root_sysctl_wal boot_tether_parser tether_crash_recovery; do
-            bash "buildScript/test/$script.sh"
+            echo "::group::$script"
+            case "$script" in
+              root_process_guard|root_recovery_gate)
+                # These host fixtures inspect PID 1 namespaces; hosted runner UID is not privileged.
+                sudo bash "buildScript/test/$script.sh" || failed=1 ;;
+              *) bash "buildScript/test/$script.sh" || failed=1 ;;
+            esac
+            echo "::endgroup::"
           done
+          exit "$failed"
   preview:
     uses: ./.github/workflows/preview.yml
     with:
