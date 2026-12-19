@@ -106,10 +106,14 @@ class ProtonScreenStateTest {
         state.findTcpEndpoint(this) { host, peer ->
             assertEquals("192.0.2.1", host)
             assertEquals("CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg=", peer)
-            ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.FOUND, "198.51.100.20", listOf(443, 8443))
+            ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.FOUND, "198.51.100.20", listOf(443, 8443),
+                trace = listOf(ProtonTcpEndpointLookup.Trace(ProtonTcpEndpointLookup.Stage.GUEST,
+                    ProtonTcpEndpointLookup.ApiHost.PRIMARY, http = 200)))
         }
         kotlinx.coroutines.withTimeout(5000) { while (state.busy) yield() }
         assertEquals("198.51.100.20", state.nativeHost)
+        assertTrue(state.diagnosticsText().contains("TCP_LOOKUP stage=GUEST host=PRIMARY kind=OK http=200"))
+        assertFalse(state.diagnosticsText().contains("198.51.100.20"))
         assertEquals("", state.nativePort)
         assertFalse(state.canConvert)
         state.changeNativePort("444")

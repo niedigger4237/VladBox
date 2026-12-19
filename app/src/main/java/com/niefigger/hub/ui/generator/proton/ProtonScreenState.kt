@@ -102,12 +102,17 @@ internal class ProtonScreenState(
         launchOperation(scope) { id ->
             val found = withContext(Dispatchers.IO) {
                 val parsed = try { ProtonParser.parse(source) } catch (_: Exception) { null }
-                if (parsed == null) ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.INVALID)
+                if (parsed == null) ProtonTcpEndpointLookup.Result(ProtonTcpEndpointLookup.Status.INVALID,
+                    trace = listOf(ProtonTcpEndpointLookup.Trace(ProtonTcpEndpointLookup.Stage.INPUT,
+                        kind = ProtonTcpEndpointLookup.Kind.SCHEMA)))
                 else lookup(parsed.host, parsed.publicKey)
             }
             currentCoroutineContext().ensureActive()
             if (id != operationId || snapshot != sourceRevision || !manualTcpMode) return@launchOperation
             tcpLookupResult = found
+            found.trace.forEach { trace ->
+                recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.TCP_LOOKUP, tcpTrace = trace))
+            }
             found.host?.let { host ->
                 nativeHost = host
                 nativePort = found.ports.singleOrNull()?.toString().orEmpty()

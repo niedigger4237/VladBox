@@ -9,7 +9,7 @@
     <string name="s14_lookup_ambiguous">Найдено несколько эндпоинтов; автоподбор остановлен.</string>
     <string name="s14_lookup_offline">Сервер отмечен как недоступный.</string>
     <string name="s14_lookup_invalid">Некорректный конфиг или TCP-метаданные. Эндпоинт не выбран.</string>
-    <string name="s14_lookup_denied">Proton API отказал в гостевом доступе. Укажите известный эндпоинт или импортируйте каталог.</string>
-    <string name="s14_lookup_unavailable">Proton API недоступен. Доступны ручной ввод и импорт каталога.</string>
+    <string name="s14_lookup_denied">Proton API отклонил запрос. Подробности в логах; доступны ручной ввод и импорт каталога.</string>
+    <string name="s14_lookup_unavailable">Поиск через Proton API не удался. Подробности в логах; доступны ручной ввод и импорт каталога.</string>
     <string name="s14_lookup_cache">Метаданные из кеша (до 15 минут).</string>
 </resources>

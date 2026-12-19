@@ -151,6 +151,12 @@ internal fun ProtonScreen(
                             ProtonTcpEndpointLookup.Status.UNAVAILABLE -> stringResource(R.string.s14_lookup_unavailable)
                         }
                         Text(message, style = MaterialTheme.typography.bodySmall)
+                        if (lookup.status != ProtonTcpEndpointLookup.Status.FOUND && lookup.trace.isNotEmpty()) {
+                            lookup.trace.lastOrNull { it.kind != ProtonTcpEndpointLookup.Kind.OK }?.let {
+                                Text(it.line(), style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = onOpenLogs) { Text(stringResource(R.string.generator_tool_view_logs)) }
+                        }
                         if (lookup.cached) Text(stringResource(R.string.s14_lookup_cache), style = MaterialTheme.typography.bodySmall)
                         if (lookup.ports.isNotEmpty()) {
                             Text(stringResource(R.string.s14_lookup_ports, lookup.ports.joinToString(", ")), style = MaterialTheme.typography.bodySmall)

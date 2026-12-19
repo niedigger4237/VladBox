@@ -9,7 +9,7 @@
     <string name="s14_lookup_ambiguous">Multiple matching endpoints; automatic selection stopped.</string>
     <string name="s14_lookup_offline">Server is marked offline.</string>
     <string name="s14_lookup_invalid">Invalid config or TCP metadata. No endpoint selected.</string>
-    <string name="s14_lookup_denied">Proton API denied guest access. Use a known endpoint or import a catalog.</string>
-    <string name="s14_lookup_unavailable">Proton API unavailable. Manual entry and catalog import remain available.</string>
+    <string name="s14_lookup_denied">Proton API rejected the request. See logs; manual entry and catalog import are available.</string>
+    <string name="s14_lookup_unavailable">Proton API lookup failed. See logs; manual entry and catalog import remain available.</string>
     <string name="s14_lookup_cache">Cached metadata (up to 15 minutes).</string>
 </resources>
