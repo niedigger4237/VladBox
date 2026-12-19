@@ -35,7 +35,7 @@ internal fun WireGuardProfileScreen(
         read("serverPort").toIntOrNull() ?: 0, read("wgListenPort").toIntOrNull() ?: -1,
         read("reserved"), read("wgExtraPeers"), read("wgStealthServerName"), checked("wgStealthRecordFragment"),
         read("wgStealthPadding").toIntOrNull() ?: -1, checked("wgStealthFragment"),
-        read("wgStealthFingerprint"), read("wgStealthTimeout").toIntOrNull() ?: -1)
+        read("wgStealthFingerprint"), read("wgStealthTimeout").toIntOrNull() ?: -1, read("wgTcpByeDpiStrategy"))
     val autoMtu = read("mtu").toIntOrNull() == 0
     val s4 = read("awgS4").toIntOrNull() ?: 0
     val estimatedMtu = automaticWireGuardMtu(awg, s4)
@@ -127,16 +127,23 @@ internal fun WireGuardProfileScreen(
             WgCard(profileSectionTitle("General")) {
                 WgText(stringResource(R.string.editor_profile_name),read("name")) { write("name",it) }
                 WgChoice(stringResource(R.string.editor_protocol),if (awg) "awg" else "wg",listOf("wg" to "WireGuard","awg" to "AmneziaWG")) {
-                    if (it == "awg") { write("wgTransport", ""); write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false); toggle("wgStealthFragment", false); write("wgStealthPadding", "0"); write("wgStealthFingerprint", ""); write("wgStealthTimeout", "0") }
+                    if (it == "awg") { write("wgTransport", ""); write("wgTcpByeDpiStrategy", ""); write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false); toggle("wgStealthFragment", false); write("wgStealthPadding", "0"); write("wgStealthFingerprint", ""); write("wgStealthTimeout", "0") }
                     toggle("awgEnabled",it == "awg")
                 }
                 if (!awg) {
                     WgChoice(stringResource(R.string.wg_transport), transport.ifBlank { "udp" },
                         listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP", "proton_tcp_byedpi" to "Proton TCP + ByeDPI (S14 Preview)", "proton_stealth" to "Proton Stealth")) {
                         write("wgTransport", if (it == "udp") "" else it)
+                         if (it != "proton_tcp_byedpi") write("wgTcpByeDpiStrategy", "")
                         if (it == "proton_stealth") {
                             if (read("wgStealthServerName").isBlank()) write("wgStealthServerName", "auto")
                         } else { write("wgStealthServerName", ""); toggle("wgStealthRecordFragment", false); toggle("wgStealthFragment", false); write("wgStealthPadding", "0"); write("wgStealthFingerprint", ""); write("wgStealthTimeout", "0") }
+                    }
+                    if (transport == "proton_tcp_byedpi") {
+                        WgChoice(stringResource(R.string.s14_tcp_strategy), read("wgTcpByeDpiStrategy").ifBlank { "split" },
+                            listOf("baseline", "split", "split_multi", "adaptive").map { it to it }) {
+                            write("wgTcpByeDpiStrategy", it)
+                        }
                     }
                     if (transport == "proton_stealth") {
                         WgText(stringResource(R.string.wg_proton_stealth_sni), read("wgStealthServerName")) { write("wgStealthServerName", it) }

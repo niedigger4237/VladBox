@@ -110,6 +110,10 @@ internal fun ProtonScreen(
                         ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
                     }
                 }
+                if (state.nativeTransport == ProtonEndpointCatalog.Transport.TCP_BYEDPI) {
+                    GeneratorChoice(stringResource(R.string.s14_tcp_strategy), listOf("baseline", "split", "split_multi", "adaptive"),
+                        state.tcpStrategy, !busy, state::changeTcpStrategy, Icons.Filled.Dns) { it }
+                }
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
                     if (state.overMasque) {

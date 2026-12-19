@@ -49,6 +49,18 @@ class ProtonNativeExporterTest {
         assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = emptyList()) }.isFailure)
         assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = records.map { it.copy(entries = emptyMap()) }) }.isFailure)
     }
+    @Test fun byedpiStrategyExportIsIsolated() {
+        for (strategy in listOf("baseline", "split", "split_multi", "adaptive")) {
+            val result = ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+                selectedPort = 443, manualHost = "198.51.100.20", tcpStrategy = strategy)
+            assertEquals(strategy, JSONObject(result.endpointJson).getString("proton_tcp_byedpi_strategy"))
+        }
+        assertTrue(runCatching { ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+            selectedPort = 443, manualHost = "198.51.100.20", tcpStrategy = "fake") }.isFailure)
+        assertTrue(runCatching { ProtonNativeExporter.export(config, records, Catalog.Transport.TCP,
+            selectedPort = 443, tcpStrategy = "adaptive") }.isFailure)
+    }
+
     @Test fun byedpiManualExportWithoutCatalogPreservesProfile() {
         val output = ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
             selectedPort = 443, manualHost = "198.51.100.20")

@@ -218,6 +218,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val wgAllowedIps = pbm.add(PreferenceBinding(Type.Text, "wgAllowedIps"))
     private val wgDialer = pbm.add(PreferenceBinding(Type.Text, "wgDialer"))
     private val wgTransport = pbm.add(PreferenceBinding(Type.Text, "wgTransport"))
+    private val wgTcpByeDpiStrategy = pbm.add(PreferenceBinding(Type.Text, "wgTcpByeDpiStrategy"))
     private val wgStealthServerName = pbm.add(PreferenceBinding(Type.Text, "wgStealthServerName"))
     private val wgStealthRecordFragment = pbm.add(PreferenceBinding(Type.Bool, "wgStealthRecordFragment"))
     private val wgStealthPadding = pbm.add(PreferenceBinding(Type.TextToInt, "wgStealthPadding"))

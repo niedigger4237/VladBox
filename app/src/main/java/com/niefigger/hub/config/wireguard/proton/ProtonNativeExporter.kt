@@ -49,7 +49,7 @@ internal object ProtonNativeExporter {
 
     fun convert(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
                 transport: ProtonEndpointCatalog.Transport, selectedPort: Int? = null,
-                manualHost: String? = null, checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
+                manualHost: String? = null, tcpStrategy: String = "", checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
         require(sources.size <= ProtonImport.MAX_FILES) { "Too many configurations" }
         if (transport == ProtonEndpointCatalog.Transport.TCP_BYEDPI && records.isEmpty()) {
             require(sources.size == 1) { "Manual TCP endpoint requires exactly one configuration" }
@@ -69,7 +69,7 @@ internal object ProtonNativeExporter {
                     errors += "Configuration ${index + 1}: duplicate (skipped)"
                     return@forEachIndexed
                 }
-                val output = export(config, records, transport, selectedPort = selectedPort, manualHost = manualHost)
+                val output = export(config, records, transport, selectedPort = selectedPort, manualHost = manualHost, tcpStrategy = tcpStrategy)
                 // Numeric prefix guarantees distinct safe filenames regardless of input names.
                 outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())
             } catch (e: java.util.concurrent.CancellationException) {
@@ -84,12 +84,14 @@ internal object ProtonNativeExporter {
 
     fun export(config: ProtonParser.Config, records: List<ProtonEndpointCatalog.Record>,
                transport: ProtonEndpointCatalog.Transport,
-               globalPorts: List<Int> = emptyList(), selectedPort: Int? = null, manualHost: String? = null): Output {
+               globalPorts: List<Int> = emptyList(), selectedPort: Int? = null, manualHost: String? = null, tcpStrategy: String = ""): Output {
+        require(tcpStrategy in setOf("", "baseline", "split", "split_multi", "adaptive") &&
+            (tcpStrategy.isEmpty() || transport == ProtonEndpointCatalog.Transport.TCP_BYEDPI)) { "Invalid Proton TCP strategy" }
         // This exporter is for plain WireGuard profiles; do not silently strip AWG options.
         require(config.awg.isEmpty()) { "Native Proton export requires a plain WireGuard profile" }
         if (transport == ProtonEndpointCatalog.Transport.TCP_BYEDPI && records.isEmpty()) {
             require(manualHost != null && validManualTcpEndpoint(manualHost, selectedPort)) { "Enter a valid TCP endpoint IP and port" }
-            return render(config, transport, manualTcpAddress(manualHost), requireNotNull(selectedPort))
+            return render(config, transport, manualTcpAddress(manualHost), requireNotNull(selectedPort), tcpStrategy)
         }
         require(manualHost == null) { "Manual TCP endpoint is only supported for S14 without a catalog" }
         val resolution = ProtonEndpointCatalog.resolve(records, config.host, config.publicKey,
@@ -97,7 +99,7 @@ internal object ProtonNativeExporter {
         require(resolution.state == ProtonEndpointCatalog.State.MATCH) {
             "Proton catalog resolution: ${resolution.state.name}"
         }
-        return render(config, transport, requireNotNull(resolution.host), requireNotNull(resolution.port))
+        return render(config, transport, requireNotNull(resolution.host), requireNotNull(resolution.port), tcpStrategy)
     }
 
     /** The inner hop remains the original plain WireGuard transport. A catalog
@@ -116,7 +118,7 @@ internal object ProtonNativeExporter {
     }
 
     private fun render(config: ProtonParser.Config, transport: ProtonEndpointCatalog.Transport,
-                       host: String, port: Int): Output {
+                       host: String, port: Int, tcpStrategy: String = ""): Output {
         require(config.awg.isEmpty()) { "Native Proton export requires a plain WireGuard profile" }
         require(host.isNotBlank() && host !in setOf("0.0.0.0", "::", "0:0:0:0:0:0:0:0")) { "Invalid Proton endpoint address" }
         require(port in 1..65535) { "Invalid Proton port" }
@@ -138,7 +140,10 @@ internal object ProtonNativeExporter {
         when (transport) {
             ProtonEndpointCatalog.Transport.UDP -> Unit
             ProtonEndpointCatalog.Transport.TCP -> endpoint.put("transport", "proton_tcp")
-            ProtonEndpointCatalog.Transport.TCP_BYEDPI -> endpoint.put("transport", "proton_tcp_byedpi")
+            ProtonEndpointCatalog.Transport.TCP_BYEDPI -> {
+                endpoint.put("transport", "proton_tcp_byedpi")
+                if (tcpStrategy.isNotEmpty()) endpoint.put("proton_tcp_byedpi_strategy", tcpStrategy)
+            }
             ProtonEndpointCatalog.Transport.STEALTH -> endpoint
                 .put("transport", "proton_stealth")
                 .put("proton_stealth_server_name", "auto")

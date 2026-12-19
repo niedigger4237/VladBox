@@ -3,4 +3,5 @@
     <string name="s14_tcp_port">TCP-порт (обязательно)</string>
     <string name="s14_tcp_manual_hint">Каталог необязателен. Укажите известные IP и порт TCP; поддержка TCP адресом UDP не предполагается.</string>
     <string name="s14_tcp_manual_error">Выберите один .conf и укажите корректный IP и TCP-порт (1–65535).</string>
+    <string name="s14_tcp_strategy">Стратегия TCP</string>
 </resources>
