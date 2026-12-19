@@ -8,7 +8,11 @@ import org.json.JSONObject
  * Reject unrepresentable fields instead of silently changing transport semantics.
  */
 internal object ProtonTcpJson {
-    fun isProton(node: JSONObject) = node.opt("type") == "wireguard" && (node.opt("transport") as? String)?.let(::isProtonStreamTransport) == true
+    // Route retired S14 documents to the strict parser, not the generic outbound fallback.
+    private fun isRetired(node: JSONObject) =
+        node.opt("transport") == "proton_tcp_byedpi" || node.has("proton_tcp_byedpi_strategy")
+    fun isProton(node: JSONObject) = node.opt("type") == "wireguard" &&
+        ((node.opt("transport") as? String)?.let(::isProtonStreamTransport) == true || isRetired(node))
     private val dialerFields = setOf("bind_interface", "inet4_bind_address", "inet6_bind_address",
         "bind_address_no_port", "protect_path", "routing_mark", "reuse_addr", "netns",
         "connect_timeout", "tcp_fast_open", "tcp_multi_path", "disable_tcp_keep_alive",
@@ -50,6 +54,7 @@ internal object ProtonTcpJson {
     }
 
     private fun parseEndpoint(node: JSONObject, displayName: String): WireGuardBean {
+        require(!isRetired(node)) { "Experimental S14 transport is retired; recreate the profile using a supported transport" }
         require(node.keys().asSequence().all { it in fields || it in dialerFields }) { "Unsupported Proton TCP endpoint field" }
         val peers = node.getJSONArray("peers")
         require(peers.length() == 1)

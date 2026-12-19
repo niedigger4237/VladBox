@@ -3,6 +3,9 @@ on:
   push:
     branches: [audit/s14-s15-final-cleanup]
   workflow_dispatch:
+concurrency:
+  group: s14-s15-cleanup-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
