@@ -1,0 +1,3 @@
+# S14 Preview
+
+Native Proton export: import a plain Proton WireGuard conf, select Proton TCP + ByeDPI (S14 Preview), then either load a trusted Proton endpoint catalog and choose an advertised TCP port, or leave the catalog empty and explicitly enter a numeric TCP endpoint IP and port for one profile. Manual addresses are not authenticated or probed by the converter. The generated endpoint contains transport proton_tcp_byedpi. It requires the separate experimental NF Core (71eb2f4ea1ddf198124c8c21b97ed245274607f6). This transport applies only a generic first-frame split, not the full upstream engine. No UDP-to-TCP endpoint guessing or TLS changes. No real credentials in test fixtures; Android/operator connectivity unverified.

@@ -67,6 +67,7 @@ public class WireGuardBean extends AbstractBean {
     public String wgDialer;
     // Empty is the historical UDP default; proton_tcp is opt-in.
     public String wgTransport;
+    public String wgTcpByeDpiStrategy;
     public String wgStealthServerName;
     public Boolean wgStealthRecordFragment;
     public Integer wgStealthPadding;
@@ -137,6 +138,7 @@ public class WireGuardBean extends AbstractBean {
         if (wgExtraPeers == null) wgExtraPeers = "";
         if (wgDialer == null) wgDialer = "";
         if (wgTransport == null) wgTransport = "";
+        if (wgTcpByeDpiStrategy == null) wgTcpByeDpiStrategy = "";
         if (wgStealthServerName == null) wgStealthServerName = "";
         if (wgStealthRecordFragment == null) wgStealthRecordFragment = false;
         if (wgStealthPadding == null) wgStealthPadding = 0;
@@ -164,7 +166,8 @@ public class WireGuardBean extends AbstractBean {
 
     @Override
     public void serialize(ByteBufferOutput output) {
-        output.writeInt(12);
+        boolean s14Strategy = wgTcpByeDpiStrategy != null && !wgTcpByeDpiStrategy.isEmpty();
+        output.writeInt(s14Strategy ? 13 : 12);
         super.serialize(output);
         output.writeString(localAddress);
         output.writeString(privateKey);
@@ -225,6 +228,7 @@ public class WireGuardBean extends AbstractBean {
         output.writeString(awgIp);
         output.writeString(awgId);
         output.writeString(awgIb);
+        if (s14Strategy) output.writeString(wgTcpByeDpiStrategy);
     }
 
     @Override
@@ -298,6 +302,7 @@ public class WireGuardBean extends AbstractBean {
             awgId = input.readString();
             awgIb = input.readString();
         }
+        wgTcpByeDpiStrategy = version >= 13 ? input.readString() : "";
     }
 
     @Override

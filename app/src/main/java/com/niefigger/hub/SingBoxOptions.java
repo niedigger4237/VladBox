@@ -3910,6 +3910,7 @@ public class SingBoxOptions {
     // sing-box >= 1.13: WireGuard endpoint (with optional AmneziaWG obfuscation)
     public static class Endpoint_WireGuardOptions extends SingBoxOption {
         public String transport;
+        public String proton_tcp_byedpi_strategy;
         public String proton_stealth_server_name;
         public Boolean proton_stealth_record_fragment;
         public Integer proton_stealth_padding;

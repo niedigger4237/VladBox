@@ -34,6 +34,7 @@ class ProtonNativeExporterTest {
         for ((transport, name, address, port) in listOf(
             Expected(Catalog.Transport.UDP, "", "192.0.2.1", 51820),
             Expected(Catalog.Transport.TCP, "proton_tcp", "198.51.100.1", 443),
+            Expected(Catalog.Transport.TCP_BYEDPI, "proton_tcp_byedpi", "198.51.100.1", 443),
             Expected(Catalog.Transport.STEALTH, "proton_stealth", "198.51.100.2", 8443))) {
             val endpoint = JSONObject(export(transport, ports = listOf(51820)).endpointJson)
             assertEquals("wireguard", endpoint.getString("type"))
@@ -44,6 +45,61 @@ class ProtonNativeExporterTest {
             assertEquals(transport == Catalog.Transport.STEALTH, endpoint.has("proton_stealth_server_name"))
         }
     }
+    @Test fun byedpiRequiresCatalogTcpEntry() {
+        assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = emptyList()) }.isFailure)
+        assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = records.map { it.copy(entries = emptyMap()) }) }.isFailure)
+    }
+    @Test fun byedpiStrategyExportIsIsolated() {
+        for (strategy in listOf("baseline", "split", "split_multi", "adaptive")) {
+            val result = ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+                selectedPort = 443, manualHost = "198.51.100.20", tcpStrategy = strategy)
+            assertEquals(strategy, JSONObject(result.endpointJson).getString("proton_tcp_byedpi_strategy"))
+        }
+        assertTrue(runCatching { ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+            selectedPort = 443, manualHost = "198.51.100.20", tcpStrategy = "fake") }.isFailure)
+        assertTrue(runCatching { ProtonNativeExporter.export(config, records, Catalog.Transport.TCP,
+            selectedPort = 443, tcpStrategy = "adaptive") }.isFailure)
+    }
+
+    @Test fun byedpiManualExportWithoutCatalogPreservesProfile() {
+        val output = ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+            selectedPort = 443, manualHost = "198.51.100.20")
+        val node = JSONObject(output.endpointJson)
+        val peer = node.getJSONArray("peers").getJSONObject(0)
+        assertEquals("proton_tcp_byedpi", node.getString("transport"))
+        assertEquals("198.51.100.20", peer.getString("address"))
+        assertEquals(443, peer.getInt("port"))
+        assertEquals(config.privateKey, node.getString("private_key"))
+        assertEquals(config.publicKey, peer.getString("public_key"))
+        assertEquals(config.dns, output.sourceDns)
+        val batch = ProtonNativeExporter.convert(listOf(ProtonParser.Source("fixture.conf", source)),
+            emptyList(), Catalog.Transport.TCP_BYEDPI, 8443, manualHost = "[2001:db8::20]")
+        assertEquals(1, batch.outputs.size)
+        assertTrue(batch.errors.isEmpty())
+        val exported = JSONObject(batch.outputs.single().text).getJSONArray("endpoints").getJSONObject(0)
+        assertEquals("2001:db8::20", exported.getJSONArray("peers").getJSONObject(0).getString("address"))
+        assertEquals(8443, exported.getJSONArray("peers").getJSONObject(0).getInt("port"))
+    }
+
+    @Test fun byedpiManualEndpointRejectsInvalidAndDoesNotAffectOtherModes() {
+        for (host in listOf("", "example.com", "192.0.2.999", "192.0.2.1:443", "0.0.0.0", "::", "0:0:0:0:0:0:0:0", "fe80::1%wlan0")) {
+            assertFalse(ProtonNativeExporter.validManualTcpEndpoint(host, 443))
+            assertTrue(runCatching { ProtonNativeExporter.export(config, emptyList(), Catalog.Transport.TCP_BYEDPI,
+                selectedPort = 443, manualHost = host) }.isFailure)
+        }
+        for (port in listOf(null, 0, 65536)) {
+            assertFalse(ProtonNativeExporter.validManualTcpEndpoint("192.0.2.1", port))
+        }
+        for (transport in listOf(Catalog.Transport.UDP, Catalog.Transport.TCP, Catalog.Transport.STEALTH)) {
+            assertTrue(runCatching { ProtonNativeExporter.export(config, emptyList(), transport,
+                selectedPort = 443, manualHost = "192.0.2.1") }.isFailure)
+        }
+        assertTrue(runCatching { ProtonNativeExporter.export(config, records, Catalog.Transport.TCP_BYEDPI,
+            selectedPort = 443, manualHost = "192.0.2.1") }.isFailure)
+        assertTrue(runCatching { ProtonNativeExporter.convert(List(2) { ProtonParser.Source("fixture.conf", source) },
+            emptyList(), Catalog.Transport.TCP_BYEDPI, 443, manualHost = "192.0.2.1") }.isFailure)
+    }
+
     private data class Expected(val transport: Catalog.Transport, val name: String, val address: String, val port: Int)
 
     @Test fun preservesProfileFieldsAndDnsSeparately() {

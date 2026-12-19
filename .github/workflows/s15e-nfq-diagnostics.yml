@@ -11,6 +11,19 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: python3 buildScript/test/test_s15e_contract.py
+      - id: core
+        shell: bash
+        run: |
+          pin=$(sed -n 's/^export NF_CORE_COMMIT="\([0-9a-f]*\)"$/\1/p' buildScript/lib/core/get_source_env.sh)
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$pin" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          repository: niedigger4237/NieFigger-Core
+          ref: ${{ steps.core.outputs.sha }}
+          path: s15-core-contract
+          persist-credentials: false
+      - run: python3 buildScript/test/test_s15_transport_contract.py s15-core-contract
   preview:
     needs: contract
     uses: ./.github/workflows/preview.yml
@@ -18,4 +31,5 @@ jobs:
       fast: true
       compile_only: false
       run_unit_tests: true
+      force_core_rebuild: true
     secrets: inherit

@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import com.niefigger.hub.generator.proton.ProtonPresets
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
+import com.niefigger.hub.config.wireguard.proton.ProtonTcpEndpointLookup
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import androidx.compose.foundation.layout.*
@@ -105,8 +106,13 @@ internal fun ProtonScreen(
                     when (it) {
                         ProtonEndpointCatalog.Transport.UDP -> "WireGuard UDP"
                         ProtonEndpointCatalog.Transport.TCP -> "Proton TCP"
+                        ProtonEndpointCatalog.Transport.TCP_BYEDPI -> "Proton TCP + ByeDPI (S14 Preview)"
                         ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
                     }
+                }
+                if (state.nativeTransport == ProtonEndpointCatalog.Transport.TCP_BYEDPI) {
+                    GeneratorChoice(stringResource(R.string.s14_tcp_strategy), listOf("baseline", "split", "split_multi", "adaptive"),
+                        state.tcpStrategy, !busy, state::changeTcpStrategy, Icons.Filled.Dns) { it }
                 }
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
                     GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
@@ -133,9 +139,51 @@ internal fun ProtonScreen(
                             } }
                     }
                 }
-                OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
-                    enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.overMasque && state.catalog.isEmpty()) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
-                Text(stringResource(if (state.overMasque) R.string.generator_proton_chain_catalog_hint else R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+                if (state.manualTcpMode) {
+                    FilledTonalButton(onClick = { state.findTcpEndpoint(scope) }, enabled = state.canLookupTcp) {
+                        Text(stringResource(R.string.s14_lookup_lookup))
+                    }
+                    state.tcpLookupResult?.let { lookup ->
+                        val message = when (lookup.status) {
+                            ProtonTcpEndpointLookup.Status.FOUND -> stringResource(R.string.s14_lookup_found)
+                            ProtonTcpEndpointLookup.Status.PORTS_UNAVAILABLE -> stringResource(R.string.s14_lookup_missing_ports)
+                            ProtonTcpEndpointLookup.Status.NO_MATCH -> stringResource(R.string.s14_lookup_no_match)
+                            ProtonTcpEndpointLookup.Status.AMBIGUOUS -> stringResource(R.string.s14_lookup_ambiguous)
+                            ProtonTcpEndpointLookup.Status.OFFLINE -> stringResource(R.string.s14_lookup_offline)
+                            ProtonTcpEndpointLookup.Status.INVALID -> stringResource(R.string.s14_lookup_invalid)
+                            ProtonTcpEndpointLookup.Status.ACCESS_DENIED -> stringResource(R.string.s14_lookup_denied)
+                            ProtonTcpEndpointLookup.Status.GUEST_REJECTED_2064 -> stringResource(R.string.s14_lookup_guest_2064)
+                            ProtonTcpEndpointLookup.Status.UNAVAILABLE -> stringResource(R.string.s14_lookup_unavailable)
+                        }
+                        Text(message, style = MaterialTheme.typography.bodySmall)
+                        if (lookup.status != ProtonTcpEndpointLookup.Status.FOUND && lookup.trace.isNotEmpty()) {
+                            lookup.trace.lastOrNull { it.kind != ProtonTcpEndpointLookup.Kind.OK }?.let {
+                                Text(it.line(), style = MaterialTheme.typography.bodySmall)
+                            }
+                            TextButton(onClick = onOpenLogs) { Text(stringResource(R.string.generator_tool_view_logs)) }
+                        }
+                        if (lookup.cached) Text(stringResource(R.string.s14_lookup_cache), style = MaterialTheme.typography.bodySmall)
+                        if (lookup.ports.isNotEmpty()) {
+                            Text(stringResource(R.string.s14_lookup_ports, lookup.ports.joinToString(", ")), style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (lookup.host != null) TextButton(onClick = state::useManualTcpEndpoint, enabled = !busy) {
+                            Text(stringResource(R.string.s14_lookup_manual))
+                        }
+                    }
+                    OutlinedTextField(state.nativeHost, state::changeNativeHost, Modifier.fillMaxWidth(),
+                        enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.s14_tcp_ip)) })
+                    OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
+                        enabled = !busy, singleLine = true, label = { Text(stringResource(R.string.s14_tcp_port)) })
+                    Text(stringResource(R.string.s14_tcp_manual_hint), style = MaterialTheme.typography.bodySmall)
+                    if (!state.manualTcpEndpointValid || sources.size != 1) {
+                        Text(stringResource(R.string.s14_tcp_manual_error), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error)
+                    }
+                } else {
+                    OutlinedTextField(state.nativePort, state::changeNativePort, Modifier.fillMaxWidth(),
+                        enabled = !busy, singleLine = true, label = { Text(stringResource(if (state.overMasque && state.catalog.isEmpty()) R.string.generator_proton_chain_port else R.string.generator_proton_manual_port)) })
+                    Text(stringResource(if (state.overMasque) R.string.generator_proton_chain_catalog_hint else R.string.generator_proton_native_hint), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
         if (state.nativeTransport == null) {

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="s14_lookup_lookup">Find TCP endpoint via Proton</string>
+    <string name="s14_lookup_manual">Use manual endpoint</string>
+    <string name="s14_lookup_found">Endpoint matched by IP and public key. Connectivity not verified.</string>
+    <string name="s14_lookup_ports">Ports reported by Proton: %1$s</string>
+    <string name="s14_lookup_missing_ports">TCP IP found; Proton did not provide ports. Enter a known TCP port manually.</string>
+    <string name="s14_lookup_no_match">No matching Proton server in this catalog. Use a known endpoint manually.</string>
+    <string name="s14_lookup_ambiguous">Multiple matching endpoints; automatic selection stopped.</string>
+    <string name="s14_lookup_offline">Server is marked offline.</string>
+    <string name="s14_lookup_invalid">Invalid config or TCP metadata. No endpoint selected.</string>
+    <string name="s14_lookup_denied">Proton API rejected the request. See logs; manual entry and catalog import are available.</string>
+    <string name="s14_lookup_unavailable">Proton API lookup failed. See logs; manual entry and catalog import remain available.</string>
+    <string name="s14_lookup_cache">Cached metadata (up to 15 minutes).</string>
+    <string name="s14_lookup_guest_2064">Proton rejected the guest session (API 2064). The reason is not confirmed. Account login is not available in this Preview; use a verified TCP endpoint or catalog.</string>
+</resources>

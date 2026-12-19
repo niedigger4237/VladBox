@@ -129,7 +129,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
         if (!canEditDraft() || importDialog?.isShowing == true || supportFragmentManager.isStateSaved) return
         val request = wireGuardFileState.pending as? WireGuardFileEditState.ImportPreview ?: return
         val bean = request.bean
-        val protocol = if (bean.wgTransport == "proton_stealth") "Proton Stealth" else if (bean.wgTransport == "proton_tcp") "Proton TCP" else if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
+        val protocol = if (bean.wgTransport == "proton_stealth") "Proton Stealth" else if (bean.wgTransport == "proton_tcp_byedpi") "Proton TCP + ByeDPI" else if (bean.wgTransport == "proton_tcp") "Proton TCP" else if (bean.isAmnezia) "AmneziaWG" else "WireGuard"
         importDialog = com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
             .setTitle(getString(R.string.wg_detected_protocol, protocol))
             .setMessage((listOf(getString(R.string.wg_replace_settings)) + request.warnings.map(::warningMessage)).joinToString("\n\n"))
@@ -218,6 +218,7 @@ class WireGuardSettingsActivity : ProfileSettingsActivity<WireGuardBean>() {
     private val wgAllowedIps = pbm.add(PreferenceBinding(Type.Text, "wgAllowedIps"))
     private val wgDialer = pbm.add(PreferenceBinding(Type.Text, "wgDialer"))
     private val wgTransport = pbm.add(PreferenceBinding(Type.Text, "wgTransport"))
+    private val wgTcpByeDpiStrategy = pbm.add(PreferenceBinding(Type.Text, "wgTcpByeDpiStrategy"))
     private val wgStealthServerName = pbm.add(PreferenceBinding(Type.Text, "wgStealthServerName"))
     private val wgStealthRecordFragment = pbm.add(PreferenceBinding(Type.Bool, "wgStealthRecordFragment"))
     private val wgStealthPadding = pbm.add(PreferenceBinding(Type.TextToInt, "wgStealthPadding"))

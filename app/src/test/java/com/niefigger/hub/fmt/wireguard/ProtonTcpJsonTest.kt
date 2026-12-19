@@ -8,6 +8,36 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class ProtonTcpJsonTest {
+    @Test fun s14StrategySurvivesRuntimeAndClone() {
+        val node = source().put("transport", "proton_tcp_byedpi").put("proton_tcp_byedpi_strategy", "adaptive")
+        val bean = ProtonTcpJson.parse(node, "fixture")
+        assertEquals("adaptive", bean.clone().wgTcpByeDpiStrategy)
+        assertEquals("adaptive", buildSingBoxEndpointWireguardBean(bean).proton_tcp_byedpi_strategy)
+        assertEquals("adaptive", JSONObject(ProtonTcpJson.export(bean)).getString("proton_tcp_byedpi_strategy"))
+        assertTrue(runCatching { ProtonTcpJson.parse(node.put("transport", "proton_tcp"), "fixture") }.isFailure)
+    }
+    @Test fun s15LegacyAndExplicitStrategiesStayCompatible() {
+        for (strategy in listOf("", "baseline", "split", "split_multi", "adaptive")) {
+            val input = source().put("transport", "proton_tcp_byedpi")
+            if (strategy.isNotEmpty()) input.put("proton_tcp_byedpi_strategy", strategy)
+            val original = ProtonTcpJson.parse(input, "fixture")
+            val stored = original.clone()
+            val exported = JSONObject(ProtonTcpJson.export(stored))
+            val restored = ProtonTcpJson.parse(exported, "fixture")
+            for (bean in listOf(stored, restored)) {
+                assertEquals("proton_tcp_byedpi", bean.wgTransport)
+                assertEquals(strategy, bean.wgTcpByeDpiStrategy)
+                assertEquals("192.0.2.1", bean.serverAddress)
+                assertEquals(443, bean.serverPort)
+                assertEquals("fixture", bean.privateKey)
+                assertEquals("fixture-peer", bean.peerPublicKey)
+                val runtime = buildSingBoxEndpointWireguardBean(bean)
+                assertEquals("proton_tcp_byedpi", runtime.transport)
+                if (strategy.isEmpty()) assertNull(runtime.proton_tcp_byedpi_strategy)
+                else assertEquals(strategy, runtime.proton_tcp_byedpi_strategy)
+            }
+        }
+    }
     private fun source() = JSONObject("""{"type":"wireguard","tag":"Proton CH","transport":"proton_tcp","address":["10.2.0.2/32"],"private_key":"fixture","peers":[{"address":"192.0.2.1","port":443,"public_key":"fixture-peer","allowed_ips":["0.0.0.0/0"],"persistent_keepalive_interval":25}]}""")
     @Test fun nativeEndpointIsEditableAndRoundTrips() {
         val bean = SubscriptionJsonParser.parseJSON(source()).single() as WireGuardBean
@@ -20,6 +50,12 @@ class ProtonTcpJsonTest {
         assertEquals(bean.wgTransport, restored.wgTransport)
         assertEquals(Network.TCP, describeChainTransport(restored, "test").requires)
         assertEquals(setOf(Network.TCP, Network.UDP), describeChainTransport(restored, "test").provides)
+    }
+    @Test fun byedpiRoundTripsThroughRuntimeAndStorage() {
+        val bean = ProtonTcpJson.parse(source().put("transport", "proton_tcp_byedpi"), "fixture")
+        assertEquals("proton_tcp_byedpi", bean.clone().wgTransport)
+        assertEquals("proton_tcp_byedpi", buildSingBoxEndpointWireguardBean(bean).transport)
+        assertEquals("proton_tcp_byedpi", ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(bean)), "").wgTransport)
     }
     @Test fun stealthRetainsSniAcrossNativeJsonAndStorage() {
         for (name in listOf("auto", "cover.example")) {

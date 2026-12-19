@@ -90,6 +90,9 @@ fun buildSingBoxEndpointWireguardBean(bean: WireGuardBean, fastHandshakeRetry: B
     return SingBoxOptions.Endpoint_WireGuardOptions().apply {
         type = "wireguard"
         if (isProtonStreamTransport(bean.wgTransport)) transport = bean.wgTransport
+        if (bean.wgTransport == "proton_tcp_byedpi" && !bean.wgTcpByeDpiStrategy.isNullOrEmpty()) {
+            proton_tcp_byedpi_strategy = bean.wgTcpByeDpiStrategy
+        }
         if (bean.wgTransport == "proton_stealth") {
             proton_stealth_server_name = bean.wgStealthServerName
             if (bean.wgStealthRecordFragment) proton_stealth_record_fragment = true

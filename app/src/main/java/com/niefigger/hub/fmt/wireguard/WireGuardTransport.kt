@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt.wireguard
 
-fun isProtonStreamTransport(transport: String) = transport == "proton_tcp" || transport == "proton_stealth"
+fun isProtonStreamTransport(transport: String) = transport == "proton_tcp" || transport == "proton_tcp_byedpi" || transport == "proton_stealth"
 
 private fun validStealthName(name: String): Boolean {
     if (name == "auto") return true
@@ -12,7 +12,8 @@ private fun validStealthName(name: String): Boolean {
 fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
                             port: Int, listenPort: Int, reserved: String, extraPeers: String, stealthName: String = "", stealthRecordFragment: Boolean = false,
                             stealthPadding: Int = 0, stealthFragment: Boolean = false,
-                            stealthFingerprint: String = "", stealthTimeout: Int = 0): String? {
+                            stealthFingerprint: String = "", stealthTimeout: Int = 0, tcpStrategy: String = ""): String? {
+    if (tcpStrategy !in setOf("", "baseline", "split", "split_multi", "adaptive") || (tcpStrategy.isNotEmpty() && transport != "proton_tcp_byedpi")) return "Invalid Proton TCP strategy"
     if (transport != "proton_stealth" && (stealthName.isNotEmpty() || stealthRecordFragment || stealthPadding != 0 || stealthFragment || stealthFingerprint.isNotEmpty() || stealthTimeout != 0)) return "Stealth TLS settings require Proton Stealth"
     if (transport == "proton_stealth" && !validStealthName(stealthName)) return "Invalid Proton Stealth SNI"
     if (transport == "proton_stealth") {
@@ -48,7 +49,7 @@ fun wireGuardTransportError(transport: String, amnezia: Boolean, host: String,
 fun requireValidWireGuardTransport(bean: WireGuardBean) {
     wireGuardTransportError(bean.wgTransport.orEmpty(), bean.isAmnezia, bean.serverAddress,
         bean.serverPort, bean.wgListenPort, bean.reserved, bean.wgExtraPeers, bean.wgStealthServerName.orEmpty(), bean.wgStealthRecordFragment,
-        bean.wgStealthPadding, bean.wgStealthFragment, bean.wgStealthFingerprint.orEmpty(), bean.wgStealthTimeout)?.let {
+        bean.wgStealthPadding, bean.wgStealthFragment, bean.wgStealthFingerprint.orEmpty(), bean.wgStealthTimeout, bean.wgTcpByeDpiStrategy.orEmpty())?.let {
         throw IllegalArgumentException(it)
     }
 }
