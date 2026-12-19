@@ -317,6 +317,7 @@ SCOPED_COMMITS = (
     ("4b2bedc5401f004d13346d537fbc6a6fd2236e87", ("app/src/test/java/com/niefigger/hub/subscription/parse/SubscriptionJsonParserTest.kt",)),
     ("fc71e9981b948de28ddf0684920409ee6405ba3a", ("app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt",)),
     ("10f8087674c1c9b671492f6dba6840eb854a90ea", ("app/src/main/java/com/niefigger/hub/bg/SubscriptionUpdater.kt", "app/src/main/AndroidManifest.xml", "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt")),
+    ("ab4e49a33c2feb53c7f21ecff9d97d34f8bf51d0", ("buildScript/test/audit_architecture.py",)),
 )
 
 
