@@ -35,10 +35,25 @@ internal object ProtonNativeExporter {
         }
     }
 
+    /** Explicit numeric TCP destination; no DNS lookup or implicit UDP fallback. */
+    fun manualTcpAddress(host: String): String {
+        val address = host.trim().removeSurrounding("[", "]")
+        require(address.length in 1..45) { "Invalid TCP endpoint IP" }
+        ProtonNetwork.dns(address)
+        require(address != "0.0.0.0" && !address.all { it == '0' || it == ':' }) { "Invalid TCP endpoint IP" }
+        return address
+    }
+
+    fun validManualTcpEndpoint(host: String, port: Int?): Boolean =
+        port != null && port in 1..65535 && runCatching { manualTcpAddress(host) }.isSuccess
+
     fun convert(sources: List<ProtonParser.Source>, records: List<ProtonEndpointCatalog.Record>,
                 transport: ProtonEndpointCatalog.Transport, selectedPort: Int? = null,
-                checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
+                manualHost: String? = null, checkCancelled: () -> Unit = {}): ProtonStructuredExporter.Batch {
         require(sources.size <= ProtonImport.MAX_FILES) { "Too many configurations" }
+        if (transport == ProtonEndpointCatalog.Transport.TCP_BYEDPI && records.isEmpty()) {
+            require(sources.size == 1) { "Manual TCP endpoint requires exactly one configuration" }
+        }
         val outputs = mutableListOf<ProtonConfExporter.Output>()
         val errors = mutableListOf<String>()
         val seen = mutableSetOf<ProtonParser.Config>()
@@ -54,7 +69,7 @@ internal object ProtonNativeExporter {
                     errors += "Configuration ${index + 1}: duplicate (skipped)"
                     return@forEachIndexed
                 }
-                val output = export(config, records, transport, selectedPort = selectedPort)
+                val output = export(config, records, transport, selectedPort = selectedPort, manualHost = manualHost)
                 // Numeric prefix guarantees distinct safe filenames regardless of input names.
                 outputs += ProtonConfExporter.Output("proton-native-${index + 1}.json", output.configFragment())
             } catch (e: java.util.concurrent.CancellationException) {
@@ -69,9 +84,14 @@ internal object ProtonNativeExporter {
 
     fun export(config: ProtonParser.Config, records: List<ProtonEndpointCatalog.Record>,
                transport: ProtonEndpointCatalog.Transport,
-               globalPorts: List<Int> = emptyList(), selectedPort: Int? = null): Output {
+               globalPorts: List<Int> = emptyList(), selectedPort: Int? = null, manualHost: String? = null): Output {
         // This exporter is for plain WireGuard profiles; do not silently strip AWG options.
         require(config.awg.isEmpty()) { "Native Proton export requires a plain WireGuard profile" }
+        if (transport == ProtonEndpointCatalog.Transport.TCP_BYEDPI && records.isEmpty()) {
+            require(manualHost != null && validManualTcpEndpoint(manualHost, selectedPort)) { "Enter a valid TCP endpoint IP and port" }
+            return render(config, transport, manualTcpAddress(manualHost), requireNotNull(selectedPort))
+        }
+        require(manualHost == null) { "Manual TCP endpoint is only supported for S14 without a catalog" }
         val resolution = ProtonEndpointCatalog.resolve(records, config.host, config.publicKey,
             transport, globalPorts, selectedPort)
         require(resolution.state == ProtonEndpointCatalog.State.MATCH) {
