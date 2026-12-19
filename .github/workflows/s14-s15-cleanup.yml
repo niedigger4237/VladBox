@@ -164,3 +164,28 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           bash buildScript/test/verify_nf_build_inputs.sh
           bash gradlew --no-daemon -PpreviewArm64Only=true -PnativeNaive=true :app:lintOssDebug
+      - name: Summarize complete lint errors
+        if: always()
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from collections import Counter
+          import xml.etree.ElementTree as ET
+          reports = list(Path("app/build/reports").glob("lint-results-*.xml"))
+          if not reports:
+              print("No lint XML report generated")
+          for report in reports:
+              print(report)
+              issues = ET.parse(report).getroot().findall("issue")
+              print(Counter(i.get("id") for i in issues))
+              for issue in issues:
+                  loc = issue.find("location")
+                  print(issue.get("severity"), issue.get("id"), loc.attrib if loc is not None else {}, issue.get("message"))
+          PY
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-lint-report
+          path: app/build/reports/lint-results-*
+          if-no-files-found: warn
+          retention-days: 14

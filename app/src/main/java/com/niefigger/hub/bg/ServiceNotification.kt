@@ -2,12 +2,14 @@ package com.niefigger.hub.bg
 
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import android.Manifest
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
 import android.os.Build
@@ -250,7 +252,17 @@ class ServiceNotification(
         }
 
     private suspend fun update() = useBuilder {
-        NotificationManagerCompat.from(service as Service).notify(notificationId, it.build())
+        val context = service as Service
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) return@useBuilder
+        try {
+            NotificationManagerCompat.from(context).notify(notificationId, it.build())
+        } catch (e: SecurityException) {
+            // Permission may be revoked between the check and notify().
+            Logs.w("Notification update denied", e)
+        }
     }
 
     fun destroy() {
