@@ -132,7 +132,7 @@ internal fun WireGuardProfileScreen(
                 }
                 if (!awg) {
                     WgChoice(stringResource(R.string.wg_transport), transport.ifBlank { "udp" },
-                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP", "proton_stealth" to "Proton Stealth")) {
+                        listOf("udp" to stringResource(R.string.wg_transport_udp), "proton_tcp" to "Proton TCP", "proton_tcp_byedpi" to "Proton TCP + ByeDPI (S14 Preview)", "proton_stealth" to "Proton Stealth")) {
                         write("wgTransport", if (it == "udp") "" else it)
                         if (it == "proton_stealth") {
                             if (read("wgStealthServerName").isBlank()) write("wgStealthServerName", "auto")

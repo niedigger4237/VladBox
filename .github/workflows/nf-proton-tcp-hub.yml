@@ -1,7 +1,7 @@
 name: Proton transports Hub Preview
 on:
   push:
-    branches: [feature/nf-core-proton-tcp, feature/nf-core-proton-stealth, feature/proton-endpoint-catalog, feature/proton-over-masque, audit/s10-main-stabilization, feature/awg-adaptive]
+    branches: [feature/nf-core-proton-tcp, feature/nf-core-proton-stealth, feature/proton-endpoint-catalog, feature/proton-over-masque, audit/s10-main-stabilization, feature/awg-adaptive, feature/proton-tcp-byedpi]
     paths:
       - '.github/workflows/nf-proton-tcp-hub.yml'
       - 'app/src/main/**'

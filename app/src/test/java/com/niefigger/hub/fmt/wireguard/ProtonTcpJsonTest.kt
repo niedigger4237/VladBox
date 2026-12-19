@@ -21,6 +21,12 @@ class ProtonTcpJsonTest {
         assertEquals(Network.TCP, describeChainTransport(restored, "test").requires)
         assertEquals(setOf(Network.TCP, Network.UDP), describeChainTransport(restored, "test").provides)
     }
+    @Test fun byedpiRoundTripsThroughRuntimeAndStorage() {
+        val bean = ProtonTcpJson.parse(source().put("transport", "proton_tcp_byedpi"), "fixture")
+        assertEquals("proton_tcp_byedpi", bean.clone().wgTransport)
+        assertEquals("proton_tcp_byedpi", buildSingBoxEndpointWireguardBean(bean).transport)
+        assertEquals("proton_tcp_byedpi", ProtonTcpJson.parse(JSONObject(ProtonTcpJson.export(bean)), "").wgTransport)
+    }
     @Test fun stealthRetainsSniAcrossNativeJsonAndStorage() {
         for (name in listOf("auto", "cover.example")) {
             val input = source().put("transport", "proton_stealth").put("proton_stealth_server_name", name)

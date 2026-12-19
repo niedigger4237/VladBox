@@ -101,7 +101,7 @@ internal object ProtonTcpJson {
     fun export(bean: WireGuardBean): String {
         require(isProtonStreamTransport(bean.wgTransport))
         val endpoint = buildSingBoxEndpointWireguardBean(bean)
-        endpoint.tag = bean.name.ifBlank { if (bean.wgTransport == "proton_stealth") "Proton Stealth" else "Proton TCP" }
+        endpoint.tag = bean.name.ifBlank { when (bean.wgTransport) { "proton_stealth" -> "Proton Stealth"; "proton_tcp_byedpi" -> "Proton TCP + ByeDPI"; else -> "Proton TCP" } }
         return JavaUtil.gson.toJson(endpoint.asMap())
     }
 }

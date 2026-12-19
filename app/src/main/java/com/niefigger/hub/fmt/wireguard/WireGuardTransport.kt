@@ -1,6 +1,6 @@
 package com.niefigger.hub.fmt.wireguard
 
-fun isProtonStreamTransport(transport: String) = transport == "proton_tcp" || transport == "proton_stealth"
+fun isProtonStreamTransport(transport: String) = transport == "proton_tcp" || transport == "proton_tcp_byedpi" || transport == "proton_stealth"
 
 private fun validStealthName(name: String): Boolean {
     if (name == "auto") return true

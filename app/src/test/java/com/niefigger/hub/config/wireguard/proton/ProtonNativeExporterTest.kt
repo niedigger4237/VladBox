@@ -34,6 +34,7 @@ class ProtonNativeExporterTest {
         for ((transport, name, address, port) in listOf(
             Expected(Catalog.Transport.UDP, "", "192.0.2.1", 51820),
             Expected(Catalog.Transport.TCP, "proton_tcp", "198.51.100.1", 443),
+            Expected(Catalog.Transport.TCP_BYEDPI, "proton_tcp_byedpi", "198.51.100.1", 443),
             Expected(Catalog.Transport.STEALTH, "proton_stealth", "198.51.100.2", 8443))) {
             val endpoint = JSONObject(export(transport, ports = listOf(51820)).endpointJson)
             assertEquals("wireguard", endpoint.getString("type"))
@@ -43,6 +44,10 @@ class ProtonNativeExporterTest {
             assertEquals(port, peer.getInt("port"))
             assertEquals(transport == Catalog.Transport.STEALTH, endpoint.has("proton_stealth_server_name"))
         }
+    }
+    @Test fun byedpiRequiresCatalogTcpEntry() {
+        assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = emptyList()) }.isFailure)
+        assertTrue(runCatching { export(Catalog.Transport.TCP_BYEDPI, rows = records.map { it.copy(entries = emptyMap()) }) }.isFailure)
     }
     private data class Expected(val transport: Catalog.Transport, val name: String, val address: String, val port: Int)
 

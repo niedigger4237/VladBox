@@ -105,6 +105,7 @@ internal fun ProtonScreen(
                     when (it) {
                         ProtonEndpointCatalog.Transport.UDP -> "WireGuard UDP"
                         ProtonEndpointCatalog.Transport.TCP -> "Proton TCP"
+                        ProtonEndpointCatalog.Transport.TCP_BYEDPI -> "Proton TCP + ByeDPI (S14 Preview)"
                         ProtonEndpointCatalog.Transport.STEALTH -> "Proton Stealth"
                     }
                 }

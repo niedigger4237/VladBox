@@ -9,7 +9,7 @@ import org.bouncycastle.util.encoders.Base64
  */
 internal object ProtonEndpointCatalog {
     enum class Transport(val apiName: String) {
-        UDP("WireGuardUDP"), TCP("WireGuardTCP"), STEALTH("WireGuardTLS")
+        UDP("WireGuardUDP"), TCP("WireGuardTCP"), STEALTH("WireGuardTLS"), TCP_BYEDPI("WireGuardTCP")
     }
     data class Entry(val ipv4: String?, val ports: List<Int>?)
     data class Record(
@@ -64,7 +64,7 @@ internal object ProtonEndpointCatalog {
             val peer = key(row.opt("X25519PublicKey")) ?: return@mapNotNull null
             if (integer(row.opt("tier")) !in setOf(0, 1, 2)) return@mapNotNull null
             val protocol = row.getJSONObject("EntryPerProtocol")
-            val entries = Transport.values().mapNotNull { t ->
+            val entries = Transport.values().filter { it != Transport.TCP_BYEDPI }.mapNotNull { t ->
                 if (!protocol.has(t.apiName)) null else {
                     val item = protocol.optJSONObject(t.apiName)
                         ?: throw IllegalArgumentException("Invalid catalog transport")
@@ -91,7 +91,8 @@ internal object ProtonEndpointCatalog {
         if (matches.size != 1) return Resolution(State.AMBIGUOUS)
         val record = matches.single()
         if (!record.online) return Resolution(State.OFFLINE)
-        val entry = record.entries[transport]
+        val entry = record.entries[if (transport == Transport.TCP_BYEDPI) Transport.TCP else transport]
+        if (transport == Transport.TCP_BYEDPI && entry == null) return Resolution(State.INVALID_ENDPOINT)
         val target = (if (entry == null) record.commonIp else entry.ipv4)
             ?: return Resolution(State.INVALID_ENDPOINT)
         require(globalPorts.all { it in 1..65535 }) { "Invalid global port" }

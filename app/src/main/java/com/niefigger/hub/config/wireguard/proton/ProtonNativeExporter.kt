@@ -118,6 +118,7 @@ internal object ProtonNativeExporter {
         when (transport) {
             ProtonEndpointCatalog.Transport.UDP -> Unit
             ProtonEndpointCatalog.Transport.TCP -> endpoint.put("transport", "proton_tcp")
+            ProtonEndpointCatalog.Transport.TCP_BYEDPI -> endpoint.put("transport", "proton_tcp_byedpi")
             ProtonEndpointCatalog.Transport.STEALTH -> endpoint
                 .put("transport", "proton_stealth")
                 .put("proton_stealth_server_name", "auto")
