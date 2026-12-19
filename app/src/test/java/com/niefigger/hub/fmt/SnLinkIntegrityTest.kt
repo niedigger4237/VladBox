@@ -4,6 +4,7 @@ import com.niefigger.hub.GroupType
 import com.niefigger.hub.database.ProxyGroup
 import com.niefigger.hub.database.SubscriptionBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
+import com.niefigger.hub.fmt.wireguard.WireGuardBean
 import java.util.Base64
 import java.util.zip.DeflaterOutputStream
 import java.io.ByteArrayOutputStream
@@ -33,6 +34,7 @@ class SnLinkIntegrityTest {
                 serverPort = 443
                 name = "Schema fixture"
             }
+            if (bean is WireGuardBean) bean.wgTcpByeDpiStrategy = "adaptive"
             val bytes = KryoConverters.serialize(bean)
             val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
             try {
@@ -41,6 +43,28 @@ class SnLinkIntegrityTest {
                 input.close()
             }
             assertEquals(type, TypeMap.reversed[com.niefigger.hub.database.ProxyEntity().putBean(bean).type])
+        }
+    }
+
+    @Test fun wireGuardConditionalVersionsRemainStrictAndRoundTrip() {
+        val bean = WireGuardBean().apply {
+            initializeDefaultValues()
+            serverAddress = "example.org"; serverPort = 443
+            wgTransport = "proton_tcp_byedpi"
+        }
+        assertEquals(13, SnProfileSchema.entries.getValue("wg").maxVersion)
+        for ((strategy, version) in listOf("" to 12, "baseline" to 13, "split" to 13, "split_multi" to 13, "adaptive" to 13)) {
+            bean.wgTcpByeDpiStrategy = strategy
+            val bytes = KryoConverters.serialize(bean)
+            val input = com.esotericsoftware.kryo.io.ByteBufferInput(bytes)
+            try { assertEquals(version, input.readInt()) } finally { input.close() }
+            val restored = parseUniversal(bean.toUniversalLink()) as WireGuardBean
+            assertEquals(strategy, restored.wgTcpByeDpiStrategy)
+            assertArrayEquals(bytes, KryoConverters.serialize(restored))
+            rejects("sn://wg?" + SnPayload.encode(bytes + byteArrayOf(1)))
+            rejects("sn://wg:" + base64(bytes.copyOf(bytes.size - 1)))
+            val future = bytes.copyOf().apply { for (i in 0..3) this[i] = 127 }
+            rejects("sn://wg?" + SnPayload.encode(future))
         }
     }
 
