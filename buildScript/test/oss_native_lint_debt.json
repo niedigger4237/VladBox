@@ -35,13 +35,6 @@
     {
       "id": "GradleDependency",
       "path": "app/build.gradle.kts",
-      "message": "A newer version of org.jetbrains.kotlinx:kotlinx-coroutines-android than 1.6.4 is available: 1.7.3",
-      "source": "implementation(\"org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4\")",
-      "line": 101
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
       "message": "A newer version of androidx.core:core-ktx than 1.9.0 is available: 1.20.0",
       "source": "implementation(\"androidx.core:core-ktx:1.9.0\")",
       "line": 102
@@ -182,30 +175,9 @@
     {
       "id": "NewerVersionAvailable",
       "path": "app/build.gradle.kts",
-      "message": "A newer version of com.google.code.gson:gson than 2.9.0 is available: 2.14.0",
-      "source": "implementation(\"com.google.code.gson:gson:2.9.0\")",
-      "line": 116
-    },
-    {
-      "id": "NewerVersionAvailable",
-      "path": "app/build.gradle.kts",
       "message": "A newer version of com.github.jenly1314:zxing-lite than 2.1.1 is available: 3.2.0",
       "source": "implementation(\"com.github.jenly1314:zxing-lite:2.1.1\")",
       "line": 120
-    },
-    {
-      "id": "NewerVersionAvailable",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of com.blacksquircle.ui:language-base than 2.6.0 is available: 2.9.0",
-      "source": "implementation(\"com.blacksquircle.ui:language-base:2.6.0\")",
-      "line": 124
-    },
-    {
-      "id": "NewerVersionAvailable",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of com.blacksquircle.ui:language-json than 2.6.0 is available: 2.9.0",
-      "source": "implementation(\"com.blacksquircle.ui:language-json:2.6.0\")",
-      "line": 125
     },
     {
       "id": "NewerVersionAvailable",

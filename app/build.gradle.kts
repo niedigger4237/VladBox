@@ -98,7 +98,7 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
-    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.6.4")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.core:core-ktx:1.9.0")
     implementation("androidx.recyclerview:recyclerview:1.3.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
@@ -113,16 +113,16 @@ dependencies {
     implementation("androidx.work:work-multiprocess:2.8.1")
 
     implementation("com.google.android.material:material:1.8.0")
-    implementation("com.google.code.gson:gson:2.9.0")
+    implementation("com.google.code.gson:gson:2.14.0")
     implementation("com.google.re2j:re2j:1.8")
     implementation("com.github.topjohnwu.libsu:core:6.0.0")
 
     implementation("com.github.jenly1314:zxing-lite:2.1.1")
     // QR mask selection requires the modern ZXing Core API; keep CameraScan wrapper unchanged.
     implementation("com.google.zxing:core:3.5.3")
-    implementation("com.blacksquircle.ui:editorkit:2.6.0")
-    implementation("com.blacksquircle.ui:language-base:2.6.0")
-    implementation("com.blacksquircle.ui:language-json:2.6.0")
+    implementation("com.blacksquircle.ui:editorkit:2.9.0")
+    implementation("com.blacksquircle.ui:language-base:2.9.0")
+    implementation("com.blacksquircle.ui:language-json:2.9.0")
 
     // OkHttp 5.1.0 uses Kotlin 2.2 metadata, incompatible with the current Kotlin/KSP toolchain.
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

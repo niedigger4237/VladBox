@@ -159,7 +159,24 @@ jobs:
           log-accepted-android-sdk-licenses: false
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
       - uses: gradle/actions/setup-gradle@v5
+      - name: Check shared API 21 manifest compatibility
+        env:
+          BUILD_PLUGIN: none
+        run: |
+          echo "sdk.dir=${ANDROID_HOME}" > local.properties
+          bash buildScript/test/verify_nf_build_inputs.sh
+          bash gradlew --console=plain --no-daemon -PpreviewArm64Only=true -PnativeNaive=false :app:processOssDebugMainManifest
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifests = list(Path("app/build/intermediates/merged_manifest/ossDebug").rglob("AndroidManifest.xml"))
+          assert manifests, "Merged OSS main manifest not found"
+          for manifest in manifests:
+              sdk = ET.parse(manifest).getroot().find("uses-sdk")
+              assert sdk is not None and sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion") == "21", manifest
+          PY
       - name: Lint
+        if: always()
         env:
           BUILD_PLUGIN: none
         run: |

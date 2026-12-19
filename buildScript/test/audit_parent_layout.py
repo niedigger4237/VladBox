@@ -978,7 +978,7 @@ def verify_parent_layout():
     verify_generator_document_layout()
     verify_generator_config_layout()
     host = apply_host_layout(git("show", CHECKPOINT + ":" + HOST_BUILD))
-    if (ROOT / HOST_BUILD).read_text(encoding="utf-8") != host:
+    if historical_working_source(HOST_BUILD, (ROOT / HOST_BUILD).read_text(encoding="utf-8")) != host:
         raise SystemExit("Host JVM source selection differs from reviewed relocations")
     workflow = (ROOT / ".github/workflows/transport-handover.yml").read_text(encoding="utf-8")
     tracked = set(git("ls-files").splitlines())
