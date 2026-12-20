@@ -383,6 +383,7 @@ SCOPED_COMMITS = (
         "libcore/platform_box.go",
         "libcore/platform_java.go",
     )),
+    ("add7dd3e5832a06a2c0494345057f168d72ade16", ("buildScript/test/audit_architecture.py",)),  # S16D exact inventory checks
 )
 
 
