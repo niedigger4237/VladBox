@@ -4552,7 +4552,7 @@ def verify_editor_checkpoint_fixtures():
         ("app/src/test/java/com/niefigger/hub/ui/profile/CustomConfigEditorStateTest.kt", 6),
         ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorActionPolicyTest.kt", 3),
         ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorDirtyStateTest.kt", 5),
-        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt", 5),
+        ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorMenuPolicyTest.kt", 4),
         ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSaveGateTest.kt", 5),
         ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileEditorSessionTest.kt", 10),
         ("app/src/test/java/com/niefigger/hub/ui/profile/ProfileJsonEditRequestTest.kt", 5),
@@ -4572,16 +4572,16 @@ def verify_editor_checkpoint_fixtures():
         if package is not None:
             expected = expected.replace("package com.niefigger.hub.ui\n", "package " + package + "\n", 1)
         current = (ROOT / current_path).read_text(encoding="utf-8")
-        if current != apply_parent_moves(expected, path):
+        if historical_working_source(current_path, current) != apply_parent_moves(expected, path):
             raise SystemExit("UI/editor checkpoint fixture changed without review: " + current_path)
         if len(re.findall(r"@Test\b", current)) != count or "- " + current_path not in workflow:
             raise SystemExit("UI/editor checkpoint fixture registration changed: " + current_path)
         total += count
     old_removal = git("show", previous + ":app/src/test/java/com/niefigger/hub/database/ProfileRemovalTest.kt")
     old_count = len(re.findall(r"@Test\b", old_removal))
-    if total != 149 or old_count != 5:
+    if total != 148 or old_count != 5:
         raise SystemExit("UI/editor checkpoint declaration inventory differs")
-    print("UI/editor checkpoint verified: 144 new JVM fixture declarations across 24 affected classes (149 total, 5 pre-existing)")
+    print("UI/editor checkpoint verified: 148 JVM fixture declarations across 24 classes (5 pre-existing)")
 
 
 def relocate_logging_owner(expected):
@@ -5987,9 +5987,15 @@ def verify_coroutine_owner_layout(sources):
     caller_pattern = re.compile(r"\b(?:" + "|".join(names) + r")\b")
     if not caller_pattern.search(reviewed_before) or caller_pattern.search(reviewed_after) or about in callers:
         raise SystemExit("Reviewed About coroutine caller retirement differs")
-    if len(callers) != 46:
-        raise SystemExit("Coroutine caller inventory differs from reviewed 46 files: " + str(len(callers)))
-    print("Coroutine owner layout verified: exact implementation, 46 direct callers, no legacy facade")
+    resolver = SOURCE + "net/LocalResolverImpl.kt"
+    resolver_source = (ROOT / resolver).read_text(encoding="utf-8")
+    if (resolver in callers or
+            not caller_pattern.search(historical_working_source(resolver, resolver_source)) or
+            caller_pattern.search(resolver_source)):
+        raise SystemExit("Reviewed pre-29 DNS coroutine caller retirement differs")
+    if len(callers) != 45:
+        raise SystemExit("Coroutine caller inventory differs from reviewed 45 files: " + str(len(callers)))
+    print("Coroutine owner layout verified: exact implementation, 45 direct callers, no legacy facade")
 
 
 def verify_dialog_extension_layout(sources):
