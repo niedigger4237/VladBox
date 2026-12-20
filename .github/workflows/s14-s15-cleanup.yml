@@ -140,7 +140,7 @@ jobs:
           build_tools="$ANDROID_HOME/build-tools/35.0.1"
           expected=$(sed -n 's/^MIN_SDK=//p' hub.properties)
           while IFS= read -r -d '' apk; do
-            actual=$("$build_tools/aapt2" dump badging "$apk" | sed -n "s/^sdkVersion:'\([0-9]*\)'/\1/p")
+            actual=$("$build_tools/aapt2" dump badging "$apk" | sed -n "s/^minSdkVersion:'\([0-9]*\)'/\1/p")
             test "$actual" = "$expected"
             echo "$apk minSdk=$actual"
             "$build_tools/apksigner" verify --verbose --print-certs "$apk"
