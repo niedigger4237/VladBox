@@ -384,6 +384,7 @@ SCOPED_COMMITS = (
         "libcore/platform_java.go",
     )),
     ("add7dd3e5832a06a2c0494345057f168d72ade16", ("buildScript/test/audit_architecture.py",)),  # S16D exact inventory checks
+    ("73865704b22bb186388472bb28f4ee57937291ba", (".github/workflows/s14-s15-cleanup.yml",)),  # Pinned aapt2 field name
 )
 
 
