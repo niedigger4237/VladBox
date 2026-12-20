@@ -408,6 +408,14 @@ SCOPED_COMMITS = (
     )),  # S16E diagnostic minimization and audit evidence
     ("b51950f217b42ca65bc5d0aca1c012a4c714572f", ("app/src/main/java/com/niefigger/hub/bg/SubscriptionUpdater.kt", "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt")),  # Subscription log labels
     ("65fba142546f16df9d57476a8653e18cd51d7eda", ("buildScript/test/audit_architecture.py",)),  # Exact Parcelable caller replay
+    ("c94ab18237ae9828ead2588f95f6eb006ddd71e4", (
+        ".github/workflows/native-build.yml",
+        ".github/workflows/nf-core-migration.yml",
+        ".github/workflows/nf-persistent-dns-app.yml",
+        ".github/workflows/preview.yml",
+        ".github/workflows/s14-s15-cleanup.yml",
+        "buildScript/lib/core/get_source_env.sh",
+    )),  # Exact S17E pin and CI inputs
 )
 
 
