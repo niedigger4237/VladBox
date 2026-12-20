@@ -68,13 +68,6 @@
     {
       "id": "GradleDependency",
       "path": "app/build.gradle.kts",
-      "message": "A newer version of androidx.swiperefreshlayout:swiperefreshlayout than 1.1.0 is available: 1.2.0",
-      "source": "implementation(\"androidx.swiperefreshlayout:swiperefreshlayout:1.1.0\")",
-      "line": 108
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
       "message": "A newer version of androidx.constraintlayout:constraintlayout than 2.1.4 is available: 2.2.2",
       "source": "implementation(\"androidx.constraintlayout:constraintlayout:2.1.4\")",
       "line": 109
@@ -127,20 +120,6 @@
       "message": "A newer version of androidx.room:room-ktx than 2.6.1 is available: 2.8.5",
       "source": "implementation(\"androidx.room:room-ktx:2.6.1\")",
       "line": 144
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of com.android.tools:desugar_jdk_libs than 2.0.3 is available: 2.1.5",
-      "source": "coreLibraryDesugaring(\"com.android.tools:desugar_jdk_libs:2.0.3\")",
-      "line": 148
-    },
-    {
-      "id": "NewerVersionAvailable",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of org.json:json than 20240303 is available: 20250517",
-      "source": "testImplementation(\"org.json:json:20240303\")",
-      "line": 87
     },
     {
       "id": "NewerVersionAvailable",
