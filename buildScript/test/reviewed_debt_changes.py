@@ -398,6 +398,7 @@ SCOPED_COMMITS = (
         "app/src/main/res/layout/layout_stun.xml",
     )),  # API 29 Lint and Preview fixes
     ("ada873577ad180b48ff35b499441aa3c5cc03966", ("app/build.gradle.kts",)),  # Stable coroutines update
+    ("708eaaa4982607dbe72239f7f93a97b4e1eb272f", (".github/workflows/native-build.yml", ".github/workflows/s14-s15-cleanup.yml", "app/build.gradle.kts")),  # S16E release verification
 )
 
 
