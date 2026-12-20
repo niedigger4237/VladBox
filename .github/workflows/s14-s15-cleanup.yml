@@ -1,7 +1,7 @@
 name: Android API 29 integration audit
 on:
   push:
-    branches: [audit/s14-s15-final-cleanup]
+    branches: [audit/s14-s15-final-cleanup, audit/nf-core-security-integration]
   workflow_dispatch:
 concurrency:
   group: android-integration-${{ github.ref }}

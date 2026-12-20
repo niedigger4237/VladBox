@@ -39,7 +39,7 @@ on:
         type: boolean
         default: false
 env:
-  GO_VERSION: "1.26.4"
+  GO_VERSION: "1.26.12"
 jobs:
   native-build:
     uses: ./.github/workflows/native-build.yml

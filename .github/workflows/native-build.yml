@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
 env:
-  GO_VERSION: "1.26.4"
+  GO_VERSION: "1.26.12"
 jobs:
   libcore:
     name: Go Compile Check (LibCore / sing-box)
