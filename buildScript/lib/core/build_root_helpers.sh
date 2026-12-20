@@ -71,7 +71,7 @@ build_hev() { # abi triple
   ( cd "$HEV" && make clean >/dev/null 2>&1 || true
     make -j"$(nproc)" REV_ID="$HEV_TAG" \
       CC="$cc -fPIE -pie -L$stub" PP="$cc -E" AR="$TOOLCHAIN/llvm-ar" STRIP="$TOOLCHAIN/llvm-strip" \
-      CFLAGS="-fPIE -Wno-error -DFD_SET_DEFINED" bin/hev-socks5-tunnel )
+      CFLAGS="-fPIE -Wno-error -DFD_SET_DEFINED" LFLAGS="-Wl,-z,max-page-size=16384" bin/hev-socks5-tunnel )
   mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
   cp "$HEV/bin/hev-socks5-tunnel" "$ROOT/app/src/main/jniLibs/$abi/libhevtun.so"
   "$TOOLCHAIN/llvm-strip" "$ROOT/app/src/main/jniLibs/$abi/libhevtun.so"
@@ -97,7 +97,7 @@ build_matcher() {
   local abi=$1 triple=$2
   want "$abi" || return 0
   mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
-  "$TOOLCHAIN/${triple}${ANDROID_MIN_SDK}-clang" -O2 -std=gnu17 -fPIE -pie \
+  "$TOOLCHAIN/${triple}${ANDROID_MIN_SDK}-clang" -O2 -std=gnu17 -fPIE -pie -Wl,-z,max-page-size=16384 \
     "$MATCHER/bpf-matcher.c" -o "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
   "$TOOLCHAIN/llvm-strip" "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
 }

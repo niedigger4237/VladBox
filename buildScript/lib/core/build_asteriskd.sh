@@ -682,7 +682,7 @@ build() { # abi cc-prefix
   if [ -n "$ROOTCORE_ABIS" ] && [[ " $ROOTCORE_ABIS " != *" $abi "* ]]; then return; fi
   mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
   ( cd "$SRC" && "$TOOLCHAIN/${cc}${ANDROID_MIN_SDK}-clang" -O2 -flto=full -std=c17 -fPIE -pie -I"$SRC" \
-      $SOURCES "$HEV_GATEWAY_BACKEND" "$ROOT/buildScript/experiments/hev-gateway-dns/gateway_socket.c" "$ROOT/buildScript/experiments/hev-gateway-dns/gateway_netlink.c" -ldl -lz -o "$ROOT/app/src/main/jniLibs/$abi/libasteriskd.so" )
+      -Wl,-z,max-page-size=16384 $SOURCES "$HEV_GATEWAY_BACKEND" "$ROOT/buildScript/experiments/hev-gateway-dns/gateway_socket.c" "$ROOT/buildScript/experiments/hev-gateway-dns/gateway_netlink.c" -ldl -lz -o "$ROOT/app/src/main/jniLibs/$abi/libasteriskd.so" )
 }
 
 build arm64-v8a  aarch64-linux-android

@@ -150,7 +150,7 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import zipfile, re
+          import re, shutil, subprocess, tempfile, zipfile
           apks = list(Path("apks").rglob("*.apk"))
           assert apks, "No APK artifact"
           for apk in apks:
@@ -158,6 +158,14 @@ jobs:
                   assert z.testzip() is None
                   for name in z.namelist():
                       assert not re.search(r"nfqws2|zapret2|nfq.diagnostic", name, re.I), name
+                      if name.startswith(("lib/arm64-v8a/", "lib/x86_64/")) and name.endswith(".so"):
+                          with tempfile.NamedTemporaryFile() as binary, z.open(name) as source:
+                              shutil.copyfileobj(source, binary)
+                              binary.flush()
+                              headers = subprocess.check_output(["readelf", "-lW", binary.name], text=True)
+                          alignments = [int(line.split()[-1], 16) for line in headers.splitlines()
+                                        if line.lstrip().startswith("LOAD ")]
+                          assert alignments and min(alignments) >= 16384, (name, alignments)
                       if name.endswith(".dex") or name == "AndroidManifest.xml":
                           blob = z.read(name).lower()
                           for marker in (b"nfqws2", b"zapret2", b"nfqdiagnosticactivity", b"loopbackintegrity"):
