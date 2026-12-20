@@ -1,10 +1,10 @@
-name: S14/S15 clean integration audit
+name: Android API 29 integration audit
 on:
   push:
     branches: [audit/s14-s15-final-cleanup]
   workflow_dispatch:
 concurrency:
-  group: s14-s15-cleanup-${{ github.ref }}
+  group: android-integration-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
