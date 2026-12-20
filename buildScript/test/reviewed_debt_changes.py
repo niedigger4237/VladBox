@@ -399,6 +399,13 @@ SCOPED_COMMITS = (
     )),  # API 29 Lint and Preview fixes
     ("ada873577ad180b48ff35b499441aa3c5cc03966", ("app/build.gradle.kts",)),  # Stable coroutines update
     ("708eaaa4982607dbe72239f7f93a97b4e1eb272f", (".github/workflows/native-build.yml", ".github/workflows/s14-s15-cleanup.yml", "app/build.gradle.kts")),  # S16E release verification
+    ("a5ac33fc933c7d65a24645b6f041dd79986a8748", (
+        ".github/workflows/s14-s15-cleanup.yml",
+        "app/build.gradle.kts",
+        "app/src/main/java/com/niefigger/hub/bg/root/RootDaemon.kt",
+        "app/src/main/java/com/niefigger/hub/bg/root/RootSupervisorConfig.kt",
+        "app/src/main/java/com/niefigger/hub/util/diagnostics/CrashHandler.kt",
+    )),  # S16E diagnostic minimization and audit evidence
 )
 
 
