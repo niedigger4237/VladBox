@@ -122,11 +122,11 @@ jobs:
     needs: preview
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v7
         with:
           name: APKs
           path: apks
-      - uses: actions/checkout@v5
       - uses: android-actions/setup-android@v4.0.3
         with:
           cmdline-tools-version: '11076708'

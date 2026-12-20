@@ -80,7 +80,7 @@ android {
 dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("org.robolectric:robolectric:4.15.1")
     testImplementation("org.json:json:20240303")
 
     implementation(fileTree("libs"))
@@ -128,8 +128,8 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.yaml:snakeyaml:2.4")
     implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
-    implementation("com.jakewharton:process-phoenix:2.1.2")
-    implementation("com.esotericsoftware:kryo:5.2.1")
+    implementation("com.jakewharton:process-phoenix:3.0.0")
+    implementation("com.esotericsoftware:kryo:5.6.2")
 
     implementation("com.simplecityapps:recyclerview-fastscroll:2.0.1") {
         exclude(group = "androidx.recyclerview")

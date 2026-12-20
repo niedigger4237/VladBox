@@ -39,12 +39,11 @@ class MaintenanceTest(unittest.TestCase):
                     self.assertLess(len(item.attrib[ANDROID + "pathData"]), 800)
 
     def test_launcher_resources_on_supported_versions(self):
-        for api in (26, 33):
-            icon = ET.fromstring(current(RES + f"mipmap-anydpi-v{api}/ic_launcher.xml"))
-            self.assertEqual(icon.tag, "adaptive-icon")
-            self.assertEqual(icon.find("foreground").get(ANDROID + "drawable"),
+        icon = ET.fromstring(current(RES + "mipmap-anydpi/ic_launcher.xml"))
+        self.assertEqual(icon.tag, "adaptive-icon")
+        for layer in ("foreground", "monochrome"):
+            self.assertEqual(icon.find(layer).get(ANDROID + "drawable"),
                              "@mipmap/ic_launcher_foreground")
-            self.assertEqual(icon.find("monochrome") is not None, api == 33)
         aliases = ET.fromstring(current(RES + "values/launcher_aliases.xml"))
         self.assertEqual(aliases.find("./item[@name='ic_launcher_round']").text, "@mipmap/ic_launcher")
         self.assertFalse(list((ROOT / RES).glob("mipmap-*/ic_launcher.png")))

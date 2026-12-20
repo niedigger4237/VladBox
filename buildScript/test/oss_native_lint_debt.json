@@ -13,8 +13,7 @@
     "VectorPath": "Existing visual asset performance advisory; redesign/optimization deferred.",
     "Overdraw": "Existing visual layout advisory; preserve theme/background and ripple behavior.",
     "TypographyDashes": "Cron example uses literal ASCII hyphen required by expression syntax.",
-    "IconLauncherShape": "Existing branded launcher asset; redesign deferred.",
-    "MonochromeLauncherIcon": "Existing branded adaptive icon; monochrome artwork requires separate visual review."
+    "IconLauncherShape": "Existing branded launcher asset; redesign deferred."
   },
   "issues": [
     {
@@ -212,13 +211,6 @@
       "message": "Possible overdraw: Root element paints background `?attr/colorSurface` with a theme that also paints a background (inferred theme is `@style/Theme.Start`)",
       "source": "android:background=\"?attr/colorSurface\"",
       "line": 8
-    },
-    {
-      "id": "MonochromeLauncherIcon",
-      "path": "app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml",
-      "message": "The application adaptive icon is missing a monochrome tag",
-      "source": "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">",
-      "line": 2
     }
   ]
 }
