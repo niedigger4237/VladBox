@@ -391,6 +391,12 @@ SCOPED_COMMITS = (
         "buildScript/lib/core/build_root_helpers.sh",
     )),  # 16 KiB ROOT links and APK inspection
     ("a9d1ae595fe3bbf23b6f439f4442088037358ef7", (".github/workflows/s14-s15-cleanup.yml",)),  # S16D and historical CI concurrency
+    ("d53adf5e95499c308f3078cb60764406c96449e5", (
+        ".github/workflows/s14-s15-cleanup.yml",
+        "app/build.gradle.kts",
+        "app/src/main/AndroidManifest.xml",
+        "app/src/main/res/layout/layout_stun.xml",
+    )),  # API 29 Lint and Preview fixes
 )
 
 
