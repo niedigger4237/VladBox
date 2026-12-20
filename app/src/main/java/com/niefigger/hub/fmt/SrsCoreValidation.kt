@@ -1,6 +1,5 @@
 package com.niefigger.hub.fmt
 
-import android.os.Build
 import android.os.SystemClock
 import com.google.gson.JsonObject
 import com.google.gson.JsonArray
@@ -63,7 +62,7 @@ internal object SrsCoreValidation {
                     Thread.sleep(50)
                 }
             } finally {
-                if (Build.VERSION.SDK_INT >= 26) process.destroyForcibly() else process.destroy()
+                process.destroyForcibly()
                 drain.join(500)
             }
         } finally {

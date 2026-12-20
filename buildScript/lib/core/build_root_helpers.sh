@@ -13,7 +13,6 @@ B2S_TAG=v1.2.4
 B2S_COMMIT=be058b9ac8d7b8ba05ddba9424d159ca0dab7a28
 MATCHER_TAG=v1.0.3
 MATCHER_COMMIT=7822395eb543f49f0c2360580377b51f3c0205be
-API=24
 TOOLCHAIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
 
 HEV="$ROOT/../hev-socks5-tunnel-src"
@@ -66,7 +65,7 @@ want() { # abi
 build_hev() { # abi triple
   local abi=$1 triple=$2
   want "$abi" || return 0
-  local cc="$TOOLCHAIN/${triple}${API}-clang"
+  local cc="$TOOLCHAIN/${triple}${ANDROID_MIN_SDK}-clang"
   # bionic has no separate libpthread: give the Makefile's -lpthread an empty archive
   local stub; stub="$(mktemp -d)"; "$TOOLCHAIN/llvm-ar" rc "$stub/libpthread.a"
   ( cd "$HEV" && make clean >/dev/null 2>&1 || true
@@ -89,7 +88,7 @@ build_b2s() { # abi
   }
   "$bpf_ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/clang" --version
   ( cd "$B2S" && make clean >/dev/null 2>&1 || true
-    make android ABI="$abi" ANDROID_API="$API" ANDROID_NDK_HOME="$bpf_ndk" ANDROID_NDK_ROOT="$bpf_ndk" )
+    make android ABI="$abi" ANDROID_API="${ANDROID_MIN_SDK}" ANDROID_NDK_HOME="$bpf_ndk" ANDROID_NDK_ROOT="$bpf_ndk" )
   mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
   cp "$B2S/build/android/$abi/libbpf2socks.so" "$ROOT/app/src/main/jniLibs/$abi/libbpf2socks.so"
 }
@@ -98,7 +97,7 @@ build_matcher() {
   local abi=$1 triple=$2
   want "$abi" || return 0
   mkdir -p "$ROOT/app/src/main/jniLibs/$abi"
-  "$TOOLCHAIN/${triple}${API}-clang" -O2 -std=gnu17 -fPIE -pie \
+  "$TOOLCHAIN/${triple}${ANDROID_MIN_SDK}-clang" -O2 -std=gnu17 -fPIE -pie \
     "$MATCHER/bpf-matcher.c" -o "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
   "$TOOLCHAIN/llvm-strip" "$ROOT/app/src/main/jniLibs/$abi/libbpf-matcher.so"
 }

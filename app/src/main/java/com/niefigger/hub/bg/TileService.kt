@@ -2,14 +2,12 @@ package com.niefigger.hub.bg
 
 import android.graphics.drawable.Icon
 import android.service.quicksettings.Tile
-import androidx.annotation.RequiresApi
 import com.niefigger.hub.R
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.aidl.IHubService
 import com.niefigger.hub.database.HubDatabase
 import android.service.quicksettings.TileService as BaseTileService
 
-@RequiresApi(24)
 abstract class TileService : BaseTileService(), HubConnection.Callback {
     private val iconIdle by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }
     private val iconBusy by lazy { Icon.createWithResource(this, R.drawable.ic_tile_niefiger) }

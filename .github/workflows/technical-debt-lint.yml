@@ -22,36 +22,15 @@ jobs:
       fast: true
       native_naive: false
   lint:
-    name: Lint (${{ matrix.revision }})
-    needs: native-inputs
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - revision: accepted-main
-            ref: fa00972ccf731afbb81447aa53628c29a6e7dddc
-          - revision: work-branch
-            ref: ${{ github.sha }}
     env:
       BUILD_PLUGIN: none
-      AUDIT_BASE: fa00972ccf731afbb81447aa53628c29a6e7dddc
-      AUDIT_HEAD: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ matrix.ref }}
           fetch-depth: 0
           persist-credentials: false
-      - name: Verify shared native inputs
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Both revisions must use the same native source and toolchain inputs.
-          # If they diverge, compare separately built native artifacts instead.
-          git diff --exit-code "$AUDIT_BASE" "$AUDIT_HEAD" -- libcore buildScript/init buildScript/lib/core buildScript/lib/core.sh app/src/main/cpp app/src/main/jniLibs app/libs run .github/workflows/native-build.yml
-          git rev-parse HEAD
       - uses: actions/download-artifact@v7
         with:
           name: go-core
@@ -106,8 +85,10 @@ jobs:
           manifest = ET.parse(sys.argv[2]).getroot()
           sdk = manifest.find("uses-sdk")
           min_sdk = None if sdk is None else sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion")
-          if min_sdk != "21":
-              raise SystemExit(f"Expected OSS Debug minSdk 21, got {min_sdk}")
+          expected_sdk = next(line.split("=", 1)[1].strip() for line in
+                              pathlib.Path("hub.properties").read_text().splitlines() if line.startswith("MIN_SDK="))
+          if min_sdk != expected_sdk:
+              raise SystemExit(f"Expected OSS Debug minSdk {expected_sdk}, got {min_sdk}")
           with (root / "variant.txt").open("a", encoding="utf-8") as output:
               output.write(f"minSdk={min_sdk}\n")
           path = root / "lint-results-ossDebug.xml"
@@ -134,7 +115,7 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: lint-${{ matrix.revision }}
+          name: lint-oss-debug
           path: ${{ runner.temp }}/lint-audit/
           if-no-files-found: warn
           retention-days: 14

@@ -11,7 +11,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[2]
 LEDGER = ROOT / "buildScript/test/oss_native_lint_debt.json"
 FORBIDDEN = {"MissingPermission", "IntentFilterUniqueDataAttributes", "AutoboxingStateValueProperty",
-             "NewApi", "InlinedApi", "UnsafeOptInUsageError"}
+             "NewApi", "InlinedApi", "ObsoleteSdkInt", "UnsafeOptInUsageError"}
 
 
 def key(issue_id, path, message, source):

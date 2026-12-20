@@ -50,7 +50,6 @@ final class NfCoreApiContract {
         platform.autoDetectInterfaceControl(1);
         platform.bindAndroidWireGuardSocket(1);
         long fd = platform.openTun("{}", "{}");
-        boolean procfs = platform.useProcFS();
         int owner = platform.findConnectionOwner(6, "127.0.0.1", 1, "127.0.0.1", 2);
         String packageName = platform.packageNameByUid(owner);
         int uid = platform.uidByPackageName(packageName);

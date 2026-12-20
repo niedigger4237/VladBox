@@ -9,5 +9,19 @@ stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 unzip -p app/libs/libcore.aar classes.jar > "$stage/classes.jar"
 test -s "$stage/classes.jar"
+api="$(sed -n 's/^MIN_SDK=//p' hub.properties)"
+[[ "$api" =~ ^[0-9]+$ ]]
+grep -Fx "api=$api" app/libs/nf-embedded-build-info.txt
+python3 - "$api" <<'CHECK_AAR_SDK'
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+
+with zipfile.ZipFile("app/libs/libcore.aar") as archive:
+    sdk = ET.fromstring(archive.read("AndroidManifest.xml")).find("uses-sdk")
+    actual = None if sdk is None else sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion")
+    if actual != sys.argv[1]:
+        raise SystemExit(f"LibCore AAR minSdk={actual}; expected {sys.argv[1]}")
+CHECK_AAR_SDK
 mkdir "$stage/classes"
 javac -classpath "$stage/classes.jar" -d "$stage/classes" buildScript/test/NfCoreApiContract.java

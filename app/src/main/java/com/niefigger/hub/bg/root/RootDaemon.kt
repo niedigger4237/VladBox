@@ -377,7 +377,7 @@ object RootDaemon {
         mark("cleanup previous daemon")
         // A missing supervisor socket can still require native reconciliation.
         // Never change a cache file on that weaker evidence.
-        val systemDnsConfig = RootSystemDnsPolicy.apply(singBoxConfig, managed, core.bundled, android.os.Build.VERSION.SDK_INT)
+        val systemDnsConfig = RootSystemDnsPolicy.apply(singBoxConfig, managed, core.bundled)
         if (systemDnsConfig != singBoxConfig)
             Logs.i("ROOT System DNS: managed Android network DNS enabled")
         val cacheConfig = if (managed && manageDnsCache &&

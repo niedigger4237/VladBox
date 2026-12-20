@@ -10,7 +10,6 @@
     "GetInstance": "Existing protocol implementation uses a single AES block for a header operation, not general ECB message encryption; do not alter wire format in this cleanup.",
     "PermissionNamingConvention": "Existing signature permission identity is an Android compatibility contract; renaming would break consumers.",
     "QueryAllPackagesPermission": "Existing app enumeration for per-app VPN routing; review Play policy separately.",
-    "ObsoleteSdkInt": "Native preview minSdk 24; shared app also builds for API 21. Preserve shared fallbacks during stability cleanup.",
     "VectorPath": "Existing visual asset performance advisory; redesign/optimization deferred.",
     "Overdraw": "Existing visual layout advisory; preserve theme/background and ripple behavior.",
     "TypographyDashes": "Cron example uses literal ASCII hyphen required by expression syntax.",
@@ -38,13 +37,6 @@
       "message": "A newer version of androidx.core:core-ktx than 1.9.0 is available: 1.20.0",
       "source": "implementation(\"androidx.core:core-ktx:1.9.0\")",
       "line": 102
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of androidx.recyclerview:recyclerview than 1.3.0 is available: 1.4.0",
-      "source": "implementation(\"androidx.recyclerview:recyclerview:1.3.0\")",
-      "line": 103
     },
     {
       "id": "GradleDependency",
@@ -91,13 +83,6 @@
     {
       "id": "GradleDependency",
       "path": "app/build.gradle.kts",
-      "message": "A newer version of androidx.preference:preference-ktx than 1.2.0 is available: 1.2.1",
-      "source": "implementation(\"androidx.preference:preference-ktx:1.2.0\")",
-      "line": 110
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
       "message": "A newer version of androidx.appcompat:appcompat than 1.6.1 is available: 1.8.0",
       "source": "implementation(\"androidx.appcompat:appcompat:1.6.1\")",
       "line": 111
@@ -122,13 +107,6 @@
       "message": "A newer version of com.google.android.material:material than 1.8.0 is available: 1.14.0",
       "source": "implementation(\"com.google.android.material:material:1.8.0\")",
       "line": 115
-    },
-    {
-      "id": "GradleDependency",
-      "path": "app/build.gradle.kts",
-      "message": "A newer version of androidx.documentfile:documentfile than 1.0.1 is available: 1.1.0",
-      "source": "implementation(\"androidx.documentfile:documentfile:1.0.1\")",
-      "line": 131
     },
     {
       "id": "GradleDependency",
@@ -199,230 +177,6 @@
       "message": "A `<queries>` declaration should generally be used instead of QUERY_ALL_PACKAGES; see https://g.co/dev/packagevisibility for details",
       "source": "android:name=\"android.permission.QUERY_ALL_PACKAGES\"",
       "line": 25
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/ui/AboutFragment.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 143
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/AndroidManifest.xml",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "tools:targetApi=\"n\">",
-      "line": 411
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/BaseService.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode",
-      "line": 48
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/BootReceiver.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "val unlocked = Build.VERSION.SDK_INT < 24 || NieFiggerHub.user.isUserUnlocked",
-      "line": 32
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 68
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (Build.VERSION.SDK_INT == 23) {  // workarounds for OEM bugs",
-      "line": 150
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/net/DefaultNetworkListener.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "in 24 until 26 -> @TargetApi(24) {",
-      "line": 187
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/ui/generator/common/GeneratorTextActions.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= 24) {",
-      "line": 14
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/GuardedProcessPool.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (Build.VERSION.SDK_INT < 24) {",
-      "line": 92
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (Build.VERSION.SDK_INT < 23) {",
-      "line": 59
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/ui/HappKeysActivity.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= 23) update(notify = false) {}",
-      "line": 110
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "private fun supported() = Build.VERSION.SDK_INT >= 23",
-      "line": 39
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 23",
-      "source": "@RequiresApi(23)",
-      "line": 123
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 23",
-      "source": "@RequiresApi(23)",
-      "line": 136
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/subscription/keys/HappLocalKeys.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 23",
-      "source": "@RequiresApi(23)",
-      "line": 145
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/NativeInterface.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (network == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {",
-      "line": 37
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/NieFiggerHub.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0",
-      "line": 241
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/plugin/Plugins.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= 24) {",
-      "line": 105
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/proto/RootProxyInstance.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "val idle = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&",
-      "line": 160
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 23",
-      "source": "@RequiresApi(23)",
-      "line": 21
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "@android.annotation.TargetApi(24)",
-      "line": 35
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/root/RootUnderlayObserver.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (Build.VERSION.SDK_INT < 24) return",
-      "line": 76
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 46
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceEvents.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 104
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceNetworkMonitor.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 68
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/ServiceNotification.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0",
-      "line": 52
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/io/nekohasekai/sagernet/bg/TileService.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "@RequiresApi(24)",
-      "line": 6
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/TileService.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "@RequiresApi(24)",
-      "line": 12
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "} else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {",
-      "line": 25
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/VpnDnsCacheNetwork.kt",
-      "message": "Unnecessary; `SDK_INT` is never < 24",
-      "source": "if (Build.VERSION.SDK_INT < 24) return@runCatching null",
-      "line": 31
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/bg/VpnService.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {",
-      "line": 224
-    },
-    {
-      "id": "ObsoleteSdkInt",
-      "path": "app/src/main/java/com/niefigger/hub/util/android/WebViewUtil.kt",
-      "message": "Unnecessary; `SDK_INT` is always >= 24",
-      "source": "if (Build.VERSION.SDK_INT >= 23 && error != null) {",
-      "line": 16
     },
     {
       "id": "VectorPath",

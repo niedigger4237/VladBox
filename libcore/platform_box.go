@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"libcore/procfs"
 	"log"
 	"net/netip"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	tun "github.com/sagernet/sing-tun"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/logger"
-	N "github.com/sagernet/sing/common/network"
 )
 
 var boxPlatformInterfaceInstance adapter.PlatformInterface = &boxPlatformInterfaceWrapper{}
@@ -152,37 +150,9 @@ func (w *boxPlatformInterfaceWrapper) UsePlatformConnectionOwnerFinder() bool {
 }
 
 func (w *boxPlatformInterfaceWrapper) FindConnectionOwner(request *adapter.FindConnectionOwnerRequest) (*adapter.ConnectionOwner, error) {
-	var uid int32
-	if useProcfs {
-		source, err := netip.ParseAddr(request.SourceAddress)
-		if err != nil {
-			return nil, err
-		}
-		destination, err := netip.ParseAddr(request.DestinationAddress)
-		if err != nil {
-			return nil, err
-		}
-		var network string
-		switch request.IpProtocol {
-		case syscall.IPPROTO_TCP:
-			network = N.NetworkTCP
-		case syscall.IPPROTO_UDP:
-			network = N.NetworkUDP
-		default:
-			return nil, E.New("unknown protocol: ", request.IpProtocol)
-		}
-		uid = procfs.ResolveSocketByProcSearch(network,
-			netip.AddrPortFrom(source, uint16(request.SourcePort)),
-			netip.AddrPortFrom(destination, uint16(request.DestinationPort)))
-		if uid == -1 {
-			return nil, E.New("procfs: not found")
-		}
-	} else {
-		var err error
-		uid, err = intfBox.FindConnectionOwner(request.IpProtocol, request.SourceAddress, request.SourcePort, request.DestinationAddress, request.DestinationPort)
-		if err != nil {
-			return nil, err
-		}
+	uid, err := intfBox.FindConnectionOwner(request.IpProtocol, request.SourceAddress, request.SourcePort, request.DestinationAddress, request.DestinationPort)
+	if err != nil {
+		return nil, err
 	}
 	packageName, _ := intfBox.PackageNameByUid(uid)
 	owner := &adapter.ConnectionOwner{UserId: uid}

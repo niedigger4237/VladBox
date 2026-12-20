@@ -6,9 +6,7 @@ import android.content.Intent
 import android.content.pm.ShortcutManager
 import android.graphics.ImageDecoder
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.view.Menu
 import android.view.MenuItem
@@ -53,7 +51,7 @@ class ScannerActivity : ThemedActivity(),
         super.onCreate(savedInstanceState)
 
         session = QrScanSession(savedInstanceState?.getBoolean("qr_picker_pending") == true)
-        if (Build.VERSION.SDK_INT >= 25) getSystemService<ShortcutManager>()?.reportShortcutUsed("scan")
+        getSystemService<ShortcutManager>()?.reportShortcutUsed("scan")
         binding = LayoutScannerBinding.inflate(layoutInflater)
         setContentView(binding.root)
         setSupportActionBar(findViewById(R.id.toolbar))
@@ -124,34 +122,19 @@ class ScannerActivity : ThemedActivity(),
 
     private fun decodeGalleryImage(uri: Uri): Bitmap {
         val maxDimension = 4096
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                val width = info.size.width
-                val height = info.size.height
-                require(width > 0 && height > 0) { "Invalid QR image" }
-                val largest = maxOf(width, height)
-                if (largest > maxDimension) {
-                    decoder.setTargetSize(
-                        (width.toLong() * maxDimension / largest).toInt().coerceAtLeast(1),
-                        (height.toLong() * maxDimension / largest).toInt().coerceAtLeast(1)
-                    )
-                }
+        return ImageDecoder.decodeBitmap(ImageDecoder.createSource(contentResolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            val width = info.size.width
+            val height = info.size.height
+            require(width > 0 && height > 0) { "Invalid QR image" }
+            val largest = maxOf(width, height)
+            if (largest > maxDimension) {
+                decoder.setTargetSize(
+                    (width.toLong() * maxDimension / largest).toInt().coerceAtLeast(1),
+                    (height.toLong() * maxDimension / largest).toInt().coerceAtLeast(1)
+                )
             }
         }
-        val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        requireNotNull(contentResolver.openInputStream(uri)).use {
-            BitmapFactory.decodeStream(it, null, options)
-        }
-        require(options.outWidth > 0 && options.outHeight > 0) { "Invalid QR image" }
-        var sample = 1
-        while (maxOf(options.outWidth, options.outHeight).toLong() > maxDimension.toLong() * sample)
-            sample *= 2
-        options.inJustDecodeBounds = false
-        options.inSampleSize = sample
-        return requireNotNull(requireNotNull(contentResolver.openInputStream(uri)).use {
-            BitmapFactory.decodeStream(it, null, options)
-        }) { "Invalid QR image" }
     }
 
     /**

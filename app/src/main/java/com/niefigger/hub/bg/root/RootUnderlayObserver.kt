@@ -4,8 +4,6 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
-import androidx.annotation.RequiresApi
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.bg.VpnDnsCacheNetwork
 import com.niefigger.hub.util.logging.Logs
@@ -18,7 +16,7 @@ import kotlinx.coroutines.ensureActive
  * invalidations: read the current default, not the callback's old Network.
  * No requestNetwork, DNS dependency, polling or transport mutation. */
 internal object RootUnderlayObserver {
-    @RequiresApi(23)
+
     private fun capture(connectivity: ConnectivityManager): RootUnderlayState? {
         val active = connectivity.activeNetwork
         if (active == null) {
@@ -32,7 +30,6 @@ internal object RootUnderlayObserver {
         return RootUnderlayState.Present(handle, name)
     }
 
-    @android.annotation.TargetApi(24)
     private suspend fun observeApi24(onChange: suspend (RootUnderlayIdentity.Change) -> Unit) {
         val connectivity = NieFiggerHub.connectivity
         val updates = Channel<Unit>(Channel.CONFLATED)
@@ -73,7 +70,6 @@ internal object RootUnderlayObserver {
     }
 
     suspend fun observe(onChange: suspend (RootUnderlayIdentity.Change) -> Unit) {
-        if (Build.VERSION.SDK_INT < 24) return
         try {
             observeApi24(onChange)
         } catch (e: CancellationException) {

@@ -23,13 +23,10 @@ android {
         resourceConfigurations += listOf("en", "ru")
         val nativeNaive = providers.gradleProperty("nativeNaive").orNull == "true"
         buildConfigField("boolean", "NATIVE_NAIVE", nativeNaive.toString())
-        if (nativeNaive) {
-            minSdk = 24
-            // APK builds use splits.abi; only the bundle build uses ndk filters.
-            if (providers.gradleProperty("nativeBundle").orNull == "true") {
-                ndk {
-                    abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
-                }
+        // APK builds use splits.abi; only the bundle build uses ndk filters.
+        if (nativeNaive && providers.gradleProperty("nativeBundle").orNull == "true") {
+            ndk {
+                abiFilters += setOf("arm64-v8a", "armeabi-v7a", "x86_64")
             }
         }
         providers.gradleProperty("appVersionName").orNull?.let { versionName = it }
@@ -100,14 +97,14 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.core:core-ktx:1.9.0")
-    implementation("androidx.recyclerview:recyclerview:1.3.0")
+    implementation("androidx.recyclerview:recyclerview:1.4.0")
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.fragment:fragment-ktx:1.5.6")
     implementation("androidx.browser:browser:1.5.0")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-    implementation("androidx.preference:preference-ktx:1.2.0")
+    implementation("androidx.preference:preference-ktx:1.2.1")
     implementation("androidx.appcompat:appcompat:1.6.1")
     implementation("androidx.work:work-runtime-ktx:2.8.1")
     implementation("androidx.work:work-multiprocess:2.8.1")
@@ -128,7 +125,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     // This distribution supports Jetifier without multi-release Java 25 classes.
     implementation("org.bouncycastle:bcprov-jdk15to18:1.87")
-    implementation("androidx.documentfile:documentfile:1.0.1")
+    implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("org.yaml:snakeyaml:2.4")
     implementation("com.github.daniel-stoneuk:material-about-library:3.2.0-rc01")
     implementation("com.jakewharton:process-phoenix:2.1.2")

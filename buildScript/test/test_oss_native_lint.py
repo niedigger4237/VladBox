@@ -11,7 +11,7 @@ from verify_oss_native_lint import evaluate
 
 
 class GateTest(unittest.TestCase):
-    def run_case(self, actual, *, rc=1, task=":app:lintOssDebug", ledger_id="ObsoleteSdkInt", count=None):
+    def run_case(self, actual, *, rc=1, task=":app:lintOssDebug", ledger_id="Overdraw", count=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             policy = root / "policy.json"
@@ -31,28 +31,29 @@ class GateTest(unittest.TestCase):
                 return evaluate(report, log, rc, root, policy)
 
     def test_exact_debt(self):
-        self.assertTrue(self.run_case([("ObsoleteSdkInt", "known", "if (old)")]))
+        self.assertTrue(self.run_case([("Overdraw", "known", "if (old)")]))
 
     def test_new_or_changed_finding(self):
         for item in [("MissingPermission", "known", "if (old)"),
-                     ("ObsoleteSdkInt", "new", "if (old)"),
-                     ("ObsoleteSdkInt", "known", "if (different)")]:
+                     ("Overdraw", "new", "if (old)"),
+                     ("Overdraw", "known", "if (different)")]:
             self.assertFalse(self.run_case([item]))
 
     def test_duplicate_is_new(self):
-        self.assertFalse(self.run_case([("ObsoleteSdkInt", "known", "if (old)")] * 2))
+        self.assertFalse(self.run_case([("Overdraw", "known", "if (old)")] * 2))
 
     def test_other_gradle_failure(self):
         with self.assertRaises(ValueError):
-            self.run_case([("ObsoleteSdkInt", "known", "if (old)")], task=":app:compileOssDebugKotlin")
+            self.run_case([("Overdraw", "known", "if (old)")], task=":app:compileOssDebugKotlin")
 
     def test_error_count_mismatch(self):
         with self.assertRaises(ValueError):
-            self.run_case([("ObsoleteSdkInt", "known", "if (old)")], count=2)
+            self.run_case([("Overdraw", "known", "if (old)")], count=2)
 
     def test_forbidden_debt(self):
-        with self.assertRaises(ValueError):
-            self.run_case([("MissingPermission", "known", "if (old)")], ledger_id="MissingPermission")
+        for issue in ("MissingPermission", "ObsoleteSdkInt"):
+            with self.subTest(issue=issue), self.assertRaises(ValueError):
+                self.run_case([(issue, "known", "if (old)")], ledger_id=issue)
 
     def test_clean(self):
         self.assertTrue(self.run_case([], rc=0))

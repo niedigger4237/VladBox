@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ProxyInfo
 import android.net.Network
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.PowerManager
 import com.niefigger.hub.*
@@ -138,7 +137,7 @@ abstract class VpnService : BaseVpnService(),
         }
 
         updateUnderlyingNetwork(builder)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) builder.setMetered(metered)
+        builder.setMetered(metered)
 
         // app route
         val packageName = packageName
@@ -205,12 +204,12 @@ abstract class VpnService : BaseVpnService(),
             }
         }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && DataStore.appendHttpProxy) {
+        if (DataStore.appendHttpProxy) {
             builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOCALHOST, DataStore.mixedPort))
         }
 
         metered = DataStore.meteredNetwork
-        if (Build.VERSION.SDK_INT >= 29) builder.setMetered(metered)
+        builder.setMetered(metered)
         conn = builder.establish() ?: throw NullConnectionException()
         // hotspot / USB / Bluetooth tethering through the VPN (root)
         tetherSession = com.niefigger.hub.bg.root.TetherVpn.start(
@@ -221,16 +220,14 @@ abstract class VpnService : BaseVpnService(),
     }
 
     fun updateUnderlyingNetwork(builder: Builder? = null) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP_MR1) {
-            val network = NieFiggerHub.underlyingNetwork
-            if (builder != null) {
-                // Before discovery, leave the builder's default underlying-network policy intact.
-                if (network != null) builder.setUnderlyingNetworks(arrayOf(network))
-            } else {
-                // An empty list explicitly means no underlying network, not the previously lost one.
-                val networks = if (network == null) emptyArray<Network>() else arrayOf(network)
-                if (!setUnderlyingNetworks(networks)) Logs.d("VPN reconnect: underlying network update not applied")
-            }
+        val network = NieFiggerHub.underlyingNetwork
+        if (builder != null) {
+            // Before discovery, leave the builder's default underlying-network policy intact.
+            if (network != null) builder.setUnderlyingNetworks(arrayOf(network))
+        } else {
+            // An empty list explicitly means no underlying network, not the previously lost one.
+            val networks = if (network == null) emptyArray<Network>() else arrayOf(network)
+            if (!setUnderlyingNetworks(networks)) Logs.d("VPN reconnect: underlying network update not applied")
         }
     }
 

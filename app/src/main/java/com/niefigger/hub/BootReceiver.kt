@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import com.niefigger.hub.bg.SubscriptionUpdater
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.android.app
@@ -29,7 +28,7 @@ open class BootReceiver : BroadcastReceiver() {
 
         if (intent.action != Intent.ACTION_BOOT_COMPLETED &&
             intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
-        val unlocked = Build.VERSION.SDK_INT < 24 || NieFiggerHub.user.isUserUnlocked
+        val unlocked = NieFiggerHub.user.isUserUnlocked
         val nativeRootBoot = com.niefigger.hub.bg.root.RootBoot.adoptionEnabled()
         if (nativeRootBoot) {
             // Native service.d is the only authority for starting the core.

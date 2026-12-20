@@ -1,6 +1,5 @@
 package com.niefigger.hub.net
 
-import android.annotation.TargetApi
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -65,9 +64,7 @@ object DefaultNetworkListener {
                             message.response.completeExceptionally(IllegalStateException("Getting network without any listeners is not supported"))
                         } else if (fallback) {
                             try {
-                                val current = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                                    NieFiggerHub.connectivity.activeNetwork
-                                } else null
+                                val current = NieFiggerHub.connectivity.activeNetwork
                                 if (current == null) throw UnknownHostException()
                                 message.response.complete(current)
                             } catch (e: Exception) { message.response.completeExceptionally(e) }
@@ -147,10 +144,6 @@ object DefaultNetworkListener {
         addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
         addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED)
-        if (Build.VERSION.SDK_INT == 23) {  // workarounds for OEM bugs
-            removeCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-            removeCapability(NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)
-        }
     }.build()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -172,25 +165,10 @@ object DefaultNetworkListener {
             fallback = false
             val callback = Callback()
             registeredCallback = callback
-            when (Build.VERSION.SDK_INT) {
-                in 31..Int.MAX_VALUE -> @TargetApi(31) {
-                    NieFiggerHub.connectivity.registerBestMatchingNetworkCallback(
-                        request, callback, mainHandler
-                    )
-                }
-                in 28 until 31 -> @TargetApi(28) {  // we want REQUEST here instead of LISTEN
-                    NieFiggerHub.connectivity.requestNetwork(request, callback, mainHandler)
-                }
-                in 26 until 28 -> @TargetApi(26) {
-                    NieFiggerHub.connectivity.registerDefaultNetworkCallback(callback, mainHandler)
-                }
-                in 24 until 26 -> @TargetApi(24) {
-                    NieFiggerHub.connectivity.registerDefaultNetworkCallback(callback)
-                }
-                else -> {
-                    NieFiggerHub.connectivity.requestNetwork(request, callback)
-                    // known bug on API 23: https://stackoverflow.com/a/33509180/2245107
-                }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                NieFiggerHub.connectivity.registerBestMatchingNetworkCallback(request, callback, mainHandler)
+            } else {
+                NieFiggerHub.connectivity.requestNetwork(request, callback, mainHandler)
             }
         } catch (e: Exception) {
             Logs.w(e)

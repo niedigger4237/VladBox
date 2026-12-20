@@ -14,12 +14,6 @@ on:
       native_naive:
         type: boolean
         default: false
-      artifact_suffix:
-        type: string
-        default: ''
-      build_helpers:
-        type: boolean
-        default: true
 env:
   GO_VERSION: "1.26.4"
 jobs:
@@ -82,8 +76,8 @@ jobs:
       - name: Resolve Go cache source hashes
         id: core-cache-keys
         env:
-          CORE_SOURCE_HASH: ${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core.sh', 'buildScript/lib/core/init.sh', 'buildScript/lib/core/build.sh', 'buildScript/lib/core/build_root_core.sh', 'buildScript/lib/core/get_source*.sh', 'run') }}
-          COMPILER_SOURCE_HASH: ${{ hashFiles('libcore/**', 'buildScript/init/**', 'buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/build*.sh') }}
+          CORE_SOURCE_HASH: ${{ hashFiles('hub.properties', 'libcore/**', 'buildScript/init/**', 'buildScript/lib/core.sh', 'buildScript/lib/core/init.sh', 'buildScript/lib/core/build.sh', 'buildScript/lib/core/build_root_core.sh', 'buildScript/lib/core/get_source*.sh', 'run') }}
+          COMPILER_SOURCE_HASH: ${{ hashFiles('hub.properties', 'libcore/**', 'buildScript/init/**', 'buildScript/lib/core/get_source*.sh', 'buildScript/lib/core/build*.sh') }}
         run: |
           set -e
           test -n "$CORE_SOURCE_HASH"
@@ -132,6 +126,9 @@ jobs:
           source buildScript/lib/core/get_source_env.sh
           grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
           grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
+          api=$(sed -n 's/^MIN_SDK=//p' hub.properties)
+          test -n "$api"
+          grep -Fx "api=$api" app/libs/nf-embedded-build-info.txt
           test -s app/libs/libcore.aar
           unzip -tq app/libs/libcore.aar
           abis="arm64-v8a"
@@ -142,7 +139,7 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: go-core${{ inputs.artifact_suffix }}
+          name: go-core
           path: |
             app/libs/libcore.aar
             app/libs/nf-root-build-info.txt
@@ -151,7 +148,6 @@ jobs:
           if-no-files-found: error
   native:
     name: Native Compile Check (ROOT helpers)
-    if: inputs.build_helpers
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -197,7 +193,7 @@ jobs:
             app/src/main/jniLibs/*/libhevtun.so
             app/src/main/jniLibs/*/libbpf2socks.so
             app/src/main/jniLibs/*/libbpf-matcher.so
-          key: native-helpers-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.toolchain.outputs.bpf_ndk }}-${{ hashFiles('buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
+          key: native-helpers-v6-${{ runner.os }}-${{ runner.arch }}-${{ steps.toolchain.outputs.ndk }}-${{ steps.toolchain.outputs.bpf_ndk }}-${{ hashFiles('hub.properties', 'buildScript/init/**', 'buildScript/lib/core/build_asteriskd.sh', 'buildScript/test/root_service_handoff.*', 'buildScript/lib/core/build_root_helpers.sh', 'buildScript/lib/core/hev-patches/**', 'buildScript/experiments/hev-gateway-dns/*.c') }}-${{ inputs.fast }}
       - name: ROOT helper shell syntax preflight
         run: |
           bash -n buildScript/lib/core/build_asteriskd.sh
@@ -224,6 +220,6 @@ jobs:
           done
       - uses: actions/upload-artifact@v6
         with:
-          name: native-helpers${{ inputs.artifact_suffix }}
+          name: native-helpers
           path: app/src/main/jniLibs/
           if-no-files-found: error

@@ -100,6 +100,16 @@ jobs:
             echo "::endgroup::"
           done
           exit "$failed"
+  transport-jvm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - run: bash gradlew -p buildScript/test/transport-jvm test --no-daemon
   preview:
     uses: ./.github/workflows/preview.yml
     with:
@@ -116,6 +126,25 @@ jobs:
         with:
           name: APKs
           path: apks
+      - uses: actions/checkout@v5
+      - uses: android-actions/setup-android@v4.0.3
+        with:
+          cmdline-tools-version: '11076708'
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - run: sdkmanager 'build-tools;35.0.1'
+      - name: Verify APK minimum SDK and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          build_tools="$ANDROID_HOME/build-tools/35.0.1"
+          expected=$(sed -n 's/^MIN_SDK=//p' hub.properties)
+          while IFS= read -r -d '' apk; do
+            actual=$("$build_tools/aapt2" dump badging "$apk" | sed -n "s/^sdkVersion:'\([0-9]*\)'/\1/p")
+            test "$actual" = "$expected"
+            echo "$apk minSdk=$actual"
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+          done < <(find apks -type f -name '*.apk' -print0)
       - name: Inspect actual APK payloads and sizes
         shell: bash
         run: |
@@ -134,50 +163,6 @@ jobs:
                           for marker in (b"nfqws2", b"zapret2", b"nfqdiagnosticactivity", b"loopbackintegrity"):
                               assert marker not in blob, (name, marker)
               print(apk.name, apk.stat().st_size)
-          PY
-  api21-native:
-    uses: ./.github/workflows/native-build.yml
-    with:
-      ref: ${{ github.sha }}
-      fast: true
-      native_naive: false
-      artifact_suffix: '-api21'
-      build_helpers: false
-  api21-manifest:
-    needs: api21-native
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
-        with:
-          name: go-core-api21
-          path: app
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: android-actions/setup-android@v4.0.3
-        with:
-          cmdline-tools-version: '11076708'
-          packages: ''
-          log-accepted-android-sdk-licenses: false
-      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
-      - uses: gradle/actions/setup-gradle@v5
-      - name: Check shared API 21 manifest compatibility
-        env:
-          BUILD_PLUGIN: none
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          bash buildScript/test/verify_nf_build_inputs.sh
-          bash gradlew --console=plain --no-daemon -PpreviewArm64Only=true -PnativeNaive=false :app:processOssDebugMainManifest
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          manifests = list(Path("app/build/intermediates/merged_manifest/ossDebug").rglob("AndroidManifest.xml"))
-          assert manifests, "Merged OSS main manifest not found"
-          for manifest in manifests:
-              sdk = ET.parse(manifest).getroot().find("uses-sdk")
-              assert sdk is not None and sdk.get("{http://schemas.android.com/apk/res/android}minSdkVersion") == "21", manifest
           PY
   lint:
     needs: preview

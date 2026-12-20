@@ -1,10 +1,8 @@
 package com.niefigger.hub.subscription.keys
 
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import androidx.annotation.RequiresApi
 import com.niefigger.hub.database.RouteProfileFence
 import com.niefigger.hub.subscription.parse.HappKeyProvider
 import com.niefigger.hub.subscription.parse.HappSubscriptionLink
@@ -36,20 +34,18 @@ internal object HappLocalKeys {
     private fun residueFiles() = directory.listFiles().orEmpty().filter {
         filePattern.matches(it.name.removeSuffix(".bak").removeSuffix(".new"))
     }
-    private fun supported() = Build.VERSION.SDK_INT >= 23
 
-    fun identifiers(): List<String> = if (supported()) fence.withLock {
+    fun identifiers(): List<String> = fence.withLock {
         keyFiles().map {
             it.name.removeSuffix(".key").let { id ->
                 if (id.startsWith("crypt5_")) "crypt5:" + id.substring(7) else id
             }
         }.sorted()
-    } else emptyList()
+    }
     fun count(): Int = identifiers().size
-    fun enabled(): Boolean = supported() && fence.withLock { flag.isFile }
+    fun enabled(): Boolean = fence.withLock { flag.isFile }
 
     fun setEnabled(value: Boolean) = fence.withLock {
-        require(supported())
         if (value) {
             require(count() > 0)
             check(directory.isDirectory || directory.mkdirs())
@@ -58,7 +54,6 @@ internal object HappLocalKeys {
     }
 
     fun install(slot: String, origin: String, input: InputStream) = fence.withLock {
-        require(supported())
         val id = HappAuthorizedKey.slot(slot)
         val scope = HappAuthorizedKey.origin(origin)
         val der = HappAuthorizedKey.read(input)
@@ -82,7 +77,6 @@ internal object HappLocalKeys {
     }
 
     fun remove(slot: String) = fence.withLock {
-        require(supported())
         val target = AtomicFile(file(slot))
         target.delete()
         check(!target.baseFile.exists() && !File(target.baseFile.path + ".bak").exists() &&
@@ -91,7 +85,6 @@ internal object HappLocalKeys {
     }
 
     fun clear() = fence.withLock {
-        require(supported())
         setEnabled(false)
         keyStore().deleteEntry(ALIAS)
         keyFiles().forEach { AtomicFile(it).delete() }
@@ -120,7 +113,6 @@ internal object HappLocalKeys {
 
     private fun keyStore(): KeyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
 
-    @RequiresApi(23)
     private fun secret(create: Boolean): SecretKey {
         val store = keyStore()
         (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
@@ -133,7 +125,6 @@ internal object HappLocalKeys {
         }.generateKey()
     }
 
-    @RequiresApi(23)
     private fun encrypt(slot: String, bytes: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, secret(true))
@@ -142,7 +133,6 @@ internal object HappLocalKeys {
         return cipher.iv + cipher.doFinal(bytes)
     }
 
-    @RequiresApi(23)
     private fun readRecord(slot: String): Pair<String, PrivateKey>? {
         val target = AtomicFile(file(slot))
         if (!target.baseFile.exists() && !File(target.baseFile.path + ".bak").exists()) return null

@@ -2,7 +2,6 @@ package com.niefigger.hub.bg
 
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.provider.Settings
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.fmt.PersistentDnsPolicy
@@ -22,13 +21,12 @@ internal object VpnDnsCacheNetwork {
         val tracked = NieFiggerHub.underlyingNetwork
         if (tracked != null) {
             tracked.takeIf { accepts(connectivity.getNetworkCapabilities(it)) }
-        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+        } else {
             connectivity.activeNetwork?.takeIf { accepts(connectivity.getNetworkCapabilities(it)) }
-        } else null
+        }
     }.getOrNull()
 
     fun capture(): PersistentDnsPolicy.NetworkScope? = runCatching {
-        if (Build.VERSION.SDK_INT < 24) return@runCatching null
         val connectivity = NieFiggerHub.connectivity
         val network = physicalNetwork() ?: return@runCatching null
         val link = connectivity.getLinkProperties(network) ?: return@runCatching null
@@ -36,7 +34,7 @@ internal object VpnDnsCacheNetwork {
         if (boot < 0) return@runCatching null
         PersistentDnsPolicy.NetworkScope(boot, network.networkHandle,
             link.interfaceName.orEmpty(), link.dnsServers.mapNotNull { it.hostAddress },
-            Build.VERSION.SDK_INT >= 28 && link.isPrivateDnsActive,
-            if (Build.VERSION.SDK_INT >= 28) link.privateDnsServerName else null)
+            link.isPrivateDnsActive,
+            link.privateDnsServerName)
     }.getOrNull()
 }

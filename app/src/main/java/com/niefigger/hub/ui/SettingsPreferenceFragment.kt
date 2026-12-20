@@ -2,7 +2,6 @@ package com.niefigger.hub.ui
 
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -103,10 +102,6 @@ class SettingsPreferenceFragment : PreferenceFragmentCompat() {
 
         mixedPort.setOnBindEditTextListener(EditTextPreferenceModifiers.Port)
 
-        val metedNetwork = findPreference<Preference>(Key.METERED_NETWORK)!!
-        if (Build.VERSION.SDK_INT < 28) {
-            metedNetwork.remove()
-        }
         isProxyApps = findPreference(Key.PROXY_APPS)!!
         // opening the list must not flip the mode: it is switched inside the list (toolbar → Settings)
         isProxyApps.setOnPreferenceClickListener {

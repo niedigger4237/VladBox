@@ -5,7 +5,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Parcelable
 
-// Android 7–12 do not provide the typed overload. Keep the legacy call
+// Android 10–12 do not provide the typed overload. Keep the legacy call
 // isolated to that compatibility branch rather than suppressing callers.
 @Suppress("DEPRECATION")
 internal fun <T : Parcelable> Bundle.parcelableCompat(key: String, type: Class<T>): T? =

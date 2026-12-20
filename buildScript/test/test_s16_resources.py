@@ -4,7 +4,6 @@ import collections
 import json
 from pathlib import Path
 import re
-import struct
 import subprocess
 import unittest
 import xml.etree.ElementTree as ET
@@ -39,13 +38,16 @@ class MaintenanceTest(unittest.TestCase):
                 for item in ET.fromstring(current(p)).findall("path"):
                     self.assertLess(len(item.attrib[ANDROID + "pathData"]), 800)
 
-    def test_legacy_launcher_dimensions(self):
-        for density, size in (("mdpi", 48), ("hdpi", 72), ("xhdpi", 96),
-                              ("xxhdpi", 144), ("xxxhdpi", 192)):
-            p = RES + "mipmap-" + density + "/ic_launcher.png"
-            image = current(p)
-            self.assertEqual(image[:8], b"\x89PNG\r\n\x1a\n")
-            self.assertEqual(struct.unpack(">IIBB", image[16:26]), (size, size, 8, 6))
+    def test_launcher_resources_on_supported_versions(self):
+        for api in (26, 33):
+            icon = ET.fromstring(current(RES + f"mipmap-anydpi-v{api}/ic_launcher.xml"))
+            self.assertEqual(icon.tag, "adaptive-icon")
+            self.assertEqual(icon.find("foreground").get(ANDROID + "drawable"),
+                             "@mipmap/ic_launcher_foreground")
+            self.assertEqual(icon.find("monochrome") is not None, api == 33)
+        aliases = ET.fromstring(current(RES + "values/launcher_aliases.xml"))
+        self.assertEqual(aliases.find("./item[@name='ic_launcher_round']").text, "@mipmap/ic_launcher")
+        self.assertFalse(list((ROOT / RES).glob("mipmap-*/ic_launcher.png")))
 
     def test_cron_example_is_ascii(self):
         for directory in ("values", "values-ru"):

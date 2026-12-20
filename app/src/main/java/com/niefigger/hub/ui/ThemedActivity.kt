@@ -46,7 +46,7 @@ abstract class ThemedActivity : AppCompatActivity {
             window.statusBarColor = if (Build.VERSION.SDK_INT >= 35) android.graphics.Color.TRANSPARENT else surface
             androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
                 .isAppearanceLightStatusBars = androidx.core.graphics.ColorUtils.calculateLuminance(surface) > 0.5
-            if (Build.VERSION.SDK_INT >= 29) window.isStatusBarContrastEnforced = false
+            window.isStatusBarContrastEnforced = false
         }
 
         if (Build.VERSION.SDK_INT >= 35) {

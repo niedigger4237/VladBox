@@ -1,7 +1,5 @@
 package com.niefigger.hub.util;
 
-import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
 import android.app.Application;
 import android.content.Context;
 import android.os.Build;
@@ -14,7 +12,6 @@ import com.google.gson.ToNumberPolicy;
 
 import java.io.File;
 import java.io.RandomAccessFile;
-import java.lang.reflect.Method;
 import java.nio.channels.FileLock;
 import java.util.Arrays;
 import java.util.HashSet;
@@ -69,9 +66,6 @@ public class JavaUtil {
     // Webview Utils
 
     public static void handleWebviewDir(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) {
-            return;
-        }
         try {
             Set<String> pathSet = new HashSet<>();
             String suffix;
@@ -110,7 +104,6 @@ public class JavaUtil {
         }
     }
 
-    @TargetApi(Build.VERSION_CODES.P)
     private static void tryLockOrRecreateFile(File file) {
         try {
             FileLock tryLock = new RandomAccessFile(file, "rw").getChannel().tryLock();
@@ -141,24 +134,6 @@ public class JavaUtil {
 
     private static boolean checkIsHuaweiRom() {
         return Build.MANUFACTURER.contains("HUAWEI");
-    }
-
-    @SuppressLint("PrivateApi")
-    public static String getProcessName() {
-        if (Build.VERSION.SDK_INT >= 28)
-            return Application.getProcessName();
-
-        // Using the same technique as Application.getProcessName() for older devices
-        // Using reflection since ActivityThread is an internal API
-
-        try {
-            Class<?> activityThread = Class.forName("android.app.ActivityThread");
-            String methodName = "currentProcessName";
-            Method getProcessName = activityThread.getDeclaredMethod(methodName);
-            return (String) getProcessName.invoke(null);
-        } catch (Exception e) {
-            return BuildConfig.APPLICATION_ID;
-        }
     }
 
     // Old hutool Utils

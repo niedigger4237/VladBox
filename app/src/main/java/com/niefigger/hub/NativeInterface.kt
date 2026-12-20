@@ -3,11 +3,9 @@ package com.niefigger.hub
 import com.niefigger.hub.bg.ProcessRuntimeState
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.net.NetworkCapabilities
 import java.io.IOException
-import androidx.annotation.RequiresApi
 import com.niefigger.hub.NieFiggerHub
 import com.niefigger.hub.database.DataStore
 import com.niefigger.hub.util.logging.Logs
@@ -34,7 +32,7 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
     override fun bindAndroidWireGuardSocket(fd: Int) {
         val vpn = ProcessRuntimeState.vpnService ?: return
         val network = NieFiggerHub.underlyingNetwork
-        if (network == null || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+        if (network == null) {
             // Initial startup may precede the first physical network callback.
             if (!vpn.protect(fd)) throw IOException("WG socket protection failed")
             Logs.w("VPN WireGuard socket: physical network binding unavailable; protected only")
@@ -61,11 +59,6 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
         return ProcessRuntimeState.vpnService!!.startVpn(singTunOptionsJson, tunPlatformOptionsJson).toLong()
     }
 
-    override fun useProcFS(): Boolean {
-        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q
-    }
-
-    @RequiresApi(Build.VERSION_CODES.Q)
     override fun findConnectionOwner(
         ipProto: Int, srcIp: String, srcPort: Int, destIp: String, destPort: Int
     ): Int {

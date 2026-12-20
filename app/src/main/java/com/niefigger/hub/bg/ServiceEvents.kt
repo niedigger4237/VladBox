@@ -5,7 +5,6 @@ import androidx.core.content.ContextCompat
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.os.Build
 import android.os.PowerManager
 import android.widget.Toast
 import com.niefigger.hub.Action
@@ -43,35 +42,33 @@ internal fun BaseService.Data.dispatchServiceEvent(service: BaseService.Interfac
         )
         // Action.SWITCH_WAKE_LOCK -> runOnDefaultDispatcher { service.switchWakeLock() }
         PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                val idle = NieFiggerHub.power.isDeviceIdleMode
-                val owner = proxy
-                val transitioned = lastDeviceIdle != idle
-                lastDeviceIdle = idle
-                if (transitioned && owner is com.niefigger.hub.bg.proto.RootProxyInstance) {
-                    owner.onRecoveryPowerChanged(refill = !idle)
+            val idle = NieFiggerHub.power.isDeviceIdleMode
+            val owner = proxy
+            val transitioned = lastDeviceIdle != idle
+            lastDeviceIdle = idle
+            if (transitioned && owner is com.niefigger.hub.bg.proto.RootProxyInstance) {
+                owner.onRecoveryPowerChanged(refill = !idle)
+            }
+            if (idle) {
+                if (owner?.isInitialized() == true) owner.box.sleep()
+            } else {
+                if (owner?.isInitialized() == true) owner.box.wake()
+                if (DataStore.wakeResetConnections) {
+                    resetCoreConnections()
                 }
-                if (idle) {
-                    if (owner?.isInitialized() == true) owner.box.sleep()
-                } else {
-                    if (owner?.isInitialized() == true) owner.box.wake()
-                    if (DataStore.wakeResetConnections) {
-                        resetCoreConnections()
-                    }
-                    // A real Doze exit refills only the current embedded
-                    // WireGuard recovery episode. Do not gate on screen state.
-                    if (transitioned && service is VpnService && owner?.isBoxInitialized() == true) {
-                        val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox
-                        if (embedded != null) binder.launch {
-                            if (proxy !== owner || destroyed || state != State.Connected ||
-                                NieFiggerHub.power.isDeviceIdleMode) return@launch
-                            try {
-                                withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                Logs.w("VPN recovery: Doze exit notification failed", e)
-                            }
+                // A real Doze exit refills only the current embedded
+                // WireGuard recovery episode. Do not gate on screen state.
+                if (transitioned && service is VpnService && owner?.isBoxInitialized() == true) {
+                    val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox
+                    if (embedded != null) binder.launch {
+                        if (proxy !== owner || destroyed || state != State.Connected ||
+                            NieFiggerHub.power.isDeviceIdleMode) return@launch
+                        try {
+                            withContext(Dispatchers.IO) { embedded.notifyUnderlayRestored() }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Logs.w("VPN recovery: Doze exit notification failed", e)
                         }
                     }
                 }
@@ -101,9 +98,7 @@ internal fun Context.registerServiceEvents(data: BaseService.Data) {
             addAction(Intent.ACTION_SHUTDOWN)
             addAction(Action.CLOSE)
             // addAction(Action.SWITCH_WAKE_LOCK)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-                addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
-            }
+            addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
             addAction(Action.RESET_UPSTREAM_CONNECTIONS)
         }
         ContextCompat.registerReceiver(

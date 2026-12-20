@@ -2,7 +2,6 @@ package com.niefigger.hub.bg
 
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.niefigger.hub.Key
@@ -59,15 +58,13 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
         val dns = link?.let {
             UpstreamDnsSnapshot(
                 it.dnsServers.mapNotNull { address -> address.hostAddress },
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.isPrivateDnsActive else false,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) it.privateDnsServerName else null
+                it.isPrivateDnsActive,
+                it.privateDnsServerName
             )
         }
         val capabilities = network?.let { NieFiggerHub.connectivity.getNetworkCapabilities(it) }
         val physical = VpnDnsCacheNetwork.accepts(capabilities)
-        val validated = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        } else null
+        val validated = capabilities?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         main.post {
             if (data.networkListenerKey !== key || data.proxy !== owner || !data.state.canStop) return@post
             // A VPN, vanished network or incomplete link is not a

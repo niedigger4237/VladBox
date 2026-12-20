@@ -45,7 +45,7 @@ class BaseService {
         val receiver = broadcastReceiver { ctx, intent ->
             dispatchServiceEvent(service, ctx, intent)
         }
-        internal var lastDeviceIdle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && NieFiggerHub.power.isDeviceIdleMode
+        internal var lastDeviceIdle = NieFiggerHub.power.isDeviceIdleMode
         var closeReceiverRegistered = false
 
         val binder = Binder(this)
@@ -247,8 +247,7 @@ class BaseService {
 
         fun startRunner() {
             this as Context
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(Intent(this, javaClass))
-            else startService(Intent(this, javaClass))
+            startForegroundService(Intent(this, javaClass))
         }
 
         suspend fun beforeStopProcesses() {}

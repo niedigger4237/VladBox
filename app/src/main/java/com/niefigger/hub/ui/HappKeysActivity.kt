@@ -1,6 +1,5 @@
 package com.niefigger.hub.ui
 
-import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.result.contract.ActivityResultContracts
@@ -56,45 +55,41 @@ class HappKeysActivity : ThemedActivity() {
                             verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextButton(onClick = { finish() }) { Text(stringResource(android.R.string.cancel)) }
                             Text(stringResource(R.string.happ_local_keys_title), style = MaterialTheme.typography.headlineSmall)
-                            if (Build.VERSION.SDK_INT < 23) {
-                                Text(stringResource(R.string.happ_local_api))
-                            } else {
-                                Text(stringResource(R.string.happ_local_consent))
-                                Row {
-                                    Checkbox(consent, { consent = it }, enabled = !busy)
-                                    Text(stringResource(R.string.happ_local_import_warning))
-                                }
-                                Text(stringResource(R.string.happ_local_count, identifiers.size))
-                                identifiers.forEach { id ->
-                                    TextButton(enabled = !busy, onClick = { slot = id; origin = "" }) { Text(id) }
-                                }
-                                Row {
-                                    Switch(enabled, { value -> update { HappLocalKeys.setEnabled(value) } },
-                                        enabled = !busy && (enabled || (consent && identifiers.isNotEmpty())))
-                                    Text(stringResource(R.string.happ_local_enabled))
-                                }
-                                OutlinedTextField(slot, { slot = it }, enabled = !busy,
-                                    label = { Text(stringResource(R.string.happ_local_slot)) },
-                                    placeholder = { Text("crypt / crypt2 / crypt5:…") }, singleLine = true)
-                                OutlinedTextField(origin, { origin = it }, enabled = !busy,
-                                    label = { Text(stringResource(R.string.happ_local_origin)) }, singleLine = true)
-                                val validSlot = runCatching { HappAuthorizedKey.slot(slot) }.isSuccess
-                                val validOrigin = runCatching { HappAuthorizedKey.origin(origin) }.isSuccess
-                                Button(enabled = !busy && consent && validSlot && validOrigin, onClick = {
-                                    pending = HappAuthorizedKey.slot(slot) to HappAuthorizedKey.origin(origin)
-                                    busy = true
-                                    try { picker.launch("*/*") }
-                                    catch (_: Exception) { pending = null; busy = false; message = R.string.happ_local_failed }
-                                }) { Text(stringResource(R.string.happ_local_choose)) }
-                                OutlinedButton(enabled = !busy && validSlot, onClick = {
-                                    val id = HappAuthorizedKey.slot(slot)
-                                    update { HappLocalKeys.remove(id) }
-                                }) { Text(stringResource(R.string.happ_local_remove)) }
-                                OutlinedButton(enabled = !busy, onClick = { clear = true }) {
-                                    Text(stringResource(R.string.happ_local_clear))
-                                }
-                                message?.let { Text(stringResource(it)) }
+                            Text(stringResource(R.string.happ_local_consent))
+                            Row {
+                                Checkbox(consent, { consent = it }, enabled = !busy)
+                                Text(stringResource(R.string.happ_local_import_warning))
                             }
+                            Text(stringResource(R.string.happ_local_count, identifiers.size))
+                            identifiers.forEach { id ->
+                                TextButton(enabled = !busy, onClick = { slot = id; origin = "" }) { Text(id) }
+                            }
+                            Row {
+                                Switch(enabled, { value -> update { HappLocalKeys.setEnabled(value) } },
+                                    enabled = !busy && (enabled || (consent && identifiers.isNotEmpty())))
+                                Text(stringResource(R.string.happ_local_enabled))
+                            }
+                            OutlinedTextField(slot, { slot = it }, enabled = !busy,
+                                label = { Text(stringResource(R.string.happ_local_slot)) },
+                                placeholder = { Text("crypt / crypt2 / crypt5:…") }, singleLine = true)
+                            OutlinedTextField(origin, { origin = it }, enabled = !busy,
+                                label = { Text(stringResource(R.string.happ_local_origin)) }, singleLine = true)
+                            val validSlot = runCatching { HappAuthorizedKey.slot(slot) }.isSuccess
+                            val validOrigin = runCatching { HappAuthorizedKey.origin(origin) }.isSuccess
+                            Button(enabled = !busy && consent && validSlot && validOrigin, onClick = {
+                                pending = HappAuthorizedKey.slot(slot) to HappAuthorizedKey.origin(origin)
+                                busy = true
+                                try { picker.launch("*/*") }
+                                catch (_: Exception) { pending = null; busy = false; message = R.string.happ_local_failed }
+                            }) { Text(stringResource(R.string.happ_local_choose)) }
+                            OutlinedButton(enabled = !busy && validSlot, onClick = {
+                                val id = HappAuthorizedKey.slot(slot)
+                                update { HappLocalKeys.remove(id) }
+                            }) { Text(stringResource(R.string.happ_local_remove)) }
+                            OutlinedButton(enabled = !busy, onClick = { clear = true }) {
+                                Text(stringResource(R.string.happ_local_clear))
+                            }
+                            message?.let { Text(stringResource(it)) }
                         }
                     }
                     if (clear) AlertDialog(onDismissRequest = { clear = false },
@@ -107,7 +102,7 @@ class HappKeysActivity : ThemedActivity() {
                 }
             }
         })
-        if (Build.VERSION.SDK_INT >= 23) update(notify = false) {}
+        update(notify = false) {}
     }
 
     private fun update(notify: Boolean = true, action: () -> Unit) {

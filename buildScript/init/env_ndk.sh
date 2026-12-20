@@ -1,5 +1,11 @@
 #!/bin/bash
 
+ANDROID_MIN_SDK=$(sed -n 's/^MIN_SDK=//p' "$(dirname "${BASH_SOURCE[0]}")/../../hub.properties")
+if ! [[ "$ANDROID_MIN_SDK" =~ ^[0-9]+$ ]]; then
+  echo "Error: Invalid MIN_SDK in hub.properties." >&2
+  exit 1
+fi
+
 if [ -z "$ANDROID_HOME" ]; then
   if [ -d "$HOME/Android/Sdk" ]; then
     export ANDROID_HOME="$HOME/Android/Sdk"

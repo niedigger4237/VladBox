@@ -157,8 +157,7 @@ class RootProxyInstance(profile: ProxyEntity, service: BaseService.Interface?) :
         val session = owner.data.selectorSessionId
         val sequence = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(recoveryPowerSequence + 1L)
         recoveryPowerSequence = sequence
-        val idle = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M &&
-            com.niefigger.hub.NieFiggerHub.power.isDeviceIdleMode
+        val idle = com.niefigger.hub.NieFiggerHub.power.isDeviceIdleMode
         scope.launch {
             recoveryPowerAccess.withLock {
                 deliverRootRecoveryPowerHint(sequence, idle, refill,

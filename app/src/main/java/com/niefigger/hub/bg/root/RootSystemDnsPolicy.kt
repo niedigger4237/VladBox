@@ -8,8 +8,8 @@ import com.google.gson.JsonParser
 internal object RootSystemDnsPolicy {
     const val TYPE = "nf-android-system"
 
-    fun apply(config: String, managed: Boolean, bundled: Boolean, sdk: Int): String {
-        if (!managed || !bundled || sdk < 29) return config
+    fun apply(config: String, managed: Boolean, bundled: Boolean): String {
+        if (!managed || !bundled) return config
         val root = JsonParser.parseString(config).asJsonObject
         val dns = root.get("dns")?.takeIf { it.isJsonObject }?.asJsonObject ?: return config
         val servers = dns.get("servers")?.takeIf { it.isJsonArray }?.asJsonArray ?: return config

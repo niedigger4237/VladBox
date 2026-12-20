@@ -32,13 +32,6 @@ class ProfileEditorMenuPolicyTest {
         }
     }
 
-    @Test fun shortcutReadsIdentityOnlyAtSupportedSdk() {
-        assertFalse(ProfileEditorMenuPolicy.canCreateShortcut(25) { error("unexpected id read") })
-        assertFalse(ProfileEditorMenuPolicy.canCreateShortcut(26) { 0L })
-        assertTrue(ProfileEditorMenuPolicy.canCreateShortcut(26) { 7L })
-        assertTrue(ProfileEditorMenuPolicy.canCreateShortcut(36) { 7L })
-    }
-
     @Test fun storageFailurePropagatesWithoutAdditionalReads() {
         val failure = IllegalStateException("fixture")
         assertSame(failure, runCatching {
