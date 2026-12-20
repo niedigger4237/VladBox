@@ -441,7 +441,7 @@ object RootDaemon {
         val useMatcher = matcherAvailable(mode, ipv6)
         if (managed && mode == Mode.TUN) {
             val tun = managedTunInbound(com.google.gson.JsonParser.parseString(effectiveConfig).asJsonObject)
-            if (tun != null) Logs.i("ROOT TUN effective config: include_interface=${tun.get("include_interface")} stack=${tun.get("stack")} mtu=${tun.get("mtu")} auto_route=${tun.get("auto_route")} auto_redirect=${tun.get("auto_redirect")}")
+            if (tun != null) Logs.i("ROOT TUN settings: explicitInterfaces=${tun.has("include_interface")} stack=${tun.get("stack")} mtu=${tun.get("mtu")} auto_route=${tun.get("auto_route")} auto_redirect=${tun.get("auto_redirect")}")
         }
         // A boot-started native daemon has no Android app monitor. Keep its native prefix
         // selectors for daemon-managed modes when start-on-boot is enabled.

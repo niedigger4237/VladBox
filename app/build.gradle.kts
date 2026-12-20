@@ -81,7 +81,7 @@ dependencies {
     implementation("com.caverock:androidsvg-aar:1.4")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.15.1")
-    testImplementation("org.json:json:20250517")
+    testImplementation("org.json:json:20261213")
 
     implementation(fileTree("libs"))
 

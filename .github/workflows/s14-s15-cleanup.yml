@@ -117,6 +117,7 @@ jobs:
       compile_only: false
       run_unit_tests: true
       force_core_rebuild: false
+      r8_audit: true
     secrets: inherit
   apk-inspection:
     needs: preview

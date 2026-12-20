@@ -46,13 +46,14 @@ internal fun RootDaemon.buildSupervisorConfig(mode: Mode, corePath: String, tpro
         add("ignoredInterfaces", strings(ignored))
         add("virtualInterfaces", strings(if (mode == Mode.TUN2SOCKS) listOf(HEV_TUN_DEVICE) else emptyList()))
         val shared = if (mode == Mode.TUN) tunInterfacesFromConfig(singBoxConfig) else downstreams ?: tetherSelectors()
-        add("hotspotInterfaces", strings(shared.also { Logs.i("hotspotInterfaces: $it") }))
+        Logs.i("ROOT hotspot interface count: ${shared.size}")
+        add("hotspotInterfaces", strings(shared))
         add("proxyPrivateCidrs", strings(emptyList()))
         // as in AsteriskBOX: private/local ranges are never captured, otherwise hotspot clients lose DHCP/gateway
         // traffic (their Wi-Fi drops); TUN mode leaves it to sing-box auto_route
         val localTetherV6 = if (mode in listOf(Mode.TUN2SOCKS, Mode.TPROXY, Mode.BPF2SOCKS) && ipv6 && downstreams != null)
             downstreamIpv6 else emptyList()
-        if (localTetherV6.isNotEmpty()) Logs.i("ROOT ${mode.wire}: local tether IPv6 exclusions=$localTetherV6")
+        if (localTetherV6.isNotEmpty()) Logs.i("ROOT ${mode.wire}: local tether IPv6 exclusion count=${localTetherV6.size}")
         add("bypassPrivateCidrs", strings(if (mode == Mode.TUN) emptyList() else
             (DEFAULT_BYPASS_CIDRS.filter { ipv6 || ':' !in it } + localTetherV6).distinct()))
         add("appPolicy", JsonObject().apply {

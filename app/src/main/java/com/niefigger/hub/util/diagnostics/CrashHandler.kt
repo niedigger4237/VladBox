@@ -26,7 +26,7 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         // Resource exhaustion cannot be repaired by starting yet another
         // process, invoking Go logging, or allocating a large stack report.
         if (throwable is OutOfMemoryError) {
-            try { Log.e("NieFiggerCrash", "OutOfMemoryError: " + throwable.message) }
+            try { Log.e("NieFiggerCrash", "OutOfMemoryError") }
             catch (_: Throwable) {}
             android.os.Process.killProcess(android.os.Process.myPid())
             return
@@ -34,12 +34,11 @@ object CrashHandler : Thread.UncaughtExceptionHandler {
         // note: libc / go panic is in android log
 
         try {
-            Log.e(thread.name, LogRedactor.text(throwable.stackTraceToString()))
+            Log.e("NieFiggerCrash", LogRedactor.text(throwable.stackTraceToString()))
         } catch (e: Exception) {
         }
 
         try {
-            Logs.e(thread.toString())
             Logs.e(throwable.stackTraceToString())
         } catch (e: Exception) {
         }
