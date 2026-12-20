@@ -79,7 +79,7 @@ object SubscriptionUpdater {
                             SubscriptionSchedulePolicy.Entry(subscription.autoUpdateDelay, subscription.lastUpdated.toLong()),
                             System.currentTimeMillis() / 1000L
                         )) continue
-                    Logs.d("work: updating " + profile.displayName())
+                    Logs.d("Scheduled subscription refresh started")
                     notification.setContentText(
                         applicationContext.getString(R.string.subscription_update_message, profile.displayName())
                     )

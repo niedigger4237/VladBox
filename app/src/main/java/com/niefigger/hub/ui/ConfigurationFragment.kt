@@ -537,7 +537,7 @@ class ConfigurationFragment @JvmOverloads constructor(
                 val group = DataStore.currentGroup()
                 if (group.type != GroupType.SUBSCRIPTION) {
                     snackbar(R.string.group_not_subscription).show()
-                    Logs.e("onMenuItemClick: Group(${group.displayName()}) is not subscription")
+                    Logs.e("Subscription refresh requires a subscription group")
                 } else {
                     runOnLifecycleDispatcher {
                         GroupUpdater.startUpdate(group, true)
