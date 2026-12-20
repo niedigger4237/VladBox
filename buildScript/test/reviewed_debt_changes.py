@@ -397,6 +397,7 @@ SCOPED_COMMITS = (
         "app/src/main/AndroidManifest.xml",
         "app/src/main/res/layout/layout_stun.xml",
     )),  # API 29 Lint and Preview fixes
+    ("ada873577ad180b48ff35b499441aa3c5cc03966", ("app/build.gradle.kts",)),  # Stable coroutines update
 )
 
 
