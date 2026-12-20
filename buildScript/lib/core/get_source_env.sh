@@ -1,6 +1,6 @@
 # Both ROOT and embedded VPN consume this exact reviewed NF-Core commit.
 export NF_CORE_REPO="https://github.com/niedigger4237/NieFigger-Core.git"
-export NF_CORE_COMMIT="9eb032cc63125a0affbd937f269d2e1ef2ad78d5"
+export NF_CORE_COMMIT="51ba480fd69f86aa1844747a61dda779222827e6"
 export SING_BOX_TAG="v1.14.6-extended-2.7.4"
 export SING_BOX_COMMIT="ec8956ae07d2c0103b19d56b02f0c798e802a68b"
 export GO_MIN_VERSION="1.26.12"
