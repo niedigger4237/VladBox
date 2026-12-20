@@ -385,6 +385,11 @@ SCOPED_COMMITS = (
     )),
     ("add7dd3e5832a06a2c0494345057f168d72ade16", ("buildScript/test/audit_architecture.py",)),  # S16D exact inventory checks
     ("73865704b22bb186388472bb28f4ee57937291ba", (".github/workflows/s14-s15-cleanup.yml",)),  # Pinned aapt2 field name
+    ("1a3ef27122eb3f47d6b046b4465f02f61aab15b4", (
+        ".github/workflows/s14-s15-cleanup.yml",
+        "buildScript/lib/core/build_asteriskd.sh",
+        "buildScript/lib/core/build_root_helpers.sh",
+    )),  # 16 KiB ROOT links and APK inspection
 )
 
 
