@@ -416,6 +416,7 @@ SCOPED_COMMITS = (
         ".github/workflows/s14-s15-cleanup.yml",
         "buildScript/lib/core/get_source_env.sh",
     )),  # Exact S17E pin and CI inputs
+    ("96f418baa62b86a962ba72ef08c4b9784af26652", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S17G core pin
 )
 
 
