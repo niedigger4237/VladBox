@@ -406,6 +406,7 @@ SCOPED_COMMITS = (
         "app/src/main/java/com/niefigger/hub/bg/root/RootSupervisorConfig.kt",
         "app/src/main/java/com/niefigger/hub/util/diagnostics/CrashHandler.kt",
     )),  # S16E diagnostic minimization and audit evidence
+    ("b51950f217b42ca65bc5d0aca1c012a4c714572f", ("app/src/main/java/com/niefigger/hub/bg/SubscriptionUpdater.kt", "app/src/main/java/com/niefigger/hub/ui/ConfigurationFragment.kt")),  # Subscription log labels
 )
 
 
