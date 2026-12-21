@@ -417,6 +417,11 @@ SCOPED_COMMITS = (
         "buildScript/lib/core/get_source_env.sh",
     )),  # Exact S17E pin and CI inputs
     ("96f418baa62b86a962ba72ef08c4b9784af26652", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S17G core pin
+    ("68f09bb007f683c2e9279457380af9ba107f0cd8", (
+        "buildScript/lib/core/get_source_env.sh",
+        "libcore/sync_gomod.sh",
+        "libcore/verify_utls.sh",
+    )),  # S18C.3 exact pin and wrapper resolution
 )
 
 
