@@ -422,6 +422,7 @@ SCOPED_COMMITS = (
         "libcore/sync_gomod.sh",
         "libcore/verify_utls.sh",
     )),  # S18C.3 exact pin and wrapper resolution
+    ("f9729546d344ed8e80e8877838a7adfa02461c46", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S18C.6 core pin
 )
 
 
