@@ -18,5 +18,6 @@ go mod edit \
 go mod edit -replace=github.com/metacubex/utls="$NF_CORE_SOURCE/utls-lx"
 go mod edit -replace=github.com/sagernet/wireguard-go="$NF_CORE_SOURCE/wireguard-nf"
 go mod edit -replace=github.com/sagernet/sing-tun="$NF_CORE_SOURCE/sing-tun-nf"
+go mod edit -replace=github.com/sagernet/cronet-go="$NF_CORE_SOURCE/cronet-go-nf"
 go mod tidy
 bash ./verify_utls.sh "$PWD"

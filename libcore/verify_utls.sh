@@ -9,11 +9,12 @@ test "$(git -C "$NF_CORE_CHECKOUT" rev-parse HEAD)" = "$NF_CORE_COMMIT"
 test -z "$(git -C "$NF_CORE_CHECKOUT" status --porcelain -- source)"
 grep -Fx "utls=$UTLS_COMMIT" "$NF_CORE_SOURCE/PROVENANCE.txt"
 cd "$MODULE_DIR"
-for module in github.com/metacubex/utls github.com/sagernet/wireguard-go github.com/sagernet/sing-tun; do
+for module in github.com/metacubex/utls github.com/sagernet/wireguard-go github.com/sagernet/sing-tun github.com/sagernet/cronet-go; do
   case "$module" in
     */utls) expected="$NF_CORE_SOURCE/utls-lx";;
     */wireguard-go) expected="$NF_CORE_SOURCE/wireguard-nf";;
     */sing-tun) expected="$NF_CORE_SOURCE/sing-tun-nf";;
+    */cronet-go) expected="$NF_CORE_SOURCE/cronet-go-nf";;
   esac
   actual="$(go list -mod=readonly -m -f '{{if .Replace}}{{.Replace.Dir}}{{end}}' "$module")"
   test -n "$actual"
