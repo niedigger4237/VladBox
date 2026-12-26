@@ -431,6 +431,7 @@ SCOPED_COMMITS = (
         "buildScript/lib/core/get_source_env.sh",
     )),  # S21 Lite compiler pin and packaged SRS verification
     ("781316020344dd307b40d9dbcf738e554063606b", ("libcore/build.sh",)),  # Use pinned GoBind regardless of PATH order
+    ("8050df16fcbf186fa60b6f9f94f11ef147245202", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S22 experimental core pin
 )
 
 
