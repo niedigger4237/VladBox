@@ -39,14 +39,15 @@ def main():
     seen = set()
     checksums = []
     for path in paths:
-        badging = run(str(tools / "aapt"), "dump", "badging", str(path))
+        badging = run(str(tools / "aapt2"), "dump", "badging", str(path))
         package = next(line for line in badging.splitlines() if line.startswith("package: "))
         fields = dict(re.findall(r"(\w+)='([^']*)'", package))
         require(fields.get("name") == "com.niefigger.hub", f"{path}: application ID mismatch")
         require(fields.get("versionName") == args.version, f"{path}: versionName mismatch: {fields}")
         require(fields.get("versionCode") == str(args.code), f"{path}: versionCode mismatch: {fields}")
-        require("sdkVersion:'24'" in badging and "targetSdkVersion:'35'" in badging,
-                f"{path}: SDK mismatch")
+        sdk_lines = set(badging.splitlines())
+        require({"minSdkVersion:'29'", "targetSdkVersion:'35'"} <= sdk_lines,
+                f"{path}: expected minSdk 29 and targetSdk 35")
         require("application-debuggable" not in badging, f"{path}: debuggable release")
         signer = run(str(tools / "apksigner"), "verify", "--print-certs", str(path))
         certs = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)", signer)
