@@ -430,6 +430,7 @@ SCOPED_COMMITS = (
         ".github/workflows/release.yml",
         "buildScript/lib/core/get_source_env.sh",
     )),  # S21 Lite compiler pin and packaged SRS verification
+    ("781316020344dd307b40d9dbcf738e554063606b", ("libcore/build.sh",)),  # Use pinned GoBind regardless of PATH order
 )
 
 
