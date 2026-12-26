@@ -1327,10 +1327,11 @@ def verify_native_bridge_identity():
 def verify_build_branding():
     previous = "f8d57656ce4dcb30ab8f3cd072d38cbf88ed3880"
     path = "buildScript/lib/assets.sh"
-    require(read(path) == git("show", previous + ":" + path).replace(
-            "# Compile VladBox's mandatory Russian TLD rule set",
-            "# Compile NieFigger Hub's mandatory Russian TLD rule set"),
-            "Asset build behavior changed beyond reviewed comment")
+    expected = git("show", previous + ":" + path).replace(
+        "# Compile VladBox's mandatory Russian TLD rule set",
+        "# Compile NieFigger Hub's mandatory Russian TLD rule set")
+    expected = replay_reviewed_path_changes(expected, path, ("98081614408a8a3d26e0c290e75316cabea0ca09",))
+    require(read(path) == expected, "Unreviewed asset build behavior changed")
     # This is the alias in the existing signing keystore, not app branding.
     for path, count in ((".github/workflows/preview.yml", 1),
                         (".github/workflows/release.yml", 2)):
@@ -1358,7 +1359,7 @@ def verify_build_branding():
     require("/data/adb/nekobox/bin" not in readme and
             ("files/" not in readme or "files/niefiggerhub/bin" in readme),
             "README contains obsolete or inconsistent private ROOT staging paths")
-    print("Build branding: existing keystore alias and workflows preserved; asset comment and ROOT documentation updated")
+    print("Build branding: existing keystore alias and workflows preserved; reviewed asset build and ROOT documentation verified")
 
 
 

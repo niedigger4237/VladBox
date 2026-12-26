@@ -424,6 +424,12 @@ SCOPED_COMMITS = (
     )),  # S18C.3 exact pin and wrapper resolution
     ("f9729546d344ed8e80e8877838a7adfa02461c46", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S18C.6 core pin
     ("7c9b467df42d3043f9f985f89c13091a8ebd2f48", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S19C experimental integration pin
+    ("98081614408a8a3d26e0c290e75316cabea0ca09", (
+        ".github/workflows/native-build.yml",
+        ".github/workflows/preview.yml",
+        ".github/workflows/release.yml",
+        "buildScript/lib/core/get_source_env.sh",
+    )),  # S21 Lite compiler pin and packaged SRS verification
 )
 
 
