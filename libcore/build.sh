@@ -19,7 +19,7 @@ fi
 # Validate after sync_gomod.sh and immediately before gomobile bind.
 bash ./verify_utls.sh "$PWD" || exit 1
 
-export GOBIND=gobind-matsuri
+export GOBIND="$GOPATH/bin/gobind-matsuri"
 SB_VERSION="$SING_BOX_TAG"
 LDFLAGS_SHARED="$(cat "$NF_CORE_SOURCE/sing-box/release/LDFLAGS")" || exit 1
 SB_VERSION="${SB_VERSION#v}"
