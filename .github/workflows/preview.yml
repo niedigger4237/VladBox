@@ -211,7 +211,9 @@ jobs:
           echo "APK=$APK" >> "$GITHUB_ENV"
       - name: Verify signed NF-Core APK payloads
         if: ${{ !inputs.compile_only }}
-        run: python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis ${{ inputs.fast && 'arm64-v8a' || 'arm64-v8a armeabi-v7a x86_64' }}
+        run: |
+          python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis ${{ inputs.fast && 'arm64-v8a' || 'arm64-v8a armeabi-v7a x86_64' }}
+          python3 buildScript/test/verify_srs_manifest.py verify --staged app/src/main/assets/sing-box/rule-set "$APK"
       - name: Collect R8 and APK baseline
         if: ${{ !inputs.compile_only && inputs.r8_audit }}
         run: |

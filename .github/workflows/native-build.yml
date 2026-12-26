@@ -64,13 +64,12 @@ jobs:
           source buildScript/init/env_ndk.sh
           fingerprint=$(sha256sum "$ANDROID_NDK_HOME/source.properties" | cut -d' ' -f1)
           echo "ndk=$fingerprint" >> "$GITHUB_OUTPUT"
-      - name: Resolve gomobile source revision
+      - name: Read pinned gomobile revision
         id: gomobile
         run: |
           set -e
-          revision=$(git ls-remote https://github.com/MatsuriDayo/gomobile.git refs/heads/master2 | cut -f1)
-          test -n "$revision"
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          source buildScript/lib/core/get_source_env.sh
+          echo "revision=$GOMOBILE_REVISION" >> "$GITHUB_OUTPUT"
       # Compute source hashes before compilation populates libcore with generated files.
       # Cache post-actions must reuse these values instead of walking the build tree.
       - name: Resolve Go cache source hashes
@@ -113,7 +112,6 @@ jobs:
       - name: Compile Go libraries
         if: steps.cache.outputs.cache-hit != 'true' || inputs.force_core_rebuild
         env:
-          GOMOBILE_REVISION: ${{ steps.gomobile.outputs.revision }}
           LIBCORE_TARGETS: ${{ inputs.fast && 'android/arm64' || (inputs.native_naive && 'android/arm64,android/arm,android/amd64' || '') }}
           ROOTCORE_ABIS: ${{ inputs.fast && 'arm64-v8a' || '' }}
         run: |

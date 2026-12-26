@@ -43,16 +43,7 @@ jobs:
       - name: Prepare scripts
         run: |
           find . -type f \( -name '*.sh' -o -name run \) -not -path './.git/*' -exec chmod +x {} +
-      - name: Resolve gomobile source revision
-        id: gomobile
-        run: |
-          set -euo pipefail
-          revision=$(git ls-remote https://github.com/MatsuriDayo/gomobile.git refs/heads/master2 | cut -f1)
-          test -n "$revision"
-          echo "revision=$revision" >> "$GITHUB_OUTPUT"
       - name: Build embedded Android core
-        env:
-          GOMOBILE_REVISION: ${{ steps.gomobile.outputs.revision }}
         run: |
           set -euo pipefail
           ./run lib core

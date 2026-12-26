@@ -202,7 +202,9 @@ jobs:
           test "$(find "$APK_DIR" -type f -name '*.apk' | wc -l)" -gt 0
           echo "APK=$APK_DIR" >> "$GITHUB_ENV"
       - name: Verify signed NF-Core APK payloads
-        run: python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis arm64-v8a armeabi-v7a x86_64
+        run: |
+          python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis arm64-v8a armeabi-v7a x86_64
+          python3 buildScript/test/verify_srs_manifest.py verify --staged app/src/main/assets/sing-box/rule-set "$APK"
       - name: Verify release identity and prepare named APKs
         env:
           TAG: ${{ inputs.tag }}
@@ -338,7 +340,9 @@ jobs:
             -PappVersionName="${TAG#v}" \
             -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
       - name: Verify signed NF-Core AAB payload
-        run: python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
+        run: |
+          python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
+          python3 buildScript/test/verify_srs_manifest.py verify --staged app/src/main/assets/sing-box/rule-set app/build/outputs/bundle/playRelease
       - uses: actions/upload-artifact@v6
         with:
           name: AAB
