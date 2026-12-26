@@ -423,6 +423,7 @@ SCOPED_COMMITS = (
         "libcore/verify_utls.sh",
     )),  # S18C.3 exact pin and wrapper resolution
     ("f9729546d344ed8e80e8877838a7adfa02461c46", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S18C.6 core pin
+    ("7c9b467df42d3043f9f985f89c13091a8ebd2f48", ("buildScript/lib/core/get_source_env.sh",)),  # Exact S19C experimental integration pin
 )
 
 
