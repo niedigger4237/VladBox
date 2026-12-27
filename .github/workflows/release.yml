@@ -1,349 +1,56 @@
-name: Release Build
+name: Publish verified NieFigger Hub 1.1
 on:
-  workflow_call:
-    inputs:
-      tag:
-        required: true
-        type: string
-      replace_existing:
-        type: boolean
-        default: false
-      test_version_code:
-        type: number
-        default: 0
-      publish:
-        type: boolean
-        default: false
-      play:
-        type: boolean
-        default: false
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "Release version/tag (e.g. 1.0.1 or v1.1); determines the APK version and release title"
-        required: true
-      publish:
-        description: "Publish GitHub Release after successful build"
-        type: boolean
-        default: false
-      replace_existing:
-        description: "Replace existing release assets and move the selected tag to this build"
-        type: boolean
-        default: false
-      play:
-        description: "Build Google Play AAB"
-        type: boolean
-        default: false
+  push:
+    branches: [release/publish-hub-1.1]
 permissions:
   contents: read
-concurrency:
-  group: release-${{ github.repository }}
-  cancel-in-progress: false
-env:
-  GO_VERSION: "1.26.4"
 jobs:
-  preflight:
-    name: Validate release inputs
-    outputs:
-      version_code: ${{ steps.version.outputs.code }}
+  promote:
+    if: github.ref == 'refs/heads/release/publish-hub-1.1'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
     env:
-      TAG: ${{ inputs.tag }}
-      PUBLISH: ${{ inputs.publish }}
-      REPLACE_EXISTING: ${{ inputs.replace_existing }}
+      GH_TOKEN: ${{ github.token }}
+      TARGET: 2e72be8a8343b45ac1a3317f0c83d6bd84ff1809
+      TAG: '1.1'
+      RELEASE_TITLE: NieFigger Hub 1.1
+      REPLACE_EXISTING: 'false'
     steps:
       - uses: actions/checkout@v5
         with:
+          ref: 2e72be8a8343b45ac1a3317f0c83d6bd84ff1809
           fetch-depth: 0
-      - name: Validate branch, version and release tag
-        id: version
-        env:
-          TEST_VERSION_CODE: ${{ inputs.test_version_code || 0 }}
+      - name: Validate main, release version and build runs
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/heads/main
           git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          code="$(python3 buildScript/release/version_code.py --release --test-code "$TEST_VERSION_CODE")"
-          printf 'code=%s\n' "$code" >> "$GITHUB_OUTPUT"
-          [[ "$TAG" =~ ^[0-9A-Za-z._-]+$ ]]
-          git check-ref-format "refs/tags/$TAG"
-          # The user-supplied tag is the release version; hub.properties is a local-build fallback.
-          test -n "${TAG#v}"
-          if [ "$PUBLISH" = true ]; then
-            for candidate in "${TAG#v}" "v${TAG#v}"; do
-              if git ls-remote --exit-code --tags origin "refs/tags/$candidate" >/dev/null; then
-                if [ "$candidate" != "$TAG" ] || [ "$REPLACE_EXISTING" != true ]; then
-                  echo "Tag $candidate already exists. Select its exact spelling and enable replace_existing." >&2
-                  exit 1
-                fi
-              else
-                test "$?" -eq 2
-              fi
-            done
-          fi
-      - name: Verify English and Russian localization
-        run: python3 buildScript/test/verify_localization.py
-      - name: Verify preference menu initialization
-        run: python3 buildScript/test/verify_preference_initialization.py
-  native-build:
-    needs: preflight
-    uses: ./.github/workflows/native-build.yml
-    with:
-      ref: ${{ github.sha }}
-      fast: false
-      native_naive: true
-  build:
-    name: Build OSS APK
-    runs-on: ubuntu-latest
-    needs:
-      - preflight
-      - native-build
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
+          test "$(python3 buildScript/release/version_code.py --release)" = 1100
+          for run in 52029654383 52029651284 52029653281 52029653267; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" |
+              jq -e --arg target "$TARGET" '.head_sha == $target and .head_branch == "main" and .conclusion == "success"'
+          done
+          test -z "$(git ls-remote --tags origin refs/tags/1.1 refs/tags/v1.1)"
+      - uses: actions/download-artifact@v7
         with:
-          ref: ${{ github.sha }}
-      - name: Fix permissions
-        run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
-      - name: Download Go libraries
-        uses: actions/download-artifact@v7
-        with:
-          name: go-core
-          path: app
-      - name: Download ROOT helpers
-        uses: actions/download-artifact@v7
-        with:
-          name: native-helpers
-          path: app/src/main/jniLibs
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Bootstrap Android SDK for APK
-        uses: android-actions/setup-android@v4.0.3
-        with:
-          cmdline-tools-version: '11076708'
-          packages: ''
-          log-accepted-android-sdk-licenses: false
-      - name: Install pinned app toolchain
-        run: |
-          set -euo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
-      - name: Check bundled NF-Core provenance and Java ABI
-        run: bash buildScript/test/verify_nf_build_inputs.sh
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          cache-read-only: false
-      - name: Install Go for SRS compiler
-        uses: actions/setup-go@v6
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Cache SRS compiler
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: srs-compiler-v2-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('buildScript/lib/assets.sh') }}
-      - name: Restore keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
-        run: |
-          set -euo pipefail
-          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASS" && test -n "$ALIAS_PASS" || { echo "Missing signing secrets" >&2; exit 1; }
-          printf %s "$KEYSTORE_BASE64" | base64 -d > release.keystore
-          test -s release.keystore
-      - name: SRS envelope host regression
-        run: python3 buildScript/test/check_srs_envelope.py --self-test
-      - name: Prepare pinned Xray cores for export validation
-        run: bash buildScript/test/prepare_xray_export_check.sh
-      - name: JVM regression tests (OSS release)
-        env:
-          BUILD_PLUGIN: none
-          XRAY_EXPORT_CHECK_REQUIRED: "1"
-          TAG: ${{ inputs.tag }}
-        run: |
-          set -euo pipefail
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          ./gradlew --build-cache -PnativeNaive=true app:testOssReleaseUnitTest --rerun \
-            -PappVersionName="${TAG#v}" \
-            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
-      - name: Upload unit test reports
-        if: always()
-        uses: actions/upload-artifact@v6
-        with:
-          name: Release-JVM-test-reports
-          path: |
-            app/build/reports/tests/testOssReleaseUnitTest/
-            app/build/test-results/testOssReleaseUnitTest/
-          if-no-files-found: error
-      - name: Gradle Build
-        env:
-          BUILD_PLUGIN: none
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          ALIAS_NAME: vladbox
-          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          HUB_SRS_RELEASE_VERSION="$TAG" ./run init action gradle
-          ./gradlew --build-cache -PnativeNaive=true app:assembleOssRelease \
-            -PappVersionName="${TAG#v}" \
-            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
-          APK_DIR=app/build/outputs/apk/oss/release
-          test -d "$APK_DIR"
-          test "$(find "$APK_DIR" -type f -name '*.apk' | wc -l)" -gt 0
-          echo "APK=$APK_DIR" >> "$GITHUB_ENV"
-      - name: Verify signed NF-Core APK payloads
-        run: |
-          python3 buildScript/test/verify_nf_payload.py --kind apk --path "$APK" --abis arm64-v8a armeabi-v7a x86_64
-          python3 buildScript/test/verify_srs_manifest.py verify --staged app/src/main/assets/sing-box/rule-set "$APK"
-      - name: Verify release identity and prepare named APKs
-        env:
-          TAG: ${{ inputs.tag }}
-          VERSION_CODE: ${{ needs.preflight.outputs.version_code }}
-        run: |
-          python3 buildScript/test/verify_release_apk.py --path "$APK" --version "${TAG#v}" --code "$VERSION_CODE" --output release-apks
-      - uses: actions/upload-artifact@v6
-        with:
-          name: APKs
-          path: release-apks/
-          if-no-files-found: error
-  publish:
-    name: Publish Release
-    if: ${{ always() && inputs.publish && needs.build.result == 'success' && (needs.play.result == 'success' || (!inputs.play && needs.play.result == 'skipped')) }}
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    needs: [preflight, build, play]
-    env:
-      TAG: ${{ inputs.tag }}
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Fix permissions
-        run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
-      - name: Download APK artifacts
-        uses: actions/download-artifact@v7
-        with:
-          name: APKs
+          github-token: ${{ github.token }}
+          run-id: 52029654383
+          artifact-ids: 17944685726
           path: artifacts
-      - name: Publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPLACE_EXISTING: ${{ inputs.replace_existing }}
+      - name: Publish exact signed stable APKs
         run: |
           set -euo pipefail
-          git fetch --no-tags origin refs/heads/main:refs/remotes/origin/main
-          code="$(python3 buildScript/release/version_code.py --release)"
-          test "$code" = '${{ needs.preflight.outputs.version_code }}'
-          mapfile -t apks < <(find artifacts -type f -name '*.apk' | sort)
-          test "${#apks[@]}" -gt 0 || { echo "No APK artifacts" >&2; exit 1; }
-          mapfile -t sums < <(find artifacts -type f -name SHA256SUMS.txt)
-          test "${#apks[@]}" -eq 3
-          test "${#sums[@]}" -eq 1
-          (cd "$(dirname "${sums[0]}")" && sha256sum -c SHA256SUMS.txt)
-          export RELEASE_TITLE="NieFigger Hub ${TAG#v}"
-          bash buildScript/release/publish_release.sh "${apks[@]}" "${sums[0]}"
-
-  play:
-    name: Build Play Bundle
-    if: ${{ inputs.play }}
-    runs-on: ubuntu-latest
-    needs:
-      - preflight
-      - native-build
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v5
-        with:
-          ref: ${{ github.sha }}
-      - name: Fix permissions
-        run: find . -type f \( -name '*.sh' -o -name run -o -name gradlew \) -not -path './.git/*' -exec chmod +x {} +
-      - name: Download Go libraries
-        uses: actions/download-artifact@v7
-        with:
-          name: go-core
-          path: app
-      - name: Download ROOT helpers
-        uses: actions/download-artifact@v7
-        with:
-          name: native-helpers
-          path: app/src/main/jniLibs
-      - name: Set up JDK 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: "17"
-      - name: Bootstrap Android SDK for APK
-        uses: android-actions/setup-android@v4.0.3
-        with:
-          cmdline-tools-version: '11076708'
-          packages: ''
-          log-accepted-android-sdk-licenses: false
-      - name: Install pinned app toolchain
-        run: |
-          set -euo pipefail
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.1' 'ndk;25.0.8775105' 'cmake;3.22.1'
-      - name: Check bundled NF-Core provenance and Java ABI
-        run: bash buildScript/test/verify_nf_build_inputs.sh
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
-        with:
-          cache-read-only: false
-      - name: Install Go for SRS compiler
-        uses: actions/setup-go@v6
-        with:
-          go-version: ${{ env.GO_VERSION }}
-          cache: false
-      - name: Cache SRS compiler
-        uses: actions/cache@v5
-        with:
-          path: |
-            ~/go/pkg/mod
-            ~/.cache/go-build
-          key: srs-compiler-v2-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('buildScript/lib/assets.sh') }}
-      - name: Checkout Library
-        run: |
-          git submodule update --init 'app/*'
-      - name: Restore keystore
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
-        run: |
-          set -euo pipefail
-          test -n "$KEYSTORE_BASE64" && test -n "$KEYSTORE_PASS" && test -n "$ALIAS_PASS" || { echo "Missing signing secrets" >&2; exit 1; }
-          printf %s "$KEYSTORE_BASE64" | base64 -d > release.keystore
-          test -s release.keystore
-      - name: Gradle Build
-        env:
-          KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
-          ALIAS_NAME: vladbox
-          ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
-          TAG: ${{ inputs.tag }}
-        run: |
-          echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          HUB_SRS_RELEASE_VERSION="$TAG" ./run init action gradle
-          ./gradlew --build-cache -PnativeNaive=true -PnativeBundle=true app:bundlePlayRelease \
-            -PappVersionName="${TAG#v}" \
-            -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
-      - name: Verify signed NF-Core AAB payload
-        run: |
-          python3 buildScript/test/verify_nf_payload.py --kind aab --path app/build/outputs/bundle/playRelease --abis arm64-v8a armeabi-v7a x86_64
-          python3 buildScript/test/verify_srs_manifest.py verify --staged app/src/main/assets/sing-box/rule-set app/build/outputs/bundle/playRelease
-      - uses: actions/upload-artifact@v6
-        with:
-          name: AAB
-          path: app/build/outputs/bundle/playRelease/app-play-release.aab
+          export GITHUB_SHA="$TARGET"
+          (
+            cd artifacts
+            test "$(find . -maxdepth 1 -type f -name '*.apk' | wc -l)" = 3
+            sha256sum --check --strict SHA256SUMS.txt
+            sha256sum --check --strict <<'SUMS'
+          643dc0974d75eb1de99f1daffea0622b494527de0f362dcadda529a00cee132b  NieFigger-Hub-1.1-arm64-v8a.apk
+          f6d5ae7b87a319e97a349bd3b049c9194e7db4b66289ac3b21331f5d4ba9ece2  NieFigger-Hub-1.1-armeabi-v7a.apk
+          49eb49a340e16f5880e65b6d05919c2ba4d99a64b84f809273c0a8b61adad452  NieFigger-Hub-1.1-x86_64.apk
+          SUMS
+          )
+          bash buildScript/release/publish_release.sh artifacts/*.apk artifacts/SHA256SUMS.txt
