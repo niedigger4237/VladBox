@@ -1330,7 +1330,7 @@ def verify_build_branding():
     expected = git("show", previous + ":" + path).replace(
         "# Compile VladBox's mandatory Russian TLD rule set",
         "# Compile NieFigger Hub's mandatory Russian TLD rule set")
-    expected = replay_reviewed_path_changes(expected, path, ("98081614408a8a3d26e0c290e75316cabea0ca09",))
+    expected = replay_reviewed_path_changes(expected, path, ("98081614408a8a3d26e0c290e75316cabea0ca09", "bd07e7c665f222415600ac18da0363b3331fead2"))
     require(read(path) == expected, "Unreviewed asset build behavior changed")
     # This is the alias in the existing signing keystore, not app branding.
     for path, count in ((".github/workflows/preview.yml", 1),
