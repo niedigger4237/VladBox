@@ -193,7 +193,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
+          HUB_SRS_RELEASE_VERSION="$TAG" ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true app:assembleOssRelease \
             -PappVersionName="${TAG#v}" \
             -PappVersionCode="${{ needs.preflight.outputs.version_code }}"
@@ -252,7 +252,7 @@ jobs:
           test "${#apks[@]}" -eq 3
           test "${#sums[@]}" -eq 1
           (cd "$(dirname "${sums[0]}")" && sha256sum -c SHA256SUMS.txt)
-          export RELEASE_TITLE="NieFigger Hub v${TAG#v}"
+          export RELEASE_TITLE="NieFigger Hub ${TAG#v}"
           bash buildScript/release/publish_release.sh "${apks[@]}" "${sums[0]}"
 
   play:
@@ -335,7 +335,7 @@ jobs:
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
           echo "ndk.dir=${ANDROID_HOME}/ndk/25.0.8775105" >> local.properties
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          ./run init action gradle
+          HUB_SRS_RELEASE_VERSION="$TAG" ./run init action gradle
           ./gradlew --build-cache -PnativeNaive=true -PnativeBundle=true app:bundlePlayRelease \
             -PappVersionName="${TAG#v}" \
             -PappVersionCode="${{ needs.preflight.outputs.version_code }}"

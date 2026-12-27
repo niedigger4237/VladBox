@@ -7,6 +7,25 @@ RULESET_DIR="$ASSET_DIR/rule-set"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
+# Hub 1.1 reuses the SRS bytes from the physically accepted S22 Preview.
+# Preview and subsequent releases keep the normal rolling sources.
+SRS_SNAPSHOT=""
+release_version="${HUB_SRS_RELEASE_VERSION:-}"
+if [[ "${release_version#v}" == 1.1 ]]; then
+  SRS_SNAPSHOT="$ROOT/buildScript/rules/release/1.1.tsv"
+  test -s "$SRS_SNAPSHOT"
+fi
+
+snapshot_revision() {
+  awk -F '\t' -v repo="$1" '
+    index($2, "/" repo "/") {
+      if (revision != "" && revision != $3) exit 1
+      revision = $3
+    }
+    END { if (revision == "") exit 1; print revision }
+  ' "$SRS_SNAPSHOT"
+}
+
 mkdir -p "$ASSET_DIR" "$RULESET_DIR"
 
 record_source() {
@@ -20,9 +39,17 @@ clone_rule_sets() { # <repo> <prefix>
   local checkout="$TMP_DIR/${prefix}-source"
   local commit
 
-  git clone --quiet --depth 1 --single-branch --branch rule-set \
-    "https://github.com/SagerNet/$repo.git" "$checkout"
-  commit="$(git -C "$checkout" rev-parse HEAD)"
+  if [[ -n "$SRS_SNAPSHOT" ]]; then
+    commit="$(snapshot_revision "SagerNet/$repo")"
+    git init -q "$checkout"
+    git -C "$checkout" fetch --quiet --depth 1 "https://github.com/SagerNet/$repo.git" "$commit"
+    git -C "$checkout" checkout --quiet --detach FETCH_HEAD
+    test "$(git -C "$checkout" rev-parse HEAD)" = "$commit"
+  else
+    git clone --quiet --depth 1 --single-branch --branch rule-set \
+      "https://github.com/SagerNet/$repo.git" "$checkout"
+    commit="$(git -C "$checkout" rev-parse HEAD)"
+  fi
 
   shopt -s nullglob
   local files=("$checkout"/*.srs)
@@ -175,7 +202,11 @@ GEOIP_COMMIT="$(clone_rule_sets sing-geoip geoip)"
 GEOSITE_COMMIT="$(clone_rule_sets sing-geosite geosite)"
 RUNET_REPO="runetfreedom/russia-v2ray-rules-dat"
 RUNET_RAW="https://raw.githubusercontent.com/$RUNET_REPO"
-RUNET_COMMIT="$(git ls-remote --exit-code "https://github.com/$RUNET_REPO.git" refs/heads/release | cut -f1)"
+if [[ -n "$SRS_SNAPSHOT" ]]; then
+  RUNET_COMMIT="$(snapshot_revision "$RUNET_REPO")"
+else
+  RUNET_COMMIT="$(git ls-remote --exit-code "https://github.com/$RUNET_REPO.git" refs/heads/release | cut -f1)"
+fi
 [[ "$RUNET_COMMIT" =~ ^[0-9a-f]{40}$ ]] || {
   echo "Unable to resolve RunetFreedom release revision" >&2
   exit 1
@@ -191,4 +222,10 @@ python3 "$ROOT/buildScript/test/check_srs_envelope.py" "$RULESET_DIR"/*.srs
 )
 printf 'geoip=%s\ngeosite=%s\nrunetfreedom=release\n' "$GEOIP_COMMIT" "$GEOSITE_COMMIT" > "$RULESET_DIR/version.txt"
 python3 "$ROOT/buildScript/test/verify_srs_manifest.py" prepare "$RULESET_DIR" "$TMP_DIR/srs-sources.tsv"
+if [[ -n "$SRS_SNAPSHOT" ]]; then
+  # The source revision of our local JSON may advance. Compare the complete
+  # set of payload names, hashes and sizes to the accepted APK.
+  diff -u <(cut -f1,4,5 "$SRS_SNAPSHOT" | LC_ALL=C sort) \
+    <(cut -f1,4,5 "$RULESET_DIR/provenance.tsv" | LC_ALL=C sort)
+fi
 echo "Packaged $(wc -l < "$RULESET_DIR/manifest.txt") SRS files"
