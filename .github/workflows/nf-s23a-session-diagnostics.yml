@@ -1,4 +1,4 @@
-name: S23C NF Hub diagnostic Preview
+name: S25A NF Hub log presentation Preview
 on:
   push:
     branches: [experiment/s23-session-diagnostics]

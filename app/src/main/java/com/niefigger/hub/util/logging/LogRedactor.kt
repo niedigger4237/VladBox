@@ -14,7 +14,23 @@ object LogRedactor {
     private val pemBegin = Regex("""-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----""")
     private val pemEnd = Regex("""-----END [A-Z0-9 ]*PRIVATE KEY-----""")
 
-    fun line(value: String): String {
+    // Only SGR (display styling), not arbitrary terminal commands. Strip styling
+    // before credential recognition, including when a marker spans color changes.
+    private val ansiSgr = Regex("""(?:\u001B\[|\u009B)[0-9;:]{0,64}m""")
+    // Older native log readers may drop ESC while leaving the rendered tokens.
+    // Accept this form only after recognizing the core's colored severity prefix.
+    private val bareCoreHeader = Regex("""^\[[0-9]{1,3}(?:;[0-9]{1,3}){0,5}m(?:TRACE|DEBUG|INFO|WARN|ERROR|FATAL|PANIC)\[0m(?=\[[0-9]{1,10}\])""")
+    private val bareColor = Regex("""\[(?:0|[1-9]|2[1-9]|3[0-79]|4[0-79]|9[0-7]|10[0-7]|[34]8;5;[0-9]{1,3}|[34]8;2;[0-9]{1,3};[0-9]{1,3};[0-9]{1,3})m""")
+
+    private fun plain(value: String): String {
+        if (value.length > 65536) return value
+        val normalized = ansiSgr.replace(value, "")
+        return if (bareCoreHeader.containsMatchIn(normalized)) bareColor.replace(normalized, "") else normalized
+    }
+
+    fun line(value: String): String = redactPlainLine(plain(value))
+
+    private fun redactPlainLine(value: String): String {
         if (value.length > 65536) return "[oversized diagnostic omitted]"
         if (sensitive.containsMatchIn(value) || pemBegin.containsMatchIn(value) || pemEnd.containsMatchIn(value))
             return "[credential-bearing diagnostic omitted]"
@@ -24,7 +40,9 @@ object LogRedactor {
     class Stream {
         private var privateKey = false
         private var pendingCredential = false
-        fun redact(value: String): String {
+        fun redact(value: String): String = redactNormalized(plain(value))
+
+        private fun redactNormalized(value: String): String {
             if (pemBegin.containsMatchIn(value)) privateKey = true
             if (privateKey) {
                 if (pemEnd.containsMatchIn(value)) privateKey = false
@@ -42,7 +60,7 @@ object LogRedactor {
                 pendingCredential = splitBearer.containsMatchIn(value)
             }
             if (pending) return "[credential continuation omitted]"
-            return line(value)
+            return redactPlainLine(value)
         }
     }
 

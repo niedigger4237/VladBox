@@ -55,4 +55,34 @@ class LogRedactorTest {
         s.redact("-----END PRIVATE KEY-----")
         assertEquals("connected", s.redact("connected"))
     }
+
+    @Test fun removesCoreColorTokensFromEscapedAndLegacyLogLines() {
+        val expected = "INFO[0000] [2611235143 0ms] router: local status"
+        val colored = "\u001b[36mINFO\u001b[0m[0000] [\u001b[38;5;87m2611235143\u001b[0m 0ms] router: local status"
+        val legacy = colored.replace("\u001b", "")
+        assertEquals(expected, LogRedactor.line(colored))
+        assertEquals(expected, LogRedactor.text(colored))
+        assertEquals(expected, LogRedactor.text(legacy))
+        assertEquals("WARN[0007] local status", LogRedactor.text("\u009b33mWARN\u009b0m[0007] local status"))
+        assertEquals("ordinary message [36m [0m", LogRedactor.text("ordinary message [36m [0m"))
+    }
+
+    @Test fun redactsCredentialMarkersSeparatedByColorCodes() {
+        val colored = "\u001b[36mINFO\u001b[0m[0000] pass\u001b[31mword\u001b[0m: tiny-value"
+        assertFalse(LogRedactor.line(colored).contains("tiny-value"))
+        assertFalse(LogRedactor.text(colored).contains("tiny-value"))
+        assertFalse(LogRedactor.text(colored.replace("\u001b", "")).contains("tiny-value"))
+        val stream = LogRedactor.Stream()
+        stream.redact("private\u001b[38;5;12m_key\u001b[0m:")
+        assertFalse(stream.redact("short-value").contains("short-value"))
+        assertEquals("INFO[0000] connected", stream.redact("\u001b[36mINFO\u001b[0m[0000] connected"))
+    }
+
+    @Test fun styledPrivateKeyMarkersRemainRedactedAcrossLines() {
+        val stream = LogRedactor.Stream()
+        assertFalse(stream.redact("-----BEGIN PRIVATE\u001b[1m KEY-----").contains("BEGIN PRIVATE"))
+        assertFalse(stream.redact("short-key-data").contains("short-key-data"))
+        stream.redact("-----END PRIVATE\u001b[0m KEY-----")
+        assertEquals("connected", stream.redact("connected"))
+    }
 }
