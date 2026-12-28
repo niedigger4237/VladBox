@@ -4,6 +4,8 @@ import libcore.LocalDNSTransport;
 import libcore.ExchangeContext;
 import libcore.BoxPlatformInterface;
 import libcore.HubPlatformInterface;
+import libcore.NFMasqueSessionStatus;
+import libcore.NFWireGuardSessionStatus;
 
 // Compile against generated classes.jar, never load Android JNI on the host.
 // Keep the service and resolver signatures checked by the actual Java compiler.
@@ -32,6 +34,27 @@ final class NfCoreApiContract {
         box.notifyUnderlayRestored();
         Libcore.resetAllConnections(true);
         box.close();
+    }
+
+    // Compile-only: never call this fixture or load Android JNI on the host.
+    static void sessionDiagnostics(BoxInstance box) {
+        NFMasqueSessionStatus m = box.getNFMasqueSessionStatus("local-masque");
+        String masqueState = m.getState();
+        int httpMajor = m.getHTTPMajor();
+        long publishedAt = m.getPublishedAtMillis();
+        long retryAt = m.getRetryAtMillis();
+        int failures = m.getConsecutiveSetupFailures();
+
+        NFWireGuardSessionStatus w = box.getNFWireGuardSessionStatus("local-wireguard");
+        String status = w.getStatus();
+        boolean transportReady = w.getTransportReady();
+        String deviceState = w.getDeviceState();
+        long peers = w.getPeerCount();
+        long none = w.getNone();
+        long handshaking = w.getHandshaking();
+        long established = w.getEstablished();
+        long expired = w.getExpired();
+        long unknown = w.getUnknown();
     }
 
     static void resolver(LocalDNSTransport dns, ExchangeContext ctx) throws Exception {

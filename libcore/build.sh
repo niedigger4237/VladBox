@@ -31,6 +31,9 @@ GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
   go test -count=1 -tags "$TAGS" -v dns_box.go dns_box_test.go selector_dns.go selector_dns_test.go || exit 1
 GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
   go test -count=1 -tags "$TAGS" -v srs_download.go srs_download_test.go || exit 1
+# Verify passive diagnostic lookups on the host against the synchronized core.
+GOOS="$(go env GOHOSTOS)" GOARCH="$(go env GOHOSTARCH)" CGO_ENABLED=1 \
+  go test -race -count=3 -timeout=2m -tags "$TAGS" -v session_diagnostics_lookup.go session_diagnostics_lookup_test.go || exit 1
 if [ "${NATIVE_NAIVE:-0}" = 1 ]; then
   TAGS="$TAGS,with_naive_outbound"
 fi
