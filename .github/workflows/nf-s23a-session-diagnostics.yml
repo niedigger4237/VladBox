@@ -1,4 +1,4 @@
-name: S23A NF Hub diagnostic bridge
+name: S23C NF Hub diagnostic Preview
 on:
   push:
     branches: [experiment/s23-session-diagnostics]
@@ -9,11 +9,12 @@ concurrency:
   group: nf-hub-s23a-diagnostics-${{ github.ref }}
   cancel-in-progress: false
 jobs:
-  compile-and-test:
+  preview-and-test:
     if: github.ref == 'refs/heads/experiment/s23-session-diagnostics'
     uses: ./.github/workflows/preview.yml
     with:
       fast: true
-      compile_only: true
+      compile_only: false
       run_unit_tests: true
       force_core_rebuild: true
+    secrets: inherit
