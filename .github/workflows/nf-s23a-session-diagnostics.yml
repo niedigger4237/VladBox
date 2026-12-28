@@ -1,4 +1,4 @@
-name: S25B NF Hub diagnostic freshness Preview
+name: S28 consolidated diagnostic Preview
 on:
   push:
     branches: [experiment/s23-session-diagnostics]
