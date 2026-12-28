@@ -888,4 +888,6 @@
     <string name="session_diag_no_targets">No configured MASQUE or WireGuard entries found.</string>
     <string name="session_diag_invalid">Configuration could not be sampled.</string>
     <string name="session_diag_truncated">Only a bounded subset of entries is shown.</string>
+    <string name="session_diag_stale">Session changed. Update to obtain a new snapshot.</string>
+    <string name="session_diag_last_checked">Last checked: %1$s</string>
 </resources>

@@ -9,11 +9,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.niefigger.hub.R
-import com.niefigger.hub.bg.core.SessionDiagnosticSnapshot
+import java.text.DateFormat
+import java.util.Date
 
 @Composable
 internal fun SessionDiagnosticsDialog(
-    snapshot: SessionDiagnosticSnapshot?,
+    presentation: SessionDiagnosticPresentation?,
     busy: Boolean,
     onRefresh: () -> Unit,
     onClose: () -> Unit,
@@ -25,8 +26,16 @@ internal fun SessionDiagnosticsDialog(
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.session_diag_disclaimer), style = MaterialTheme.typography.bodySmall)
+                val snapshot = presentation?.snapshot
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                else if (snapshot != null) {
+                else if (presentation?.stale == true) {
+                    Text(stringResource(R.string.session_diag_stale))
+                } else if (snapshot != null) {
+                    presentation?.checkedAtMillis?.let { checkedAt ->
+                        val time = DateFormat.getTimeInstance(DateFormat.MEDIUM).format(Date(checkedAt))
+                        Text(stringResource(R.string.session_diag_last_checked, time),
+                            style = MaterialTheme.typography.bodySmall)
+                    }
                     when (snapshot.result) {
                         "sampled" -> snapshot.items.forEachIndexed { index, item ->
                             HorizontalDivider()

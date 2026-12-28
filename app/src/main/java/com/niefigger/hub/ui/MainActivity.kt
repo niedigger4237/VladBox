@@ -26,6 +26,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.preference.PreferenceDataStore
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.navigation.NavigationView
@@ -696,6 +698,15 @@ class MainActivity : ThemedActivity(),
     private val trafficModel by lazy {
         androidx.lifecycle.ViewModelProvider(this)[com.niefigger.hub.ui.compose.ConnectionViewModel::class.java]
     }
+    // Reuse existing service state callbacks. This adds no Binder or network polling.
+    internal fun diagnosticActiveSessionId(): Long = trafficModel.state.value.let {
+        if (it.serviceState.connected) it.trafficSessionId else 0L
+    }
+
+    internal fun diagnosticSessionIds() = trafficModel.state.map {
+        if (it.serviceState.connected) it.trafficSessionId else 0L
+    }.distinctUntilChanged()
+
     private val historyPublication = DashboardHistoryPublication()
     private var trafficRestoreJob: Job? = null
 

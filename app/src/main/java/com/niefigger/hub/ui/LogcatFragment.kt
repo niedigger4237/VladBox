@@ -26,7 +26,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.CancellationException
 import com.niefigger.hub.bg.core.SessionDiagnostics
-import com.niefigger.hub.bg.core.SessionDiagnosticSnapshot
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.R
@@ -47,7 +46,7 @@ import com.niefigger.hub.util.android.app
 class LogcatFragment : ToolbarFragment() {
     private val logs = mutableStateOf("")
     private val busy = mutableStateOf(false)
-    private val diagnosticSnapshot = mutableStateOf<SessionDiagnosticSnapshot?>(null)
+    private val diagnosticObservation = mutableStateOf<SessionDiagnosticObservation?>(null)
     private val diagnosticBusy = mutableStateOf(false)
     private var diagnosticJob: Job? = null
     private var diagnosticGeneration = 0L
@@ -172,11 +171,17 @@ class LogcatFragment : ToolbarFragment() {
                         }
                     }
                 }
-                if (diagnosticsOpen) SessionDiagnosticsDialog(
-                    snapshot = diagnosticSnapshot.value, busy = diagnosticBusy.value,
-                    onRefresh = { reloadDiagnostics() },
-                    onClose = { diagnosticsOpen = false; closeDiagnostics() },
-                )
+                if (diagnosticsOpen) {
+                    val host = requireActivity() as MainActivity
+                    val sessionIds = remember(host) { host.diagnosticSessionIds() }
+                    val activeSessionId by sessionIds.collectAsState(initial = host.diagnosticActiveSessionId())
+                    val presentation = diagnosticObservation.value?.forSession(activeSessionId)
+                    SessionDiagnosticsDialog(
+                        presentation = presentation, busy = diagnosticBusy.value,
+                        onRefresh = { reloadDiagnostics() },
+                        onClose = { diagnosticsOpen = false; closeDiagnostics() },
+                    )
+                }
                 if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
                     title = { Text(getString(R.string.clear_logcat)) },
                     confirmButton = { TextButton(onClick = { confirmClear = false; clearLogs() }) { Text(getString(android.R.string.ok)) } },
@@ -190,7 +195,7 @@ class LogcatFragment : ToolbarFragment() {
         diagnosticGeneration++
         diagnosticJob?.cancel()
         diagnosticJob = null
-        diagnosticSnapshot.value = null
+        diagnosticObservation.value = null
         diagnosticBusy.value = false
     }
 
@@ -199,35 +204,39 @@ class LogcatFragment : ToolbarFragment() {
         super.onDestroyView()
     }
 
+    private fun unavailableObservation() =
+        SessionDiagnosticObservation(null, System.currentTimeMillis(), SessionDiagnostics.unavailable())
+
     private fun reloadDiagnostics() {
         closeDiagnostics()
         val generation = diagnosticGeneration
         val connection = (activity as? MainActivity)?.connection
         val binder = connection?.service
         if (binder == null) {
-            diagnosticSnapshot.value = SessionDiagnostics.unavailable()
+            diagnosticObservation.value = unavailableObservation()
             return
         }
         diagnosticBusy.value = true
         diagnosticJob = viewLifecycleOwner.lifecycleScope.launch {
             try {
-                val snapshot = withContext(Dispatchers.IO) {
+                val observation = withContext(Dispatchers.IO) {
                     val id = binder.getSelectorSessionId()
-                    if (id <= 0L) SessionDiagnostics.unavailable()
+                    val snapshot = if (id <= 0L) SessionDiagnostics.unavailable()
                     else {
                         val result = SessionDiagnostics.decode(binder.getLocalSessionDiagnostics(id))
                         if (binder.getSelectorSessionId() == id) result else SessionDiagnostics.unavailable()
                     }
+                    SessionDiagnosticObservation(id.coerceAtLeast(0L), System.currentTimeMillis(), snapshot)
                 }
                 if (generation == diagnosticGeneration) {
                     val current = (activity as? MainActivity)?.connection
-                    diagnosticSnapshot.value = if (current === connection && current?.service === binder)
-                        snapshot else SessionDiagnostics.unavailable()
+                    diagnosticObservation.value = if (current === connection && current?.service === binder)
+                        observation else unavailableObservation()
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
-                if (generation == diagnosticGeneration) diagnosticSnapshot.value = SessionDiagnostics.unavailable()
+                if (generation == diagnosticGeneration) diagnosticObservation.value = unavailableObservation()
             } finally {
                 if (generation == diagnosticGeneration) diagnosticBusy.value = false
             }

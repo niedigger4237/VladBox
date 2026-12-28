@@ -865,4 +865,6 @@
     <string name="session_diag_no_targets">Записи MASQUE или WireGuard не найдены.</string>
     <string name="session_diag_invalid">Не удалось прочитать конфигурацию для диагностики.</string>
     <string name="session_diag_truncated">Показана только ограниченная часть записей.</string>
+    <string name="session_diag_stale">Сессия изменилась. Нажмите «Обновить», чтобы получить новый снимок.</string>
+    <string name="session_diag_last_checked">Последняя проверка: %1$s</string>
 </resources>

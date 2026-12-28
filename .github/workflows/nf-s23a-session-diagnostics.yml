@@ -1,4 +1,4 @@
-name: S25A NF Hub log presentation Preview
+name: S25B NF Hub diagnostic freshness Preview
 on:
   push:
     branches: [experiment/s23-session-diagnostics]
