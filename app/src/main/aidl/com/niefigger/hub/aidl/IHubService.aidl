@@ -29,4 +29,6 @@ interface IHubService {
   long getActiveChainProfileId(long sessionId);
   // Atomic Android state, observed native health, monotonic watermark. No root command.
   long[] getServiceControlSnapshot();
+  // Bounded, redacted local protocol snapshot; no connection or routing changes.
+  String getLocalSessionDiagnostics(long sessionId);
 }

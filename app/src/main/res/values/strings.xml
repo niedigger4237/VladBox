@@ -868,4 +868,24 @@
     <string name="wg_proton_stealth_auto">Automatic rotation</string>
     <string name="wg_proton_stealth_padding">ClientHello padding, bytes (0–1024; 0 = default)</string>
     <string name="wg_proton_stealth_timeout">TLS timeout, seconds (2–30; 0 = default)</string>
+    <string name="session_diag_title">Session diagnostics</string>
+    <string name="session_diag_disclaimer">Local snapshot only. Does not verify Internet access or change connections.</string>
+    <string name="session_diag_sampled">State available</string>
+    <string name="session_diag_connecting">Connecting</string>
+    <string name="session_diag_retry">Waiting to retry</string>
+    <string name="session_diag_partial">Partial snapshot</string>
+    <string name="session_diag_busy">Core busy; refresh later</string>
+    <string name="session_diag_no_session">No session</string>
+    <string name="session_diag_cancelled">Cancelled</string>
+    <string name="session_diag_pending">Transport not ready</string>
+    <string name="session_diag_unavailable">State unavailable</string>
+    <string name="session_diag_failures">Consecutive setup failures: %1$d</string>
+    <string name="session_diag_transport_ready">Transport ready</string>
+    <string name="session_diag_device">Device: %1$s</string>
+    <string name="session_diag_peers">Peers: %1$d</string>
+    <string name="session_diag_peer_counts">None: %1$d · Handshaking: %2$d · Established: %3$d · Expired: %4$d · Unknown: %5$d</string>
+    <string name="session_diag_root">Not available for the external ROOT core.</string>
+    <string name="session_diag_no_targets">No configured MASQUE or WireGuard entries found.</string>
+    <string name="session_diag_invalid">Configuration could not be sampled.</string>
+    <string name="session_diag_truncated">Only a bounded subset of entries is shown.</string>
 </resources>

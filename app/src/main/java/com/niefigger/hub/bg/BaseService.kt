@@ -126,6 +126,9 @@ class BaseService {
         override fun getServiceControlSnapshot(): LongArray =
             runBlocking(Dispatchers.Main.immediate) { serviceControlSnapshot() }
 
+        override fun getLocalSessionDiagnostics(sessionId: Long): String =
+            runBlocking(Dispatchers.Main.immediate) { readLocalSessionDiagnostics(data, sessionId) }
+
         // Called on service Main; capture state and watermark before dispatch.
         fun serviceControlChanged() {
             val id = HubConnection.CONNECTION_ID_SERVICE_CONTROL

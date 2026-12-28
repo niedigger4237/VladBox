@@ -845,4 +845,24 @@
     <string name="wg_proton_stealth_auto">Автоматическая ротация</string>
     <string name="wg_proton_stealth_padding">Дополнение ClientHello, байты (0–1024; 0 = по умолчанию)</string>
     <string name="wg_proton_stealth_timeout">Тайм-аут TLS, секунды (2–30; 0 = по умолчанию)</string>
+    <string name="session_diag_title">Диагностика сессий</string>
+    <string name="session_diag_disclaimer">Локальный снимок состояния. Не проверяет доступность Интернета и не меняет подключения.</string>
+    <string name="session_diag_sampled">Состояние получено</string>
+    <string name="session_diag_connecting">Подключение</string>
+    <string name="session_diag_retry">Ожидание повтора</string>
+    <string name="session_diag_partial">Частичный снимок</string>
+    <string name="session_diag_busy">Ядро занято; обновите позже</string>
+    <string name="session_diag_no_session">Нет сессии</string>
+    <string name="session_diag_cancelled">Отменено</string>
+    <string name="session_diag_pending">Транспорт не готов</string>
+    <string name="session_diag_unavailable">Состояние недоступно</string>
+    <string name="session_diag_failures">Ошибок установки подряд: %1$d</string>
+    <string name="session_diag_transport_ready">Транспорт готов</string>
+    <string name="session_diag_device">Устройство: %1$s</string>
+    <string name="session_diag_peers">Пиров: %1$d</string>
+    <string name="session_diag_peer_counts">Без сессии: %1$d · Рукопожатие: %2$d · Установлено: %3$d · Истекло: %4$d · Неизвестно: %5$d</string>
+    <string name="session_diag_root">Недоступно для внешнего ROOT-ядра.</string>
+    <string name="session_diag_no_targets">Записи MASQUE или WireGuard не найдены.</string>
+    <string name="session_diag_invalid">Не удалось прочитать конфигурацию для диагностики.</string>
+    <string name="session_diag_truncated">Показана только ограниченная часть записей.</string>
 </resources>

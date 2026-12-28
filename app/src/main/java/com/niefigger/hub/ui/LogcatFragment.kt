@@ -23,6 +23,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import com.niefigger.hub.bg.core.SessionDiagnostics
+import com.niefigger.hub.bg.core.SessionDiagnosticSnapshot
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.niefigger.hub.R
@@ -43,6 +47,10 @@ import com.niefigger.hub.util.android.app
 class LogcatFragment : ToolbarFragment() {
     private val logs = mutableStateOf("")
     private val busy = mutableStateOf(false)
+    private val diagnosticSnapshot = mutableStateOf<SessionDiagnosticSnapshot?>(null)
+    private val diagnosticBusy = mutableStateOf(false)
+    private var diagnosticJob: Job? = null
+    private var diagnosticGeneration = 0L
 
     private val saveLog = registerForActivityResult(CreateExportDocument()) { uri ->
         if (uri != null) {
@@ -82,6 +90,7 @@ class LogcatFragment : ToolbarFragment() {
                 var source by remember { mutableStateOf(GeneratorLogPolicy.Filter.ALL) }
                 var follow by remember { mutableStateOf(true) }
                 var confirmClear by remember { mutableStateOf(false) }
+                var diagnosticsOpen by remember { mutableStateOf(false) }
                 var exportMenu by remember { mutableStateOf(false) }
                 val scroll = rememberScrollState()
                 val lines = remember(logs.value, query, errorsOnly, source) {
@@ -149,6 +158,10 @@ class LogcatFragment : ToolbarFragment() {
                         Text(getString(R.string.generator_tool_logs_follow), Modifier.weight(1f))
                         Switch(checked = follow, onCheckedChange = { follow = it })
                     }
+                    TextButton(onClick = { diagnosticsOpen = true; reloadDiagnostics() },
+                        modifier = Modifier.padding(horizontal = 16.dp)) {
+                        Text(getString(R.string.session_diag_title))
+                    }
                     if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Surface(Modifier.weight(1f).fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large, color = colors.surfaceVariant.copy(alpha = .35f)) {
                         SelectionContainer {
@@ -159,6 +172,11 @@ class LogcatFragment : ToolbarFragment() {
                         }
                     }
                 }
+                if (diagnosticsOpen) SessionDiagnosticsDialog(
+                    snapshot = diagnosticSnapshot.value, busy = diagnosticBusy.value,
+                    onRefresh = { reloadDiagnostics() },
+                    onClose = { diagnosticsOpen = false; closeDiagnostics() },
+                )
                 if (confirmClear) AlertDialog(onDismissRequest = { confirmClear = false },
                     title = { Text(getString(R.string.clear_logcat)) },
                     confirmButton = { TextButton(onClick = { confirmClear = false; clearLogs() }) { Text(getString(android.R.string.ok)) } },
@@ -166,6 +184,54 @@ class LogcatFragment : ToolbarFragment() {
             }
         }
         reloadSession()
+    }
+
+    private fun closeDiagnostics() {
+        diagnosticGeneration++
+        diagnosticJob?.cancel()
+        diagnosticJob = null
+        diagnosticSnapshot.value = null
+        diagnosticBusy.value = false
+    }
+
+    override fun onDestroyView() {
+        closeDiagnostics()
+        super.onDestroyView()
+    }
+
+    private fun reloadDiagnostics() {
+        closeDiagnostics()
+        val generation = diagnosticGeneration
+        val connection = (activity as? MainActivity)?.connection
+        val binder = connection?.service
+        if (binder == null) {
+            diagnosticSnapshot.value = SessionDiagnostics.unavailable()
+            return
+        }
+        diagnosticBusy.value = true
+        diagnosticJob = viewLifecycleOwner.lifecycleScope.launch {
+            try {
+                val snapshot = withContext(Dispatchers.IO) {
+                    val id = binder.getSelectorSessionId()
+                    if (id <= 0L) SessionDiagnostics.unavailable()
+                    else {
+                        val result = SessionDiagnostics.decode(binder.getLocalSessionDiagnostics(id))
+                        if (binder.getSelectorSessionId() == id) result else SessionDiagnostics.unavailable()
+                    }
+                }
+                if (generation == diagnosticGeneration) {
+                    val current = (activity as? MainActivity)?.connection
+                    diagnosticSnapshot.value = if (current === connection && current?.service === binder)
+                        snapshot else SessionDiagnostics.unavailable()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (generation == diagnosticGeneration) diagnosticSnapshot.value = SessionDiagnostics.unavailable()
+            } finally {
+                if (generation == diagnosticGeneration) diagnosticBusy.value = false
+            }
+        }
     }
 
     private fun reloadSession() = viewLifecycleOwner.lifecycleScope.launch {
