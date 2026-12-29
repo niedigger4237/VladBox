@@ -846,6 +846,9 @@
     <string name="wg_proton_stealth_padding">Дополнение ClientHello, байты (0–1024; 0 = по умолчанию)</string>
     <string name="wg_proton_stealth_timeout">Тайм-аут TLS, секунды (2–30; 0 = по умолчанию)</string>
     <string name="session_diag_title">Диагностика сессий</string>
+    <string name="session_diag_share">Поделиться отчётом</string>
+    <string name="session_diag_share_refresh">Обновите диагностику перед отправкой.</string>
+    <string name="session_diag_share_failed">Не удалось открыть окно отправки.</string>
     <string name="session_diag_disclaimer">Локальный снимок состояния. Не проверяет доступность Интернета и не меняет подключения.</string>
     <string name="session_diag_sampled">Состояние получено</string>
     <string name="session_diag_connecting">Подключение</string>

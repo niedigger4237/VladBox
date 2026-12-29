@@ -17,6 +17,7 @@ internal fun SessionDiagnosticsDialog(
     presentation: SessionDiagnosticPresentation?,
     busy: Boolean,
     onRefresh: () -> Unit,
+    onShare: () -> Unit,
     onClose: () -> Unit,
 ) {
     AlertDialog(
@@ -26,6 +27,11 @@ internal fun SessionDiagnosticsDialog(
             Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.session_diag_disclaimer), style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    onClick = onShare,
+                    enabled = SessionDiagnosticReport.canShare(presentation, busy),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text(stringResource(R.string.session_diag_share)) }
                 val snapshot = presentation?.snapshot
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else if (presentation?.stale == true) {

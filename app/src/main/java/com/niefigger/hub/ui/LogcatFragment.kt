@@ -1,6 +1,8 @@
 package com.niefigger.hub.ui
 
 import com.niefigger.hub.util.documents.exportDocumentError
+import android.content.ActivityNotFoundException
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.LayoutInflater
@@ -179,6 +181,7 @@ class LogcatFragment : ToolbarFragment() {
                     SessionDiagnosticsDialog(
                         presentation = presentation, busy = diagnosticBusy.value,
                         onRefresh = { reloadDiagnostics() },
+                        onShare = { shareDiagnostics() },
                         onClose = { diagnosticsOpen = false; closeDiagnostics() },
                     )
                 }
@@ -240,6 +243,29 @@ class LogcatFragment : ToolbarFragment() {
             } finally {
                 if (generation == diagnosticGeneration) diagnosticBusy.value = false
             }
+        }
+    }
+
+    private fun shareDiagnostics() {
+        val host = activity as? MainActivity ?: return
+        // Re-evaluate the current session at the click, rather than exporting
+        // the snapshot held by the previous Compose frame.
+        val current = diagnosticObservation.value?.forSession(host.diagnosticActiveSessionId())
+        val report = SessionDiagnosticReport.build(current, diagnosticBusy.value)
+        if (report == null) {
+            snackbar(getString(R.string.session_diag_share_refresh)).show()
+            return
+        }
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        try {
+            startActivity(Intent.createChooser(send, getString(R.string.session_diag_share)))
+        } catch (_: ActivityNotFoundException) {
+            snackbar(getString(R.string.session_diag_share_failed)).show()
+        } catch (_: SecurityException) {
+            snackbar(getString(R.string.session_diag_share_failed)).show()
         }
     }
 

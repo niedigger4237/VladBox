@@ -1,0 +1,20 @@
+name: Session diagnostics share Preview
+on:
+  push:
+    branches: [experiment/session-diagnostics-share]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nf-hub-diagnostics-share-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  preview-and-test:
+    if: github.ref == 'refs/heads/experiment/session-diagnostics-share'
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: true
+      compile_only: false
+      run_unit_tests: true
+      force_core_rebuild: false
+    secrets: inherit

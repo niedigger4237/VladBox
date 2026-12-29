@@ -869,6 +869,9 @@
     <string name="wg_proton_stealth_padding">ClientHello padding, bytes (0–1024; 0 = default)</string>
     <string name="wg_proton_stealth_timeout">TLS timeout, seconds (2–30; 0 = default)</string>
     <string name="session_diag_title">Session diagnostics</string>
+    <string name="session_diag_share">Share diagnostic report</string>
+    <string name="session_diag_share_refresh">Update diagnostics before sharing.</string>
+    <string name="session_diag_share_failed">Could not open the share dialog.</string>
     <string name="session_diag_disclaimer">Local snapshot only. Does not verify Internet access or change connections.</string>
     <string name="session_diag_sampled">State available</string>
     <string name="session_diag_connecting">Connecting</string>
