@@ -1,4 +1,4 @@
-name: WARP preview diagnostics
+name: WARP preview test inventory
 on:
   push:
     branches: [experiment/warp-generator-improvements]
@@ -7,37 +7,27 @@ permissions:
   actions: read
   contents: read
 jobs:
-  compiler:
+  inventory:
     runs-on: ubuntu-latest
     steps:
-      - name: Summarize compiler errors from the branch preview
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: JVM-test-reports
+          path: reports
+          github-token: ${{ github.token }}
+          run-id: 52563667143
+      - name: Count unit tests without uploading test output
         run: |
           python3 - <<'PY'
-          import os, subprocess, re, json
-          api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/'
-          def get(path):
-              import requests
-              r = requests.get('https://api.github.com/'+api+path,headers={'Authorization':'Bearer '+os.environ['GH_TOKEN']},timeout=45)
-              if not r.ok:
-                  print(f"::error title=Job metadata::{path} {r.status_code}")
-              r.raise_for_status()
-              return r.content.decode(errors='replace')
-          run = json.loads(get('runs/52560915975'))
-          if run['head_sha'] != 'fe8d9995b96b120009a502189b8e28c1f1b529f9' or run['head_branch'] != os.environ['GITHUB_REF_NAME']:
-              raise ValueError('Preview mismatch')
-          jobs = json.loads(get('runs/52560915975/jobs'))['jobs']
-          job, = [j for j in jobs if j['name'].endswith('Build OSS APK') and j['conclusion']=='failure']
-          lines = get('jobs/'+str(job['id'])+'/logs').splitlines()
-          errors = []
-          for line in lines:
-              match = re.search(r'([A-Za-z0-9_]+\.kt:[0-9]+:[0-9]+.{0,180})',line)
-              if match and (' e: ' in line or 'error:' in line):
-                  errors.append(match[1])
-              elif re.search(r' FAILED$|tests completed,|Execution failed for task|^\S+ e: ',line):
-                  errors.append(line[28:198])
-          for text in list(dict.fromkeys(errors))[:10]:
-              if not re.search(r'token|password|authorization|secret|://|[A-Za-z0-9+/=]{54}',text,re.I):
-                  print("::notice title=Compiler::" + text.replace('%','%25'))
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from collections import Counter
+          for name, group in [('all', 'TEST-*.xml'), ('WARP', 'TEST-*.generator.warp.*.xml')]:
+              files = list(Path('reports').rglob(group))
+              totals = Counter()
+              for file in files:
+                  suite = ET.parse(file).getroot()
+                  totals.update({key:int(suite.get(key,0)) for key in ['tests','skipped','errors','failures']})
+              print(f'::notice title=Hub JVM::{name} files={len(files)} {dict(totals)}')
+              assert len(files) and totals['tests'] and not totals['errors'] and not totals['failures']
           PY
