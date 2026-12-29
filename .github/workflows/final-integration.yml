@@ -1,0 +1,54 @@
+name: S72 Integration Preview
+on:
+  push:
+    branches: [experiment/final-integration]
+    paths:
+      - '.github/workflows/final-integration.yml'
+      - 'app/**'
+      - 'libcore/**'
+      - 'buildScript/**'
+
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    uses: ./.github/workflows/preview.yml
+    with:
+      fast: false
+      compile_only: false
+      run_unit_tests: true
+
+  integrity:
+    needs: preview
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: APKs
+          path: preview
+      - name: Verify Preview payloads and print file checksums
+        run: |
+          python3 - <<'PY'
+          from hashlib import sha256
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          files = sorted(Path("preview").rglob("*.apk"))
+          if not files:
+              raise ValueError("No APK found")
+          for file in files:
+              with ZipFile(file) as archive:
+                  if archive.testzip() is not None:
+                      raise ValueError("CRC error")
+                  if file.suffix == ".apk" and "assets/generator/masque_endpoints.json" not in archive.namelist():
+                      raise ValueError("Missing MASQUE pool")
+              digest = sha256()
+              with file.open("rb") as stream:
+                  for block in iter(lambda: stream.read(1024 * 1024), b""):
+                      digest.update(block)
+              print(f"::notice title=Preview SHA256::{file.name} {file.stat().st_size} {digest.hexdigest()}")
+          PY

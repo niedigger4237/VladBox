@@ -31,7 +31,7 @@ internal data class MasqueEvent(val stage: MasqueStage, val attempt: Int, val to
 internal data class MasqueResult(
     val mode: MasqueMode, val candidate: MasqueCandidate, val attempts: Int, val ms: Int?, val elapsedMs: Long,
     val successful: Int, val verifiedAt: Long? = null, val previousAt: Long? = null,
-    val persisted: Boolean = false
+    val persisted: Boolean = false, val observed: String? = null
 )
 
 internal class MasqueFailure(val stage: MasqueStage) : Exception(stage.name)
@@ -146,8 +146,9 @@ internal class MasqueSelection(
                     }
                     emit(MasqueStage.PROBE, candidate)
                     var failed = MasqueStage.TIMEOUT
+                    val trace = MasqueTrace()
                     val ms = try {
-                        withTimeoutOrNull(perAttempt) { probe(config) }
+                        withTimeoutOrNull(perAttempt) { withContext(trace) { probe(config) } }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -180,6 +181,7 @@ internal class MasqueSelection(
                     if (prior == null || ms < requireNotNull(prior.ms) ||
                         ms == prior.ms && failures(choice) < failures(prior.candidate.choice)) {
                         best = output to MasqueResult(options.mode, candidate, attempts, ms, now() - start, passed,
+                            observed = trace.summary,
                             verifiedAt = cache?.clock?.invoke() ?: System.currentTimeMillis(),
                             previousAt = lookup?.checkedAt?.takeIf { candidate.source == "CACHE" })
                     }
@@ -204,6 +206,7 @@ internal class MasqueSelection(
             } == true
             currentCoroutineContext().ensureActive()
             emit(MasqueStage.SELECTED, verified.candidate, verified.ms)
+            MasqueTrace.lastGeneratorCheck = verified.observed
             return result.first to verified.copy(persisted = persisted)
         } catch (e: CancellationException) {
             emit(MasqueStage.CANCELLED)

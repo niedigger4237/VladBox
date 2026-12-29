@@ -193,9 +193,18 @@ class BaseService {
                 error("core not started")
             }
             try {
-                return com.niefigger.hub.bg.proto.LatencyPolicy.requirePositive(
-                    data!!.proxy!!.box.urlTest(DataStore.connectionTestURL, com.niefigger.hub.bg.proto.LATENCY_TEST_TIMEOUT_MS)
+                val box = data!!.proxy!!.box
+                val latency = com.niefigger.hub.bg.proto.LatencyPolicy.requirePositive(
+                    box.urlTest(DataStore.connectionTestURL, com.niefigger.hub.bg.proto.LATENCY_TEST_TIMEOUT_MS)
                 )
+                // Embedded VPN only. A session snapshot does not attest the URL test's transport.
+                if (box is com.niefigger.hub.bg.core.LibcoreBox) runCatching {
+                    val snapshot = box.raw.masqueMetrics("proxy")
+                    com.niefigger.hub.generator.warp.MasqueTrace.decode(snapshot)?.let {
+                        com.niefigger.hub.util.logging.Logs.i("Session snapshot · $it")
+                    }
+                }
+                return latency
             } catch (e: Exception) {
                 error(Protocols.genFriendlyMsg(e.readableMessage))
             }

@@ -169,7 +169,9 @@ internal fun MasqueSummary(state: WarpViewModel.State) {
     GeneratorCard(if (result.ms != null) awgText("Connection verified", "Подключение подтверждено")
         else awgText("Created · not tested", "Создано · без проверки")) {
         Text(modeName(result.mode) + " · " + result.candidate.choice.label())
-        if (result.candidate.choice.http == MasqueExporter.Http.AUTO)
+        if (result.observed != null) {
+            Text(awgText("Observed during test", "Во время проверки") + " · " + result.observed)
+        } else if (result.candidate.choice.http == MasqueExporter.Http.AUTO)
             Text(awgText("Active leg unknown", "Активный транспорт неизвестен"))
         result.ms?.let {
             Text(awgText("Response", "Отклик") + " $it ms · " +

@@ -175,7 +175,9 @@ class LogcatFragment : ToolbarFragment() {
             logs.value = withContext(Dispatchers.IO) {
                 val counts = SubscriptionSnapshot(app.cacheDir).read()
                 val summary = counts?.let { "Last committed subscription: " + it.summary() + "\n" }.orEmpty()
-                summary + String(SendLog.getHubLog(50 * 1024))
+                val observed = com.niefigger.hub.generator.warp.MasqueTrace.lastGeneratorCheck
+                    ?.let { "Last generator check · $it\n" }.orEmpty()
+                summary + observed + String(SendLog.getHubLog(50 * 1024))
             }
         }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; snackbar(e.readableMessage).show() }
@@ -187,6 +189,7 @@ class LogcatFragment : ToolbarFragment() {
         try {
             withContext(Dispatchers.IO) {
                 SubscriptionSnapshot(app.cacheDir).clear()
+                com.niefigger.hub.generator.warp.MasqueTrace.lastGeneratorCheck = null
                 Libcore.hubLogClear()
                 Runtime.getRuntime().exec("/system/bin/logcat -c")
             }

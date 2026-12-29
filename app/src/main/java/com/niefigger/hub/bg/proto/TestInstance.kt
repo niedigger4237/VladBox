@@ -1,6 +1,7 @@
 package com.niefigger.hub.bg.proto
 
 import com.google.gson.JsonParser
+import com.niefigger.hub.generator.warp.MasqueTrace
 import com.niefigger.hub.bg.GuardedProcessPool
 import com.niefigger.hub.bg.VpnTestStartupBarrier
 import com.niefigger.hub.database.ProxyEntity
@@ -54,7 +55,13 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                                 startCore()
                                 if (processes.processCount > 0) delay(500)
                                 ensureActive()
-                                box.urlTest(link, timeout).also { ensureActive() }
+                                box.urlTest(link, timeout).also {
+                                    ensureActive()
+                                    currentCoroutineContext()[MasqueTrace]?.let { trace ->
+                                        val raw = (box as? LibcoreBox)?.raw
+                                        if (raw != null) trace.accept(raw.masqueMetrics("proxy"))
+                                    }
+                                }
                             }
                             try {
                                 select<Int> {
