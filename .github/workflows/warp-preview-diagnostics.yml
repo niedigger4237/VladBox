@@ -1,0 +1,37 @@
+name: WARP preview diagnostics
+on:
+  push:
+    branches: [experiment/warp-generator-improvements]
+    paths: ['.github/workflows/warp-preview-diagnostics.yml']
+permissions:
+  actions: read
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Summarize compiler errors from the branch preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, re, json
+          api = 'repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/'
+          def get(path):
+              return subprocess.check_output(['gh','api',api + path]).decode(errors='replace')
+          run = json.loads(get('runs/52560915975'))
+          if run['head_sha'] != 'fe8d9995b96b120009a502189b8e28c1f1b529f9' or run['head_branch'] != os.environ['GITHUB_REF_NAME']:
+              raise ValueError('Preview mismatch')
+          jobs = json.loads(get('runs/52560915975/jobs'))['jobs']
+          job, = [j for j in jobs if j['name'].endswith('Build OSS APK') and j['conclusion']=='failure']
+          lines = get('jobs/'+str(job['id'])+'/logs').splitlines()
+          errors = []
+          for line in lines:
+              match = re.search(r'([A-Za-z0-9_]+\.kt:[0-9]+:[0-9]+.{0,180})',line)
+              if match and (' e: ' in line or 'error:' in line):
+                  errors.append(match[1])
+              elif re.search(r' FAILED$|tests completed,|Execution failed for task|^\S+ e: ',line):
+                  errors.append(line[28:198])
+          for text in list(dict.fromkeys(errors))[:10]:
+              if not re.search(r'token|password|authorization|secret|://|[A-Za-z0-9+/=]{54}',text,re.I):
+                  print("::notice title=Compiler::" + text.replace('%','%25'))
+          PY
