@@ -1,0 +1,4 @@
+race 1 of 4 writes committed
+parallel 4 of 4 writes committed
+reopen=5 isolated=1
+temporary files=0
