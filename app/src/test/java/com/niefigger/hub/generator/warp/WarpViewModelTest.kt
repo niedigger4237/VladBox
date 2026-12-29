@@ -47,7 +47,7 @@ class WarpViewModelTest {
             registerNetwork = { registrations++; validAccount() },
             networkScope = { network(1) }, monotonicMs = { 1000L },
             warpProbe = { probes++; 42 })
-        assertEquals(WarpViewModel.SelectionMode.MANUAL, model.state.value.selectionMode)
+        assertEquals(WarpViewModel.SelectionMode.ADAPTIVE, model.state.value.selectionMode)
         model.selectionMode(WarpViewModel.SelectionMode.FIRST_VERIFIED)
         model.generate()
         val first = idle(model)
@@ -62,6 +62,8 @@ class WarpViewModelTest {
         assertEquals(1, registrations)
         assertTrue(model.logs.value.any { "AWG_HINT" in it })
         model.editConfiguration()
+        assertEquals(WarpViewModel.SelectionMode.FIRST_VERIFIED, model.state.value.selectionMode)
+        model.selectionMode(WarpViewModel.SelectionMode.MANUAL)
         assertEquals(WarpViewModel.SelectionMode.MANUAL, model.state.value.selectionMode)
         assertNull(model.state.value.verifiedLatencyMs)
         assertEquals(candidate.endpoint, model.state.value.settings.customEndpoint)
