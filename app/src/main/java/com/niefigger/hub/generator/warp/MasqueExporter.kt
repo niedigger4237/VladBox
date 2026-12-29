@@ -15,7 +15,9 @@ internal object MasqueExporter {
     data class Settings(val format: Format = Format.NF_CORE, val http: Http = Http.H2,
                         val http2Address: String = DEFAULT_NF_H2_ADDRESS,
                         val http2Port: String = "443",
-                        val sni: String = DEFAULT_SNI)
+                        val sni: String = DEFAULT_SNI,
+                        // Primary H3 or non-NF endpoint. Empty keeps the registered peer.
+                        val primary: String = "")
 
     val availableFormats = listOf(Format.NF_CORE, Format.MIHOMO, Format.XRAY)
 
@@ -24,6 +26,10 @@ internal object MasqueExporter {
 
     fun validate(settings: Settings) {
         require(settings.http in allowedHttp(settings.format)) { "Unsupported MASQUE transport for selected client" }
+        if (settings.primary.isNotEmpty() && (settings.format != Format.NF_CORE || settings.http != Http.H2)) {
+            val endpoint = MasqueEdge.parse(settings.primary)
+            if (settings.http == Http.H2) endpoint.checkTcp()
+        }
         val labels = settings.sni.split('.')
         require(settings.sni.length in 1..253 && labels.size >= 2 &&
             labels.all { it.length in 1..63 && it.matches(Regex("[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?")) } &&
@@ -33,6 +39,7 @@ internal object MasqueExporter {
         if (settings.format == Format.NF_CORE && settings.http != Http.H3) {
             require(!settings.http2Address.contains('/')) { "Invalid HTTP/2 endpoint address" }
             val address = WarpAccountValidation.ipv4(settings.http2Address)
+            MasqueEdge(address, 443).checkTcp()
             require(!address.startsWith("169.254.")) { "Invalid HTTP/2 endpoint address" }
             require(settings.http2Port.matches(Regex("[0-9]{1,5}")) &&
                 settings.http2Port.toInt() in 1..65535) { "Invalid HTTP/2 endpoint port" }
@@ -41,6 +48,9 @@ internal object MasqueExporter {
 
     fun render(account: MasqueAccount, settings: Settings): WarpConfExporter.Output {
         validate(settings)
+        val primary = if (settings.primary.isEmpty() || settings.format == Format.NF_CORE && settings.http == Http.H2)
+            MasqueEdge(account.server, account.port) else MasqueEdge.parse(settings.primary)
+        if (settings.http == Http.H2 && settings.format != Format.NF_CORE) primary.checkTcp()
         val http = settings.http.name.lowercase(java.util.Locale.ROOT)
         val v4 = account.ipv4.takeIf { it.isNotEmpty() }?.let { cidr(it, 32) }
         val v6 = account.ipv6.takeIf { it.isNotEmpty() }?.let { cidr(it, 128) }
@@ -57,8 +67,8 @@ internal object MasqueExporter {
                 v6?.let { credentials.put("ipv6", it) }
                 val node = JSONObject().put("type", "masque").put("tag", label)
                     .put("system", false).put("use_http2", h2)
-                    .put("address", if (h2) settings.http2Address else account.server)
-                    .put("port", if (h2) settings.http2Port.toInt() else account.port)
+                    .put("address", if (h2) settings.http2Address else primary.ip)
+                    .put("port", if (h2) settings.http2Port.toInt() else primary.port)
                     .put("credentials", credentials)
                     .put("tls", JSONObject().put("server_name", settings.sni)
                         .put("insecure", false))
@@ -75,8 +85,8 @@ internal object MasqueExporter {
                     appendLine("proxies:")
                     appendLine("  - name: ${q(label)}")
                     appendLine("    type: masque")
-                    appendLine("    server: ${q(account.server)}")
-                    appendLine("    port: ${account.port}")
+                    appendLine("    server: ${q(primary.ip)}")
+                    appendLine("    port: ${primary.port}")
                     appendLine("    private-key: ${q(account.privateKeyDer)}")
                     appendLine("    public-key: ${q(account.serverPublicKeyDer)}")
                     v4?.let { appendLine("    ip: ${q(it)}") }
@@ -98,7 +108,7 @@ internal object MasqueExporter {
                         .put("serverName", settings.sni)
                         .put("alpn", JSONArray(listOf(http))))
                 val node = JSONObject().put("protocol", "masque").put("tag", label)
-                    .put("settings", JSONObject().put("address", account.server).put("port", account.port))
+                    .put("settings", JSONObject().put("address", primary.ip).put("port", primary.port))
                     .put("streamSettings", stream)
                 WarpConfExporter.Output("$label-xray.json", node.toString(2), account.privateKeyDer)
             }

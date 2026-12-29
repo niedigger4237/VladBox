@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "checked": "2026-12-29",
+  "source": "https://github.com/Leadaxe/LxBox/blob/74e3ad7dc48c19662548b9ddd4f35c98a44f1de0/app/assets/warp_endpoints.json",
+  "license": "GPL-3.0 (Leadaxe/LxBox, selected endpoint facts, reorganized)",
+  "shared": [
+    "162.159.198.2",
+    "162.159.199.2"
+  ],
+  "h2": [],
+  "h3": [
+    "162.159.198.1",
+    "162.159.199.1"
+  ],
+  "h2_cidrs": [
+    "162.159.198.0/24",
+    "162.159.199.0/24"
+  ],
+  "h2_exclude": [
+    "162.159.198.1",
+    "162.159.199.1"
+  ],
+  "tcp": [
+    443,
+    500,
+    1701,
+    4500,
+    4443,
+    8443,
+    8095
+  ],
+  "udp": [
+    443,
+    500,
+    1701,
+    4500,
+    4443,
+    8443,
+    8095
+  ],
+  "recommended": "162.159.198.2",
+  "recommended_port": 443,
+  "sni": [
+    "www.microsoft.com",
+    "www.apple.com",
+    "consumer-masque.cloudflareclient.com",
+    "www.cloudflare.com"
+  ],
+  "regions": {
+    "ru": [
+      "2gis.com",
+      "max.ru"
+    ],
+    "by": [
+      "www.onliner.by",
+      "www.kufar.by"
+    ],
+    "kz": [
+      "kolesa.kz",
+      "krisha.kz"
+    ],
+    "cn": [
+      "www.baidu.com",
+      "www.qq.com"
+    ],
+    "ir": [
+      "www.digikala.com",
+      "www.aparat.com"
+    ],
+    "tr": [
+      "www.trendyol.com",
+      "www.hepsiburada.com"
+    ]
+  }
+}

@@ -54,8 +54,21 @@ internal object ProtonNativeConnectivity {
         return latency
     }
 
-    suspend fun probe(config: String): Int {
-        val url = DataStore.connectionTestURL
+    suspend fun probe(config: String): Int = probe(config, DataStore.connectionTestURL)
+
+    // Use a fixed HTTPS hostname (never an IP literal or user-supplied URL).
+    // Type 0 passes this graph verbatim through buildConfig, including DNS detour.
+    suspend fun probeMasque(config: String): Int {
+        val root = JSONObject(config)
+        require(root.getJSONObject("log").getBoolean("disabled"))
+        root.remove("log")
+        val nodes = root.getJSONArray("outbounds")
+        require(nodes.length() == 1 && nodes.getJSONObject(0).getString("type") == "masque")
+        val checked = ProtonWarpProbe.config(root.toString(), ProtonWarpProbe.Stage.WARP)
+        return probe(checked, "https://www.gstatic.com/generate_204")
+    }
+
+    private suspend fun probe(config: String, url: String): Int {
         val uri = URI(url)
         require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank() && uri.userInfo == null)
         val bean = ConfigBean().apply {
