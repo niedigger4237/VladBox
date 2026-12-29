@@ -62,7 +62,8 @@ internal class MasqueStrategyCache(
     private val file: File,
     private val protection: MasqueProtection,
     internal val clock: () -> Long = System::currentTimeMillis,
-    private val install: (File, File) -> Unit = { tmp, target -> check(tmp.renameTo(target)) }
+    // Require a platform-specific atomic replacement. File.renameTo cannot overwrite on Windows.
+    private val install: (File, File) -> Unit
 ) {
     companion object {
         const val TTL_MS = 7L * 24 * 60 * 60 * 1000

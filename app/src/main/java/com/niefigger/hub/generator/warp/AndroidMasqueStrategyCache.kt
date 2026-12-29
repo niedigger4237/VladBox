@@ -23,7 +23,8 @@ import javax.crypto.spec.GCMParameterSpec
 
 internal fun androidMasqueCache(context: Context) = MasqueStrategyCache(
     File(context.noBackupFilesDir, "warp-masque-strategies.v1"),
-    KeystoreStrategies(context.packageName + ".warp.masque.strategies.v1")
+    KeystoreStrategies(context.packageName + ".warp.masque.strategies.v1"),
+    install = { temp, target -> android.system.Os.rename(temp.path, target.path) }
 )
 
 // A dedicated AndroidKeyStore alias and GCM domain, independent of the account store.
