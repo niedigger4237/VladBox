@@ -33,7 +33,7 @@ internal fun MasqueEditor(model: WarpViewModel, state: WarpViewModel.State) {
     val active = model.canVerify(ms)
     var advanced by rememberSaveable { mutableStateOf(false) }
     GeneratorChoice(awgText("Selection", "Подбор"), MasqueMode.entries.filter { active || !it.active },
-        o.mode, enabled, { model.options(o.copy(mode = it)) }, display = ::modeName)
+        o.mode, enabled, { model.options(o.copy(mode = it)) }, display = { modeName(it) })
     if (!active) Text(awgText("Active tests need NF Core export and a native probe. Manual and Random are unverified.",
         "Для проверки нужны экспорт NF Core и встроенная проба. Ручной и случайный режимы без проверки."))
     if (o.mode.active && o.automatic) Text(awgText(
