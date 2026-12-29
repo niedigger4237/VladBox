@@ -55,13 +55,20 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                                 startCore()
                                 if (processes.processCount > 0) delay(500)
                                 ensureActive()
-                                box.urlTest(link, timeout).also {
+                                val trace = currentCoroutineContext()[MasqueTrace]
+                                val latency = if (trace == null) {
+                                    box.urlTest(link, timeout)
+                                } else {
+                                    // Only the isolated MASQUE generator installs this context.
+                                    val raw = (box as? LibcoreBox)?.raw ?: error("Missing MASQUE instance")
+                                    val result = raw.probeMasque()
                                     ensureActive()
-                                    currentCoroutineContext()[MasqueTrace]?.let { trace ->
-                                        val raw = (box as? LibcoreBox)?.raw
-                                        if (raw != null) trace.accept(raw.masqueMetrics("proxy"))
-                                    }
+                                    trace.accept(result.substringAfter('|', ""))
+                                    check(trace.summary != null)
+                                    result.substringBefore('|').toInt()
                                 }
+                                ensureActive()
+                                latency
                             }
                             try {
                                 select<Int> {
