@@ -175,7 +175,9 @@ internal class MasquePool(raw: String) {
             (ms.http != Http.H2 && primary.ip in udpOnly) || (ms.http == Http.H2 && inBlock(primary)))
         val result = linkedMapOf<MasqueChoice, String>()
         fun add(http: Http, edge: MasqueEdge, source: String, sni: String = ms.sni) {
-            if (http == Http.H2 && edge.ip in excluded || http != Http.H2 && edge.ip in tcpOnly) return
+            if (http == Http.H2 && edge.ip in excluded) return
+            if (http != Http.H2 && (edge.ip in tcpOnly ||
+                edge.ip != registered.ip && edge.ip !in shared && edge.ip !in udpOnly)) return
             val choice = MasqueChoice(ms.format, http, edge, h2.takeIf { http == Http.AUTO }, sni)
             if (choice !in result) result[choice] = source
         }
@@ -190,7 +192,12 @@ internal class MasquePool(raw: String) {
             add(Http.H2, MasqueEdge(preferred, port), "RECOMMENDED")
             val first = if (ms.http == Http.H3) Http.H3 else Http.H2
             val second = if (first == Http.H2) Http.H3 else Http.H2
-            fun host(http: Http) = if (http == Http.H2) h2 else primary
+            // An editable H2 address in a single-endpoint format is never a QUIC seed.
+            fun host(http: Http) = when {
+                http == Http.H2 -> h2
+                ms.http == Http.H2 -> registered
+                else -> primary
+            }
             val tcpPorts = tokens(o.tcp).map(MasqueEdge::port).ifEmpty { tcp }
             val udpPorts = tokens(o.udp).map(MasqueEdge::port).ifEmpty { udp }
             fun portList(http: Http) = if (http == Http.H2) tcpPorts else udpPorts

@@ -46,6 +46,18 @@ class MasqueDiscoveryTest {
         assertEquals(pool.candidates(account, ms, r, Random(78)), pool.candidates(account, ms, r, Random(78)))
     }
 
+    @Test fun randomDoesNotReuseTcpInputForQuic() {
+        for (format in listOf(MasqueExporter.Format.MIHOMO, MasqueExporter.Format.XRAY)) {
+            val input = ms.copy(format = format, http = Http.H2, primary = "162.159.199.11:8443")
+            val choices = (0 until 64).map { seed ->
+                pool.candidates(account, input, MasqueOptions(mode = MasqueMode.RANDOM), Random(seed)).single().choice
+            }
+            assertTrue(choices.any { it.http == Http.H2 && it.address.ip.endsWith(".11") })
+            assertTrue(choices.any { it.http == Http.H3 })
+            assertFalse(choices.any { it.http == Http.H3 && it.address.ip.endsWith(".11") })
+        }
+    }
+
     @Test fun transportAndExport() {
         val all = pool.candidates(account, ms, policy.copy(tcp = "5443", udp = "445",
             extraH2 = "162.159.199.11:500,162.159.199.11:500"))
