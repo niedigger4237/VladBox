@@ -19,6 +19,8 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         viewModelScope,
         dpi::register,
         registerNetwork = { connection -> WarpApi.register(connection, DataStore.mixedPort) },
+        warpProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probe,
+        masqueProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probeMasque,
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),
         registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },

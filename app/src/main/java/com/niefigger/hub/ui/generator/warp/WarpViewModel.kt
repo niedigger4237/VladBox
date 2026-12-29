@@ -37,7 +37,8 @@ internal class WarpViewModel(
     private val saveRememberConsent: ((Boolean, Boolean) -> Boolean)? = null,
     private val networkScope: () -> PersistentDnsPolicy.NetworkScope? = { VpnDnsCacheNetwork.capture() },
     private val monotonicMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
-    private val warpProbe: suspend (String) -> Int = { ProtonNativeConnectivity.probe(it) }
+    private val warpProbe: (suspend (String) -> Int)? = null,
+    private val masqueProbe: (suspend (String) -> Int)? = null
 ) {
     val availableTransports get() = if (registerDpi == null || state.value.protocol == Protocol.MASQUE)
         listOf(Transport.AUTO, Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
@@ -59,6 +60,9 @@ internal class WarpViewModel(
         val resetRequested: Boolean = false,
         val rememberAccount: Boolean = false,
         val protocol: Protocol = Protocol.WIREGUARD,
+        val options: MasqueOptions = MasqueOptions(),
+        val result: MasqueResult? = null,
+        val attempts: List<MasqueEvent> = emptyList(),
         val masqueSettings: MasqueExporter.Settings = MasqueExporter.Settings(),
         val selectionMode: SelectionMode = SelectionMode.MANUAL,
         val reuseAwg: Boolean = true,
@@ -68,6 +72,70 @@ internal class WarpViewModel(
     ) {
         /** An existing account can be reapplied without another registration. */
         val canShowEditActions: Boolean get() = accountAddress != null && (output == null || busy)
+    }
+    val canProbe get() = masqueProbe != null
+    private var preferredAwg = if (warpProbe != null) SelectionMode.ADAPTIVE else SelectionMode.MANUAL
+    private val pool by lazy { MasquePool(readAsset("generator/masque_endpoints.json")) }
+    private val selection = MasqueSelection()
+    private var preferredMasque = if (canProbe) MasqueMode.ADAPTIVE else MasqueMode.MANUAL
+    val registeredEndpoint get() = masqueAccount?.let { "${it.server}:${it.port}" }
+
+    private fun editable() = !disposed && !state.value.busy && !state.value.resetRequested &&
+        state.value.protocol == Protocol.MASQUE
+
+    fun canVerify(ms: MasqueExporter.Settings) = canProbe && ms.format == MasqueExporter.Format.NF_CORE
+
+    fun masqueDefaults(region: MasqueRegion) = try {
+        pool.defaults(region).joinToString(", ")
+    } catch (_: Exception) { "" }
+
+    fun options(value: MasqueOptions) {
+        if (!editable()) return
+        val s = state.value
+        if (value.mode.active && !canVerify(s.masqueSettings)) return
+        if (value.mode != s.options.mode) preferredMasque = value.mode
+        if (value != s.options) selection.clear()
+        mutableState.value = s.copy(options = value, output = null, result = null, attempts = emptyList(), error = null)
+    }
+
+    fun changeSni(mode: SniMode) {
+        if (!editable()) return
+        val s = state.value
+        val chosen = try {
+            when (mode) {
+                SniMode.DEFAULT -> MasqueExporter.DEFAULT_SNI
+                SniMode.RANDOM -> pool.roll(s.options, s.masqueSettings.sni, kotlin.random.Random.Default)
+                SniMode.CUSTOM -> s.masqueSettings.sni
+            }
+        } catch (_: Exception) {
+            mutableState.value = s.copy(error = awgText("Check the SNI list.", "Проверьте список SNI."))
+            return
+        }
+        masqueSettings(s.masqueSettings.copy(sni = chosen))
+        options(state.value.options.copy(sniMode = mode))
+    }
+
+    fun clearMasque() {
+        if (!editable()) return
+        selection.clear()
+        mutableState.update { it.copy(result = null, attempts = emptyList(), error = null) }
+    }
+
+    fun findMasque(extended: Boolean) {
+        if (!editable() || !canVerify(state.value.masqueSettings)) return
+        renderMasque(extended = extended, search = true)
+    }
+
+    private fun recordMasque(id: Long, event: MasqueEvent) {
+        if (id != revision || disposed) return
+        val line = "${System.currentTimeMillis()} ${event.line()}"
+        if (diagnosticSink == null) mutableLogs.update { (it + line).takeLast(200) }
+        else diagnosticSink.invoke("MASQUE_" + event.stage.name, line)
+        if (event.candidate != null && event.stage != MasqueStage.RELEASE) {
+            mutableState.update { s ->
+                s.copy(attempts = (s.attempts.filterNot { it.attempt == event.attempt } + event).takeLast(16))
+            }
+        }
     }
     private val generator = WarpGenerator(readAsset)
     private data class AwgScope(val network: PersistentDnsPolicy.NetworkScope, val transport: Transport)
@@ -79,7 +147,11 @@ internal class WarpViewModel(
         val s = state.value
         if (disposed || s.busy || s.resetRequested || s.protocol != Protocol.WIREGUARD ||
             s.settings.format != WarpGenerator.Format.AWG || value == s.selectionMode) return
-        mutableState.value = s.copy(selectionMode = value, output = null, error = null,
+        preferredAwg = value
+        // A deliberate switch to Manual exposes the last verified tuple for editing.
+        val settings = if (value == SelectionMode.MANUAL && s.settings == originalWg)
+            appliedWg ?: s.settings else if (value != SelectionMode.MANUAL) recoverAutomaticSettings(s.settings) else s.settings
+        mutableState.value = s.copy(selectionMode = value, settings = settings, output = null, error = null,
             selectedAwg = null, verifiedLatencyMs = null)
     }
 
@@ -96,7 +168,7 @@ internal class WarpViewModel(
         val transport = Transport.valueOf(value.name)
         return if (transport == Transport.BYEDPI && (masque || registerDpi == null)) Transport.AUTO else transport
     }
-    private val mutableState = MutableStateFlow(State(rememberAccount =
+    private val mutableState = MutableStateFlow(State(options = MasqueOptions(mode = preferredMasque), selectionMode = preferredAwg, rememberAccount =
         accountStore != null && (initialRememberWg ?: accountStore.exists()),
         transport = registration(initialPreferences.wg, false)))
     val state = mutableState.asStateFlow()
@@ -160,7 +232,7 @@ internal class WarpViewModel(
         if (disposed || s.busy || s.resetRequested || value == s.protocol) return
         val masque = value == Protocol.MASQUE
         if (s.protocol == Protocol.MASQUE) masqueTransport = s.transport else wgTransport = s.transport
-        mutableState.value = s.copy(protocol = value, output = null, error = null,
+        mutableState.value = s.copy(protocol = value, result = null, attempts = emptyList(), output = null, error = null,
             selectedAwg = null, verifiedLatencyMs = null,
             transport = if (masque) masqueTransport else wgTransport,
             accountAddress = if (masque) masqueAccount?.let { it.ipv4.ifEmpty { it.ipv6 } } else account?.ipv4,
@@ -172,7 +244,11 @@ internal class WarpViewModel(
         if (disposed || s.busy || s.resetRequested || s.protocol != Protocol.MASQUE ||
             value.format !in MasqueExporter.availableFormats ||
             value.http !in MasqueExporter.allowedHttp(value.format)) return
-        mutableState.value = s.copy(masqueSettings = value, output = null, error = null)
+        if (s.masqueSettings != value) selection.clear()
+        val mode = if (canVerify(value) || !preferredMasque.active) preferredMasque else MasqueMode.MANUAL
+        val sniMode = if (value.sni != s.masqueSettings.sni) SniMode.CUSTOM else s.options.sniMode
+        mutableState.value = s.copy(masqueSettings = value, options = s.options.copy(mode = mode, sniMode = sniMode),
+            output = null, result = null, attempts = emptyList(), error = null)
     }
 
     fun settings(value: WarpGenerator.Settings) {
@@ -191,7 +267,7 @@ internal class WarpViewModel(
             })
         }
         mutableState.value = mutableState.value.copy(settings = next, error = null, output = null,
-            selectionMode = if (next.format == WarpGenerator.Format.AWG) state.value.selectionMode else SelectionMode.MANUAL,
+            selectionMode = if (next.format == WarpGenerator.Format.AWG) preferredAwg else SelectionMode.MANUAL,
             selectedAwg = null, verifiedLatencyMs = null)
     }
 
@@ -240,11 +316,9 @@ internal class WarpViewModel(
     fun editConfiguration() {
         if (!disposed && !mutableState.value.busy && !mutableState.value.resetRequested) {
             val s = mutableState.value
-            mutableState.value = s.copy(output = null, error = null,
-                selectionMode = if (s.protocol == Protocol.WIREGUARD && s.output != null)
-                    SelectionMode.MANUAL else s.selectionMode,
+            mutableState.value = s.copy(output = null, result = null, attempts = emptyList(), error = null,
                 selectedAwg = null, verifiedLatencyMs = null,
-                settings = if (s.protocol == Protocol.WIREGUARD && s.output != null)
+                settings = if (s.protocol == Protocol.WIREGUARD && s.output != null && s.selectionMode == SelectionMode.MANUAL)
                     appliedWg ?: s.settings else s.settings)
         }
     }
@@ -282,11 +356,12 @@ internal class WarpViewModel(
             mutableState.value = mutableState.value.copy(error = "Cannot clear saved WARP account", resetRequested = false)
             return
         }
+        if (masque) selection.clear()
         log(revision, LogEvent.ACCOUNT_RESET)
         if (masque) masqueAccount = null else {
             account = null; seed = null; appliedWg = null; originalWg = null; awgCache.clear()
         }
-        mutableState.value = mutableState.value.copy(accountAddress = null, output = null,
+        mutableState.value = mutableState.value.copy(accountAddress = null, output = null, result = null, attempts = emptyList(),
             error = null, resetRequested = false, selectedAwg = null, verifiedLatencyMs = null)
     }
 
@@ -294,6 +369,7 @@ internal class WarpViewModel(
     fun dispose() {
         if (disposed) return
         disposed = true
+        selection.clear()
         revision++
         masqueAccount = null
         account = null
@@ -347,15 +423,23 @@ internal class WarpViewModel(
         }
     }
 
-    private fun renderMasque() {
+    private fun renderMasque(newSeed: Boolean = false, extended: Boolean = false, search: Boolean = false) {
         val id = ++revision
         log(id, LogEvent.BEGIN)
-        val snapshot = mutableState.value.copy(output = null)
-        try {
-            MasqueExporter.validate(snapshot.masqueSettings)
-        } catch (e: IllegalArgumentException) {
+        val initial = state.value.copy(output = null, result = null, attempts = emptyList(), error = null)
+        val policy = if (search) initial.options.copy(mode = MasqueMode.ADAPTIVE, automatic = true) else initial.options
+        val snapshot = try {
+            require(!policy.mode.active || canVerify(initial.masqueSettings))
+            val ms = initial.masqueSettings
+            val resolved = if (policy.sniMode == SniMode.RANDOM && (newSeed || ms.sni.lowercase() !in pool.names(policy)))
+                ms.copy(sni = pool.roll(policy, ms.sni, kotlin.random.Random.Default)) else ms
+            pool.validate(resolved, policy)
+            initial.copy(masqueSettings = resolved)
+        } catch (e: Exception) {
             log(id, LogEvent.INVALID_SETTINGS, classify(e))
-            mutableState.value = snapshot.copy(error = e.message ?: "Invalid MASQUE configuration")
+            mutableState.value = initial.copy(error = awgText(
+                "Invalid MASQUE input. Check SNI, IP, ports and transport. The .1 addresses are H3 only.",
+                "Проверьте SNI, IP, порты и транспорт MASQUE. Адреса .1 предназначены только для H3."))
             return
         }
         val existing = masqueAccount
@@ -372,7 +456,7 @@ internal class WarpViewModel(
                 if (existing == null && saved == null) log(id, LogEvent.REGISTER)
                 val current = existing ?: saved ?: run {
                     require(snapshot.transport != Transport.BYEDPI) { "Native ByeDPI is not available for MASQUE yet" }
-                    mutableState.value = mutableState.value.copy(strategyProgress = "Registering MASQUE")
+                    mutableState.value = mutableState.value.copy(strategyProgress = awgText("Registering MASQUE", "Регистрация MASQUE"))
                     registerMasqueNetwork(if (snapshot.transport == Transport.LOCAL_PROXY)
                         WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct)
                 }
@@ -387,18 +471,29 @@ internal class WarpViewModel(
                     withContext(Dispatchers.IO) { masqueStore?.save(current) }
                 }
                 log(id, LogEvent.RENDER)
-                val output = withContext(Dispatchers.Default) { MasqueExporter.render(current, snapshot.masqueSettings) }
+                val candidates = withContext(Dispatchers.Default) {
+                    pool.candidates(current, snapshot.masqueSettings, policy)
+                }
+                val (output, result) = selection.run(current, candidates, policy, extended,
+                    network = { withContext(Dispatchers.IO) { physicalScope() } }, probe = masqueProbe,
+                    report = { recordMasque(id, it) })
                 currentCoroutineContext().ensureActive()
                 if (id == revision) {
                     log(id, LogEvent.SUCCESS)
-                    mutableState.value = mutableState.value.copy(output = output)
+                    mutableState.value = mutableState.value.copy(output = output, result = result)
                 }
             } catch (e: CancellationException) {
                 log(id, LogEvent.CANCELLED)
                 throw e
             } catch (e: Exception) {
                 log(id, LogEvent.FAILED, classify(e))
-                if (id == revision) mutableState.value = mutableState.value.copy(error = e.message ?: "MASQUE generation failed")
+                val reason = when (e) {
+                    is MasqueFailure -> awgText("Verification failed", "Проверка не пройдена") + " · " + masqueStage(e.stage)
+                    is IllegalArgumentException -> awgText("Endpoint incompatible with transport or pool",
+                        "Адрес несовместим с транспортом или пулом")
+                    else -> awgText("MASQUE generation failed", "Ошибка генерации MASQUE") + " · " + classify(e).name
+                }
+                if (id == revision) mutableState.update { it.copy(error = reason, output = null) }
             } finally {
                 if (id == revision) {
                     job = null
@@ -428,7 +523,7 @@ internal class WarpViewModel(
 
     private fun render(newSeed: Boolean) {
         if (mutableState.value.protocol == Protocol.MASQUE) {
-            renderMasque()
+            renderMasque(newSeed)
             return
         }
         val id = ++revision
@@ -439,10 +534,13 @@ internal class WarpViewModel(
         val mode = snapshot.selectionMode.policy
         try {
             generator.validate(snapshot.settings)
-            if (mode != null) WarpAdaptivePreparation.validate(snapshot.settings)
+            if (mode != null) {
+                WarpAdaptivePreparation.validate(snapshot.settings)
+                require(warpProbe != null) { awgText("Verification unavailable", "Проверка недоступна") }
+            }
         } catch (e: IllegalArgumentException) {
             log(id, LogEvent.INVALID_SETTINGS, classify(e))
-            mutableState.value = snapshot.copy(error = e.message, output = null)
+            mutableState.value = snapshot.copy(error = if (mode != null) awgConflict(snapshot.settings) ?: e.message else e.message, output = null)
             return
         }
         val existing = account
@@ -488,7 +586,7 @@ internal class WarpViewModel(
                         },
                         probe = { config ->
                             ensureNetwork()
-                            warpProbe(config).also { ensureNetwork() }
+                            requireNotNull(warpProbe)(config).also { ensureNetwork() }
                         })
                 } else null
                 val output = selected?.prepared ?: withContext(Dispatchers.Default) {

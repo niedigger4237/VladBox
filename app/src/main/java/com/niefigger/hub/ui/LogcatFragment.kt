@@ -138,6 +138,7 @@ class LogcatFragment : ToolbarFragment() {
                                 Text(when (filter) {
                                     GeneratorLogPolicy.Filter.ALL -> getString(R.string.generator_tool_logs_all)
                                     GeneratorLogPolicy.Filter.WARP -> "WARP"
+                                    GeneratorLogPolicy.Filter.MASQUE -> "MASQUE"
                                     GeneratorLogPolicy.Filter.PROTON -> "Proton"
                                     GeneratorLogPolicy.Filter.OTHER -> getString(R.string.generator_tool_logs_other)
                                 })

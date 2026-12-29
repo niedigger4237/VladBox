@@ -94,15 +94,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
                 MasqueExporter.Http.AUTO -> stringResource(R.string.generator_masque_auto)
             } }
-            GeneratorField(stringResource(R.string.generator_masque_sni), ms.sni, enabled) { model.masqueSettings(ms.copy(sni = it)) }
-            Text(stringResource(R.string.generator_masque_sni_hint), style = MaterialTheme.typography.bodySmall)
-            if (ms.format == MasqueExporter.Format.NF_CORE) {
-                if (ms.http != MasqueExporter.Http.H3) {
-                    GeneratorField(stringResource(R.string.generator_masque_h2_endpoint), ms.http2Address, enabled) { model.masqueSettings(ms.copy(http2Address = it)) }
-                    GeneratorField(stringResource(R.string.generator_masque_h2_port), ms.http2Port, enabled) { model.masqueSettings(ms.copy(http2Port = it)) }
-                }
-                Text(stringResource(R.string.generator_masque_live_hint), style = MaterialTheme.typography.bodySmall)
-            }
+            MasqueEditor(model, state)
             Text(stringResource(R.string.generator_warp_private_hint), style = MaterialTheme.typography.bodySmall)
         } else {
         GeneratorChoice(stringResource(R.string.generator_config_format), WarpGenerator.Format.entries, s.format, enabled,
@@ -124,6 +116,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             }
             if (state.selectionMode != WarpViewModel.SelectionMode.MANUAL) {
                 GeneratorToggle(stringResource(R.string.generator_proton_awg_reuse), state.reuseAwg, enabled, model::reuseAwg)
+                awgConflict(s)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                 Text(stringResource(R.string.generator_warp_adaptive_requirements), style = MaterialTheme.typography.bodySmall)
             }
         }
@@ -265,9 +258,11 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
             Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.tertiaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.CheckCircle, null); Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) { Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium); Text(if (state.verifiedLatencyMs != null) stringResource(R.string.generator_warp_verified_latency, state.verifiedLatencyMs!!)
-                        else stringResource(R.string.generator_ready_to_use)) }
+                        else if (state.result?.ms != null) awgText("Verified", "Проверено")
+                        else awgText("Not tested", "Без проверки")) }
                 }
             }
+            if (state.protocol == WarpViewModel.Protocol.MASQUE) MasqueSummary(state)
             GeneratorCard(stringResource(R.string.generator_configuration)) {
                 Text(output.fileName)
                 state.selectedAwg?.let { candidate ->
