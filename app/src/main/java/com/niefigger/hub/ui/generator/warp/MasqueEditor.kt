@@ -7,6 +7,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,6 +22,9 @@ import com.niefigger.hub.ui.generator.common.GeneratorChoice
 import com.niefigger.hub.ui.generator.common.GeneratorExpandable
 import com.niefigger.hub.ui.generator.common.GeneratorField
 import com.niefigger.hub.ui.generator.common.GeneratorToggle
+
+private fun checkedAt(time: Long) = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM)
+    .format(Date(time))
 
 private fun modeName(mode: MasqueMode) = when (mode) {
     MasqueMode.MANUAL -> awgText("Manual", "Вручную")
@@ -67,9 +75,6 @@ internal fun MasqueEditor(model: WarpViewModel, state: WarpViewModel.State) {
         "Все варианты сохраняют зарегистрированный открытый ключ. Совместимость подтверждает только проверка туннеля."),
         style = MaterialTheme.typography.bodySmall)
     if (active) {
-        GeneratorToggle(awgText("Recheck last success", "Проверять последний успех"), o.reuse, enabled) {
-            model.options(o.copy(reuse = it))
-        }
         OutlinedButton(onClick = { model.findMasque(false) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
             Text(awgText("Find a working endpoint", "Найти рабочий endpoint"))
         }
@@ -124,13 +129,32 @@ internal fun MasqueEditor(model: WarpViewModel, state: WarpViewModel.State) {
             model.options(o.copy(extraH2 = "", extraH3 = "", tcp = "", udp = ""))
         }, enabled = enabled) { Text(awgText("Reset endpoints and ports", "Сбросить адреса и порты")) }
         if (active) {
+            GeneratorToggle(awgText("Reuse verified strategies", "Повторно использовать рабочие стратегии"),
+                o.reuse, enabled, model::setMasqueReuse)
+            if (o.reuse && advanced) {
+                var last by remember(model, ms, o, state.cacheNote, state.busy) { mutableStateOf<Long?>(null) }
+                LaunchedEffect(model, state.busy, ms, o, state.transport, state.accountAddress, state.cacheNote) {
+                    last = null
+                    if (enabled) {
+                        delay(300)
+                        last = model.lastMasqueCheck()
+                    }
+                }
+                Text(awgText("Rechecked on this network. Up to 64 strategies for 7 days. Reopen with the same account.",
+                    "Повторная проверка в текущей сети. До 64 стратегий на 7 дней. Для повтора нужен тот же аккаунт."),
+                    style = MaterialTheme.typography.bodySmall)
+                last?.let {
+                    Text(awgText("Last successful check", "Последняя успешная проверка") + " · " + checkedAt(it))
+                }
+            }
+            state.cacheNote?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
             GeneratorChoice(awgText("Exhaustive limit", "Лимит расширенного подбора"), (1..15).toList(),
                 o.budget, enabled, { model.options(o.copy(budget = it)) })
             OutlinedButton(onClick = model::clearMasque, enabled = enabled) {
                 Text(awgText("Clear MASQUE cache", "Очистить кэш MASQUE"))
             }
             OutlinedButton(onClick = { model.findMasque(true) }, enabled = enabled) {
-                Text(awgText("Search again · up to 15", "Новый поиск · до 15 проб"))
+                Text(awgText("Search without cache · up to 15", "Поиск без кэша · до 15 проб"))
             }
         }
     }
@@ -151,7 +175,20 @@ internal fun MasqueSummary(state: WarpViewModel.State) {
             Text(awgText("Response", "Отклик") + " $it ms · " +
                 awgText("Selection", "Подбор") + " ${result.elapsedMs} ms")
             Text(awgText("Passed", "Успешно") + " ${result.successful}/${result.attempts}")
-            if (result.candidate.source == "CACHE") Text(awgText("Cache reverified", "Кэш проверен повторно"))
+            result.verifiedAt?.let {
+                Text(awgText("Last successful check", "Последняя успешная проверка") + " · " + checkedAt(it))
+            }
+            if (result.previousAt != null) {
+                Text(awgText("Saved strategy reused and verified", "Сохранённая стратегия проверена и использована") +
+                    " · " + checkedAt(result.previousAt))
+            } else if (result.candidate.source == "CACHE") {
+                Text(awgText("Session strategy reverified", "Стратегия текущего сеанса проверена повторно"))
+            }
+            if (state.options.reuse && !result.persisted) {
+                Text(awgText("No persistent update. Network identity or secure storage may be unavailable.",
+                    "Кэш на устройстве не обновлён. Возможно, не удалось определить сеть или открыть хранилище."),
+                    style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (result.attempts > 1) {
             var details by rememberSaveable { mutableStateOf(false) }

@@ -30,17 +30,19 @@ internal data class MasqueEvent(val stage: MasqueStage, val attempt: Int, val to
 
 internal data class MasqueResult(
     val mode: MasqueMode, val candidate: MasqueCandidate, val attempts: Int, val ms: Int?, val elapsedMs: Long,
-    val successful: Int
+    val successful: Int, val verifiedAt: Long? = null, val previousAt: Long? = null,
+    val persisted: Boolean = false
 )
 
 internal class MasqueFailure(val stage: MasqueStage) : Exception(stage.name)
 
-/** A session belongs to one VM and exactly one registered account. Clear on reset,
- * policy changes and disposal. No network identities or credentials are persisted. */
+/** Only ephemeral hints and failure counts live here. Durable hits always go through
+ * the same account, policy, network and full-tunnel checks as fresh candidates. */
 internal class MasqueSelection(
     private val now: () -> Long = { System.nanoTime() / 1_000_000 },
     private val perAttempt: Long = 27000,
-    private val totalTime: Long = 90000
+    private val totalTime: Long = 90000,
+    private val cache: MasqueStrategyCache? = null
 ) {
     private class History(var success: MasqueResult?, var at: Long) {
         val errors = ArrayDeque<Pair<MasqueChoice, MasqueStage>>()
@@ -83,7 +85,7 @@ internal class MasqueSelection(
     suspend fun run(
         account: MasqueAccount, candidates: List<MasqueCandidate>, options: MasqueOptions,
         extended: Boolean, network: suspend () -> Any?, probe: (suspend (String) -> Int)?,
-        report: (MasqueEvent) -> Unit
+        report: (MasqueEvent) -> Unit, policy: String = ""
     ): Pair<WarpConfExporter.Output, MasqueResult> {
         require(candidates.isNotEmpty() && options.budget in 1..15)
         val start = now()
@@ -105,6 +107,8 @@ internal class MasqueSelection(
         var passed = 0
         var best: Pair<WarpConfExporter.Output, MasqueResult>? = null
         var last = MasqueStage.EXHAUSTED
+        var ticket: MasqueStrategyCache.Ticket? = null
+        var rejectedHint = false
         fun emit(stage: MasqueStage, candidate: MasqueCandidate? = null, ms: Int? = null) =
             report(MasqueEvent(stage, attempts, total, candidate, ms))
         emit(MasqueStage.START)
@@ -116,9 +120,15 @@ internal class MasqueSelection(
                     if (network() != key) throw MasqueFailure(MasqueStage.NETWORK_CHANGED)
                     currentCoroutineContext().ensureActive()
                 }
+                val disk = cache?.takeIf { options.reuse && key is MasqueNetwork && key.durable != null }
+                val lookup = if (disk != null) optionalCache {
+                    disk.lookup(account, key as MasqueNetwork, policy, candidates)
+                } else null
+                ticket = lookup
                 val memo = record(key, options.reuse)
-                if (extended) memo?.success = null
-                val cached = memo?.success?.candidate?.choice?.takeIf { old -> candidates.any { it.choice == old } }
+                // A durable scope must never silently reuse an in-memory hit after another editor cleared the file.
+                val hint = if (disk != null) lookup?.candidate else memo?.success?.candidate?.choice
+                val cached = hint?.takeIf { old -> !extended && candidates.any { it.choice == old } }
                 if (cached != null) emit(MasqueStage.CACHE, MasqueCandidate(cached, "CACHE"))
                 val ordered = (listOfNotNull(cached?.let { MasqueCandidate(it, "CACHE") }) +
                     candidates).distinctBy { it.choice }
@@ -152,6 +162,8 @@ internal class MasqueSelection(
                         last = if (ms != null) MasqueStage.HTTPS else failed
                         emit(last, candidate)
                         if (memo?.success?.candidate?.choice == choice) memo.success = null
+                        if (choice == lookup?.candidate && (last == MasqueStage.TLS || last == MasqueStage.CONFIG))
+                            rejectedHint = true
                         if (memo != null) {
                             if (memo.errors.size >= 8) memo.errors.removeFirst()
                             memo.errors.addLast(choice to last)
@@ -167,7 +179,9 @@ internal class MasqueSelection(
                     fun failures(c: MasqueChoice) = memo?.errors?.count { it.first == c } ?: 0
                     if (prior == null || ms < requireNotNull(prior.ms) ||
                         ms == prior.ms && failures(choice) < failures(prior.candidate.choice)) {
-                        best = output to MasqueResult(options.mode, candidate, attempts, ms, now() - start, passed)
+                        best = output to MasqueResult(options.mode, candidate, attempts, ms, now() - start, passed,
+                            verifiedAt = cache?.clock?.invoke() ?: System.currentTimeMillis(),
+                            previousAt = lookup?.checkedAt?.takeIf { candidate.source == "CACHE" })
                     }
                     if (options.mode == MasqueMode.ADAPTIVE) break
                 }
@@ -176,17 +190,29 @@ internal class MasqueSelection(
                 val summary = winner.second.copy(attempts = attempts, elapsedMs = now() - start, successful = passed)
                 if (memo != null) {
                     memo.at = now()
-                    memo.success = summary
+                    if (disk == null) memo.success = summary
                 }
                 winner.first to summary
             } ?: throw MasqueFailure(MasqueStage.TIMEOUT)
             currentCoroutineContext().ensureActive()
-            emit(MasqueStage.SELECTED, result.second.candidate, result.second.ms)
-            return result
+            val verified = result.second
+            val persisted = ticket?.let { token ->
+                optionalCache {
+                    cache!!.remember(token, verified.candidate.choice, requireNotNull(verified.ms),
+                        requireNotNull(verified.verifiedAt))
+                }
+            } == true
+            currentCoroutineContext().ensureActive()
+            emit(MasqueStage.SELECTED, verified.candidate, verified.ms)
+            return result.first to verified.copy(persisted = persisted)
         } catch (e: CancellationException) {
             emit(MasqueStage.CANCELLED)
             throw e
         } catch (e: MasqueFailure) {
+            // Temporary outages and cancellations do not delete or refresh an earlier success.
+            if (rejectedHint && e.stage != MasqueStage.NETWORK_CHANGED) {
+                ticket?.let { token -> optionalCache { cache!!.invalidate(token) } }
+            }
             emit(e.stage)
             emit(MasqueStage.EXHAUSTED)
             throw e

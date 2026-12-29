@@ -38,7 +38,9 @@ internal class WarpViewModel(
     private val networkScope: () -> PersistentDnsPolicy.NetworkScope? = { VpnDnsCacheNetwork.capture() },
     private val monotonicMs: () -> Long = { android.os.SystemClock.elapsedRealtime() },
     private val warpProbe: (suspend (String) -> Int)? = null,
-    private val masqueProbe: (suspend (String) -> Int)? = null
+    private val masqueProbe: (suspend (String) -> Int)? = null,
+    private val strategyCache: MasqueStrategyCache? = null,
+    private val strategyNetwork: (() -> MasqueNetwork?)? = null
 ) {
     val availableTransports get() = if (registerDpi == null || state.value.protocol == Protocol.MASQUE)
         listOf(Transport.AUTO, Transport.DIRECT, Transport.LOCAL_PROXY) else Transport.entries.toList()
@@ -60,6 +62,7 @@ internal class WarpViewModel(
         val resetRequested: Boolean = false,
         val rememberAccount: Boolean = false,
         val protocol: Protocol = Protocol.WIREGUARD,
+        val cacheNote: String? = null,
         val options: MasqueOptions = MasqueOptions(),
         val result: MasqueResult? = null,
         val attempts: List<MasqueEvent> = emptyList(),
@@ -76,7 +79,7 @@ internal class WarpViewModel(
     val canProbe get() = masqueProbe != null
     private var preferredAwg = if (warpProbe != null) SelectionMode.ADAPTIVE else SelectionMode.MANUAL
     private val pool by lazy { MasquePool(readAsset("generator/masque_endpoints.json")) }
-    private val selection = MasqueSelection()
+    private val selection = MasqueSelection(cache = strategyCache)
     private var preferredMasque = if (canProbe) MasqueMode.ADAPTIVE else MasqueMode.MANUAL
     val registeredEndpoint get() = masqueAccount?.let { "${it.server}:${it.port}" }
 
@@ -95,7 +98,7 @@ internal class WarpViewModel(
         if (value.mode.active && !canVerify(s.masqueSettings)) return
         if (value.mode != s.options.mode) preferredMasque = value.mode
         if (value != s.options) selection.clear()
-        mutableState.value = s.copy(options = value, output = null, result = null, attempts = emptyList(), error = null)
+        mutableState.value = s.copy(options = value, cacheNote = null, output = null, result = null, attempts = emptyList(), error = null)
     }
 
     fun changeSni(mode: SniMode) {
@@ -115,10 +118,60 @@ internal class WarpViewModel(
         options(state.value.options.copy(sniMode = mode))
     }
 
-    fun clearMasque() {
+    private fun cachePolicy(s: State) = listOf(s.transport.name, s.masqueSettings.format.name,
+        s.masqueSettings.http.name, s.options.sniMode.name).joinToString("|")
+
+    /** Metadata only. Never register an account or start a tunnel on opening the settings. */
+    suspend fun lastMasqueCheck(): Long? {
+        val cache = strategyCache ?: return null
+        val s = state.value
+        if (!editable() || !s.options.reuse || !canVerify(s.masqueSettings)) return null
+        val current = masqueAccount
+        return optionalCache {
+            withContext(Dispatchers.IO) {
+                val account = current ?: if (s.rememberAccount) masqueStore?.load() else null
+                val link = strategyNetwork?.invoke()
+                if (account == null || link?.durable == null) return@withContext null
+                val candidates = pool.candidates(account, s.masqueSettings, s.options.copy(mode = MasqueMode.ADAPTIVE))
+                cache.lookup(account, link, cachePolicy(s), candidates)?.checkedAt
+            }
+        }
+    }
+
+    fun setMasqueReuse(value: Boolean) = modifyCache(value)
+    fun clearMasque() = modifyCache(null)
+
+    private fun modifyCache(reuse: Boolean?) {
         if (!editable()) return
         selection.clear()
-        mutableState.update { it.copy(result = null, attempts = emptyList(), error = null) }
+        val s = state.value
+        val updated = s.copy(result = null, attempts = emptyList(), error = null,
+            options = s.options.copy(reuse = reuse ?: s.options.reuse), cacheNote = null)
+        val cache = strategyCache
+        if (cache == null) {
+            mutableState.value = updated
+            return
+        }
+        val id = ++revision
+        mutableState.value = s.copy(busy = true, cacheNote = null)
+        val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                val ok = optionalCache {
+                    if (reuse == null) cache.clear() else cache.setEnabled(reuse)
+                    true
+                } == true
+                if (id == revision) mutableState.value = if (ok)
+                    updated.copy(busy = true, cacheNote = if (reuse == null)
+                        awgText("MASQUE cache cleared", "Кэш MASQUE очищен") else null)
+                else s.copy(busy = true, error = awgText("Cache update failed", "Не удалось изменить кэш"))
+            } finally {
+                if (id == revision) {
+                    job = null
+                    mutableState.update { it.copy(busy = false) }
+                }
+            }
+        }
+        job = started.takeUnless { it.isCompleted }
     }
 
     fun findMasque(extended: Boolean) {
@@ -168,7 +221,7 @@ internal class WarpViewModel(
         val transport = Transport.valueOf(value.name)
         return if (transport == Transport.BYEDPI && (masque || registerDpi == null)) Transport.AUTO else transport
     }
-    private val mutableState = MutableStateFlow(State(options = MasqueOptions(mode = preferredMasque), selectionMode = preferredAwg, rememberAccount =
+    private val mutableState = MutableStateFlow(State(options = MasqueOptions(mode = preferredMasque, reuse = strategyCache?.enabled() ?: true), selectionMode = preferredAwg, rememberAccount =
         accountStore != null && (initialRememberWg ?: accountStore.exists()),
         transport = registration(initialPreferences.wg, false)))
     val state = mutableState.asStateFlow()
@@ -232,7 +285,7 @@ internal class WarpViewModel(
         if (disposed || s.busy || s.resetRequested || value == s.protocol) return
         val masque = value == Protocol.MASQUE
         if (s.protocol == Protocol.MASQUE) masqueTransport = s.transport else wgTransport = s.transport
-        mutableState.value = s.copy(protocol = value, result = null, attempts = emptyList(), output = null, error = null,
+        mutableState.value = s.copy(protocol = value, cacheNote = null, result = null, attempts = emptyList(), output = null, error = null,
             selectedAwg = null, verifiedLatencyMs = null,
             transport = if (masque) masqueTransport else wgTransport,
             accountAddress = if (masque) masqueAccount?.let { it.ipv4.ifEmpty { it.ipv6 } } else account?.ipv4,
@@ -247,7 +300,7 @@ internal class WarpViewModel(
         if (s.masqueSettings != value) selection.clear()
         val mode = if (canVerify(value) || !preferredMasque.active) preferredMasque else MasqueMode.MANUAL
         val sniMode = if (value.sni != s.masqueSettings.sni) SniMode.CUSTOM else s.options.sniMode
-        mutableState.value = s.copy(masqueSettings = value, options = s.options.copy(mode = mode, sniMode = sniMode),
+        mutableState.value = s.copy(masqueSettings = value, cacheNote = null, options = s.options.copy(mode = mode, sniMode = sniMode),
             output = null, result = null, attempts = emptyList(), error = null)
     }
 
@@ -426,7 +479,7 @@ internal class WarpViewModel(
     private fun renderMasque(newSeed: Boolean = false, extended: Boolean = false, search: Boolean = false) {
         val id = ++revision
         log(id, LogEvent.BEGIN)
-        val initial = state.value.copy(output = null, result = null, attempts = emptyList(), error = null)
+        val initial = state.value.copy(output = null, cacheNote = null, result = null, attempts = emptyList(), error = null)
         val policy = if (search) initial.options.copy(mode = MasqueMode.ADAPTIVE, automatic = true) else initial.options
         val snapshot = try {
             require(!policy.mode.active || canVerify(initial.masqueSettings))
@@ -475,8 +528,11 @@ internal class WarpViewModel(
                     pool.candidates(current, snapshot.masqueSettings, policy)
                 }
                 val (output, result) = selection.run(current, candidates, policy, extended,
-                    network = { withContext(Dispatchers.IO) { physicalScope() } }, probe = masqueProbe,
-                    report = { recordMasque(id, it) })
+                    network = {
+                        if (strategyNetwork == null) withContext(Dispatchers.IO) { physicalScope() }
+                        else withContext(Dispatchers.IO) { strategyNetwork.invoke() }
+                    }, probe = masqueProbe,
+                    report = { recordMasque(id, it) }, policy = cachePolicy(snapshot))
                 currentCoroutineContext().ensureActive()
                 if (id == revision) {
                     log(id, LogEvent.SUCCESS)

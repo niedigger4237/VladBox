@@ -4,6 +4,9 @@ import com.niefigger.hub.generator.warp.WarpDpiTransport
 import com.niefigger.hub.generator.warp.AndroidWarpAccountStore
 import com.niefigger.hub.generator.warp.AndroidMasqueAccountStore
 import com.niefigger.hub.generator.warp.WarpApi
+import com.niefigger.hub.generator.warp.androidMasqueCache
+import com.niefigger.hub.generator.warp.androidMasqueNetwork
+import com.niefigger.hub.bg.VpnDnsCacheNetwork
 import android.app.Application
 import com.niefigger.hub.ui.generator.common.GeneratorPreferenceStore
 import androidx.lifecycle.AndroidViewModel
@@ -23,6 +26,8 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         masqueProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probeMasque,
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),
+        strategyCache = androidMasqueCache(application),
+        strategyNetwork = { androidMasqueNetwork(application) { VpnDnsCacheNetwork.physicalNetwork() } },
         registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },
         initialPreferences = preferences.read(),
         initialRememberWg = preferences.rememberAccount(false),
