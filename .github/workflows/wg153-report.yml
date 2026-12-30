@@ -32,6 +32,18 @@ jobs:
                   tests += 1
                   for failure in [*test.findall("failure"), *test.findall("error")]:
                       failures += 1
+                      counts = {}
+                      for raw in (failure.text or "").splitlines():
+                          cause = re.match(r"\s*(?:Caused by|Suppressed): ([\w.$]+)",raw)
+                          if cause:
+                              print(f"::notice title=Cause::{identifier(cause[1])}")
+                          spot = re.search(r"\b(WarpPreflightHttpsTest.kt:\d+)\)", raw)
+                          if spot:
+                              counts[spot[1]] = 1
+                      print(f"::notice title=Spots::{list(counts)}")
+                      for label in ("Broken pipe", "unexpected end of stream", "Socket closed", "Connection reset", "SSL peer shut down incorrectly", "NoSuchMethodError", "Read timed out", "handshake_failure", "not mocked", "SSLHandshakeException", "Client waited for preflight body", "certificate_unknown", "Invalid status", "Connection refused"):
+                          if label in (failure.text or ""):
+                              print(f"::notice title=Category::{label}")
                       frames = re.findall(r"\(([A-Za-z0-9_]+\.kt:\d+)\)", failure.text or "")
                       print(f"::notice title=JVM::{identifier(test.get('classname'))}.{identifier(test.get('name'))} {identifier(failure.get('type'))} {frames[:8]}")
           print(f"::notice title=Totals::{tests} tests, {failures} failures")
