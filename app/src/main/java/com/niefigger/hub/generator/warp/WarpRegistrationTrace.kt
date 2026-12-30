@@ -14,14 +14,14 @@ import kotlin.coroutines.CoroutineContext
 
 /** One sequential registration. Only closed categories and numeric metadata
  * cross the IO/UI boundary. No Call, throwable, URL, body, ID or token is retained. */
-internal class MasqueRegistrationTrace : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<MasqueRegistrationTrace>
+internal class WarpRegistrationTrace : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<WarpRegistrationTrace>
     enum class Step { INIT, GET, POST, PATCH }
     enum class Phase {
         START, COOLDOWN, DNS, CONNECT, TLS, SEND, HEADERS, HTTP, READ, JSON,
         KEY_GENERATION, RESULT, CREDENTIALS, CONFIG, ADDRESSES, PEER, ENDPOINT, PUBLIC_KEY
     }
-    enum class Route { DIRECT, LOCAL_PROXY, CUSTOM_PROXY, DIRECT_RELAY }
+    enum class Route { DIRECT, LOCAL_PROXY, CUSTOM_PROXY, DIRECT_RELAY, BYEDPI }
     enum class Code {
         DNS, CONNECT, TLS, TIMEOUT, NETWORK, HTTP, RATE_LIMIT, INCOMPLETE_RESPONSE,
         INVALID_JSON, API_REJECTED, INVALID_CREDENTIALS, INVALID_CONFIG, INVALID_ADDRESSES,
@@ -54,11 +54,20 @@ internal class MasqueRegistrationTrace : AbstractCoroutineContextElement(Key) {
     private var open = true
 
     fun prepare(connection: WarpApi.Connection) {
-        route = when (connection) {
+        prepare(when (connection) {
             WarpApi.Connection.Direct -> Route.DIRECT
             WarpApi.Connection.LocalProxy -> Route.LOCAL_PROXY
             is WarpApi.Connection.CustomProxy -> Route.CUSTOM_PROXY
-        }
+        })
+    }
+
+    fun prepare(via: Route) {
+        step = Step.INIT
+        route = via
+        host = null
+        status = null
+        started = System.nanoTime()
+        open = true
         phase = Phase.COOLDOWN
     }
 

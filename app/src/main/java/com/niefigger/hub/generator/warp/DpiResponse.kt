@@ -32,7 +32,8 @@ internal object DpiResponse {
         return output.toByteArray()
     }
 
-    // Probe only needs a complete, bounded response, not a retained payload.
+    // Only for callers that require a complete bounded body. GET preflight
+    // must not read it, even when Content-Length is present.
     fun drain(response: Response, log: (String) -> Unit): Int =
         consumeResponse(response, log, null)
 

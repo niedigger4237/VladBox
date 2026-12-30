@@ -3,9 +3,9 @@ package com.niefigger.hub.ui.generator.warp
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.generator.warp.MasqueStage
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Code
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Step
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Code
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Step
 
 internal fun awgText(en: String, ru: String) =
     if (java.util.Locale.getDefault().language == "ru") ru else en
@@ -40,12 +40,13 @@ internal fun masqueStage(stage: MasqueStage) = when (stage) {
     MasqueStage.RELEASE -> awgText("Closing", "Закрытие")
 }
 
-internal fun masqueRegistrationError(event: MasqueRegistrationTrace.Event): String {
+internal fun registrationError(event: WarpRegistrationTrace.Event, masque: Boolean): String {
     val action = when (event.step) {
         Step.INIT -> awgText("Starting registration", "Начало регистрации")
         Step.GET -> awgText("GET API preflight", "GET проверка API")
         Step.POST -> awgText("POST registration", "POST регистрация")
-        Step.PATCH -> awgText("PATCH enrollment", "PATCH привязка MASQUE")
+        Step.PATCH -> if (masque) awgText("PATCH enrollment", "PATCH привязка MASQUE")
+            else awgText("PATCH activation", "PATCH активация WARP")
     }
     val reason = when (event.code) {
         Code.DNS -> awgText("DNS lookup failed", "Ошибка DNS")
@@ -74,7 +75,7 @@ internal fun masqueRegistrationError(event: MasqueRegistrationTrace.Event): Stri
             val seconds = (deadline - System.currentTimeMillis()).coerceAtLeast(0) / 1000 + 1
             add(awgText("Retry in $seconds s", "Повтор через $seconds с"))
         }
-        if (event.step == Step.POST && event.phase != MasqueRegistrationTrace.Phase.KEY_GENERATION &&
+        if (event.step == Step.POST && event.phase != WarpRegistrationTrace.Phase.KEY_GENERATION &&
             event.code !in setOf(Code.HTTP, Code.RATE_LIMIT, Code.API_REJECTED)) {
             add(awgText("The device may already be registered. No automatic retry.",
                 "Устройство могло зарегистрироваться. Автоповтора нет."))

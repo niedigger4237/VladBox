@@ -1,7 +1,7 @@
 package com.niefigger.hub.generator.warp
 
 import org.json.JSONObject
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Phase
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Phase
 
 /** Registered credentials are independent of the selected HTTP transport. */
 internal class MasqueAccount(
@@ -38,7 +38,7 @@ internal object MasqueRegistration {
     fun register(request: (String, String, JSONObject?, String?) -> JSONObject): MasqueAccount =
         register(null, request)
 
-    fun register(trace: MasqueRegistrationTrace?,
+    fun register(trace: WarpRegistrationTrace?,
                  request: (String, String, JSONObject?, String?) -> JSONObject): MasqueAccount {
         trace?.phase = Phase.KEY_GENERATION
         val keys = MasqueKeys.generate()

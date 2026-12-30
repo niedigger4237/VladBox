@@ -1,8 +1,8 @@
 package com.niefigger.hub.generator.warp
 
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Code
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Phase
-import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Step
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Code
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Phase
+import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Step
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -74,8 +74,8 @@ internal class MasqueApiFixture {
 
 class MasqueApiReliabilityTest {
     private fun failure(api: MasqueApiFixture, connection: WarpApi.Connection = WarpApi.Connection.Direct):
-        MasqueRegistrationTrace.Event = runBlocking {
-        val trace = MasqueRegistrationTrace()
+        WarpRegistrationTrace.Event = runBlocking {
+        val trace = WarpRegistrationTrace()
         val error = runCatching { withContext(trace) { api.register(connection) } }.exceptionOrNull()
         assertTrue(error is Exception)
         val events = trace.events
@@ -88,7 +88,7 @@ class MasqueApiReliabilityTest {
     @Test fun directAndProxyPinOneHostAndAcceptExplicitPort() = runBlocking {
         for (route in listOf(WarpApi.Connection.Direct, WarpApi.Connection.LocalProxy)) {
             val api = MasqueApiFixture()
-            val trace = MasqueRegistrationTrace()
+            val trace = WarpRegistrationTrace()
             val account = withContext(trace) { api.register(route) }
             assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
             assertEquals(listOf(WarpApiHosts.ordered.first()), api.hosts.distinct())
@@ -110,7 +110,7 @@ class MasqueApiReliabilityTest {
             if (api.methods.size == 1) throw UnknownHostException("dns-secret")
             api.success(it)
         }
-        val trace = MasqueRegistrationTrace()
+        val trace = WarpRegistrationTrace()
         withContext(trace) { api.register(WarpApi.Connection.Direct) }
         assertEquals(listOf("GET", "GET", "POST", "PATCH"), api.methods)
         assertEquals(WarpApiHosts.ordered + List(2) { WarpApiHosts.ordered.last() }, api.hosts)
@@ -170,7 +170,7 @@ class MasqueApiReliabilityTest {
     @Test fun onlyTransientPatchFailureBeforeResponseMayRetryOnce() = runBlocking {
         val api = MasqueApiFixture()
         api.reply = { if (api.methods.size == 3) throw IOException("secret") else api.success(it) }
-        val trace = MasqueRegistrationTrace()
+        val trace = WarpRegistrationTrace()
         withContext(trace) { api.register(WarpApi.Connection.Direct) }
         assertEquals(listOf("GET", "POST", "PATCH", "PATCH"), api.methods)
         assertEquals(Code.NETWORK, trace.events[2].code)
@@ -280,7 +280,7 @@ class MasqueApiReliabilityTest {
                 api.success(chain.request())
             }
         }.build()
-        val trace = MasqueRegistrationTrace()
+        val trace = WarpRegistrationTrace()
         val job = launch(trace) { WarpApi.registerMasque(WarpApi.Connection.Direct, baseClient = client) }
         withTimeout(5000) { entered.await(); job.cancelAndJoin() }
         assertTrue(job.isCancelled)
