@@ -41,6 +41,17 @@ def client(gh):
     return api
 
 
+def source_revision(api, branch, lineage):
+    for commit in lineage:
+        if not re.fullmatch("[0-9a-f]{40}", commit):
+            raise ValueError("Invalid source revision")
+        runs = api(f"workflows/{WORKFLOW}/runs?event=push&head_sha={commit}")["workflow_runs"]
+        if any(r["head_branch"] == branch and r.get("head_sha") == commit for r in runs):
+            # Never substitute an older success for a failed or unfinished run.
+            return commit
+    raise ValueError("No Preview push with the same build inputs")
+
+
 def trusted(run, branch, sha):
     return (run.get("event") == "push" and run.get("head_branch") == branch
             and run.get("head_sha") == sha and run.get("path") == ".github/workflows/" + WORKFLOW

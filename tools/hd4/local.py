@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import preview
+import storage
 import time
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -429,6 +430,7 @@ def build():
         require("unsigned" in apk.name, "Expected unsigned output")
         print("UNSIGNED. Installation disabled.")
     print(apk)
+    return apk if signed else None
 
 
 def posix():
@@ -471,34 +473,57 @@ def signed_preview():
         print("APK SHA-256", sha(apk))
     # Local-only scripts and documentation do not trigger an integration build.
     # Fall back only across these exact paths and never across an app or CI change.
-    inputs = [".", ":(exclude)tools/hd4/**", ":(exclude)docs/hd4/**", ":(exclude)hd4.ps1"]
+    inputs = [".", ":(exclude)tools/hd4/**", ":(exclude)docs/hd4/**", ":(exclude)hd4.ps1",
+              ":(exclude).github/workflows/hd4-embedded.yml"]
     base = run("git", "log", "-1", "--first-parent", "--format=%H", "--", *inputs, capture=True)
     if base and base != sha_hub:
         run("git", "diff", "--quiet", base, sha_hub, "--", *inputs)
         api = preview.client(gh)
-        candidates = api(f"workflows/{preview.WORKFLOW}/runs?event=push&head_sha={sha_hub}")["workflow_runs"]
-        if not any(item["head_branch"] == BRANCH for item in candidates):
-            sha_hub = base
+        # A single push can include both an app commit and a later tooling tip.
+        # Only an ancestor with identical build inputs can supply the APK.
+        lineage = run("git", "rev-list", "--first-parent", f"{base}..{sha_hub}", capture=True).splitlines()
+        sha_hub = preview.source_revision(api, BRANCH, lineage + [base])
+        run("git", "diff", "--quiet", sha_hub, "HEAD", "--", *inputs)
     print("Preview source", sha_hub, flush=True)
-    preview.preview(gh, BRANCH, sha_hub, WORK / "Preview", validate)
+    return preview.preview(gh, BRANCH, sha_hub, WORK / "Preview", validate)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["doctor", "status", "test", "build-core", "preview", "inspect", "references", "stage", "core", "focus", "go", "jvm", "jvm-posix",
+    parser.add_argument("action", choices=["storage", "clean", "prune", "doctor", "status", "test", "build-core", "preview", "inspect", "references", "stage", "core", "focus", "go", "jvm", "jvm-posix",
                                           "build", "verify", "devices", "install", "logs"])
     parser.add_argument("--core-rev", default=HD4)
     parser.add_argument("--apk", type=Path)
     parser.add_argument("--serial")
+    parser.add_argument("--dry-run", action="store_true", help="List cleanup candidates without deleting")
     args = parser.parse_args()
-    setup()
+    if args.dry_run and args.action not in ("storage", "clean", "prune"):
+        parser.error("--dry-run only applies to storage commands")
+    WORK.mkdir(exist_ok=True)
+    hd = sys.modules[__name__]
+    if args.action == "storage":
+        setup()
+        return storage.manage(hd, "storage")
+    with storage.exclusive(WORK):
+        setup()
+        if args.action in ("clean", "prune"):
+            return storage.manage(hd, args.action, args.dry_run)
+        built = execute(args)
+        if args.action in ("preview", "build", "core", "build-core"):
+            try:
+                storage.manage(hd, "prune", built=built if args.action == "build" else None)
+            except (OSError, ValueError, subprocess.SubprocessError, KeyError) as error:
+                print(f"Build succeeded. Retention incomplete: {error}", file=sys.stderr)
+
+
+def execute(args):
     action = args.action
     if action == "doctor":
         doctor()
     elif action == "status":
         status()
     elif action == "preview":
-        signed_preview()
+        return signed_preview()
     elif action == "jvm-posix":
         posix()
     elif action == "references":
@@ -520,6 +545,7 @@ def main():
         if action == "test":
             stage()
             run(sys.executable, "-B", ROOT / "tools/hd4/test_local.py", label="Local scripts")
+            run(sys.executable, "-B", ROOT / "tools/hd4/test_storage.py", label="Storage suite")
             started = time.time()
             try:
                 jvm(False)
@@ -537,7 +563,7 @@ def main():
         elif action in ("focus", "jvm", "build"):
             stage()
             if action == "build":
-                build()
+                return build()
             else:
                 jvm(action == "focus")
 

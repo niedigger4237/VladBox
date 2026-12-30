@@ -28,6 +28,16 @@ class LocalPreviewTests(unittest.TestCase):
                 local.adb("install", "fixture", Path("example.apk"))
             self.assertTrue(all("install" not in call.args for call in command.call_args_list))
 
+    def test_preview_matches_the_multi_commit_push_tip(self):
+        local_tip, push_tip, app = ("a"*40, "b"*40, "c"*40)
+        def api(path):
+            sha = path.split("head_sha=")[1]
+            return {"workflow_runs": [{"head_branch": "other" if sha == local_tip else local.BRANCH,
+                                       "head_sha": sha}]}
+        self.assertEqual(push_tip, local.preview.source_revision(api, local.BRANCH, [local_tip, push_tip, app]))
+        with self.assertRaises(ValueError):
+            local.preview.source_revision(api, local.BRANCH, [local_tip])
+
     def test_download_requires_trusted_successful_push(self):
         run = dict(event="push", head_sha="a" * 40, head_branch=local.BRANCH, status="completed",
                    conclusion="success", head_repository={"full_name": local.preview.REPO},

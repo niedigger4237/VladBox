@@ -33,9 +33,17 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == experiment/wireguard-handshake-detour ]] &&
              ! git diff --quiet "$PUSH_BASE" "$GITHUB_SHA" -- .github/workflows/final-integration.yml app libcore buildScript; then
             rev="$GITHUB_SHA"
+          else
+            # A tooling-only push may follow a multi-commit Preview push. The
+            # last app commit itself then has no run. Require identical inputs.
+            for candidate in $(git rev-list --first-parent "$rev..$GITHUB_SHA"); do
+              git diff --quiet "$candidate" "$GITHUB_SHA" -- .github/workflows/final-integration.yml app libcore buildScript || continue
+              prior=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$candidate&event=push&branch=${GITHUB_REF_NAME//\//%2F}" --jq '.workflow_runs[0].id')
+              if [[ "$prior" =~ ^[0-9]+$ ]]; then rev="$candidate"; break; fi
+            done
           fi
           for i in {1..70}; do
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push" --jq '.workflow_runs[0].id')
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push&branch=${GITHUB_REF_NAME//\//%2F}" --jq '.workflow_runs[0].id')
             if [[ "$run" =~ ^[0-9]+$ ]]; then
               ready=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '[.artifacts[]|select(.name=="go-core" and .expired==false)]|length')
               if [[ "$ready" == 1 ]];then echo "id=$run" >> "$GITHUB_OUTPUT";exit 0;fi
