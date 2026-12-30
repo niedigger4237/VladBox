@@ -8,6 +8,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import preview
 import time
 import xml.etree.ElementTree as ET
 from zipfile import ZipFile
@@ -96,20 +98,20 @@ def setup():
     require(run("git", "branch", "--show-current", capture=True) == BRANCH, "Wrong Hub branch")
 
 
-def metadata(apk):
+def metadata(apk, abi=ABI):
     text = run(TOOLS / "aapt2.exe", "dump", "badging", apk, capture=True)
     require(re.search(r"^package: name='com\.niefigger\.hub' versionCode='1100' versionName='1\.1'", text, re.M)
-            and re.search(r"^native-code: 'arm64-v8a'\s*$", text, re.M), "Unexpected Preview package/version/ABI")
+            and re.search(rf"^native-code: '{re.escape(abi)}'\s*$", text, re.M), "Unexpected Preview package/version/ABI")
 
 
-def verify(apk):
-    metadata(apk)
+def verify(apk, abi=ABI):
+    metadata(apk, abi)
     report = run("java", "-jar", TOOLS / "lib/apksigner.jar", "verify", "--verbose",
                  "--print-certs", apk, capture=True)
     digests = re.findall(r"certificate sha-256 digest:\s*([0-9a-f]{64})", report.lower())
     require(digests == [CERT] and "Number of signers: 1" in report,
             "Unexpected signing certificate")
-    print(f"Verified {apk.name} {PACKAGE} {CODE} {ABI} signer {CERT}")
+    print(f"Verified {apk.name} {PACKAGE} {CODE} {abi} signer {CERT}")
 
 
 def reference(name):
@@ -157,6 +159,15 @@ def check_payload(apk):
     print("APK SHA-256", sha(apk))
 
 
+def safe_log(text):
+    events = ("WARP_CONNECT|WG_HANDSHAKE|WG_AUTHENTICATED|DIRECT_PROBE|SESSION_CONFIRMED|"
+              "HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|"
+              "REKEY|NETWORK_CHANGED|CLOSED")
+    pattern = (rf"\bHD3 stage=(?:{events}) stage_ms=\d{{1,16}}(?: total_ms=\d{{1,16}})?$|"
+               r"\bFAILURE code=HD_(?:DNS|PEER|TRANSPORT|STRUCTURE|IMPORT|GROUP|CORE|RUNTIME|VPN|CAPTURE|ROUTING)$")
+    return "\n".join(match[0] for line in text.splitlines() if (match := re.search(pattern, line)))
+
+
 def adb(action, serial, apk):
     require(serial, "Specify --serial from adb devices")
     def device(*args):
@@ -172,12 +183,27 @@ def adb(action, serial, apk):
         app_uid = uid()
         require(app_uid, "Hub is not installed")
         path = WORK / time.strftime("hub-%Y%m%d-%H%M%S.log")
-        path.write_text(device("logcat", "-d", "--uid=" + app_uid, "-v", "threadtime"), encoding="utf-8")
-        print(path)
+        data = safe_log(device("logcat", "-d", "--uid=" + app_uid, "-v", "threadtime"))
+        path.write_text(data, encoding="utf-8")
+        print(path, len(data.splitlines()), "safe HD events")
         return
-    verify(apk)
+    if apk:
+        verify(apk)
     require(ABI in device("shell", "getprop", "ro.product.cpu.abilist").split(","), "No ARM64 support")
     before = uid()
+    require(before, "Hub not installed. This command only updates an existing installation.")
+    paths = device("shell", "pm", "path", PACKAGE).splitlines()
+    base, = [x.removeprefix("package:") for x in paths if x.endswith("/base.apk")]
+    require(re.fullmatch(r"/data/app/[\w./~+=-]+/base\.apk", base), "Unexpected package path")
+    with tempfile.TemporaryDirectory(dir=TMP) as tmp:
+        installed = Path(tmp) / "installed.apk"
+        device("pull", base, installed)
+        verify(installed)
+        print("Installed SHA-256", sha(installed), "UID", before)
+    print("Device", device("shell", "getprop", "ro.product.model"),
+          "Android", device("shell", "getprop", "ro.build.version.release"))
+    if action == "inspect":
+        return
     result = device("install", "-r", apk)
     require("Success" in result, "ADB installation failed")
     after = uid()
@@ -316,11 +342,17 @@ def gradle(label, *tasks):
 
 
 def jvm(targeted):
-    os.environ.update(NF_ROBOLECTRIC_MAVEN_REPO=str(WORK / "robolectric"),
+    os.environ.update(HD41_CONTRACT=str(WORK / "contract"), NF_ROBOLECTRIC_MAVEN_REPO=str(WORK / "robolectric"),
                       XRAY_EXPORT_CHECK_REQUIRED="1", XRAY_LEGACY_BIN=str(WORK / "v25.3.6/xray.exe"),
                       XRAY_MODERN_BIN=str(WORK / "v26.10.31/xray.exe"))
     gradle("JVM compile", ":app:compilePreviewReleaseUnitTestJavaWithJavac")
-    tests = ["--tests", "*SubscriptionJsonParserTest.hd3*", "--tests", "*GeneratorLogPolicyTest"] if targeted else []
+    tests = []
+    if targeted:
+        for pattern in ("*HandshakeRoundTripTest", "*ProtonMasquePreparationTest", "*ProtonScreenStateTest",
+                        "*ProtonParserTest", "*GeneratorLogPolicyTest", "*SubscriptionJsonParserTest",
+                        "*AutoSelectTopologyPolicyTest", "*ProfileEditorPersistenceTest",
+                        "*AutoSelectPersistenceTest", "*ManagedConfigValidationTest"):
+            tests.extend(["--tests", pattern])
     try:
         gradle("JVM focused" if targeted else "JVM suite", ":app:testPreviewReleaseUnitTest", "--rerun", *tests)
     finally:
@@ -384,9 +416,50 @@ def build():
     print(apk)
 
 
+def posix():
+    helper = ROOT / "tools/hd4/posix"
+    run("go", "build", "-o", BIN / "jinit", helper / "init.go", cwd=WORK,
+        env=dict(os.environ, GOOS="linux", GOARCH="amd64"), label="compile POSIX runner")
+    run(sys.executable, "-B", helper / "ramdisk.py", cwd=WORK, label="JVM POSIX including VM startup")
+
+
+def status():
+    for path in (ROOT, CORE):
+        print(path, run("git", "branch", "--show-current", cwd=path, capture=True),
+              run("git", "rev-parse", "HEAD", cwd=path, capture=True),
+              "modified" if run("git", "status", "--porcelain", cwd=path, capture=True) else "clean")
+    state = json.loads((WORK / "aar.json").read_text())
+    print("Embedded", state["inputs"]["rev"], state["inputs"]["tags"])
+    require(sha(AAR) == state["sha256"], "Cached AAR digest mismatch")
+    print("AAR SHA-256", state["sha256"])
+
+
+def signed_preview():
+    sha_hub = run("git", "rev-parse", "HEAD", capture=True)
+    require(not run("git", "status", "--porcelain", capture=True), "Commit or save local work first")
+    remote = "https://github.com/" + preview.REPO + ".git"
+    require(run("git", "remote", "get-url", "origin", capture=True) == remote, "Wrong Hub remote")
+    require(run("git", "ls-remote", remote, "refs/heads/" + BRANCH, capture=True).split()[0] == sha_hub,
+            "Push the tested revision to the experiment branch first")
+    gh = shutil.which("gh")
+    require(gh, "Install GitHub CLI or place gh.exe in .hd4/bin")
+
+    def validate(apk):
+        verify(apk)
+        check_package(apk, None)
+        with ZipFile(apk) as z:
+            for lib in (*HELPERS, "libsingbox.so", "libgojni.so"):
+                require(z.getinfo(f"lib/{ABI}/{lib}").file_size > 0, "Missing native code")
+            put(TMP / "preview-gojni.so", z.read(f"lib/{ABI}/libgojni.so"))
+        info = run("go", "version", "-m", TMP / "preview-gojni.so", capture=True)
+        require("nf_hd3_vpn" in info and "nf_root_android_dns" not in info, "Wrong Preview core")
+        print("APK SHA-256", sha(apk))
+    preview.preview(gh, BRANCH, sha_hub, WORK / "Preview", validate)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["doctor", "references", "stage", "core", "focus", "go", "jvm", "jvm-posix",
+    parser.add_argument("action", choices=["doctor", "status", "test", "build-core", "preview", "inspect", "references", "stage", "core", "focus", "go", "jvm", "jvm-posix",
                                           "build", "verify", "devices", "install", "logs"])
     parser.add_argument("--core-rev", default=HD4)
     parser.add_argument("--apk", type=Path)
@@ -396,11 +469,12 @@ def main():
     action = args.action
     if action == "doctor":
         doctor()
+    elif action == "status":
+        status()
+    elif action == "preview":
+        signed_preview()
     elif action == "jvm-posix":
-        helper = ROOT / "tools/hd4/posix"
-        run("go", "build", "-o", BIN / "jinit", helper / "init.go", cwd=WORK,
-            env=dict(os.environ, GOOS="linux", GOARCH="amd64"), label="compile POSIX runner")
-        run(sys.executable, "-B", helper / "ramdisk.py", cwd=WORK, label="JVM POSIX including VM startup")
+        posix()
     elif action == "references":
         for name in REFS:
             reference(name)
@@ -408,16 +482,31 @@ def main():
         stage()
     elif action == "devices":
         run("adb", "devices", "-l")
-    elif action in ("install", "logs", "verify"):
+    elif action in ("install", "inspect", "logs", "verify"):
         apk = args.apk.resolve() if args.apk else None
-        require(action == "logs" or apk, "--apk required")
+        require(action in ("logs", "inspect") or apk, "--apk required")
         if action == "verify":
             verify(apk)
         else:
             adb(action, args.serial, apk)
     else:
         core(args.core_rev)
-        if action == "go":
+        if action == "test":
+            stage()
+            run(sys.executable, "-B", ROOT / "tools/hd4/test_local.py", label="Local scripts")
+            started = time.time()
+            try:
+                jvm(False)
+            except subprocess.CalledProcessError as e:
+                if ":app:testPreviewReleaseUnitTest" not in e.cmd:
+                    raise
+                results = APP / "build/test-results/testPreviewReleaseUnitTest"
+                reports = list(results.glob("TEST-*.xml"))
+                require(reports and all(p.stat().st_mtime >= started - 2 for p in reports),
+                        "Missing or stale JVM reports")
+                posix()
+            go_suite(sources(args.core_rev)[0])
+        elif action == "go":
             go_suite(sources(args.core_rev)[0])
         elif action in ("focus", "jvm", "build"):
             stage()

@@ -28,6 +28,28 @@ class LocalPreviewTests(unittest.TestCase):
                 local.adb("install", "fixture", Path("example.apk"))
             self.assertTrue(all("install" not in call.args for call in command.call_args_list))
 
+    def test_download_requires_trusted_successful_push(self):
+        run = dict(event="push", head_sha="a" * 40, head_branch=local.BRANCH, status="completed",
+                   conclusion="success", head_repository={"full_name": local.preview.REPO},
+                   path=".github/workflows/final-integration.yml")
+
+        def accepted(**changes):
+            return local.preview.trusted(dict(run, **changes), local.BRANCH, "a" * 40)
+
+        self.assertTrue(accepted())
+        self.assertFalse(accepted(head_branch="main"))
+        self.assertFalse(accepted(head_sha="b" * 40))
+        self.assertFalse(accepted(path=".github/workflows/release.yml"))
+        self.assertFalse(accepted(head_repository={"full_name": "other/fork"}))
+        self.assertFalse(accepted(conclusion="failure"))
+        self.assertFalse(accepted(event="pull_request"))
+
+    def test_logcat_is_allowlisted(self):
+        lines = ["token HD3 stage=FAILED stage_ms=1 total_ms=2", "private_key=secret",
+                 "HD3 stage=FAILED stage_ms=1 token", "FAILURE code=HD_DNS"]
+        self.assertEqual(local.safe_log("\n".join(lines)),
+                         "HD3 stage=FAILED stage_ms=1 total_ms=2\nFAILURE code=HD_DNS")
+
     def test_cache_checks_input_identity_and_file_digest(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
