@@ -14,6 +14,7 @@ permissions:
 jobs:
   preview:
     uses: ./.github/workflows/preview.yml
+    secrets: inherit
     with:
       fast: false
       compile_only: false
