@@ -140,6 +140,78 @@ class WarpViewModelTest {
         assertNull(store.cached)
     }
 
+    private class MemoryMasqueStore : MasqueAccountStore {
+        var cached: MasqueAccount? = null
+        var saves = 0
+        override fun exists() = cached != null
+        override fun load() = cached
+        override fun save(account: MasqueAccount) { cached = account; saves++ }
+        override fun clear() { cached = null }
+    }
+
+    @Test fun masqueRegistrationCompletesAndSavesBeforeEndpointSearchAndReopening() = runBlocking {
+        val api = MasqueApiFixture()
+        val store = MemoryMasqueStore()
+        var probes = 0
+        repeat(2) { iteration ->
+            val model = WarpViewModel(::asset, this, masqueStore = store, initialRememberMasque = true,
+                registerMasqueNetwork = api::register, strategyNetwork = { null },
+                masqueProbe = {
+                    assertEquals(1, store.saves)
+                    assertTrue(store.exists())
+                    probes++
+                    if (probes == 1) throw java.io.IOException("unavailable")
+                    17
+                })
+            model.protocol(WarpViewModel.Protocol.MASQUE)
+            model.findMasque(extended = false)
+            val result = idle(model)
+            assertNull(result.error)
+            assertNotNull(result.output)
+            assertEquals(17, result.result?.ms)
+            val logs = model.logsText()
+            if (iteration == 0) {
+                assertTrue(logs.contains(" REGISTERED "))
+                assertTrue(logs.indexOf(" REGISTERED ") < logs.indexOf(" RENDER "))
+            } else assertTrue(logs.contains(" CACHE_HIT "))
+            assertFalse(logs.contains("secret") || logs.contains(requireNotNull(store.cached).privateKeyDer))
+            model.dispose()
+        }
+        assertEquals(3, probes)
+        assertEquals(1, store.saves)
+        assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
+    }
+
+    @Test fun masqueFailureShowsStageAndActualRouteAndNeverStartsEndpointSearch() = runBlocking {
+        for (mode in listOf(WarpViewModel.Transport.AUTO, WarpViewModel.Transport.DIRECT,
+            WarpViewModel.Transport.LOCAL_PROXY)) {
+            val api = MasqueApiFixture()
+            api.reply = { if (it.method == "PATCH") api.response(it, 403) else api.success(it) }
+            val store = MemoryMasqueStore()
+            val model = WarpViewModel(::asset, this, masqueStore = store, initialRememberMasque = true,
+                registerMasqueNetwork = api::register, strategyNetwork = { null },
+                masqueProbe = { throw AssertionError("Probe before enrollment") })
+            model.protocol(WarpViewModel.Protocol.MASQUE)
+            model.transport(mode)
+            if (mode == WarpViewModel.Transport.AUTO) model.generate() else model.findMasque(false)
+            val state = idle(model)
+            assertNull(state.output)
+            assertFalse(store.exists())
+            val message = requireNotNull(state.error)
+            val route = if (mode == WarpViewModel.Transport.LOCAL_PROXY) "LOCAL_PROXY" else "DIRECT"
+            val logs = model.logsText()
+            val failure = logs.lineSequence().single { it.contains(" FAILED ") }
+            for (field in listOf("PATCH", route, WarpApiHosts.ordered.first(), "403")) {
+                assertTrue(message.contains(field))
+                assertTrue(failure.contains(field))
+            }
+            assertTrue(failure.contains("code=HTTP"))
+            assertFalse(logs.contains(" REGISTERED ") || logs.contains(" RENDER "))
+            assertFalse((logs + message).contains("secret"))
+            model.dispose()
+        }
+    }
+
     @Test fun masqueAndWireGuardAccountsRemainIndependent() = runBlocking {
         var wgCalls = 0
         var masqueCalls = 0
