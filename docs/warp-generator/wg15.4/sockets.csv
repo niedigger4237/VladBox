@@ -1,0 +1,11 @@
+test,get,post,patch,opened,closed
+conscrypt-0-0,9,9,5,19,19
+conscrypt-0-1,9,9,4,18,18
+conscrypt-1-0,9,9,0,18,18
+conscrypt-1-1,9,9,0,18,18
+conscrypt-fallback,5,5,5,11,11
+jdk-0-0,9,9,5,19,19
+jdk-0-1,9,9,4,18,18
+jdk-1-0,9,9,0,18,18
+jdk-1-1,9,9,0,18,18
+jdk-fallback,5,5,5,11,11

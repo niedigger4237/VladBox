@@ -1,0 +1,11 @@
+round,revision,scenario,http,alpn,outcome,post_ms,expected,server_sent,client_received,methods,patch_reused_post_socket
+1,7df0a1e3,conditional,2.0,h2,TIMEOUT,20084,219,13,n/a,GET+POST,n/a
+1,1d65df5a,conditional,1.1,http/1.1,SUCCESS,56,219,219,219,GET+POST+PATCH,yes
+2,7df0a1e3,conditional,2.0,h2,TIMEOUT,20066,219,13,n/a,GET+POST,n/a
+2,1d65df5a,conditional,1.1,http/1.1,SUCCESS,56,219,219,219,GET+POST+PATCH,yes
+3,7df0a1e3,conditional,2.0,h2,TIMEOUT,20066,219,13,n/a,GET+POST,n/a
+3,1d65df5a,conditional,1.1,http/1.1,SUCCESS,59,219,219,219,GET+POST+PATCH,yes
+4,7df0a1e3,conditional,2.0,h2,TIMEOUT,20062,219,13,n/a,GET+POST,n/a
+4,1d65df5a,conditional,1.1,http/1.1,SUCCESS,57,219,219,219,GET+POST+PATCH,yes
+5,7df0a1e3,conditional,2.0,h2,TIMEOUT,20077,219,13,n/a,GET+POST,n/a
+5,1d65df5a,conditional,1.1,http/1.1,SUCCESS,62,219,219,219,GET+POST+PATCH,yes
