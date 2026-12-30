@@ -6,6 +6,7 @@ import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Step
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -16,6 +17,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocket
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 import kotlinx.coroutines.CompletableDeferred
@@ -68,7 +70,7 @@ class WarpPreflightHttpsTest {
 
     private class Api(val status: Int, val masque: Boolean = false, trusted: Boolean = true,
                       val holdHeaders: Boolean = false, val losePost: Boolean = false) : AutoCloseable {
-        private val listener = tls.first.serverSocketFactory.createServerSocket(0, 8, loopback)
+        private val listener = ServerSocket(0, 8, loopback)
         private val executor = Executors.newSingleThreadExecutor()
         val methods = CopyOnWriteArrayList<String>()
         val closed = CompletableDeferred<Long>()
@@ -88,7 +90,16 @@ class WarpPreflightHttpsTest {
         private val server = executor.submit {
             while (!listener.isClosed) {
                 try {
-                    listener.accept().use { serve(it) }
+                    listener.accept().use { tcp ->
+                        // Supply the known loopback peer name when layering TLS.
+                        // Conscrypt 2.5.2 otherwise tries to recover it by reflecting
+                        // into java.net on the JDK 17 Robolectric test worker.
+                        val socket = tls.first.socketFactory.createSocket(tcp, "localhost", tcp.port, true)
+                        (socket as SSLSocket).use {
+                            it.useClientMode = false
+                            serve(it)
+                        }
+                    }
                 } catch (e: IOException) {
                     if (!listener.isClosed && trusted) throw e
                 }
