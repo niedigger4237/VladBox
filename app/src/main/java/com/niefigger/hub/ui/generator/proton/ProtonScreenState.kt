@@ -125,14 +125,16 @@ internal class ProtonScreenState(
     var masqueHttp by mutableStateOf(MasqueExporter.Http.H2)
         private set
 
-    fun applyPreferences(p: GeneratorPreferences) {
+    fun applyPreferences(p: GeneratorPreferences, previous: GeneratorPreferences? = null) {
         if (busy || resetRequested) return
-        verifyChain = canVerifyChain && p.verify
-        autoSelectAwg = p.auto
-        awgSelectionMode = p.mode
-        reuseAwg = p.reuse
-        if (!reuseAwg) awgCache.clear()
-        masqueLocalProxy = p.proxy
+        if (previous?.verify != p.verify) verifyChain = canVerifyChain && p.verify
+        if (previous?.auto != p.auto) autoSelectAwg = p.auto
+        if (previous?.mode != p.mode) awgSelectionMode = p.mode
+        if (previous?.reuse != p.reuse) {
+            reuseAwg = p.reuse
+            if (!reuseAwg) awgCache.clear()
+        }
+        if (previous?.proxy != p.proxy) masqueLocalProxy = p.proxy
     }
 
     fun selectOverMasque(value: Boolean) {

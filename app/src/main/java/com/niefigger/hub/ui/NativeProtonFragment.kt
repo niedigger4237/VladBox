@@ -40,6 +40,7 @@ import com.niefigger.hub.ui.generator.proton.ProtonScreen
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
 import com.niefigger.hub.ui.compose.ProfileEditorTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
+import com.niefigger.hub.ui.compose.GeneratorToolsAction
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension
 import com.niefigger.hub.util.documents.exportMimeType
@@ -246,7 +247,11 @@ open class NativeProtonFragment : ToolbarFragment() {
                     Column(Modifier.fillMaxSize()) {
                         HubTopAppBar(title = getString(R.string.menu_proton), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
-                        })
+                        }) {
+                            GeneratorToolsAction {
+                                (requireActivity() as MainActivity).openGeneratorTools(R.id.nav_proton)
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             ProtonScreen(
                                 presets, proton, onPick = { pickSources() }, onPickCatalog = { pickSources(true) },

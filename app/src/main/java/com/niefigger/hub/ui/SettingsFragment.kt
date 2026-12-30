@@ -11,8 +11,24 @@ import com.niefigger.hub.R
 import com.niefigger.hub.ui.layout.ListListener
 
 class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
+    companion object {
+        private const val GENERATOR_ORIGIN = "hub_generator_tools_origin"
+
+        internal fun forGenerator(origin: Int): SettingsFragment {
+            require(origin == R.id.nav_warp || origin == R.id.nav_proton)
+            return SettingsFragment().apply {
+                arguments = Bundle().apply { putInt(GENERATOR_ORIGIN, origin) }
+            }
+        }
+    }
+
+    // Bound to this destination. A normal drawer visit has no generator return route.
+    internal val generatorOrigin: Int?
+        get() = arguments?.getInt(GENERATOR_ORIGIN)?.takeIf { it == R.id.nav_warp || it == R.id.nav_proton }
+
+    private val useNativeSettings get() = generatorOrigin != null || !com.niefigger.hub.NieFiggerHub.isTv
     internal val settingsModel by lazy { ViewModelProvider(this)[SettingsViewModel::class.java] }
-    internal val canNavigateBack: Boolean get() = !com.niefigger.hub.NieFiggerHub.isTv && settingsModel.canNavigateBack
+    internal val canNavigateBack: Boolean get() = useNativeSettings && settingsModel.canNavigateBack
     internal fun navigateBack() { settingsModel.navigateBack() }
 
 
@@ -21,7 +37,11 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
 
         ViewCompat.setOnApplyWindowInsetsListener(view, ListListener)
         toolbar.setTitle(R.string.settings)
-        if (!com.niefigger.hub.NieFiggerHub.isTv) {
+        if (generatorOrigin != null) {
+            // SettingsScreen keys its categories by their localized titles.
+            settingsModel.select(getString(R.string.generator_tools_settings))
+        }
+        if (useNativeSettings) {
             val oldBar = view.findViewById<View>(R.id.appbar)
             val parent = oldBar.parent as android.view.ViewGroup
             val host = androidx.compose.ui.platform.ComposeView(requireContext())
@@ -35,7 +55,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
                     com.niefigger.hub.ui.compose.HubTopAppBar(
                         title = state.category ?: getString(R.string.settings),
                         onNavigation = { (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START) },
-                        onBack = if (nested) ({ requireActivity().onBackPressedDispatcher.onBackPressed() }) else null
+                        onBack = if (nested || generatorOrigin != null) ({ requireActivity().onBackPressedDispatcher.onBackPressed() }) else null
                     )
                 }
             }
@@ -43,7 +63,7 @@ class SettingsFragment : ToolbarFragment(R.layout.layout_config_settings) {
 
         if (childFragmentManager.findFragmentById(R.id.settings) == null) {
             childFragmentManager.beginTransaction()
-                .replace(R.id.settings, if (com.niefigger.hub.NieFiggerHub.isTv) SettingsPreferenceFragment() else NativeSettingsFragment())
+                .replace(R.id.settings, if (useNativeSettings) NativeSettingsFragment() else SettingsPreferenceFragment())
                 .commit()
         }
     }

@@ -158,17 +158,18 @@ class MainActivity : ThemedActivity(),
         onBackPressedDispatcher.addCallback {
             val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder)
             val settings = displayed as? SettingsFragment
+            val generatorOrigin = if (displayed is LogcatFragment) generatorLogReturn else settings?.generatorOrigin
             when (HubBackPolicy.resolve(
                 drawerVisible = binding.drawerLayout.isDrawerVisible(GravityCompat.START),
                 settingsNested = settings?.canNavigateBack == true,
                 pending = navigationPublication.hasPending,
-                hasLogOrigin = displayed is LogcatFragment && generatorLogReturn != null,
+                hasGeneratorOrigin = generatorOrigin != null,
                 configuration = displayed is ConfigurationFragment
             )) {
                 HubBackPolicy.Action.CLOSE_DRAWER -> binding.drawerLayout.closeDrawers()
                 HubBackPolicy.Action.WAIT_FOR_NAVIGATION -> Unit
                 HubBackPolicy.Action.SETTINGS_HOME -> settings?.navigateBack()
-                HubBackPolicy.Action.RETURN_TO_ORIGIN -> generatorLogReturn?.let { displayFragmentWithId(it) }
+                HubBackPolicy.Action.RETURN_TO_ORIGIN -> generatorOrigin?.let { displayFragmentWithId(it) }
                 HubBackPolicy.Action.CONFIGURATION -> displayFragmentWithId(R.id.nav_configuration)
                 HubBackPolicy.Action.SYSTEM -> moveTaskToBack(true)
             }
@@ -505,7 +506,8 @@ class MainActivity : ThemedActivity(),
     fun selectDrawerDestination(@IdRes id: Int): Boolean {
         if (!canNavigate()) return false
         val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
-        if (!navigationPublication.hasPending && destinationId(displayed) == id) {
+        if (!navigationPublication.hasPending && destinationId(displayed) == id &&
+            (displayed as? SettingsFragment)?.generatorOrigin == null) {
             binding.drawerLayout.closeDrawers()
             return true
         }
@@ -552,6 +554,13 @@ class MainActivity : ThemedActivity(),
     private var generatorLogReturn: Int? = null
 
     internal val canReturnFromGeneratorLogs: Boolean get() = generatorLogReturn != null
+
+    internal fun openGeneratorTools(@IdRes origin: Int) {
+        if (!canNavigate() || navigationPublication.hasPending) return
+        if (origin != R.id.nav_warp && origin != R.id.nav_proton) return
+        val displayed = supportFragmentManager.findFragmentById(R.id.fragment_holder) as? ToolbarFragment
+        if (destinationId(displayed) == origin) navigate(SettingsFragment.forGenerator(origin))
+    }
 
     internal fun openGeneratorLogs(@IdRes origin: Int) {
         if (origin != R.id.nav_warp && origin != R.id.nav_proton) return

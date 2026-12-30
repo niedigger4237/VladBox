@@ -33,8 +33,11 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
             Toast.makeText(context, R.string.generator_tool_save_failed, Toast.LENGTH_SHORT).show()
             return false
         }
+        val previous = preferences
         preferences = next.normalized()
-        if (isWarp) warp.applyRegistrationDefaults(preferences) else proton.applyPreferences(preferences)
+        // Preserve editor-specific choices when a different preference changes.
+        if (isWarp) warp.applyRegistrationDefaults(preferences, previous)
+        else proton.applyPreferences(preferences, previous)
         return true
     }
     fun list(keyName: String, titleId: Int, choices: List<String>, labels: List<Int>, selected: String,

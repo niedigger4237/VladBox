@@ -62,6 +62,13 @@ fun HubTopAppBar(
     )
 }
 
+@Composable
+internal fun GeneratorToolsAction(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(painterResource(R.drawable.ic_action_settings), stringResource(R.string.generator_tools_settings))
+    }
+}
+
 /** Hide the legacy app bar in the owning screen before mounting a Compose top bar.
  * Keep the old view attached for existing binding and menu callbacks.
  */

@@ -40,6 +40,7 @@ import com.niefigger.hub.ui.generator.warp.WarpScreen
 import com.niefigger.hub.ui.generator.warp.WarpViewModel
 import com.niefigger.hub.ui.compose.ProfileEditorTheme
 import com.niefigger.hub.ui.compose.HubTopAppBar
+import com.niefigger.hub.ui.compose.GeneratorToolsAction
 import com.niefigger.hub.util.documents.CreateExportDocument
 import com.niefigger.hub.util.documents.ensureExportExtension
 import kotlinx.coroutines.Dispatchers
@@ -105,7 +106,11 @@ open class NativeWarpFragment : ToolbarFragment() {
                     Column(Modifier.fillMaxSize()) {
                         HubTopAppBar(title = getString(R.string.menu_warp), onNavigation = {
                             (requireActivity() as MainActivity).binding.drawerLayout.openDrawer(GravityCompat.START)
-                        })
+                        }) {
+                            GeneratorToolsAction {
+                                (requireActivity() as MainActivity).openGeneratorTools(R.id.nav_warp)
+                            }
+                        }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
                             WarpScreen(warp, onCopy = { requireContext().copyGeneratedConfiguration(it) },
                                 onSave = ::saveOutput, onImport = ::importConfig,

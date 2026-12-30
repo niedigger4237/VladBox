@@ -341,13 +341,18 @@ internal class WarpViewModel(
             mutableState.value = mutableState.value.copy(transport = value)
     }
 
-    fun applyRegistrationDefaults(p: GeneratorPreferences) {
+    fun applyRegistrationDefaults(p: GeneratorPreferences, previous: GeneratorPreferences? = null) {
         val s = mutableState.value
         if (disposed || s.busy || s.resetRequested) return
-        http1Only = p.warpHttp1Only
-        wgTransport = registration(p.wg, false)
-        masqueTransport = registration(p.masque, true)
-        mutableState.value = s.copy(transport = if (s.protocol == Protocol.MASQUE) masqueTransport else wgTransport)
+        if (previous?.warpHttp1Only != p.warpHttp1Only) http1Only = p.warpHttp1Only
+        if (previous?.wg != p.wg) {
+            wgTransport = registration(p.wg, false)
+            if (s.protocol == Protocol.WIREGUARD) mutableState.value = s.copy(transport = wgTransport)
+        }
+        if (previous?.masque != p.masque) {
+            masqueTransport = registration(p.masque, true)
+            if (s.protocol == Protocol.MASQUE) mutableState.value = s.copy(transport = masqueTransport)
+        }
     }
 
     fun remembersAccount(protocol: Protocol): Boolean =
