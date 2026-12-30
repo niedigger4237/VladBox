@@ -53,49 +53,13 @@ jobs:
                       digest.update(block)
               print(f"::notice title=Preview SHA256::{file.name} {file.stat().st_size} {digest.hexdigest()}")
           PY
-      # Compare the first WG15.2 push directly with the restored S73 APK.
-      # Later builds must not depend on this expiring Actions artifact.
-      - name: Fetch signed S73 reference
-        if: github.event.before == 'a253778d2a3b0ef3abd3c9b7b070284724f261a6'
-        uses: actions/download-artifact@v7
+      - uses: actions/checkout@v6
         with:
-          github-token: ${{ github.token }}
-          run-id: 52695971297
-          name: APKs
-          path: baseline
-      - name: Verify arm64 Preview signature and update compatibility
-        run: |
-          python3 - <<'PY'
-          from hashlib import sha256
-          from pathlib import Path
-          import os, re, subprocess
-
-          tools = max((p for p in (Path(os.environ["ANDROID_HOME"]) / "build-tools").iterdir()
-                       if re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", p.name)
-                       and (p / "apksigner").is_file() and (p / "aapt").is_file()),
-                      key=lambda p: tuple(map(int, p.name.split("."))))
-
-          def identity(path, expected=None):
-              apk, = Path(path).rglob("*arm64-v8a*.apk")
-              if expected and sha256(apk.read_bytes()).hexdigest() != expected:
-                  raise ValueError("Unexpected S73 reference APK")
-              certs = subprocess.check_output([tools / "apksigner", "verify", "--print-certs", apk], text=True)
-              signer, = re.findall(r"^Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]{64})$", certs, re.M)
-              meta = subprocess.check_output([tools / "aapt", "dump", "badging", apk], text=True)
-              package, version = re.search(r"^package: name='([^']+)' versionCode='(\d+)'", meta, re.M).groups()
-              if not re.search(r"^native-code: .*'arm64-v8a'", meta, re.M):
-                  raise ValueError("Missing arm64 native payload")
-              print(f"::notice title=arm64 {path}::{package} versionCode={version} signer SHA256={signer}")
-              return package, signer, int(version)
-
-          current = identity("preview")
-          if os.environ["S73_CHECK"] == "true":
-              old = identity("baseline", "b0efc2dc7d65fbf03040edcf8160f225c759874041277859433e8180f9aae737")
-              if current[:2] != old[:2] or current[2] < old[2]:
-                  raise ValueError("Preview cannot update S73 in place")
-          PY
-        env:
-          S73_CHECK: ${{ github.event.before == 'a253778d2a3b0ef3abd3c9b7b070284724f261a6' }}
+          path: verifier
+          persist-credentials: false
+          sparse-checkout: buildScript/test
+      - name: Verify arm64 Preview signature and S73 update compatibility
+        run: python3 verifier/buildScript/test/verify_hub_upgrade.py preview
       - uses: actions/upload-artifact@v6
         with:
           name: Hub-arm64-v8a
