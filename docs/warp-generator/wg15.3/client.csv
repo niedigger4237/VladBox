@@ -1,0 +1,17 @@
+variant,cycle_or_checkpoint,open_file_descriptors,sockets,pipes
+call_cancel,0,23,1,6
+call_cancel,20,63,1,46
+call_cancel,40,25,1,8
+call_cancel,60,65,1,48
+call_cancel,80,105,1,88
+call_cancel,100,145,1,128
+call_cancel,idle_1500ms,145,1,128
+call_cancel,after_test_gc,17,1,0
+bounded_close,0,17,1,0
+bounded_close,20,17,1,0
+bounded_close,40,17,1,0
+bounded_close,60,17,1,0
+bounded_close,80,17,1,0
+bounded_close,100,17,1,0
+bounded_close,idle_1500ms,17,1,0
+bounded_close,after_test_gc,17,1,0

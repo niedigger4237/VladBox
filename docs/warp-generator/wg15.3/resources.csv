@@ -1,0 +1,11 @@
+provider,cycle,open_file_descriptors,sockets,executor_pool_threads
+JDK17,0,16,1,0
+JDK17,25,16,1,0
+JDK17,50,16,1,0
+JDK17,75,16,1,0
+JDK17,100,16,1,0
+Conscrypt2.5.2,0,17,1,0
+Conscrypt2.5.2,25,17,1,0
+Conscrypt2.5.2,50,17,1,0
+Conscrypt2.5.2,75,17,1,0
+Conscrypt2.5.2,100,17,1,0
