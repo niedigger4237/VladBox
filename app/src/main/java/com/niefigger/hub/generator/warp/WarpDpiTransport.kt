@@ -112,14 +112,8 @@ internal class WarpDpiTransport(private val context: Context) {
                 val request = WarpApi.buildRequest("GET", "reg", null, null).newBuilder()
                     .header("Connection", "close")
                     .build()
-                calls.execute(probeClient.newCall(request)) { response ->
-                    WarpApi.checkRateLimit(response)
-                    if (!DpiProbe.acceptableStatus(response.code)) false
-                    else {
-                        DpiResponse.drain(response) {}
-                        true
-                    }
-                }
+                val status = DpiProbe.status(calls, probeClient.newCall(request), WarpRateLimit.shared)
+                DpiProbe.acceptableStatus(status)
             }
         }
 

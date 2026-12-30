@@ -219,22 +219,9 @@ object WarpApi {
             .eventListener(RegistrationListener(trace, negotiating))
             .build()
         try {
-            calls.execute(probeClient.newCall(buildModernRequest(host, "GET", "reg", null, null))) { response ->
-                trace?.response(response.code)
-                limits.rejectIfLimited(response.code, response.header("Retry-After"), "GET")
-                check(DpiProbe.acceptableStatus(response.code)) {
-                    "Cloudflare API preflight HTTP ${response.code}"
-                }
-                try {
-                    trace?.phase = Phase.READ
-                    DpiResponse.drain(response) {}
-                } catch (failure: IOException) {
-                    trace?.finish(failure)
-                    // An HTTP response was received. Do not switch registration
-                    // providers on a malformed or incomplete HTTP response.
-                    throw IllegalStateException("Incomplete Cloudflare API preflight response")
-                }
-            }
+            val call = probeClient.newCall(buildModernRequest(host, "GET", "reg", null, null))
+            val status = DpiProbe.status(calls, call, limits) { trace?.response(it) }
+            check(DpiProbe.acceptableStatus(status)) { "Cloudflare API preflight HTTP $status" }
         } catch (e: IOException) {
             calls.checkCancelled()
             // Do not classify certificate failures or generic SSL failures as network filtering.

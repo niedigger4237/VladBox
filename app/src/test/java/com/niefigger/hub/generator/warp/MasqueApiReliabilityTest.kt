@@ -178,31 +178,45 @@ class MasqueApiReliabilityTest {
         assertEquals(1, api.hosts.distinct().size)
     }
 
-    @Test fun timeoutReadingPreflightRetainsHttpCodeAndClosesBody() {
-        val api = MasqueApiFixture()
-        var closed = false
-        val stream = object : Source {
-            override fun read(sink: Buffer, byteCount: Long): Long = throw SocketTimeoutException("secret")
-            override fun timeout() = Timeout.NONE
-            override fun close() { closed = true }
-        }.buffer()
-        val body = object : ResponseBody() {
-            override fun contentType() = null
-            override fun contentLength() = -1L
-            override fun source() = stream
+    @Test fun preflightClosesWithoutReadingWhileMutationTimeoutsAreTerminal() {
+        for (step in listOf(Step.GET, Step.POST, Step.PATCH)) {
+            val api = MasqueApiFixture()
+            var closed = false
+            var reads = 0
+            val stream = object : Source {
+                override fun read(sink: Buffer, byteCount: Long): Long {
+                    reads++
+                    throw SocketTimeoutException("secret")
+                }
+                override fun timeout() = Timeout.NONE
+                override fun close() { closed = true }
+            }.buffer()
+            val body = object : ResponseBody() {
+                override fun contentType() = null
+                override fun contentLength() = -1L
+                override fun source() = stream
+            }
+            api.reply = { if (it.method == step.name) api.response(it, if (step == Step.GET) 405 else 200, body)
+                          else api.success(it) }
+            if (step == Step.GET) {
+                runBlocking { api.register(WarpApi.Connection.Direct) }
+                assertEquals(0, reads)
+                assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
+            } else {
+                val event = failure(api)
+                assertEquals(step, event.step)
+                assertEquals(200, event.status)
+                assertEquals(Phase.READ, event.phase)
+                assertEquals(Code.TIMEOUT, event.code)
+                assertEquals(1, reads)
+                assertEquals(1, api.methods.count { it == step.name })
+            }
+            assertTrue(closed)
         }
-        api.reply = { api.response(it, 405, body) }
-        val event = failure(api)
-        assertEquals(Step.GET, event.step)
-        assertEquals(405, event.status)
-        assertEquals(Phase.READ, event.phase)
-        assertEquals(Code.TIMEOUT, event.code)
-        assertTrue(closed)
-        assertEquals(listOf("GET"), api.methods)
     }
 
     @Test fun incompleteHttpBodyIsDistinctFromJsonAndDoesNotReplayPatch() {
-        for (step in listOf(Step.GET, Step.POST, Step.PATCH)) {
+        for (step in listOf(Step.POST, Step.PATCH)) {
             val api = MasqueApiFixture()
             val broken = object : ResponseBody() {
                 private val input = Buffer().writeUtf8("secret")
