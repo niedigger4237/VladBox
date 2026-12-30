@@ -8,6 +8,10 @@ build/
 .externalNativeBuild
 .cxx
 local.properties
+/.hd4/
+/.kotlin/
+/release.keystore
+/release.keystore.*
 /app/libs/
 /app/src/main/assets/sing-box
 /service_account_credentials.json
