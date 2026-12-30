@@ -1,0 +1,40 @@
+name: WG15.3 JVM regression triage
+on:
+  push:
+    branches: [experiment/final-integration]
+    paths: ['.github/workflows/wg153-report.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  summary:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: JVM-test-reports
+          path: reports
+          github-token: ${{ github.token }}
+          run-id: 52707658703
+      - name: Identify failures without printing messages, fixtures or output
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from xml.etree import ElementTree as ET
+
+          def identifier(text):
+              return re.sub(r"[^0-9A-Za-z_.$]", "_", text or "")[:140]
+
+          tests = failures = 0
+          for path in Path("reports").rglob("TEST-*.xml"):
+              for test in ET.parse(path).iter("testcase"):
+                  tests += 1
+                  for failure in [*test.findall("failure"), *test.findall("error")]:
+                      failures += 1
+                      frames = re.findall(r"\(([A-Za-z0-9_]+\.kt:\d+)\)", failure.text or "")
+                      print(f"::notice title=JVM::{identifier(test.get('classname'))}.{identifier(test.get('name'))} {identifier(failure.get('type'))} {frames[:8]}")
+          print(f"::notice title=Totals::{tests} tests, {failures} failures")
+          if not tests:
+              raise ValueError("Missing JVM XML")
+          PY
