@@ -1,0 +1,107 @@
+name: Generator Tools UI
+on:
+  push:
+    branches: [experiment/final-integration]
+    paths:
+      - '.github/workflows/generator-tools-ui.yml'
+      - 'tools/generator-ui/**'
+      - 'app/src/main/java/com/niefigger/hub/ui/Native*Fragment.kt'
+      - 'app/src/main/java/com/niefigger/hub/ui/generator/**'
+      - 'app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt'
+      - 'app/src/main/java/com/niefigger/hub/ui/MainActivity.kt'
+      - 'app/src/main/java/com/niefigger/hub/ui/compose/HubTopAppBar.kt'
+      - 'app/src/main/res/values*/generator_strings.xml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  source:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    outputs:
+      run: ${{ steps.build.outputs.run }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Find the matching integration build
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Test-only changes may reuse the most recent identical app build.
+          rev=$(git log -1 --format=%H -- .github/workflows/final-integration.yml app libcore buildScript)
+          echo "::notice title=Generator build::Source $rev"
+          for attempt in {1..75}; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push&branch=experiment%2Ffinal-integration" --jq '.workflow_runs[0] | [.id, .status, .conclusion] | @tsv')
+            if [[ "$run" == *completed* ]]; then
+              [[ "$run" == *success* ]] || { echo "::error::Integration did not pass"; exit 1; }
+              echo "run=${run%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 20
+          done
+          exit 1
+  device:
+    needs: source
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [en, ru]
+        theme: [light, dark]
+    env:
+      UI_LANG: ${{ matrix.language }}
+      UI_THEME: ${{ matrix.theme }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: APKs
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.source.outputs.run }}
+          path: preview
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Test both generators with the signed x86_64 Preview on Android 15
+        run: |
+          set -euo pipefail
+          trap 'echo "::error title=Emulator::Device step failed at line $LINENO"' ERR
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'platform-tools' emulator "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n hub -k "$image" --device pixel_6 <<<no
+          "$ANDROID_HOME/emulator/emulator" -avd hub -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          for attempt in {1..120}; do
+            kill -0 "$pid"
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          adb shell input keyevent 82
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+            adb shell settings put global "$scale" 0
+          done
+          apk=$(find preview -name '*x86_64*.apk' -print -quit)
+          test -s "$apk"
+          sha256sum "$apk"
+          adb install -g "$apk"
+          python3 tools/generator-ui/check.py
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: Generator-Tools-UI-${{ matrix.language }}-${{ matrix.theme }}
+          path: ui-evidence/*.png
+          if-no-files-found: ignore
+          retention-days: 14

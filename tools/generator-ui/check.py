@@ -1,0 +1,156 @@
+"""Exercise the installed Hub Preview in a fresh, offline, credential-free AVD."""
+import os
+import re
+import statistics
+import struct
+import subprocess
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+APP = "com.niefigger.hub"
+LANG = os.environ["UI_LANG"]
+DARK = os.environ["UI_THEME"] == "dark"
+OUT = Path("ui-evidence")
+OUT.mkdir(exist_ok=True)
+
+
+def adb(*args):
+    return subprocess.check_output(["adb", *args], timeout=30)
+
+
+def shell(*args):
+    return adb("shell", *map(str, args)).decode().strip()
+
+
+def strings(locale):
+    suffix = "-ru" if locale == "ru" else ""
+    base = Path("app/src/main/res/values" + suffix)
+    return {s.get("name"): s.text for p in base.glob("*.xml") for s in ET.parse(p).findall("string")}
+
+
+labels = strings("en")
+labels.update(strings(LANG))
+step = "start"
+
+
+def nodes():
+    path = "/data/local/tmp/hub-ui.xml"
+    if "dumped to" not in shell("uiautomator", "dump", path):
+        return []
+    dump = adb("exec-out", "cat", path)
+    if b"<hierarchy" not in dump or b"</hierarchy>" not in dump:
+        return []
+    root = ET.fromstring(dump[dump.index(b"<hierarchy"):dump.index(b"</hierarchy>") + 12])
+    return [node.attrib for node in root.iter("node")]
+
+
+def find(tree, *expected):
+    for key in expected:
+        label = labels.get(key, key)
+        for n in tree:
+            if label and any(label in n.get(attr, "").splitlines() for attr in ("content-desc", "text", "resource-id")):
+                return n
+
+
+def tap(n):
+    x, y, right, bottom = map(int, re.findall(r"\d+", n["bounds"]))
+    shell("input", "tap", (x + right) // 2, (y + bottom) // 2)
+    time.sleep(.4)
+
+
+def wait_for(*keys):
+    global step
+    step = keys[0]
+    for _ in range(5):
+        tree = nodes()
+        ok = find(tree, "android:id/button1")
+        if ok and ok.get("package") == APP:
+            tap(ok)  # Preview information dialog
+            continue
+        target = find(tree, *keys)
+        if target:
+            return tree, target
+        time.sleep(.5)
+    # Output only identifiers of known static strings. Never publish a UI dump.
+    visible = [key for key in ("Menu", "ui_open_navigation_menu", "generator_tools_settings",
+               "sc_ui_back", "settings", "cat_general", "night_mode", "generator_tool_adaptive",
+               "generator_tool_unverified", "generator_tool_wg_api", "menu_warp", "menu_proton")
+               if find(tree, key)]
+    packages = sorted({n.get("package", "") for n in tree})
+    print(f"::error title=UI::Missing {keys}, known elements {visible}, packages {packages}")
+    raise AssertionError(step)
+
+
+def click(*keys):
+    tap(wait_for(*keys)[1])
+
+
+def launch():
+    shell("am", "force-stop", APP)
+    shell("am", "start", "-W", "-n", APP + "/io.nekohasekai.sagernet.ui.MainActivity")
+    time.sleep(1)
+
+
+def capture(name):
+    global step
+    step = name
+    (OUT / (name + ".png")).write_bytes(adb("exec-out", "screencap", "-p"))
+    # API 35 screencap reports width, height, RGBA format and colorspace.
+    pixels = adb("exec-out", "screencap")
+    w, h, fmt = struct.unpack_from("<III", pixels)
+    assert fmt in (1, 2) and len(pixels) == w * h * 4 + 16
+    rgb = [sum(pixels[i:i + 3]) // 3 for i in range(16, len(pixels) - 3, 4 * 251)]
+    median = statistics.median(rgb)
+    print(f"::notice title=UI::{name} {w}x{h} median RGB intensity {median}")
+    assert (median < 128) == DARK
+
+
+def run():
+    shell("wm", "density", "360")
+    shell("cmd", "locale", "set-app-locales", APP, "--user", 0, "--locales", LANG)
+    shell("cmd", "uimode", "night", "yes" if DARK else "no")
+    launch()
+    if not DARK:
+        # Hub defaults to explicit dark mode. Change the real preference.
+        click("Menu", "ui_open_navigation_menu")
+        click("settings")
+        click("cat_general")
+        click("night_mode")
+        click("follow_system")
+        time.sleep(2)
+        launch()
+
+    for generator in ("menu_warp", "menu_proton"):
+        click("Menu", "ui_open_navigation_menu")
+        click(generator)
+        wait_for("generator_tools_settings")
+        if generator == "menu_warp":
+            click("generator_tool_awg_mode")
+            click("generator_tool_unverified")
+            wait_for("generator_tool_unverified")
+        tree, gear = wait_for("generator_tools_settings")
+        assert find(tree, generator)
+        assert int(re.findall(r"\d+", gear["bounds"])[0]) > 540
+        capture(generator)
+        tap(gear)
+        tree, _ = wait_for("generator_tool_wg_api")
+        assert find(tree, "generator_tools_settings") and find(tree, "sc_ui_back")
+        capture(generator + "_tools")
+        if generator == "menu_warp":
+            shell("input", "keyevent", "KEYCODE_BACK")
+        else:
+            click("sc_ui_back")
+        tree, _ = wait_for("ui_open_navigation_menu")
+        assert find(tree, generator) and find(tree, "generator_tools_settings")
+        if generator == "menu_warp":
+            assert find(tree, "generator_tool_unverified")
+        print(f"::notice title=Generator::{generator} returned {LANG} {os.environ['UI_THEME']}")
+
+
+if __name__ == "__main__":
+    try:
+        run()
+    except Exception as exc:
+        print(f"::error title=Generator::Step {step} failed ({type(exc).__name__})")
+        raise
