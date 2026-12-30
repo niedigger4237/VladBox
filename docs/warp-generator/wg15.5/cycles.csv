@@ -1,0 +1,6 @@
+run,jvm_subset,core_checked,dns_queries,wg_https_204,fd_before,fd_after,goroutines_before,goroutines_after,masque_h2_connect_ip,masque_h3_connect_ip
+1,46,27,38,19,7,7,4,4,1,1
+2,46,27,38,19,7,7,4,4,1,1
+3,46,27,38,19,7,7,4,4,1,1
+4,46,27,38,19,7,7,4,4,1,1
+5,46,27,38,19,7,7,4,4,1,1

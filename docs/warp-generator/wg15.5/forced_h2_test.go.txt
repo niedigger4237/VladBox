@@ -1,0 +1,238 @@
+// Loopback HTTP/2 peer for the generated MASQUE probe. Only the outer
+// server address and the matching peer public key belong to this lab.
+package integration
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/miekg/dns"
+	"github.com/sagernet/quic-go/quicvarint"
+	boxtls "github.com/sagernet/sing-box/common/tls"
+	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing-box/option"
+	mq "github.com/sagernet/sing-box/transport/masque"
+	wg "github.com/sagernet/sing-box/transport/wireguard"
+	M "github.com/sagernet/sing/common/metadata"
+)
+
+type h2Local struct{ target string }
+
+func (l h2Local) DialContext(ctx context.Context, network string, dest M.Socksaddr) (net.Conn, error) {
+	if network != "tcp" || !dest.Addr.IsLoopback() || dest.String() != l.target {
+		return nil, errors.New("unexpected outer dial")
+	}
+	return new(net.Dialer).DialContext(ctx, "tcp4", l.target)
+}
+func (l h2Local) ListenPacket(context.Context, M.Socksaddr) (net.PacketConn, error) {
+	return nil, errors.New("unexpected UDP")
+}
+
+func TestForcedH2(t *testing.T) {
+	for _, name := range []string{"masque-H2-0", "masque-H2-1", "masque-H2-2", "masque-H2-3", "masque-H2-4", "masque-H2-5"} {
+		t.Run(name, func(t *testing.T) { testForcedH2(t, name) })
+	}
+}
+
+func testForcedH2(t *testing.T, name string) {
+	data, err := os.ReadFile(filepath.Join(os.Getenv("NF_WARP_FIXTURES"), name+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Outbounds []struct {
+			H2   bool `json:"use_http2"`
+			Auto bool `json:"auto_http2"`
+			TLS  struct {
+				SNI      string `json:"server_name"`
+				Insecure bool
+			}
+			Credentials struct {
+				Key        string `json:"private_key"`
+				IPv4, IPv6 string
+			}
+		}
+	}
+	if json.Unmarshal(data, &cfg) != nil || len(cfg.Outbounds) != 1 {
+		t.Fatal("decode probe")
+	}
+	o := cfg.Outbounds[0]
+	if !o.H2 || o.Auto || o.TLS.Insecure || o.TLS.SNI == "" {
+		t.Fatal("expected forced H2")
+	}
+	der, err := base64.StdEncoding.DecodeString(o.Credentials.Key)
+	if err != nil {
+		t.Fatal("client DER")
+	}
+	client, err := x509.ParseECPrivateKey(der)
+	if err != nil {
+		t.Fatal("client P-256")
+	}
+	cert, err := mq.GenerateCert(client, &client.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outer, err := mq.GenerateCert(key, &key.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := log.NewNOPFactory().Logger()
+	conf, err := boxtls.NewMASQUEClient(t.Context(), logger, o.TLS.SNI, cert, client, &key.PublicKey, option.MASQUEOutboundTLSOptions{})
+	if err != nil {
+		t.Fatal("outer TLS")
+	}
+	std, err := conf.STDConfig()
+	if err != nil || std.VerifyPeerCertificate == nil || std.VerifyPeerCertificate(cert, nil) == nil || std.VerifyPeerCertificate(outer, nil) != nil {
+		t.Fatal("wrong peer pin handling")
+	}
+
+	inner := httptest.NewTLSServer(http.NotFoundHandler())
+	r := &warpResponder{tlsConfig: inner.TLS.Clone()}
+	roots := x509.NewCertPool()
+	roots.AddCert(inner.Certificate())
+	inner.Close()
+	var sessions atomic.Int32
+	handler := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		if req.Method != "CONNECT" || req.ProtoMajor != 2 || req.TLS == nil || req.TLS.NegotiatedProtocol != "h2" || req.TLS.ServerName != o.TLS.SNI || len(req.TLS.PeerCertificates) != 1 || !bytes.Equal(req.TLS.PeerCertificates[0].Raw, cert[0]) {
+			w.WriteHeader(403)
+			return
+		}
+		sessions.Add(1)
+		dev, err := wg.NewDevice(wg.DeviceOptions{Context: req.Context(), Handler: r, MTU: 1280, UDPTimeout: time.Second, Address: []netip.Prefix{netip.MustParsePrefix("192.0.2.53/32")}})
+		if err != nil {
+			w.WriteHeader(500)
+			return
+		}
+		if err = dev.Start(); err != nil {
+			dev.Close()
+			w.WriteHeader(500)
+			return
+		}
+		w.WriteHeader(200)
+		w.(http.Flusher).Flush()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			defer dev.Close()
+			rd := bufio.NewReader(req.Body)
+			for {
+				typ, err := quicvarint.Read(rd)
+				if err != nil || typ != 0 {
+					return
+				}
+				n, err := quicvarint.Read(rd)
+				if err != nil || n < 20 || n > 65535 {
+					return
+				}
+				p := make([]byte, n)
+				if _, err = io.ReadFull(rd, p); err != nil {
+					return
+				}
+				if _, err = dev.Write([][]byte{p}, 0); err != nil {
+					return
+				}
+			}
+		}()
+		defer func() { req.Body.Close(); <-done }()
+		b := make([]byte, 65536)
+		size := make([]int, 1)
+		for {
+			if _, err = dev.Read([][]byte{b}, size, 0); err != nil {
+				return
+			}
+			header := quicvarint.Append([]byte{0}, uint64(size[0]))
+			if _, err = w.Write(append(header, b[:size[0]]...)); err != nil {
+				return
+			}
+			w.(http.Flusher).Flush()
+		}
+	})
+	server := httptest.NewUnstartedServer(handler)
+	server.EnableHTTP2 = true
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: outer, PrivateKey: key}}, ClientAuth: tls.RequireAnyClientCert}
+	server.StartTLS()
+	defer server.Close()
+	addr := server.Listener.Addr()
+	prefix := func(s string) netip.Prefix {
+		if p, e := netip.ParsePrefix(s); e == nil {
+			return p
+		}
+		a := netip.MustParseAddr(s)
+		return netip.PrefixFrom(a, a.BitLen())
+	}
+	tunnel, err := mq.OpenTunnel(t.Context(), logger, mq.TunnelOptions{UseHTTP2: o.H2, Endpoint: addr, TLSConfig: conf, Dialer: h2Local{addr.String()}, HandshakeTimeout: 4 * time.Second, Address: []netip.Prefix{prefix(o.Credentials.IPv4), prefix(o.Credentials.IPv6)}})
+	if err != nil {
+		t.Fatal("open tunnel")
+	}
+	defer tunnel.Close()
+	ctx, cancel := context.WithTimeout(t.Context(), 7*time.Second)
+	defer cancel()
+	c, err := tunnel.DialContext(ctx, "udp", M.ParseSocksaddr("192.0.2.53:53"))
+	if err != nil {
+		t.Fatal("udp dial")
+	}
+	defer c.Close()
+	c.SetDeadline(time.Now().Add(5 * time.Second))
+	q := new(dns.Msg).SetQuestion("example.com.", dns.TypeA)
+	msg, _ := q.Pack()
+	if _, err = c.Write(msg); err != nil {
+		t.Fatal("query")
+	}
+	var p [2048]byte
+	n, err := c.Read(p[:])
+	if err != nil {
+		t.Fatalf("dns read %v connections=%d queries=%d", err, sessions.Load(), r.queries.Load())
+	}
+	a := new(dns.Msg)
+	if a.Unpack(p[:n]) != nil || a.Id != q.Id || len(a.Answer) != 1 {
+		t.Fatal("DNS response")
+	}
+	ip := a.Answer[0].(*dns.A).A.String()
+	if ip != "192.0.2.53" {
+		t.Fatal("unexpected DNS result")
+	}
+	tcp, err := tunnel.DialContext(ctx, "tcp", M.ParseSocksaddr(ip+":443"))
+	if err != nil {
+		t.Fatal("tcp dial")
+	}
+	defer tcp.Close()
+	tcp.SetDeadline(time.Now().Add(4 * time.Second))
+	hc := tls.Client(tcp, &tls.Config{ServerName: "example.com", RootCAs: roots})
+	defer hc.Close()
+	if _, err = io.WriteString(hc, "GET /generate_204 HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n"); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.ReadResponse(bufio.NewReader(hc), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	d := tunnel.SessionDiagnostics()
+	if d.HTTPMajor != 2 || d.ConnectStatus != 200 || d.SessionID != 1 || sessions.Load() != 1 || resp.StatusCode != 204 || r.queries.Load() != 1 || r.gets.Load() != 1 {
+		t.Fatal("unexpected H2 probe result")
+	}
+	t.Log("ALPN=h2 CONNECT-IP=200 DNS=1 HTTPS=204 sessions=1")
+}
