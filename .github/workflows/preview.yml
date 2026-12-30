@@ -166,6 +166,7 @@ jobs:
         env:
           BUILD_PLUGIN: none
           XRAY_EXPORT_CHECK_REQUIRED: "1"
+          NF_WARP_FIXTURES: ${{ runner.temp }}/nf-warp
           NF_AUTO_SELECT_FIXTURES: ${{ runner.temp }}/nf-auto-select
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
@@ -193,6 +194,14 @@ jobs:
             app/build/reports/tests/testPreviewReleaseUnitTest/
             app/build/test-results/testPreviewReleaseUnitTest/
           if-no-files-found: ignore
+      - name: Validate WARP probes with the pinned NF Core
+        if: github.ref == 'refs/heads/experiment/final-integration' && inputs.run_unit_tests && !inputs.compile_only
+        env:
+          NF_HOST_REGRESSION: '1'
+          NF_WARP_FIXTURES: ${{ runner.temp }}/nf-warp
+        run: |
+          bash buildScript/lib/core/get_source.sh
+          bash buildScript/test/nf-warp-contract.sh
       - name: Gradle Build
         if: ${{ !inputs.compile_only }}
         env:
