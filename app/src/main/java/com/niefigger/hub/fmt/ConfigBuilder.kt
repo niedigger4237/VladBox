@@ -31,6 +31,7 @@ import com.niefigger.hub.util.android.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.fmt.config.ProtonWarpProfile
 
 const val TAG_MIXED = "mixed-in"
 
@@ -57,6 +58,7 @@ class ConfigBuildResult(
     val managedServiceMode: String? = null,
     internal val userSelectionDigests: Map<Long, String> = emptyMap(),
 ) {
+    internal var handshakeDetour = false
     internal val selectionValidation = com.niefigger.hub.database.SelectionValidation()
     data class IndexEntity(var chain: LinkedHashMap<Int, ProxyEntity>)
 }
@@ -68,9 +70,16 @@ fun buildConfig(
 ): ConfigBuildResult {
 
     require(proxy.type != ProxyEntity.TYPE_NEKO) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
-    if (proxy.type == TYPE_CONFIG) {
-        val bean = proxy.requireBean() as ConfigBean
+    val configBean = if (proxy.type == TYPE_CONFIG) proxy.requireBean() as ConfigBean else null
+    val hd = configBean?.takeIf(ProtonWarpProfile::isHandshake)
+    if (hd != null && forExport) {
+        return ConfigBuildResult(ProtonWarpProfile.export(hd), emptyList(), proxy.id,
+            mapOf(TAG_PROXY to listOf(proxy)), mapOf(proxy.id to TAG_PROXY), -1L)
+    }
+    if (configBean != null) {
+        val bean = configBean
         if (bean.type == 0) {
+            HandshakeRuntime.rejectRaw(bean.config)
             return ConfigBuildResult(
                 if (forExport) ProfileJsonNames.exportRaw(bean.config, proxy.displayName()) else bean.config,
                 listOf(),
@@ -236,6 +245,27 @@ fun buildConfig(
                     tunPlan?.cidr6 ?: (VpnService.PRIVATE_VLAN6_CLIENT + "/126")
                 )
             }
+        }
+
+        if (hd != null) {
+            HandshakeRuntime.admit(
+                isVPN && serviceMode == Key.MODE_VPN && tunPlan != null && !forTest && !forSelectorCheck && !buildSelector,
+                try { libcore.Libcore.handshakeDetourSupported() } catch (_: LinkageError) { false },
+                defaultOutboundDirect || DataStore.allowAccess || DataStore.proxyApps || DataStore.bypassLan ||
+                    DataStore.bypassLanInCore || DataStore.appendHttpProxy || DataStore.tetherWifi ||
+                    DataStore.tetherUsb || DataStore.tetherBluetooth || DataStore.tetherEthernet ||
+                    DataStore.tetherCustom.isNotBlank(),
+                DataStore.globalCustomConfig.isNotBlank() || requestedFakeDns,
+                routingInputs?.rules.orEmpty().any { it.enabled }, routingInputs?.dnsRulesJson
+            )
+            val json = HandshakeRuntime.compose(hd, serializeManagedConfig(this) { "" })
+            validateManagedConfig(json, false, false, inboundPlan, HandshakeRuntime.dnsRules(), tunPlan, ipv6Mode,
+                { error("HD3 requires DNS interception") }) { merged ->
+                ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
+            }
+            return ConfigBuildResult(json, emptyList(), proxy.id, mapOf(TAG_PROXY to listOf(proxy)),
+                mapOf(proxy.id to TAG_PROXY), -1L, tunPlan, routingProfileId = routingInputs?.id,
+                managedServiceMode = serviceMode).also { it.handshakeDetour = true }
         }
 
         outbounds = mutableListOf()
@@ -666,6 +696,9 @@ fun buildConfig(
                 ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
             }
         }
+        require(merged.get("endpoints")?.takeIf { it.isJsonArray }?.asJsonArray?.none {
+            it.isJsonObject && it.asJsonObject.has(com.niefigger.hub.config.wireguard.proton.ProtonHandshake.KEY)
+        } != false) { "HD3 requires a standalone managed profile" }
         ProtonWarpRuntimeFence.check(merged, warpRuntimeChains)
         ConfigBuildResult(
             if (forExport) ProfileJsonNames.export(json, exportNames) else json,

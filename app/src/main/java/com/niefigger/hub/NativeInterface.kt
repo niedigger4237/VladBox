@@ -52,6 +52,25 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
         Logs.i("VPN WireGuard socket: bound and protected on network=$network")
     }
 
+    // Require both operations for *each* outer socket. No protected-only fallback.
+    override fun bindHandshakeDetourSocket(fd: Int, expected: Long): Long {
+        val vpn = ProcessRuntimeState.vpnService ?: throw IOException("HD3 requires VPN")
+        val network = NieFiggerHub.underlyingNetwork ?: throw IOException("HD3 missing underlay")
+        val generation = network.networkHandle
+        fun eligible(): Boolean {
+            val caps = NieFiggerHub.connectivity.getNetworkCapabilities(network) ?: return false
+            return ProcessRuntimeState.vpnService === vpn && NieFiggerHub.underlyingNetwork == network &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+        }
+        if (generation <= 0 || (expected != 0L && expected != generation) || !eligible()) {
+            throw IOException("HD3 physical network changed")
+        }
+        ParcelFileDescriptor.fromFd(fd).use { network.bindSocket(it.fileDescriptor) }
+        if (!vpn.protect(fd) || !eligible()) throw IOException("HD3 socket protection failed")
+        return generation
+    }
+
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
         if (ProcessRuntimeState.vpnService == null) {
             throw Exception("no VpnService")

@@ -12,6 +12,8 @@ final class NfCoreApiContract {
                                   LocalDNSTransport dns) throws Exception {
         Libcore.initCore("com.niefigger.hub:bg", "/cache/", "/internal/", "/external/",
                          50, true, hub, platform, dns);
+        boolean experimental = Libcore.handshakeDetourSupported();
+        long handle = platform.bindHandshakeDetourSocket(-1, 0L);
         hub.useOfficialAssets();
         Libcore.hubLogPrintln("ABI contract");
         Libcore.hubLogClear();

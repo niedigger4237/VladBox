@@ -5,6 +5,10 @@ source buildScript/lib/core/get_source_env.sh
 grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-root-build-info.txt
 grep -Fx "source=$NF_CORE_COMMIT" app/libs/nf-embedded-build-info.txt
 grep -E "^tags=.*with_masque(,|$)" app/libs/nf-embedded-build-info.txt
+if [[ "$NF_HD3_EMBEDDED" == 1 ]]; then
+  grep -E '^tags=.*nf_hd3_vpn(,|$)' app/libs/nf-embedded-build-info.txt
+  if grep -q 'nf_hd3_vpn' app/libs/nf-root-build-info.txt; then exit 1; fi
+fi
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 unzip -p app/libs/libcore.aar classes.jar > "$stage/classes.jar"

@@ -35,6 +35,32 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     // Keep a pending physical change through DNS-only callbacks that reschedule the debounce.
     var pendingPhysicalRefresh = false
     var refreshRevision = 0L
+    val hd = ordinaryVpn && owner.profile.configBean?.let {
+        com.niefigger.hub.fmt.config.ProtonWarpProfile.isHandshake(it)
+    } == true
+    var invalidated = false
+
+    // Keep the VPN route installed. A different physical network cannot
+    // inherit the verified session, including when normal auto-reset is off.
+    fun invalidateHandshake() {
+        if (!hd || invalidated) return
+        invalidated = true
+        data.networkReconnectJob = data.binder.launch {
+            while (data.proxy === owner && data.networkListenerKey === key &&
+                data.state == State.Connecting) delay(100)
+            if (data.proxy !== owner || data.networkListenerKey !== key ||
+                data.state != State.Connected || !owner.isBoxInitialized()) return@launch
+            val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox ?: return@launch
+            try {
+                withContext(Dispatchers.IO) { embedded.refreshNetworkForAndroid("changed", "vpn", true) }
+                Logs.w("Handshake Detour: physical network changed. Restart the VPN.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                Logs.w("Handshake Detour: network refresh failed. Restart the VPN.")
+            }
+        }
+    }
 
     // Called on Main before refresh, after native completion and before fallback.
     fun refreshStillCurrent(network: Network, revision: Long): Boolean =
@@ -85,8 +111,10 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                 }
                 if (ordinaryVpn) {
                     if (data.state == State.Connected) (this as VpnService).updateUnderlyingNetwork()
-                    data.networkReconnectJob?.cancel()
-                    data.networkReconnectJob = null
+                    if (hd) invalidateHandshake() else {
+                        data.networkReconnectJob?.cancel()
+                        data.networkReconnectJob = null
+                    }
                 }
                 return@post
             }
@@ -110,6 +138,10 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             }
             if (ordinaryVpn && data.state == State.Connected && (oldNetwork == null || physicalChanged))
                 (this as VpnService).updateUnderlyingNetwork()
+            if (hd) {
+                if (physicalChanged) invalidateHandshake()
+                return@post
+            }
             if (externalRoot) {
                 if (validationRegained) {
                     (owner as com.niefigger.hub.bg.proto.RootProxyInstance)

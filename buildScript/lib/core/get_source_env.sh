@@ -1,6 +1,14 @@
 # Both ROOT and embedded VPN consume this exact reviewed NF-Core commit.
 export NF_CORE_REPO="https://github.com/niedigger4237/NieFigger-Core.git"
 export NF_CORE_COMMIT="cf646ed96baeeb8dac15f6f904745892551c6ba6"
+# Exclusive to the experimental branch on GitHub Actions.
+if [[ "${GITHUB_REPOSITORY:-}" == niedigger4237/VladBox &&
+      "${GITHUB_REF:-}" == refs/heads/experiment/wireguard-handshake-detour ]]; then
+  export NF_CORE_COMMIT="05a4e2960cb454189a333ccd1c4cae55e29804e2"
+  export NF_HD3_EMBEDDED=1
+else
+  export NF_HD3_EMBEDDED=0
+fi
 export SING_BOX_TAG="v1.14.6-extended-2.7.4"
 export SING_BOX_COMMIT="ec8956ae07d2c0103b19d56b02f0c798e802a68b"
 export GOMOBILE_REVISION="17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f"

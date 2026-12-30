@@ -24,6 +24,9 @@ SB_VERSION="$SING_BOX_TAG"
 LDFLAGS_SHARED="$(cat "$NF_CORE_SOURCE/sing-box/release/LDFLAGS")" || exit 1
 SB_VERSION="${SB_VERSION#v}"
 TAGS="with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_masque"
+if [[ "$NF_HD3_EMBEDDED" == 1 ]]; then
+  TAGS="$TAGS,nf_hd3_vpn"
+fi
 # Run portable DNS tests against the synchronized production module before
 # gomobile bind. File-list mode avoids Android-only bridge dependencies;
 # use host tags (Cronet is only needed for the Android artifact).

@@ -13,6 +13,7 @@ type HubPlatformInterface interface {
 type BoxPlatformInterface interface {
 	AutoDetectInterfaceControl(fd int32) error
 	BindAndroidWireGuardSocket(fd int32) error
+	BindHandshakeDetourSocket(fd int32, expected int64) (int64, error)
 	OpenTun(singTunOptionsJson, tunPlatformOptionsJson string) (int, error)
 	FindConnectionOwner(ipProtocol int32, sourceAddress string, sourcePort int32, destinationAddress string, destinationPort int32) (int32, error)
 	PackageNameByUid(uid int32) (string, error)

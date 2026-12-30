@@ -108,6 +108,7 @@ abstract class VpnService : BaseVpnService(),
             .setMtu(DataStore.mtu)
 
         // Use the exact immutable plan from the core config for this VPN session.
+        val hd = data.proxy!!.config.handshakeDetour
         val plan = data.proxy!!.config.tunAddressPlan ?: TunAddressPlan.legacy()
         val ipv6Enabled = plan.ipv6Enabled ?: (DataStore.ipv6Mode != IPv6Mode.DISABLE)
         Logs.i("VPN TUN address: ${plan.cidr4}, IPv6=${if (ipv6Enabled) plan.cidr6 else "disabled"}")
@@ -118,7 +119,7 @@ abstract class VpnService : BaseVpnService(),
         builder.addDnsServer(plan.dns4)
 
         // route
-        if (DataStore.bypassLan) {
+        if (!hd && DataStore.bypassLan) {
             resources.getStringArray(R.array.bypass_private_route).forEach {
                 val subnet = Subnet.fromString(it)!!
                 builder.addRoute(subnet.address.hostAddress!!, subnet.prefixSize)
@@ -145,7 +146,7 @@ abstract class VpnService : BaseVpnService(),
         // "Proxy" mode with nothing selected would let only this app into the VPN, so every routing rule
         // would silently stop working: treat an empty selection as "all apps"
         val hasSelection = DataStore.individual.split('\n').any { it.isNotBlank() && !it.matches(Regex("u\\d+:.*")) }
-        val proxyApps = DataStore.proxyApps && (bypass || hasSelection)
+        val proxyApps = !hd && DataStore.proxyApps && (bypass || hasSelection)
         val workaroundSYSTEM = false /* DataStore.tunImplementation == TunImplementation.SYSTEM */
         val needBypassRootUid = workaroundSYSTEM || data.proxy!!.config.trafficMap.values.any {
             it[0].hysteriaBean?.protocol == HysteriaBean.PROTOCOL_FAKETCP
@@ -204,7 +205,7 @@ abstract class VpnService : BaseVpnService(),
             }
         }
 
-        if (DataStore.appendHttpProxy) {
+        if (!hd && DataStore.appendHttpProxy) {
             builder.setHttpProxy(ProxyInfo.buildDirectProxy(LOCALHOST, DataStore.mixedPort))
         }
 
@@ -212,7 +213,7 @@ abstract class VpnService : BaseVpnService(),
         builder.setMetered(metered)
         conn = builder.establish() ?: throw NullConnectionException()
         // hotspot / USB / Bluetooth tethering through the VPN (root)
-        tetherSession = com.niefigger.hub.bg.root.TetherVpn.start(
+        if (!hd) tetherSession = com.niefigger.hub.bg.root.TetherVpn.start(
             plan, ipv6Enabled && data.proxy!!.config.tunAddressPlan != null
         )
 
