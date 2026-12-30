@@ -89,7 +89,7 @@ internal fun WarpScreen(model: WarpViewModel, onCopy: (String) -> Unit,
                 MasqueExporter.Format.XRAY -> "Xray (.json)"
             } }
             GeneratorChoice(stringResource(R.string.generator_masque_http), MasqueExporter.allowedHttp(ms.format), ms.http, enabled,
-                { model.masqueSettings(ms.copy(http = it)) }, Icons.Filled.Dns) { http -> when (http) {
+                { model.masqueSettings(ms.copy(http = it), selectHttp = true) }, Icons.Filled.Dns) { http -> when (http) {
                 MasqueExporter.Http.H3 -> "HTTP/3 (QUIC)"
                 MasqueExporter.Http.H2 -> "HTTP/2 (TCP)"
                 MasqueExporter.Http.AUTO -> stringResource(R.string.generator_masque_auto)

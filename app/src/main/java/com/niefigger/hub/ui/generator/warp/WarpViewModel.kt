@@ -119,7 +119,7 @@ internal class WarpViewModel(
     }
 
     private fun cachePolicy(s: State) = listOf(s.transport.name, s.masqueSettings.format.name,
-        s.masqueSettings.http.name, s.options.sniMode.name).joinToString("|")
+        s.masqueSettings.http.name, s.options.sniMode.name).joinToString("|") + if (s.options.onlySelectedHttp) "|fixed" else ""
 
     /** Metadata only. Never register an account or start a tunnel on opening the settings. */
     suspend fun lastMasqueCheck(): Long? {
@@ -300,15 +300,18 @@ internal class WarpViewModel(
             rememberAccount = if (masque) rememberMasque else rememberWg)
     }
 
-    fun masqueSettings(value: MasqueExporter.Settings) {
+    fun masqueSettings(value: MasqueExporter.Settings, selectHttp: Boolean = false) {
         val s = mutableState.value
         if (disposed || s.busy || s.resetRequested || s.protocol != Protocol.MASQUE ||
             value.format !in MasqueExporter.availableFormats ||
             value.http !in MasqueExporter.allowedHttp(value.format)) return
-        if (s.masqueSettings != value) selection.clear()
+        val fixed = value.http != MasqueExporter.Http.AUTO &&
+            (selectHttp || s.masqueSettings.http != value.http || s.options.onlySelectedHttp)
+        if (s.masqueSettings != value || fixed != s.options.onlySelectedHttp) selection.clear()
         val mode = if (canVerify(value) || !preferredMasque.active) preferredMasque else MasqueMode.MANUAL
         val sniMode = if (value.sni != s.masqueSettings.sni) SniMode.CUSTOM else s.options.sniMode
-        mutableState.value = s.copy(masqueSettings = value, cacheNote = null, options = s.options.copy(mode = mode, sniMode = sniMode),
+        mutableState.value = s.copy(masqueSettings = value, cacheNote = null,
+            options = s.options.copy(mode = mode, sniMode = sniMode, onlySelectedHttp = fixed),
             output = null, result = null, attempts = emptyList(), error = null)
     }
 

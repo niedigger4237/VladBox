@@ -23,7 +23,10 @@ internal data class MasqueOptions(
     val udp: String = "",
     val automatic: Boolean = true,
     val reuse: Boolean = true,
-    val budget: Int = 15
+    val budget: Int = 15,
+    // Untouched editors keep the historical mixed search. An explicit
+    // H2/H3 selection must never be satisfied by the other transport.
+    val onlySelectedHttp: Boolean = false
 ) {
     override fun toString() = "MasqueOptions($mode)"
 }
@@ -175,6 +178,7 @@ internal class MasquePool(raw: String) {
             (ms.http != Http.H2 && primary.ip in udpOnly) || (ms.http == Http.H2 && inBlock(primary)))
         val result = linkedMapOf<MasqueChoice, String>()
         fun add(http: Http, edge: MasqueEdge, source: String, sni: String = ms.sni) {
+            if (o.mode.active && o.onlySelectedHttp && ms.http != Http.AUTO && http != ms.http) return
             if (http == Http.H2 && edge.ip in excluded) return
             if (http != Http.H2 && (edge.ip in tcpOnly ||
                 edge.ip != registered.ip && edge.ip !in shared && edge.ip !in udpOnly)) return

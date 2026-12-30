@@ -81,6 +81,24 @@ internal object ProtonNativeConnectivity {
             name = "WARP connectivity probe"
             this.config = config
         }
-        return TestInstance(ProxyEntity().putBean(bean), url, 10000).doTest()
+        var phase = TestInstance.Phase.CONFIG
+        return try {
+            TestInstance(ProxyEntity().putBean(bean), url, 10000).doTest { phase = it }
+        } catch (e: com.niefigger.hub.generator.warp.MasqueFailure) {
+            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            val code = when (phase) {
+                TestInstance.Phase.CONFIG -> ProtonDiagnostics.Code.CORE_CREATE
+                TestInstance.Phase.START -> ProtonDiagnostics.Code.CORE_START
+                TestInstance.Phase.EXCHANGE -> {
+                    if (ProtonDiagnostics.classify(e) != ProtonDiagnostics.Code.UNKNOWN) throw e
+                    ProtonDiagnostics.Code.NATIVE_FAILURE
+                }
+            }
+            throw ProtonDiagnostics.NativeFailure(code)
+        }
     }
 }

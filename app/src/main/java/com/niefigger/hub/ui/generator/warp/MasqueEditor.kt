@@ -44,13 +44,17 @@ internal fun MasqueEditor(model: WarpViewModel, state: WarpViewModel.State) {
         o.mode, enabled, { model.options(o.copy(mode = it)) }, display = { modeName(it) })
     if (!active) Text(awgText("Active tests need NF Core export and a native probe. Manual and Random are unverified.",
         "Для проверки нужны экспорт NF Core и встроенная проба. Ручной и случайный режимы без проверки."))
-    if (o.mode.active && o.automatic) Text(awgText(
+    if (active && o.mode.active && o.automatic && ms.http != MasqueExporter.Http.AUTO) {
+        GeneratorToggle(awgText("Only test the selected HTTP version", "Проверять только выбранную версию HTTP"),
+            o.onlySelectedHttp, enabled) { model.options(o.copy(onlySelectedHttp = it)) }
+    }
+    if (o.mode.active && o.automatic && !o.onlySelectedHttp) Text(awgText(
         "Tests the registered edge first, then other endpoints, ports and transports. Custom SNI stays fixed.",
         "Сначала проверяем адрес регистрации, затем другие адреса, порты и транспорты. Свой SNI фиксирован."),
         style = MaterialTheme.typography.bodySmall)
     if (ms.http == MasqueExporter.Http.AUTO) Text(awgText(
-        "Auto is NF Core’s own H3 to H2 fallback. The probe does not report which leg won.",
-        "Auto переключает H3 на H2 внутри NF Core. Проба не сообщает, какой транспорт сработал."))
+        "Auto lets NF Core fall back from H3 to H2. Switching transports reuses the account.",
+        "В Auto ядро может переключиться с H3 на H2. Смена транспорта сохраняет аккаунт."))
     GeneratorChoice(awgText("SNI mode", "Режим SNI"), SniMode.entries, o.sniMode, enabled, model::changeSni) {
         when (it) {
             SniMode.DEFAULT -> awgText("Default", "Стандартный")

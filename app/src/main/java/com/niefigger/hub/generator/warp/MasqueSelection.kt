@@ -78,7 +78,8 @@ internal class MasqueSelection(
         ProtonDiagnostics.Code.DNS -> MasqueStage.DNS
         ProtonDiagnostics.Code.HTTP_STATUS -> MasqueStage.HTTPS
         ProtonDiagnostics.Code.TIMEOUT -> MasqueStage.TIMEOUT
-        ProtonDiagnostics.Code.INVALID_CONFIG, ProtonDiagnostics.Code.INVALID_INPUT -> MasqueStage.CONFIG
+        ProtonDiagnostics.Code.CORE_CREATE, ProtonDiagnostics.Code.INVALID_CONFIG,
+        ProtonDiagnostics.Code.INVALID_INPUT -> MasqueStage.CONFIG
         else -> MasqueStage.CONNECTION
     }
 
@@ -148,7 +149,12 @@ internal class MasqueSelection(
                     var failed = MasqueStage.TIMEOUT
                     val trace = MasqueTrace()
                     val ms = try {
-                        withTimeoutOrNull(perAttempt) { withContext(trace) { probe(config) } }
+                        withTimeoutOrNull(perAttempt) {
+                            val latency = withContext(trace) { probe(config) }
+                            if (choice.http != MasqueExporter.Http.AUTO && trace.observedHttp != null &&
+                                trace.observedHttp != choice.http) throw MasqueFailure(MasqueStage.CONFIG)
+                            latency
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

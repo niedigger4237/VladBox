@@ -142,6 +142,66 @@ class WarpViewModelTest {
         assertNull(store.cached)
     }
 
+    @Test fun exhaustedAwgProbesAreRedactedAndDoNotReregister() = runBlocking {
+        var registrations = 0
+        var calls = 0
+        val keys = List(2) { n ->
+            java.util.Base64.getEncoder().encodeToString(ByteArray(32) { (it + n + 1).toByte() })
+        }
+        val model = WarpViewModel(::asset, this, networkScope = { null }, registerNetwork = {
+            registrations++
+            WarpAccount(keys[0], keys[1], "192.0.2.2", "2001:db8::2")
+        }, warpProbe = {
+            if (++calls <= 16) throw java.net.UnknownHostException("secret ${keys[0]}")
+            29
+        })
+        model.generate()
+        assertNull(idle(model).output)
+        assertEquals(16, calls)
+        val logs = model.logsText()
+        assertEquals(16, logs.lineSequence().count { " AWG_REJECTED " in it && "stage=PROBE code=DNS" in it })
+        assertFalse("secret" in logs || keys[0] in logs || "INVALID_INPUT" in logs)
+        model.generate()
+        assertEquals(29, idle(model).verifiedLatencyMs)
+        assertEquals(1, registrations)
+        model.dispose()
+    }
+
+    @Test fun explicitTransportSurvivesEndpointRetryAndSharesEnrollment() = runBlocking {
+        val api = MasqueApiFixture()
+        val seen = mutableListOf<MasqueExporter.Http>()
+        val h2 = MasqueExporter.Http.H2
+        val h3 = MasqueExporter.Http.H3
+        val auto = MasqueExporter.Http.AUTO
+        val model = WarpViewModel(::asset, this, registerMasqueNetwork = api::register, strategyNetwork = { null },
+            masqueProbe = { raw ->
+                val node = org.json.JSONObject(raw).getJSONArray("outbounds").getJSONObject(0)
+                assertEquals(api.peer, node.getJSONObject("credentials").getString("public_key"))
+                seen += when {
+                    node.getBoolean("use_http2") -> h2
+                    node.optBoolean("auto_http2") -> auto
+                    else -> h3
+                }
+                if (seen.size == 1) throw MasqueFailure(MasqueStage.CONNECTION)
+                val major = if (seen.last() == h2) 2 else 3
+                kotlinx.coroutines.currentCoroutineContext()[MasqueTrace]!!.accept("2,$major" + ",0".repeat(13))
+                31
+            })
+        model.protocol(WarpViewModel.Protocol.MASQUE)
+        for (http in listOf(h2, h3, auto, h2)) {
+            model.masqueSettings(MasqueExporter.Settings(http = http), selectHttp = true)
+            model.generate()
+            val state = idle(model)
+            assertNull(state.error)
+            assertEquals(http, state.result?.candidate?.choice?.http)
+            assertEquals(if (http == h2) "MASQUE H2" else "MASQUE H3", state.result?.observed)
+            model.editConfiguration()
+        }
+        assertEquals(listOf(h2, h2, h3, auto, h2), seen)
+        assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
+        model.dispose()
+    }
+
     private class MemoryMasqueStore : MasqueAccountStore {
         var cached: MasqueAccount? = null
         var saves = 0

@@ -27,7 +27,7 @@ internal fun masqueStage(stage: MasqueStage) = when (stage) {
     MasqueStage.TLS -> awgText("TLS failure", "Ошибка TLS")
     MasqueStage.CONNECT_IP -> awgText("CONNECT-IP failed", "Ошибка CONNECT-IP")
     MasqueStage.DNS -> awgText("DNS failed", "Ошибка DNS")
-    MasqueStage.HTTPS -> awgText("HTTPS failed", "Ошибка HTTPS")
+    MasqueStage.HTTPS -> awgText("Tunnel data check failed (DNS/HTTPS)", "Ошибка передачи через туннель (DNS/HTTPS)")
     MasqueStage.TIMEOUT -> awgText("Time limit", "Тайм-аут")
     MasqueStage.NETWORK_CHANGED -> awgText("Network changed", "Сеть сменилась")
     MasqueStage.CONNECTION -> awgText("Connection failed", "Ошибка соединения")

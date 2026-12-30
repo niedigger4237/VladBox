@@ -29,5 +29,17 @@ internal class MasqueTrace : AbstractCoroutineContextElement(Key) {
     var summary: String? = null
         private set
 
-    fun accept(wire: String) { summary = decode(wire) }
+    fun failure(snapshot: String) = MasqueFailure(
+        if (decode(snapshot) != null) MasqueStage.HTTPS else MasqueStage.CONNECTION
+    )
+
+    var observedHttp: MasqueExporter.Http? = null
+        private set
+
+    fun accept(wire: String) {
+        summary = decode(wire)
+        observedHttp = summary?.let {
+            if (wire.startsWith("2,2,")) MasqueExporter.Http.H2 else MasqueExporter.Http.H3
+        }
+    }
 }

@@ -79,7 +79,7 @@ internal object WarpAdaptivePreparation {
                 currentCoroutineContext().ensureActive()
                 try {
                     probe(config).also {
-                        if (it <= 0) rejected(Stage.PROBE, ProtonDiagnostics.Code.HTTP_STATUS)
+                        if (it <= 0) rejected(Stage.PROBE, ProtonDiagnostics.Code.NATIVE_FAILURE)
                     }
                 } catch (e: CancellationException) {
                     throw e

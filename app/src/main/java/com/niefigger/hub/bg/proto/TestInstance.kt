@@ -18,7 +18,9 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
 
     private var prepared = false
 
-    suspend fun doTest(): Int = withContext(Dispatchers.IO) {
+    enum class Phase { CONFIG, START, EXCHANGE }
+
+    suspend fun doTest(onPhase: (Phase) -> Unit = {}): Int = withContext(Dispatchers.IO) {
         // Build once, before admission, so nested chains and JSON overrides
         // are classified from the actual outbound configuration.
         buildConfig()
@@ -52,16 +54,27 @@ class TestInstance(profile: ProxyEntity, val link: String, private val timeout: 
                                 // Keep the blocking native startup on IO.
                                 withContext(Dispatchers.Main.immediate) { launchPlugins() }
                                 ensureActive()
+                                onPhase(Phase.START)
                                 startCore()
                                 if (processes.processCount > 0) delay(500)
                                 ensureActive()
+                                onPhase(Phase.EXCHANGE)
                                 val trace = currentCoroutineContext()[MasqueTrace]
                                 val latency = if (trace == null) {
                                     box.urlTest(link, timeout)
                                 } else {
                                     // Only the isolated MASQUE generator installs this context.
                                     val raw = (box as? LibcoreBox)?.raw ?: error("Missing MASQUE instance")
-                                    val result = raw.probeMasque()
+                                    val result = try {
+                                        raw.probeMasque()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        ensureActive()
+                                        // A published CONNECT-IP session is evidence of tunnel setup
+                                        // only. The failed DNS/HTTPS exchange must never count as a hit.
+                                        throw trace.failure(raw.masqueMetrics("proxy"))
+                                    }
                                     ensureActive()
                                     trace.accept(result.substringAfter('|', ""))
                                     check(trace.summary != null)
