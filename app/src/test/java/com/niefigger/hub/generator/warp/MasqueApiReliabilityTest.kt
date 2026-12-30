@@ -266,6 +266,44 @@ class MasqueApiReliabilityTest {
         }
     }
 
+    @Test fun negotiatedH2StopsOnPartial200WithoutSwitchingHostOrProtocol() = runBlocking {
+        val api = MasqueApiFixture()
+        val prefix = api.registration.toByteArray()
+        api.reply = { request ->
+            if (request.method == "GET") api.success(request).newBuilder().protocol(Protocol.HTTP_2).build()
+            else {
+                val body = object : ResponseBody() {
+                    val bytes = object : Source {
+                        var sent = false
+                        override fun read(sink: Buffer, byteCount: Long): Long {
+                            if (sent) throw SocketTimeoutException("token-secret")
+                            sent = true
+                            sink.write(prefix)
+                            return prefix.size.toLong()
+                        }
+                        override fun timeout() = Timeout.NONE
+                        override fun close() = Unit
+                    }.buffer()
+                    override fun contentType() = null
+                    override fun contentLength() = -1L
+                    override fun source() = bytes
+                }
+                api.response(request, 200, body).newBuilder().protocol(Protocol.HTTP_2).build()
+            }
+        }
+        val trace = WarpRegistrationTrace()
+        assertTrue(runCatching {
+            withContext(trace + WarpRegistrationHttp.NEGOTIATE) { api.register(WarpApi.Connection.Direct) }
+        }.isFailure)
+        val event = trace.events.last()
+        assertEquals(Code.TIMEOUT, event.code)
+        assertEquals(Protocol.HTTP_2, event.apiHttp)
+        assertTrue(event.fields().contains("api_http=h2 expected_bytes=unknown received_bytes=${prefix.size}"))
+        assertFalse(event.fields().contains("secret"))
+        assertEquals(listOf("GET", "POST"), api.methods)
+        assertEquals(1, api.hosts.distinct().size)
+    }
+
     @Test fun cancellationClosesActiveCallAndPreventsPatch() = runBlocking {
         val api = MasqueApiFixture()
         val entered = CompletableDeferred<Unit>()

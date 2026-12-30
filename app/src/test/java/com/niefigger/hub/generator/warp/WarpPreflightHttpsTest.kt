@@ -3,6 +3,8 @@ package com.niefigger.hub.generator.warp
 import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Code
 import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Phase
 import com.niefigger.hub.generator.warp.WarpRegistrationTrace.Step
+import java.io.ByteArrayOutputStream
+import java.util.zip.GZIPOutputStream
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -27,6 +29,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.Protocol
 import okhttp3.Dns
 import okhttp3.OkHttpClient
 import org.bouncycastle.util.encoders.Base64
@@ -69,19 +72,31 @@ class WarpPreflightHttpsTest {
         }
     }
 
+    private enum class Post {
+        FIXED, GZIP, CHUNKED, CHUNKED_GZIP, EMPTY_STALL, PARTIAL_STALL, UNFINISHED_CHUNK,
+        TRUNCATED, CORRUPT_GZIP, AMBIGUOUS_LENGTH, TRAILING_JSON, CANCEL
+    }
+
     private class Api(val status: Int, val masque: Boolean = false, trusted: Boolean = true,
                       val holdHeaders: Boolean = false, val losePost: Boolean = false,
-                      val silent: Boolean = false) : AutoCloseable {
+                      val silent: Boolean = false, val post: Post = Post.FIXED) : AutoCloseable {
         private val listener = ServerSocket(0, 8, loopback)
         private val executor = Executors.newSingleThreadExecutor()
         val methods = CopyOnWriteArrayList<String>()
         val closed = CompletableDeferred<Long>()
         val arrived = CompletableDeferred<Unit>()
+        val postStarted = CompletableDeferred<Unit>()
+        val postClosed = CompletableDeferred<Unit>()
+        var sent = 0
+        var declared = 0
+        var plain = 0
         val resumePeer = CountDownLatch(1)
         val trace = WarpRegistrationTrace()
         val limits = WarpRateLimit()
         private val peer = if (masque) MasqueKeys.generate().publicKeyDer else Base64.toBase64String(ByteArray(32) { 7 })
         val client: OkHttpClient = WarpApi.clientBuilder().apply {
+            if (post in setOf(Post.EMPTY_STALL, Post.PARTIAL_STALL, Post.UNFINISHED_CHUNK))
+                readTimeout(800, TimeUnit.MILLISECONDS)
             if (trusted) sslSocketFactory(tls.first.socketFactory, tls.second)
             addInterceptor { chain ->
                 val request = chain.request()
@@ -125,6 +140,7 @@ class WarpPreflightHttpsTest {
                 if (line.isEmpty()) break
                 if (line.startsWith("Content-Length:", true)) length = line.substringAfter(':').trim().toInt()
             }
+            if (method != "GET") check(length > 0)
             repeat(length) { check(input.read() != -1) }
             methods += method
             if (method == "GET") {
@@ -150,7 +166,52 @@ class WarpPreflightHttpsTest {
             val config = """{"interface":{"addresses":{"v4":"192.0.2.2","v6":"2001:db8::2"}},"peers":[{"public_key":"$peer","endpoint":{"v4":"162.159.198.2:443"}}]}"""
             val raw = """{"id":"device-secret","token":"token-secret","config":$config}"""
             val body = if ("/v0i" in request) """{"result":$raw}""" else raw
-            send("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body")
+            if (method != "POST" || post == Post.FIXED) {
+                send("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body")
+                return
+            }
+            val gzip = post in setOf(Post.GZIP, Post.CHUNKED_GZIP, Post.CORRUPT_GZIP)
+            val chunks = post in setOf(Post.CHUNKED, Post.CHUNKED_GZIP, Post.UNFINISHED_CHUNK, Post.AMBIGUOUS_LENGTH)
+            val json = (if (post == Post.TRAILING_JSON) body + " {" else body).toByteArray()
+            val data = if (gzip) ByteArrayOutputStream().apply {
+                GZIPOutputStream(this).use { it.write(json) }
+            }.toByteArray() else json
+            if (post == Post.CORRUPT_GZIP) data[data.lastIndex] = (data.last() + 1).toByte()
+            plain = json.size
+            declared = data.size
+            sent = when (post) {
+                Post.EMPTY_STALL -> 0
+                Post.PARTIAL_STALL, Post.TRUNCATED, Post.CANCEL -> 13
+                else -> data.size
+            }
+            // Send the entire frame in one write, including valid JSON in the
+            // deliberately unterminated chunk case.
+            val headers = buildString {
+                append("HTTP/1.1 200 OK\r\nConnection: close\r\n")
+                if (gzip) append("Content-Encoding: gzip\r\n")
+                if (chunks) append("Transfer-Encoding: chunked\r\n")
+                if (!chunks || post == Post.AMBIGUOUS_LENGTH) append("Content-Length: $declared\r\n")
+                append("\r\n")
+                if (chunks) append("${sent.toString(16)}\r\n")
+            }
+            val tail = when {
+                !chunks -> ""
+                post == Post.UNFINISHED_CHUNK -> "\r\n"
+                else -> "\r\n0\r\n\r\n"
+            }
+            output.write(headers.toByteArray() + data.copyOf(sent) + tail.toByteArray())
+            output.flush()
+            if (post in setOf(Post.EMPTY_STALL, Post.PARTIAL_STALL, Post.UNFINISHED_CHUNK, Post.CANCEL)) {
+                postStarted.complete(Unit)
+                try {
+                    check(input.read() == -1)
+                } catch (e: SocketTimeoutException) {
+                    throw AssertionError("POST socket still held", e)
+                } catch (_: IOException) {
+                    // A reset also releases the socket.
+                }
+                postClosed.complete(Unit)
+            }
         }
 
         suspend fun register() = withContext(trace) {
@@ -289,6 +350,73 @@ class WarpPreflightHttpsTest {
             api.trace.finish()
             assertEquals(listOf("GET", "GET", "POST", "PATCH"), api.methods)
             assertTrue(api.trace.events.all { it.route == WarpRegistrationTrace.Route.BYEDPI && it.code == null })
+        }
+    }
+    @Test fun stalled200IsTerminalEvenWhenTheChunkContainsCompleteJson() = runBlocking {
+        for (post in listOf(Post.EMPTY_STALL, Post.PARTIAL_STALL, Post.UNFINISHED_CHUNK)) {
+            Api(404, masque = true, post = post).use { api ->
+                assertTrue(runCatching { api.register() }.isFailure)
+                withTimeout(3000) { api.postClosed.await() }
+                assertEquals(listOf("GET", "POST"), api.methods)
+                val event = api.trace.events.last()
+                assertEquals(Code.TIMEOUT, event.code)
+                assertEquals(Phase.READ, event.phase)
+                assertEquals(200, event.status)
+                assertEquals(Protocol.HTTP_1_1, event.apiHttp)
+                val body = requireNotNull(event.body)
+                assertEquals(api.sent.toLong(), body.received)
+                if (post == Post.UNFINISHED_CHUNK) assertNull(body.expected)
+                else assertEquals(api.declared.toLong(), body.expected)
+                assertTrue(event.fields().contains("received_bytes=${api.sent}"))
+            }
+        }
+    }
+
+    @Test fun compressedAndChunkedResponsesCountContentBeforeInflation() = runBlocking {
+        for (post in listOf(Post.GZIP, Post.CHUNKED, Post.CHUNKED_GZIP)) {
+            Api(404, masque = true, post = post).use { api ->
+                api.register()
+                assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
+                val events = api.trace.events
+                assertTrue(events.all { it.apiHttp == Protocol.HTTP_1_1 && it.code == null })
+                assertNull(events.first().body)
+                val body = requireNotNull(events[1].body)
+                assertEquals(api.declared.toLong(), body.received)
+                assertEquals(api.plain, body.decoded)
+                assertEquals(if (post == Post.CHUNKED) "identity" else "gzip", body.encoding)
+                assertEquals(post != Post.GZIP, body.chunked)
+                if (body.chunked) assertNull(body.expected) else assertEquals(body.expected, body.received)
+                val patch = requireNotNull(events.last().body)
+                assertEquals("identity", patch.encoding)
+                assertEquals(patch.expected, patch.received)
+            }
+        }
+    }
+
+    @Test fun invalidFramingOrJsonCannotCreateWireGuardOrMasqueAccount() = runBlocking {
+        for (masque in listOf(false, true)) {
+            for (post in listOf(Post.TRUNCATED, Post.CORRUPT_GZIP, Post.AMBIGUOUS_LENGTH, Post.TRAILING_JSON)) {
+                Api(404, masque = masque, post = post).use { api ->
+                    assertTrue("masque=$masque post=$post", runCatching { api.register() }.isFailure)
+                    assertEquals(listOf("GET", "POST"), api.methods)
+                    val event = api.trace.events.last()
+                    assertEquals(200, event.status)
+                    assertEquals(if (post == Post.TRAILING_JSON) Code.INVALID_JSON else Code.INCOMPLETE_RESPONSE, event.code)
+                }
+            }
+        }
+    }
+
+    @Test fun cancellingPartial200ReleasesSocketAndNeverRetries() = runBlocking {
+        Api(404, masque = true, post = Post.CANCEL).use { api ->
+            val job = launch { api.register() }
+            withTimeout(5000) {
+                api.postStarted.await()
+                job.cancelAndJoin()
+                api.postClosed.await()
+            }
+            assertEquals(listOf("GET", "POST"), api.methods)
+            assertEquals(Code.CANCELLED, api.trace.events.last().code)
         }
     }
 }

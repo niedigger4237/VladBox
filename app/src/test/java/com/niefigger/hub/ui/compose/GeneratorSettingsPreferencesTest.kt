@@ -47,6 +47,12 @@ class GeneratorSettingsPreferencesTest {
         assertTrue(defaults.findPreference<SwitchPreference>("toolReuseAwg")!!.isChecked)
         assertFalse(defaults.findPreference<SwitchPreference>("toolLocalProxy")!!.isChecked)
 
+        val compatibility = defaults.findPreference<SwitchPreference>("toolWarpHttp1")!!
+        assertTrue(compatibility.isChecked)
+        assertTrue(compatibility.callChangeListener(false))
+        assertFalse(GeneratorPreferenceStore(context).read().warpHttp1Only)
+        assertFalse(screen().findPreference<SwitchPreference>("toolWarpHttp1")!!.isChecked)
+
         val selected = GeneratorPreferences(wg = GeneratorPreferences.Registration.DIRECT,
             masque = GeneratorPreferences.Registration.LOCAL_PROXY, verify = false,
             proxy = true, auto = false, mode = ProtonAwgSelection.Mode.LOWEST_LATENCY, reuse = false)

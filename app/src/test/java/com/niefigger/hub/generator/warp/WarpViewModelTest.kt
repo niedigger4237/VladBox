@@ -2,6 +2,7 @@ package com.niefigger.hub.generator.warp
 
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.ui.generator.warp.WarpViewModel
+import com.niefigger.hub.ui.generator.common.GeneratorPreferences
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -620,6 +621,27 @@ class WarpViewModelTest {
         model.dispose()
     }
 
+    @Test fun apiHttpIsPinnedBeforeRegistrationAndIndependentOfTheTunnel() = runBlocking {
+        val observed = mutableListOf<WarpRegistrationHttp?>()
+        val model = WarpViewModel(::asset, this, registerNetwork = {
+            observed += kotlinx.coroutines.currentCoroutineContext()[WarpRegistrationHttp]
+            throw java.net.SocketTimeoutException()
+        }, registerMasqueNetwork = {
+            observed += kotlinx.coroutines.currentCoroutineContext()[WarpRegistrationHttp]
+            throw java.net.SocketTimeoutException()
+        })
+        model.generate()
+        assertNotNull(idle(model).error)
+        model.protocol(WarpViewModel.Protocol.MASQUE)
+        val tunnel = model.state.value.masqueSettings.http
+        model.applyRegistrationDefaults(GeneratorPreferences(warpHttp1Only = false))
+        model.generate()
+        assertNotNull(idle(model).error)
+        assertEquals(tunnel, model.state.value.masqueSettings.http)
+        assertEquals(listOf(WarpRegistrationHttp.HTTP_1_1, WarpRegistrationHttp.NEGOTIATE), observed)
+        model.dispose()
+    }
+
     @Test fun wireGuardReportsStatusAndNeverFallsBackOnPostOrHttpErrors() = runBlocking {
         for (stage in listOf("GET", "POST")) {
             val api = MasqueApiFixture()
@@ -657,6 +679,8 @@ class WarpViewModelTest {
         assertTrue(logs.contains("status=404"))
         assertTrue(logs.contains("stage=POST phase=CREDENTIALS"))
         assertTrue(logs.contains("status=200 code=INVALID_CREDENTIALS"))
+        assertTrue(logs.contains("api_http=http/1.1"))
+        assertTrue(logs.contains("expected_bytes=") && logs.contains("received_bytes="))
         assertFalse(logs.contains(" REGISTERED ") || logs.contains(" AWG_ATTEMPT "))
         assertFalse((message + logs).contains("secret"))
         assertEquals(listOf("GET", "POST"), api.methods)
