@@ -164,6 +164,8 @@ def safe_log(text):
               "HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|"
               "REKEY|NETWORK_CHANGED|CLOSED")
     pattern = (rf"\bHD3 stage=(?:{events}) stage_ms=\d{{1,16}}(?: total_ms=\d{{1,16}})?$|"
+               r"\bHD3 socket=(?:OWNER|UNDERLAY|DUP|TYPE|BIND|PROTECT|RECHECK|CLOSE|READY) "
+               r"result=(?:OK|MISSING|CHANGED|INVALID|REJECTED|DENIED|IO|SYSTEM) errno=\d{1,4}$|"
                r"\bFAILURE code=HD_(?:DNS|PEER|TRANSPORT|STRUCTURE|IMPORT|GROUP|CORE|RUNTIME|VPN|CAPTURE|ROUTING)$")
     return "\n".join(match[0] for line in text.splitlines() if (match := re.search(pattern, line)))
 
@@ -361,7 +363,7 @@ def jvm(targeted):
     gradle("JVM compile", ":app:compilePreviewReleaseUnitTestJavaWithJavac")
     tests = []
     if targeted:
-        for pattern in ("*HandshakeRoundTripTest", "*ProtonMasquePreparationTest", "*ProtonScreenStateTest",
+        for pattern in ("*HandshakeSocketTest", "*HandshakeUnderlayTest", "*HandshakeRoundTripTest", "*ProtonMasquePreparationTest", "*ProtonScreenStateTest",
                         "*ProtonParserTest", "*GeneratorLogPolicyTest", "*SubscriptionJsonParserTest",
                         "*AutoSelectTopologyPolicyTest", "*ProfileEditorPersistenceTest",
                         "*AutoSelectPersistenceTest", "*ManagedConfigValidationTest"):

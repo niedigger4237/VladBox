@@ -20,8 +20,9 @@ sudo chown "$USER" /dev/kvm
 sdkmanager 'platforms;android-35' 'build-tools;35.0.1' platform-tools emulator "$image"
 bt="$ANDROID_HOME/build-tools/35.0.1"
 jar="$ANDROID_HOME/platforms/android-35/android.jar"
-javac -source 11 -target 11 -classpath "$jar:classes.jar" -d classes "$src/Hd.java"
-"$bt/d8" --min-api 28 --lib "$jar" --output . classes/org/nf/*.class classes.jar
+javac -source 11 -target 11 -classpath "$jar:classes.jar" -d classes "$src/Hd.java" \
+    "$src/../../app/src/main/java/com/niefigger/hub/bg/HandshakeSocket.java"
+"$bt/d8" --min-api 28 --lib "$jar" --output . classes/org/nf/*.class classes/com/niefigger/hub/bg/*.class classes.jar
 export ANDROID_AVD_HOME="$work/avds"
 mkdir -p "$ANDROID_AVD_HOME"
 avdmanager create avd -n hd4 -k "$image" --device pixel_6 <<<no
@@ -39,6 +40,7 @@ for i in {1..100};do
   [[ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" != 1 ]] || break
   sleep 3
 done
+python3 "$src/instrumentation/run.py" "$(adb get-serialno)"
 adb shell input keyevent 82
 adb shell settings put global captive_portal_mode 0
 HD3_FIXTURE="$work/fixture" ./host -test.run '^TestHD3Host$' -test.v >host.log 2>&1 &

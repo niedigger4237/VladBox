@@ -6,6 +6,7 @@ import android.net.*;
 import android.os.*;
 import android.util.Log;
 import go.Seq;
+import com.niefigger.hub.bg.HandshakeSocket;
 import libcore.*;
 
 import java.io.*;
@@ -46,14 +47,8 @@ public final class Hd extends VpnService {
 
     private long control(int fd, long expected) throws Exception {
         Log.i("HD4","control");
-        long generation = physical.getNetworkHandle();
-        if (!valid() || (expected != 0 && expected != generation)) throw new IOException();
-        try (ParcelFileDescriptor copy = ParcelFileDescriptor.fromFd(fd)) {
-            physical.bindSocket(copy.getFileDescriptor());
-        }
-        Log.i("HD4","bound");
-        if (!protect(fd) || !valid()) throw new IOException();
-        Log.i("HD4","protected");
+        long generation = HandshakeSocket.bind(fd, expected, physical, cm, this::valid,
+            this::protect, event -> Log.i("HD4", event));
         protectedSockets.incrementAndGet();
         return generation;
     }

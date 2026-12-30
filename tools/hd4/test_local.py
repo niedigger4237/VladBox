@@ -64,6 +64,14 @@ class LocalPreviewTests(unittest.TestCase):
         self.assertEqual(local.safe_log("\n".join(lines)),
                          "HD3 stage=FAILED stage_ms=1 total_ms=2\nFAILURE code=HD_DNS")
 
+    def test_socket_events_use_closed_vocabulary(self):
+        allowed = "HD3 socket=BIND result=IO errno=13"
+        self.assertEqual(allowed, local.safe_log("\n".join([
+            "W HubHD3: " + allowed, allowed + " secret",
+            allowed.replace("BIND", "PRIVATE"), allowed.replace("IO", "raw"),
+            allowed + "000", "HD3 socket=READY result=OK errno=0 device"
+        ])))
+
     def test_cache_checks_input_identity_and_file_digest(self):
         with tempfile.TemporaryDirectory() as temp:
             work = Path(temp)
