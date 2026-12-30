@@ -45,12 +45,15 @@ public final class Hd extends VpnService {
     }
 
     private long control(int fd, long expected) throws Exception {
+        Log.i("HD4","control");
         long generation = physical.getNetworkHandle();
         if (!valid() || (expected != 0 && expected != generation)) throw new IOException();
         try (ParcelFileDescriptor copy = ParcelFileDescriptor.fromFd(fd)) {
             physical.bindSocket(copy.getFileDescriptor());
         }
+        Log.i("HD4","bound");
         if (!protect(fd) || !valid()) throw new IOException();
+        Log.i("HD4","protected");
         protectedSockets.incrementAndGet();
         return generation;
     }
@@ -70,7 +73,7 @@ public final class Hd extends VpnService {
         return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class[]{type},
             (proxy, method, args) -> {
                 switch (method.getName()) {
-                    case "bindHandshakeDetourSocket": return control((int)args[0], (long)args[1]);
+                    case "bindHandshakeDetourSocket": Log.i("HD4","bind_request"); return control((int)args[0], (long)args[1]);
                     case "openTun": return openTun();
                     case "autoDetectInterfaceControl": case "bindAndroidWireGuardSocket":
                         otherSockets.incrementAndGet(); throw new IOException();
@@ -148,6 +151,25 @@ public final class Hd extends VpnService {
         }
     }
 
+    private void evidence(Throwable failure) {
+        // Only fixed diagnostic tokens may leave the isolated device.
+        String text = String.valueOf(failure.getMessage());
+        File log = new File(getCacheDir(), "niefigger.log");
+        if (log.isFile() && log.length() < 256 * 1024) {
+            try { text += new String(java.nio.file.Files.readAllBytes(log.toPath()), "UTF-8"); }
+            catch (Exception ignored) {}
+        }
+        for (String key : new String[]{"WARP_CONNECT","WG_HANDSHAKE","WG_AUTHENTICATED","DIRECT_PROBE",
+                "DIRECT_ACTIVE","MASQUE_TEARDOWN","NETWORK_CHANGED","acquire MASQUE","helper proof",
+                "context deadline exceeded","setup wireguard","bind","socket binding","unexpected MASQUE",
+                "missing VPN","timeout","failed to load","failed to start","dial","interface","unsupported",
+                "not supported","invalid","permission","no route","masque","server name","rejected",
+                "handshake detour","not initialized","not available","credentials","TLS","start endpoint",
+                "udp","unknown field","blocked","closed","no such","not ready","no available","network is unreachable"}) {
+            if (text.contains(key)) Log.i("HD4","found="+key);
+        }
+    }
+
     private void exercise() {
         try {
             cm = getSystemService(ConnectivityManager.class);
@@ -164,6 +186,7 @@ public final class Hd extends VpnService {
             Log.i("HD4","PASS protected=6 system_dns=0 other_sockets=0");
         } catch (Throwable e) {
             // No exception messages, profiles, credentials or packet bodies.
+            evidence(e);
             StringBuilder frames = new StringBuilder();
             for (StackTraceElement frame: e.getStackTrace())
                 if (frame.getClassName().startsWith("org.nf.")) frames.append(" ").append(frame.getLineNumber());
