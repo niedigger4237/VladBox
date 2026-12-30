@@ -39,6 +39,7 @@ internal object AutoSelectAdmission {
             inspect(bean.config)
             if (com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizesText(bean.config)) {
                 require(com.niefigger.hub.fmt.config.ProtonWarpProfile.isProfile(bean))
+                require(!com.niefigger.hub.fmt.config.ProtonWarpProfile.isHandshake(bean))
                 com.niefigger.hub.fmt.config.ProtonWarpProfile.export(bean)
             }
         }

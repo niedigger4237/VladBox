@@ -8,6 +8,7 @@ import com.niefigger.hub.config.wireguard.proton.ProtonChainDns
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
 import org.json.JSONObject
 import org.json.JSONArray
+import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
 
 /** A bounded, managed two-hop fragment stored in one existing ConfigBean row.
  * Not a raw config: Hub supplies the inbounds, global DNS policy and routing. */
@@ -30,12 +31,15 @@ internal object ProtonWarpProfile {
         val outer = nodes.any { it.optString("tag") == OUTER }
         val inner = nodes.any { it.optString("tag") == EXIT && it.optString("type") == "wireguard" }
         val link = nodes.any { it.optString("tag") == EXIT && it.optString("detour") == OUTER }
-        return link || (outer && (inner || root.optJSONObject("route")?.optString("final") == EXIT))
+        return nodes.any { it.has(ProtonHandshake.KEY) } || link || (outer && (inner || root.optJSONObject("route")?.optString("final") == EXIT))
     }
     @JvmStatic fun recognizesText(text: String?): Boolean =
         !text.isNullOrBlank() && runCatching { recognizes(JSONObject(text)) }.getOrDefault(false)
 
     fun isProfile(bean: ConfigBean): Boolean = bean.type == 1 && recognizesText(bean.config)
+
+    @JvmStatic fun isHandshake(bean: ConfigBean): Boolean = isProfile(bean) &&
+        nodes(JSONObject(bean.config), "endpoints").any { it.has(ProtonHandshake.KEY) }
 
     private data class Graph(val outer: JSONObject, val inner: JSONObject)
     private fun graph(root: JSONObject): Graph {
@@ -48,13 +52,15 @@ internal object ProtonWarpProfile {
         require(all.size == 2 && all.map { it.getString("tag") }.toSet() == setOf(OUTER, EXIT))
         val inner = endpoints.single { it.optString("tag") == EXIT }
         val outer = all.single { it.optString("tag") == OUTER }
-        require(inner.optString("detour") == OUTER && !outer.has("detour"))
+        require(!outer.has("detour") && !outer.has(ProtonHandshake.KEY))
+        if (inner.has(ProtonHandshake.KEY)) ProtonHandshake.validate(root, inner, outer)
+        else require(inner.optString("detour") == OUTER)
         require(inner.optString("type") == "wireguard" && inner.optString("transport", "udp") in setOf("", "udp"))
         fun validateWireGuard(node: JSONObject, awg: Boolean) {
             require(node.optString("type") == "wireguard" && !node.optBoolean("system") &&
                 node.optInt("listen_port") == 0 && node.optString("transport", "udp") in setOf("", "udp"))
             require(node.has("amnezia") == awg)
-            val clone = JSONObject(node.toString()).apply { remove("detour"); remove("amnezia") }
+            val clone = JSONObject(node.toString()).apply { remove("detour"); remove("amnezia"); remove(ProtonHandshake.KEY) }
             ProtonTcpJson.parseGenerated(clone)
             require(clone.getJSONArray("peers").getJSONObject(0).getInt("port") in 1..65535)
             ProtonMasqueChain.requireNumericPeer(node)
@@ -91,7 +97,7 @@ internal object ProtonWarpProfile {
             type = 1
             config = root.toString(2)
             name = ProfileJsonNames.fileName(fileName)
-                ?: if (g.outer.optString("type") == "masque") "Proton over MASQUE" else "Proton over AmneziaWG"
+                ?: if (g.inner.has(ProtonHandshake.KEY)) "Proton Handshake Detour" else if (g.outer.optString("type") == "masque") "Proton over MASQUE" else "Proton over AmneziaWG"
         }
     }
 
@@ -113,7 +119,7 @@ internal object ProtonWarpProfile {
     }
 
     fun render(bean: ConfigBean, exitTag: String, outerTag: String): Rendered {
-        require(isProfile(bean) && exitTag != outerTag)
+        require(isProfile(bean) && !isHandshake(bean) && exitTag != outerTag)
         require(bean.customConfigJson.isBlank() && bean.customOutboundJson.isBlank()) { "Proton over WARP does not support profile JSON overrides" }
         val g = graph(JSONObject(bean.config))
         val outer = JSONObject(g.outer.toString()).put("tag", outerTag)

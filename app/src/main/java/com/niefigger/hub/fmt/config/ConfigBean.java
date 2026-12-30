@@ -54,6 +54,7 @@ public class ConfigBean extends InternalBean {
             try {
                 JsonObject json = JavaUtil.gson.fromJson(config, JsonObject.class);
                 if (ProtonWarpProfile.recognizesText(config)) {
+                    if (ProtonWarpProfile.isHandshake(this)) return "Proton Handshake Detour";
                     return json.has("outbounds") ? "Proton over MASQUE" : "Proton over AmneziaWG";
                 }
                 if (json != null && json.has("type")) {
