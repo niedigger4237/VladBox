@@ -142,8 +142,26 @@ public final class Hd extends VpnService {
                 Thread.sleep(2800);
                 checkDNS();
                 checkTCP();
-                b.refreshNetworkForAndroid("changed", "vpn", true);
-                Log.i("HD4", "reset");
+                try {
+                    b.refreshNetworkForAndroid("changed", "vpn", true);
+                    throw new IOException("missing restart signal");
+                } catch (Exception stopped) {
+                    if (!String.valueOf(stopped.getMessage()).contains(
+                            "handshake detour: network changed, restart required")) throw stopped;
+                }
+                NetworkCapabilities vpn = cm.getNetworkCapabilities(cm.getActiveNetwork());
+                if (vpn == null || !vpn.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) throw new IOException();
+                // A SYN accepted locally by gVisor is not an authenticated reply.
+                // Expect no bytes back, no new bind, no automatic recovery.
+                int reply = -1;
+                try (Socket c = new Socket()) {
+                    c.connect(new InetSocketAddress("10.80.0.2",18888), 1200);
+                    c.setSoTimeout(1200);
+                    c.getOutputStream().write(new byte[1024]);
+                    reply = c.getInputStream().read();
+                } catch (IOException expected) { /* refusal, reset or timeout */ }
+                if (reply != -1 || protectedSockets.get() != before + 2) throw new IOException();
+                Log.i("HD4", "reset_closed_vpn_retained");
             } finally {
                 b.close();
                 if (tun != null) tun.close();
@@ -190,6 +208,9 @@ public final class Hd extends VpnService {
                     trial(i, dns);
                 } catch (Exception error) {
                     failures++;
+                    for (StackTraceElement frame : error.getStackTrace())
+                        if (frame.getClassName().startsWith("org.nf."))
+                            Log.i("HD4", "where=" + frame.getLineNumber());
                     evidence(error);
                     Log.i("HD4", "trial_failed="+i+" protected="+protectedSockets.get());
                 }
