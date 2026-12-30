@@ -71,6 +71,11 @@ internal fun registrationError(event: WarpRegistrationTrace.Event, masque: Boole
         add(event.route.name)
         add(event.phase.name)
         event.status?.let { add("HTTP $it") }
+        event.apiHttp?.let { add("API $it") }
+        event.body?.let {
+            val size = "${it.received}/${it.expected ?: "?"}"
+            add(awgText("$size bytes", "$size байт"))
+        }
         event.retryAt?.let { deadline ->
             val seconds = (deadline - System.currentTimeMillis()).coerceAtLeast(0) / 1000 + 1
             add(awgText("Retry in $seconds s", "Повтор через $seconds с"))

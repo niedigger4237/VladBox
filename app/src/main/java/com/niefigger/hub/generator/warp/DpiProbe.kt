@@ -3,6 +3,7 @@ package com.niefigger.hub.generator.warp
 import java.io.IOException
 import java.net.Socket
 import okhttp3.Request
+import okhttp3.Response
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 
@@ -15,7 +16,7 @@ internal object DpiProbe {
     /** Only the authenticated status and rate-limit headers matter on this
      * disposable GET. RegistrationCalls closes the response in use(). */
     fun status(calls: RegistrationCalls, builder: OkHttpClient.Builder, request: Request,
-               limits: WarpRateLimit, onStatus: (Int) -> Unit = {}): Int {
+               limits: WarpRateLimit, onStatus: (Response) -> Unit = {}): Int {
         require(request.method == "GET" && request.isHttps)
         var http1Socket: Socket? = null
         val client = builder.addNetworkInterceptor { chain ->
@@ -29,7 +30,7 @@ internal object DpiProbe {
         val call = client.newCall(request)
         return calls.execute(call) { response ->
             try {
-                onStatus(response.code)
+                onStatus(response)
                 limits.rejectIfLimited(response.code, response.header("Retry-After"), "GET")
                 response.code
             } finally {

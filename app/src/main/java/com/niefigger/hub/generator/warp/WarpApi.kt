@@ -23,6 +23,10 @@ import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import okhttp3.ResponseBody.Companion.asResponseBody
+import okio.Buffer
+import okio.ForwardingSource
+import okio.buffer
 import okio.BufferedSink
 import org.json.JSONObject
 import org.json.JSONTokener
@@ -185,7 +189,9 @@ object WarpApi {
         ): T {
             trace.begin(Step.POST, route.host, route.split)
             val transport = client.newBuilder().protocols(http.protocols)
-                .eventListener(RegistrationListener(trace)).build()
+                .eventListener(RegistrationListener(trace))
+                .addNetworkInterceptor { chain -> countBody(chain.proceed(chain.request()), trace) }
+                .build()
             return register(trace) { method, endpoint, body, token ->
                 if (method == "PATCH") {
                     trace.finish()
@@ -221,6 +227,9 @@ object WarpApi {
         override fun secureConnectEnd(call: Call, handshake: Handshake?) {
             negotiating?.set(false)
             trace.phase = Phase.SEND
+        }
+        override fun connectionAcquired(call: Call, connection: okhttp3.Connection) {
+            trace.apiHttp = connection.protocol()
         }
         override fun requestHeadersStart(call: Call) { trace.phase = Phase.SEND }
         override fun requestHeadersEnd(call: Call, request: Request) {
@@ -329,14 +338,31 @@ object WarpApi {
         return decode(DpiResponse.read(response, log))
     }
 
+    // Count only content, before OkHttp strips gzip headers and decompresses.
+    // Count on each read: responseBodyEnd is not called after a read timeout.
+    private fun countBody(response: Response, trace: WarpRegistrationTrace): Response {
+        val body = response.body ?: return response
+        if (!response.isSuccessful) return response
+        val source = object : ForwardingSource(body.source()) {
+            override fun read(sink: Buffer, byteCount: Long): Long {
+                val count = super.read(sink, byteCount)
+                if (count > 0) trace.receivedBytes += count
+                return count
+            }
+        }.buffer()
+        return response.newBuilder().body(source.asResponseBody(body.contentType(), body.contentLength())).build()
+    }
+
     private fun readRegistrationResponse(response: Response, trace: WarpRegistrationTrace,
                                          limits: WarpRateLimit, singleObject: Boolean): JSONObject {
-        trace.response(response.code)
+        trace.response(response)
         limits.rejectIfLimited(response.code, response.header("Retry-After"), response.request.method)
         check(response.isSuccessful) { "Cloudflare API HTTP ${response.code}" }
         trace.phase = Phase.READ
         val bytes = try {
-            DpiResponse.read(response) {}
+            // Application interceptors may supply a response without going through the network.
+            val measured = if (response.networkResponse == null) countBody(response, trace) else response
+            DpiResponse.read(measured) {}.also { trace.decodedBytes = it.size }
         } catch (failure: IOException) {
             // A response has already arrived. Do not replay a mutation to repair its body.
             trace.finish(failure)
