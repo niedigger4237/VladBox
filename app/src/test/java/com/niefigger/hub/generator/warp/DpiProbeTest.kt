@@ -15,17 +15,20 @@ class DpiProbeTest {
     }
 
     @Test fun statusOnlyPathRejectsPlainHttpAndMutationsBeforeDispatch() {
-        val client = WarpApi.clientBuilder().addInterceptor { throw AssertionError("unexpected request") }.build()
+        var dispatched = false
+        val builder = WarpApi.clientBuilder().addInterceptor {
+            dispatched = true
+            throw AssertionError("unexpected request")
+        }
         for (request in listOf(
             okhttp3.Request.Builder().url("http://example.invalid").build(),
             WarpApi.buildRequest("POST", "reg", null, null),
             WarpApi.buildRequest("PATCH", "reg/device", null, null)
         )) {
-            val call = client.newCall(request)
             assertThrows(IllegalArgumentException::class.java) {
-                DpiProbe.status(RegistrationCalls(), call, WarpRateLimit())
+                DpiProbe.status(RegistrationCalls(), builder, request, WarpRateLimit())
             }
-            assertFalse(call.isExecuted())
+            assertFalse(dispatched)
         }
     }
 

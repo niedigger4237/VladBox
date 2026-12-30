@@ -183,12 +183,13 @@ class MasqueApiReliabilityTest {
             val api = MasqueApiFixture()
             var closed = false
             var reads = 0
+            val bodyTimeout = Timeout()
             val stream = object : Source {
                 override fun read(sink: Buffer, byteCount: Long): Long {
                     reads++
                     throw SocketTimeoutException("secret")
                 }
-                override fun timeout() = Timeout.NONE
+                override fun timeout() = bodyTimeout
                 override fun close() { closed = true }
             }.buffer()
             val body = object : ResponseBody() {
@@ -201,6 +202,8 @@ class MasqueApiReliabilityTest {
             if (step == Step.GET) {
                 runBlocking { api.register(WarpApi.Connection.Direct) }
                 assertEquals(0, reads)
+                assertTrue(bodyTimeout.hasDeadline())
+                assertTrue(bodyTimeout.deadlineNanoTime() - System.nanoTime() <= 0)
                 assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
             } else {
                 val event = failure(api)
@@ -209,6 +212,7 @@ class MasqueApiReliabilityTest {
                 assertEquals(Phase.READ, event.phase)
                 assertEquals(Code.TIMEOUT, event.code)
                 assertEquals(1, reads)
+                assertFalse(bodyTimeout.hasDeadline())
                 assertEquals(1, api.methods.count { it == step.name })
             }
             assertTrue(closed)

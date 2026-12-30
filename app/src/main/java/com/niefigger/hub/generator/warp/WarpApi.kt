@@ -137,8 +137,8 @@ object WarpApi {
             return probe(HOST, false) {
                 val request = buildRequest("GET", "reg", null, null).newBuilder()
                     .header("Connection", "close").build()
-                val transport = client.newBuilder().eventListener(RegistrationListener(trace)).build()
-                DpiProbe.status(calls, transport.newCall(request), limits, trace::response)
+                val builder = client.newBuilder().eventListener(RegistrationListener(trace))
+                DpiProbe.status(calls, builder, request, limits, trace::response)
             }
         }
 
@@ -228,16 +228,16 @@ object WarpApi {
     private fun probeModern(client: OkHttpClient, calls: RegistrationCalls, host: String,
                             trace: WarpRegistrationTrace, limits: WarpRateLimit): Int {
         val negotiating = AtomicBoolean(false)
-        val probeClient = client.newBuilder()
-            .connectionPool(ConnectionPool())
+        val pool = ConnectionPool()
+        val builder = client.newBuilder()
+            .connectionPool(pool)
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
             .eventListener(RegistrationListener(trace, negotiating))
-            .build()
         try {
-            val call = probeClient.newCall(buildModernRequest(host, "GET", "reg", null, null))
-            return DpiProbe.status(calls, call, limits, trace::response)
+            val request = buildModernRequest(host, "GET", "reg", null, null)
+            return DpiProbe.status(calls, builder, request, limits, trace::response)
         } catch (e: IOException) {
             calls.checkCancelled()
             // Do not classify certificate failures or generic SSL failures as network filtering.
@@ -245,7 +245,7 @@ object WarpApi {
                 throw WarpApiHosts.TlsProbeFailure(e)
             throw e
         } finally {
-            probeClient.connectionPool.evictAll()
+            pool.evictAll()
         }
     }
 

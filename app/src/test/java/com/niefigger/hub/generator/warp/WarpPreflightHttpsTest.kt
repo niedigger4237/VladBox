@@ -13,6 +13,7 @@ import java.net.UnknownHostException
 import java.nio.file.Files
 import java.security.KeyStore
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.KeyManagerFactory
@@ -69,12 +70,14 @@ class WarpPreflightHttpsTest {
     }
 
     private class Api(val status: Int, val masque: Boolean = false, trusted: Boolean = true,
-                      val holdHeaders: Boolean = false, val losePost: Boolean = false) : AutoCloseable {
+                      val holdHeaders: Boolean = false, val losePost: Boolean = false,
+                      val silent: Boolean = false) : AutoCloseable {
         private val listener = ServerSocket(0, 8, loopback)
         private val executor = Executors.newSingleThreadExecutor()
         val methods = CopyOnWriteArrayList<String>()
         val closed = CompletableDeferred<Long>()
         val arrived = CompletableDeferred<Unit>()
+        val resumePeer = CountDownLatch(1)
         val trace = WarpRegistrationTrace()
         val limits = WarpRateLimit()
         private val peer = if (masque) MasqueKeys.generate().publicKeyDer else Base64.toBase64String(ByteArray(32) { 7 })
@@ -128,6 +131,8 @@ class WarpPreflightHttpsTest {
                 if (!holdHeaders) send("HTTP/1.1 $status Test\r\nRetry-After: 90\r\nContent-Length: 4\r\n\r\n")
                 val start = System.nanoTime()
                 arrived.complete(Unit)
+                // A silent TLS peer does not read or acknowledge close_notify.
+                if (silent) resumePeer.await(4, TimeUnit.SECONDS)
                 // This worker cannot serve POST until the preflight socket is released.
                 if (status == 405) socket.soTimeout = 3000
                 try {
@@ -180,6 +185,19 @@ class WarpPreflightHttpsTest {
                 assertTrue(api.trace.events.all { it.code == null })
                 assertEquals(if (masque) listOf("GET", "POST", "PATCH") else listOf("GET", "POST"), api.methods)
             }
+        }
+    }
+
+    @Test fun silentTlsPeerCannotHoldTheProbeUntilTheReadTimeout() {
+        Api(404, silent = true).use { api ->
+            val session = WarpApi.RegistrationSession(RegistrationCalls(), api.trace, api.limits)
+            try {
+                assertTrue(session.probeLegacy(api.client))
+                assertTrue(api.trace.events.single().elapsedMs < 2500)
+            } finally {
+                api.resumePeer.countDown()
+            }
+            assertEquals(listOf("GET"), api.methods)
         }
     }
 
