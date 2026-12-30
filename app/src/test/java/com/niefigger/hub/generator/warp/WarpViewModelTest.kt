@@ -6,6 +6,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -592,6 +593,74 @@ class WarpViewModelTest {
         model.generate()
         assertNotNull(idle(model).output)
         assertEquals(2, registrations)
+    }
+
+    @Test fun automaticAwgCanVerifyAndReuseDeviceAfter404() = runBlocking {
+        val api = MasqueApiFixture()
+        val peer = java.util.Base64.getEncoder().encodeToString(ByteArray(32) { 7 })
+        val response = """{"id":"device-secret","token":"token-secret","config":{
+            "peers":[{"public_key":"$peer"}],"interface":{"addresses":{"v4":"192.0.2.2","v6":"2001:db8::2"}}}}"""
+        api.reply = {
+            if (it.method == "GET") api.response(it, 404)
+            else api.response(it, 200, response.toResponseBody())
+        }
+        val model = WarpViewModel(::asset, this, registerDpi = { throw AssertionError("unexpected fallback") },
+            registerNetwork = { WarpApi.register(it, baseClient = api.client, limits = api.limit) },
+            networkScope = { network(1) }, monotonicMs = { 1000L }, warpProbe = { 21 })
+        model.generate()
+        assertNotNull(idle(model).selectedAwg)
+        model.regenerate()
+        assertNotNull(idle(model).output)
+        assertEquals(listOf("GET", "POST"), api.methods)
+        val logs = model.logsText()
+        assertTrue(logs.contains("stage=GET phase=HTTP"))
+        assertTrue(logs.contains("stage=POST phase=ADDRESSES"))
+        assertTrue(logs.contains(" REGISTERED ") && logs.contains(" AWG_VERIFIED "))
+        assertFalse(logs.contains("secret") || logs.contains(peer))
+        model.dispose()
+    }
+
+    @Test fun wireGuardReportsStatusAndNeverFallsBackOnPostOrHttpErrors() = runBlocking {
+        for (stage in listOf("GET", "POST")) {
+            val api = MasqueApiFixture()
+            api.reply = { if (it.method == stage) api.response(it, 403) else api.success(it) }
+            val model = WarpViewModel(::asset, this, registerDpi = { throw AssertionError("unexpected fallback") },
+                registerNetwork = { WarpApi.register(it, baseClient = api.client, limits = api.limit) })
+            model.generate()
+            val message = requireNotNull(idle(model).error)
+            val logs = model.logsText()
+            val failure = logs.lineSequence().single { it.contains(" FAILED ") }
+            for (expected in listOf("protocol=WIREGUARD", "transport=AUTO", "via=DIRECT", "stage=$stage",
+                "api=" + WarpApiHosts.ordered.first(), "status=403", "phase=HTTP", "code=HTTP", "elapsed_ms=")) {
+                assertTrue(failure.contains(expected))
+            }
+            assertTrue(message.contains(stage) && message.contains("HTTP 403"))
+            assertFalse((message + logs).contains("secret"))
+            assertEquals(if (stage == "POST") listOf("GET", "POST") else listOf("GET"), api.methods)
+            model.dispose()
+        }
+    }
+
+    @Test fun wireGuardValidatesReturnedCredentialsBeforeAwgAndSanitizesFailures() = runBlocking {
+        val api = MasqueApiFixture()
+        api.reply = {
+            if (it.method == "GET") api.response(it, 404) else
+                api.response(it, 200, """{"id":"device-secret","token":"bad secret"}""".toResponseBody())
+        }
+        val model = WarpViewModel(::asset, this, registerNetwork = {
+            WarpApi.register(it, baseClient = api.client, limits = api.limit)
+        }, networkScope = { null }, warpProbe = { throw AssertionError("probe before registration") })
+        model.generate()
+        val message = requireNotNull(idle(model).error)
+        val logs = model.logsText()
+        assertTrue(logs.contains("WIREGUARD_REGISTRATION protocol=WIREGUARD transport=AUTO stage=GET"))
+        assertTrue(logs.contains("status=404"))
+        assertTrue(logs.contains("stage=POST phase=CREDENTIALS"))
+        assertTrue(logs.contains("status=200 code=INVALID_CREDENTIALS"))
+        assertFalse(logs.contains(" REGISTERED ") || logs.contains(" AWG_ATTEMPT "))
+        assertFalse((message + logs).contains("secret"))
+        assertEquals(listOf("GET", "POST"), api.methods)
+        model.dispose()
     }
 
     @Test fun diagnosticLogRetainsFailureAndSuccessWithoutSecrets() = runBlocking {
