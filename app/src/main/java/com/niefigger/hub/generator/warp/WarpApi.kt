@@ -86,7 +86,7 @@ object WarpApi {
         baseClient: OkHttpClient? = null, limits: WarpRateLimit = WarpRateLimit.shared
     ): WarpAccount = registerAccount(connection, localProxyPort, baseClient, limits) { session, client ->
         if (connection == Connection.Direct) {
-            session.modern(client, allowSplit = true, masque = false, WarpRegistration::registerModern)
+            session.modern(client, allowSplit = true, WarpRegistration::registerModern)
         } else session.legacy(client)
     }
 
@@ -95,7 +95,7 @@ object WarpApi {
         connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT,
         baseClient: OkHttpClient? = null, limits: WarpRateLimit = WarpRateLimit.shared
     ): MasqueAccount = registerAccount(connection, localProxyPort, baseClient, limits) { session, client ->
-        session.modern(client, connection == Connection.Direct, masque = true, MasqueRegistration::register)
+        session.modern(client, connection == Connection.Direct, MasqueRegistration::register)
     }
 
     private suspend fun <T> registerAccount(
@@ -160,10 +160,10 @@ object WarpApi {
         }
 
         fun legacy(client: OkHttpClient): WarpAccount =
-            enroll(client, WarpApiHosts.Route(HOST, false), modern = false, masque = false, WarpRegistration::register)
+            enroll(client, WarpApiHosts.Route(HOST, false), modern = false, WarpRegistration::register)
 
         fun <T> modern(
-            client: OkHttpClient, allowSplit: Boolean, masque: Boolean,
+            client: OkHttpClient, allowSplit: Boolean,
             register: (WarpRegistrationTrace, (String, String, JSONObject?, String?) -> JSONObject) -> T
         ): T {
             // Restrict ALPN before even probing a host. No alternate protocol
@@ -179,12 +179,12 @@ object WarpApi {
             val route = WarpApiHosts.selectRoute(calls::checkCancelled, limits::check,
                 { host -> checkHost(host, false) }, if (allowSplit) ({ host -> checkHost(host, true) }) else null)
             // Pin host and route before creating the device. No fallback after POST.
-            return if (route.split) withTlsRelay(client) { enroll(it, route, true, masque, register) }
-            else enroll(client, route, true, masque, register)
+            return if (route.split) withTlsRelay(client) { enroll(it, route, true, register) }
+            else enroll(client, route, true, register)
         }
 
         private fun <T> enroll(
-            client: OkHttpClient, route: WarpApiHosts.Route, modern: Boolean, masque: Boolean,
+            client: OkHttpClient, route: WarpApiHosts.Route, modern: Boolean,
             register: (WarpRegistrationTrace, (String, String, JSONObject?, String?) -> JSONObject) -> T
         ): T {
             trace.begin(Step.POST, route.host, route.split)
@@ -205,7 +205,7 @@ object WarpApi {
                     val request = if (modern) buildModernRequest(route.host, method, endpoint, body, token)
                         else buildRequest(method, endpoint, body, token)
                     calls.execute(transport.newCall(request)) { response ->
-                        readRegistrationResponse(response, trace, limits, singleObject = masque)
+                        readRegistrationResponse(response, trace, limits, calls)
                     }
                 }
             }
@@ -354,22 +354,41 @@ object WarpApi {
     }
 
     private fun readRegistrationResponse(response: Response, trace: WarpRegistrationTrace,
-                                         limits: WarpRateLimit, singleObject: Boolean): JSONObject {
+                                         limits: WarpRateLimit, calls: RegistrationCalls): JSONObject {
         trace.response(response)
         limits.rejectIfLimited(response.code, response.header("Retry-After"), response.request.method)
         check(response.isSuccessful) { "Cloudflare API HTTP ${response.code}" }
         trace.phase = Phase.READ
         val bytes = try {
+            // OkHttp can prefer chunked framing even with a conflicting
+            // length. Fail closed on ambiguous framing before parsing credentials.
+            val wire = response.networkResponse ?: response
+            val lengths = wire.headers("Content-Length")
+            val transfers = wire.headers("Transfer-Encoding")
+            if (transfers.isNotEmpty() && (lengths.isNotEmpty() ||
+                    !transfers.singleOrNull().equals("chunked", ignoreCase = true))) {
+                throw IOException("Unexpected response framing")
+            }
+            val expected = if (lengths.isEmpty()) null else
+                DpiResponse.diagnosticLength(lengths.singleOrNull()).toLongOrNull()
+                    ?: throw IOException("Invalid response length")
             // Application interceptors may supply a response without going through the network.
             val measured = if (response.networkResponse == null) countBody(response, trace) else response
-            DpiResponse.read(measured) {}.also { trace.decodedBytes = it.size }
+            DpiResponse.read(measured) {}.also {
+                trace.decodedBytes = it.size
+                if (expected != null && trace.receivedBytes != expected) {
+                    it.fill(0)
+                    throw IOException("Incomplete response content")
+                }
+            }
         } catch (failure: IOException) {
             // A response has already arrived. Do not replay a mutation to repair its body.
+            calls.checkCancelled()
             trace.finish(failure)
             throw IllegalStateException("Incomplete WARP API response")
         }
         trace.phase = Phase.JSON
-        return decode(bytes, singleObject)
+        return decode(bytes, singleObject = true)
     }
 
     private fun decode(bytes: ByteArray, singleObject: Boolean = false): JSONObject {
@@ -379,6 +398,7 @@ object WarpApi {
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
             if (singleObject) {
+                check('\u0000' !in text) { "Unexpected end marker in API data" }
                 val parser = JSONTokener(text)
                 JSONObject(parser).also { check(parser.nextClean() == '\u0000') { "Trailing API data" } }
             } else JSONObject(text)
