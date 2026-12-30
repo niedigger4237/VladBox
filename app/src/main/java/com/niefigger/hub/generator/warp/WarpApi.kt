@@ -23,6 +23,9 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import okio.BufferedSink
 import org.json.JSONObject
+import org.json.JSONTokener
+import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Phase
+import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Step
 import org.json.JSONException
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -96,39 +99,101 @@ object WarpApi {
         }
 
     /** Separate device registration for MASQUE, using the modern API only. */
-    internal suspend fun registerMasque(connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT): MasqueAccount =
-        withContext(Dispatchers.IO) {
-            suspendCancellableCoroutine { continuation ->
-                val calls = RegistrationCalls()
-                continuation.invokeOnCancellation { calls.cancel() }
-                try {
-                    calls.checkCancelled()
-                    WarpRateLimit.shared.check()
-                    val client = client(connection, localProxyPort)
-                    try {
-                        continuation.resume(registerModern(client, calls,
-                            allowSplit = connection == Connection.Direct, register = MasqueRegistration::register))
-                    } finally { client.connectionPool.evictAll() }
-                } catch (e: Exception) {
-                    continuation.resumeWithException(e)
+    internal suspend fun registerMasque(
+        connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT,
+        baseClient: OkHttpClient? = null, limits: WarpRateLimit = WarpRateLimit.shared
+    ): MasqueAccount = withContext(Dispatchers.IO) {
+        val trace = coroutineContext[MasqueRegistrationTrace] ?: MasqueRegistrationTrace()
+        trace.prepare(connection)
+        suspendCancellableCoroutine { continuation ->
+            val calls = RegistrationCalls()
+            continuation.invokeOnCancellation { calls.cancel() }
+            try {
+                calls.checkCancelled()
+                limits.check()
+                trace.phase = Phase.START
+                val client = client(connection, localProxyPort, baseClient ?: base)
+                val account = try {
+                    registerModern(client, calls, allowSplit = connection == Connection.Direct,
+                        trace = trace, limits = limits) { request -> MasqueRegistration.register(trace, request) }
+                } finally {
+                    client.connectionPool.evictAll()
                 }
+                calls.checkCancelled()
+                trace.finish()
+                continuation.resume(account)
+            } catch (e: Exception) {
+                trace.finish(e)
+                continuation.resumeWithException(e)
+            }
+        }
+    }
+
+    private fun <T> registerModern(client: OkHttpClient, calls: RegistrationCalls, allowSplit: Boolean,
+                                   trace: MasqueRegistrationTrace? = null, limits: WarpRateLimit = WarpRateLimit.shared,
+                                   register: ((String, String, JSONObject?, String?) -> JSONObject) -> T): T {
+        fun probe(host: String, split: Boolean) {
+            trace?.begin(Step.GET, host, split)
+            try {
+                if (split) withTlsRelay(client) { probeModern(it, calls, host, trace, limits) }
+                else probeModern(client, calls, host, trace, limits)
+                trace?.finish()
+            } catch (e: Exception) {
+                trace?.finish(e)
+                throw e
             }
         }
 
-    private fun <T> registerModern(client: OkHttpClient, calls: RegistrationCalls, allowSplit: Boolean,
-                                   register: ((String, String, JSONObject?, String?) -> JSONObject) -> T): T {
-        val route = WarpApiHosts.selectRoute(calls::checkCancelled, WarpRateLimit.shared::check,
-            { host -> probeModern(client, calls, host) },
-            if (allowSplit) ({ host -> withTlsRelay(client) { relayClient -> probeModern(relayClient, calls, host) } }) else null)
-
-        fun registerUsing(selected: OkHttpClient): T =
-            register { method, endpoint, body, token ->
-                WarpRequestPolicy.execute(method, calls::checkCancelled, WarpRateLimit.shared::check) {
-                    calls.execute(selected.newCall(buildModernRequest(route.host, method, endpoint, body, token)), ::readResponse)
+        val route = WarpApiHosts.selectRoute(calls::checkCancelled, limits::check,
+            { host -> probe(host, false) }, if (allowSplit) ({ host -> probe(host, true) }) else null)
+        trace?.begin(Step.POST, route.host, route.split)
+        fun registerUsing(selected: OkHttpClient): T {
+            val transport = if (trace == null) selected else selected.newBuilder()
+                .eventListener(RegistrationListener(trace)).build()
+            return register { method, endpoint, body, token ->
+                if (method == "PATCH") {
+                    trace?.finish()
+                    trace?.begin(Step.PATCH, route.host, route.split)
+                }
+                WarpRequestPolicy.execute(method, calls::checkCancelled, limits::check, onRetry = { failure ->
+                    trace?.finish(failure)
+                    trace?.begin(Step.PATCH, route.host, route.split)
+                }) {
+                    trace?.phase = Phase.SEND
+                    val request = buildModernRequest(route.host, method, endpoint, body, token)
+                    calls.execute(transport.newCall(request)) { response ->
+                        if (trace == null) readResponse(response)
+                        else readMasqueResponse(response, trace, limits)
+                    }
                 }
             }
+        }
         // The selected host and transport are pinned before POST. No fallthrough after it.
         return if (route.split) withTlsRelay(client, ::registerUsing) else registerUsing(client)
+    }
+
+    private class RegistrationListener(
+        private val trace: MasqueRegistrationTrace?,
+        private val negotiating: AtomicBoolean? = null
+    ) : EventListener() {
+        override fun dnsStart(call: Call, domainName: String) { trace?.phase = Phase.DNS }
+        override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
+            trace?.phase = Phase.CONNECT
+        }
+        override fun secureConnectStart(call: Call) {
+            negotiating?.set(true)
+            trace?.phase = Phase.TLS
+        }
+        override fun secureConnectEnd(call: Call, handshake: Handshake?) {
+            negotiating?.set(false)
+            trace?.phase = Phase.SEND
+        }
+        override fun requestHeadersStart(call: Call) { trace?.phase = Phase.SEND }
+        override fun requestHeadersEnd(call: Call, request: Request) {
+            if (request.body == null) trace?.phase = Phase.HEADERS
+        }
+        override fun requestBodyEnd(call: Call, byteCount: Long) { trace?.phase = Phase.HEADERS }
+        override fun responseHeadersStart(call: Call) { trace?.phase = Phase.HEADERS }
     }
 
     private fun <T> withTlsRelay(client: OkHttpClient, operation: (OkHttpClient) -> T): T =
@@ -143,27 +208,28 @@ object WarpApi {
             }
         }
 
-    private fun probeModern(client: OkHttpClient, calls: RegistrationCalls, host: String) {
+    private fun probeModern(client: OkHttpClient, calls: RegistrationCalls, host: String,
+                            trace: MasqueRegistrationTrace?, limits: WarpRateLimit) {
         val negotiating = AtomicBoolean(false)
         val probeClient = client.newBuilder()
             .connectionPool(ConnectionPool())
             .connectTimeout(5, TimeUnit.SECONDS)
             .readTimeout(5, TimeUnit.SECONDS)
             .callTimeout(10, TimeUnit.SECONDS)
-            .eventListener(object : EventListener() {
-                override fun secureConnectStart(call: Call) { negotiating.set(true) }
-                override fun secureConnectEnd(call: Call, handshake: Handshake?) { negotiating.set(false) }
-            })
+            .eventListener(RegistrationListener(trace, negotiating))
             .build()
         try {
             calls.execute(probeClient.newCall(buildModernRequest(host, "GET", "reg", null, null))) { response ->
-                checkRateLimit(response)
+                trace?.response(response.code)
+                limits.rejectIfLimited(response.code, response.header("Retry-After"), "GET")
                 check(DpiProbe.acceptableStatus(response.code)) {
                     "Cloudflare API preflight HTTP ${response.code}"
                 }
                 try {
+                    trace?.phase = Phase.READ
                     DpiResponse.drain(response) {}
-                } catch (_: IOException) {
+                } catch (failure: IOException) {
+                    trace?.finish(failure)
                     // An HTTP response was received. Do not switch registration
                     // providers on a malformed or incomplete HTTP response.
                     throw IllegalStateException("Incomplete Cloudflare API preflight response")
@@ -180,7 +246,7 @@ object WarpApi {
         }
     }
 
-    private fun client(connection: Connection, localProxyPort: Int = DEFAULT_LOCAL_PROXY_PORT): OkHttpClient {
+    private fun client(connection: Connection, localProxyPort: Int, template: OkHttpClient = base): OkHttpClient {
         val proxy = when (connection) {
             Connection.Direct -> Proxy.NO_PROXY
             Connection.LocalProxy -> Proxy(Proxy.Type.SOCKS,
@@ -193,7 +259,7 @@ object WarpApi {
         }
         // Reuse TLS setup, but isolate the pool to one operation. POST and PATCH
         // may reuse their connection; no idle socket remains owned afterward.
-        return base.newBuilder().proxy(proxy).connectionPool(ConnectionPool()).build()
+        return template.newBuilder().proxy(proxy).connectionPool(ConnectionPool()).build()
     }
 
     internal fun buildRequest(method: String, endpoint: String, body: JSONObject?, token: String?): Request {
@@ -201,8 +267,10 @@ object WarpApi {
         require(endpoint.matches(Regex("reg(/[A-Za-z0-9_-]+)?")))
         val payload = if (method == "GET") null else
             (body?.toString() ?: "{}").toRequestBody("application/json".toMediaType())
-        // OkHttp must not replay POST even on HTTP follow-up responses.
-        val requestBody = if (method == "POST") object : RequestBody() {
+        // Keep automatic HTTP follow-ups (including 503 Retry-After: 0)
+        // outside device mutations. A permitted PATCH retry rebuilds its body.
+        val oneShot = method == "POST" || (method == "PATCH" && body?.opt("tunnel_type") == "masque")
+        val requestBody = if (oneShot) object : RequestBody() {
             private val delegate = requireNotNull(payload)
             override fun contentType() = delegate.contentType()
             override fun contentLength() = delegate.contentLength()
@@ -238,13 +306,36 @@ object WarpApi {
 
     internal fun readResponse(response: Response, log: (String) -> Unit): JSONObject {
         checkStatus(response, log)
-        val bytes = DpiResponse.read(response, log)
+        return decode(DpiResponse.read(response, log))
+    }
+
+    private fun readMasqueResponse(response: Response, trace: MasqueRegistrationTrace,
+                                   limits: WarpRateLimit): JSONObject {
+        trace.response(response.code)
+        limits.rejectIfLimited(response.code, response.header("Retry-After"), response.request.method)
+        check(response.isSuccessful) { "Cloudflare API HTTP ${response.code}" }
+        trace.phase = Phase.READ
+        val bytes = try {
+            DpiResponse.read(response) {}
+        } catch (failure: IOException) {
+            // A response has already arrived. Do not replay a mutation to repair its body.
+            trace.finish(failure)
+            throw IllegalStateException("Incomplete MASQUE API response")
+        }
+        trace.phase = Phase.JSON
+        return decode(bytes, singleObject = true)
+    }
+
+    private fun decode(bytes: ByteArray, singleObject: Boolean = false): JSONObject {
         return try {
             val text = Charsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT)
                 .decode(ByteBuffer.wrap(bytes)).toString()
-            JSONObject(text)
+            if (singleObject) {
+                val parser = JSONTokener(text)
+                JSONObject(parser).also { check(parser.nextClean() == '\u0000') { "Trailing API data" } }
+            } else JSONObject(text)
         } catch (_: CharacterCodingException) {
             throw IllegalStateException("Invalid Cloudflare response encoding")
         } catch (_: JSONException) {
