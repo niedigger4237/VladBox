@@ -42,6 +42,32 @@ class WarpViewModelTest {
     private fun network(handle: Long) = com.niefigger.hub.fmt.PersistentDnsPolicy.NetworkScope(
         1, handle, "test0", listOf("192.0.2.53"), false, null)
 
+    @Test fun toolsApplyToFutureRequestsWithoutLosingVerifiedOutputOrRegisteringAgain() = runBlocking {
+        var registrations = 0
+        val model = WarpViewModel(::asset, this, registerNetwork = { registrations++; validAccount() },
+            networkScope = { network(1) }, monotonicMs = { 1000L }, warpProbe = { 42 })
+        try {
+            model.transport(WarpViewModel.Transport.DIRECT)
+            model.selectionMode(WarpViewModel.SelectionMode.FIRST_VERIFIED)
+            model.generate()
+            val before = idle(model)
+            assertNotNull(before.selectedAwg)
+            assertNotNull(before.output)
+            val initial = GeneratorPreferences()
+            val http = initial.copy(warpHttp1Only = false)
+            model.applyRegistrationDefaults(http, initial)
+            assertEquals(WarpViewModel.Transport.DIRECT, model.state.value.transport)
+            assertEquals(before, model.state.value)
+            val changed = http.copy(wg = GeneratorPreferences.Registration.LOCAL_PROXY)
+            model.applyRegistrationDefaults(changed, http)
+            assertEquals(before.copy(transport = WarpViewModel.Transport.LOCAL_PROXY), model.state.value)
+            assertSame(before.output, model.state.value.output)
+            model.regenerate()
+            assertNotNull(idle(model).output)
+            assertEquals(1, registrations)
+        } finally { model.dispose() }
+    }
+
     @Test fun verifiedSelectionReusesAccountAndRechecksHintThenEditsManually() = runBlocking {
         var registrations = 0
         var probes = 0

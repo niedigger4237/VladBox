@@ -1,6 +1,10 @@
 package com.niefigger.hub.ui.compose
 
 import android.app.Application
+import android.content.res.Configuration
+import com.niefigger.hub.R
+import com.niefigger.hub.ui.SettingsFragment
+import java.util.Locale
 import android.content.Context
 import android.view.ContextThemeWrapper
 import androidx.preference.PreferenceDataStore
@@ -25,6 +29,36 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class GeneratorSettingsPreferencesTest {
+    @Test fun toolsOriginIsFragmentScopedAndRestoresWithoutSavingAnyGeneratorData() {
+        for (origin in listOf(R.id.nav_warp, R.id.nav_proton)) {
+            val target = SettingsFragment.forGenerator(origin)
+            val args = android.os.Bundle(target.requireArguments())
+            assertEquals(1, args.size())
+            assertEquals(origin, target.generatorOrigin)
+            assertEquals(origin, SettingsFragment().apply { arguments = args }.generatorOrigin)
+            assertNull(SettingsFragment().generatorOrigin)
+        }
+        assertThrows(IllegalArgumentException::class.java) { SettingsFragment.forGenerator(R.id.nav_tools) }
+    }
+
+    @Test fun toolsAndManualUseTheMergedEnglishAndRussianResourcesInBothThemes() {
+        val app = RuntimeEnvironment.getApplication()
+        for (locale in listOf("en", "ru")) for (night in listOf(Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES)) {
+            val config = Configuration(app.resources.configuration).apply {
+                setLocale(Locale.forLanguageTag(locale))
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or night
+            }
+            val context = ContextThemeWrapper(app.createConfigurationContext(config), androidx.appcompat.R.style.Theme_AppCompat)
+            val title = context.getString(R.string.generator_tools_settings)
+            val manual = context.getString(R.string.generator_tool_unverified)
+            assertEquals(if (locale == "ru") "Инструменты" else "Tools", title)
+            assertEquals(if (locale == "ru") "Ручной режим" else "Manual", manual)
+            assertNotEquals(manual, context.getString(R.string.generator_proton_masque_unverified))
+            assertNotEquals(manual, context.getString(R.string.generator_tool_first))
+            assertNotNull(context.getDrawable(R.drawable.ic_action_settings))
+        }
+    }
+
     @Test fun dataStoreAttachmentPreservesDefaultsAndSavedChoices() {
         val app = RuntimeEnvironment.getApplication()
         app.getSharedPreferences("generator_preferences_v1", Context.MODE_PRIVATE).edit().clear().commit()

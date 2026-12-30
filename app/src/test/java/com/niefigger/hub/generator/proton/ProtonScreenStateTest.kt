@@ -3,6 +3,8 @@ package com.niefigger.hub.generator.proton
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonEndpointCatalog
 import com.niefigger.hub.ui.generator.proton.ProtonScreenState
+import com.niefigger.hub.ui.generator.common.GeneratorPreferences
+import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 import com.niefigger.hub.config.wireguard.ProtonConfExporter
 import com.niefigger.hub.config.wireguard.ProtonStructuredExporter
 import org.junit.Assert.*
@@ -127,6 +129,29 @@ class ProtonScreenStateTest {
         assertNull(state.nativeTransport)
         assertEquals("", state.nativePort)
         assertFalse(state.busy)
+    }
+
+    @Test fun toolsChangeOnlyEditedPreferencesAndRetainProtonInputsAndGeneratedBatch() {
+        val state = ProtonScreenState(ProtonConfExporter.Options(), chainProbe = { 12 })
+        val sources = listOf(ProtonParser.Source("saved.conf", "fixture"))
+        state.updateSources(sources)
+        state.change(state.options.copy(noJunk = true))
+        state.selectNativeTransport(ProtonEndpointCatalog.Transport.UDP)
+        state.selectOverMasque(true)
+        state.changeMasqueProxy(true)
+        state.advanced = true
+        val batch = ProtonStructuredExporter.Batch(listOf(ProtonConfExporter.Output("saved.conf", "output")), emptyList())
+        state.publish(state.beginConversion(), batch)
+        val original = GeneratorPreferences()
+        val selection = original.copy(mode = ProtonAwgSelection.Mode.FIRST_VERIFIED)
+        state.applyPreferences(selection, original)
+        state.applyPreferences(selection.copy(verify = false), selection)
+        assertFalse(state.verifyChain)
+        assertTrue(state.masqueLocalProxy)
+        assertEquals(ProtonAwgSelection.Mode.FIRST_VERIFIED, state.awgSelectionMode)
+        assertTrue(state.advanced && state.options.noJunk && state.overMasque)
+        assertEquals(sources, state.sources)
+        assertSame(batch, state.result)
     }
 
     @Test fun retainedStateKeepsSettingsAndCompletedResultUntilReset() {
