@@ -1,0 +1,36 @@
+name: WG15.2 arm64 comparison
+on:
+  push:
+    branches: [experiment/final-integration]
+    paths: ['.github/workflows/wg152-signature.yml', '.github/scripts/verify_hub_upgrade.py']
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52695971297
+          name: APKs
+          path: baseline
+      - uses: actions/download-artifact@v7
+        with:
+          github-token: ${{ github.token }}
+          run-id: 52701844633
+          name: APKs
+          path: preview
+      - name: Check APKs with apksigner and aapt2
+        run: python3 .github/scripts/verify_hub_upgrade.py
+      - uses: actions/upload-artifact@v6
+        with:
+          name: Hub-arm64-v8a
+          path: preview/**/*arm64-v8a*.apk
+          compression-level: 0
+          if-no-files-found: error
