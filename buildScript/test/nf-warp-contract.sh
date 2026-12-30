@@ -13,7 +13,7 @@ tags=with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,bad
 bin="$(mktemp)"
 trap 'rm -f "$bin"' EXIT
 go build -mod=readonly -tags "$tags" -ldflags=-checklinkname=0 -o "$bin" ./cmd/sing-box
-for name in adaptive-{1..16} manual-sip plain awg1 masque-H2-{0..5} masque-H3-0 masque-AUTO-0; do
+for name in adaptive-{1..16} manual-sip plain awg1 masque-H2-{0..5} masque-H3-0 masque-AUTO-0 hd3-H2 hd3-H3; do
     # Never dump even a synthetic configuration to the job log.
     if ! "$bin" check -c "$NF_WARP_FIXTURES/$name.json" >/dev/null 2>&1; then
         echo "NF Core rejected or missing fixture $name" >&2

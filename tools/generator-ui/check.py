@@ -194,6 +194,32 @@ def run():
         assert find(tree, generator) and find(tree, "generator_tools_settings")
         if generator == "menu_warp":
             assert find(tree, "generator_tool_unverified")
+        if generator == "menu_proton":
+            def reveal(key):
+                for _ in range(4):
+                    node = find(nodes(), key)
+                    if node and int(re.findall(r"\d+", node["bounds"])[1]) < 1900:
+                        return node
+                    shell("input", "swipe", 540, 1560, 540, 950, 400)
+                    time.sleep(.5)
+                return wait_for(key)[1]
+            label = reveal("generator_native_proton_enable")
+            def cy(node):
+                _, top, _, bottom = map(int, re.findall(r"\d+", node["bounds"]))
+                return (top + bottom) // 2
+            toggle, = [n for n in nodes() if n.get("checkable") == "true" and abs(cy(n) - cy(label)) < 72]
+            if toggle.get("checked") != "true":
+                tap(toggle)
+            tap(reveal("hd3_path"))
+            click("hd3_mode")
+            reveal("hd3_notice")
+            capture("hd3")
+            tap(reveal("generator_masque_http"))
+            options, _ = wait_for("HTTP/3 (QUIC)")
+            assert not find(options, "generator_masque_auto")
+            click("HTTP/3 (QUIC)")
+            wait_for("HTTP/3 (QUIC)")
+            capture("hd3_h3")
         print(f"::notice title=Generator::{generator} returned {LANG} {os.environ['UI_THEME']}")
 
 

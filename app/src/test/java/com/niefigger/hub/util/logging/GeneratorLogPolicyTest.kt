@@ -4,6 +4,15 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GeneratorLogPolicyTest {
+    @Test fun onlyStructuredDetourTimingsAreSummarized() {
+        val event = "HD3 stage=SESSION_CONFIRMED stage_ms=13 total_ms=201"
+        val line = "INFO endpoint/wireguard[proxy]: $event"
+        assertTrue(GeneratorLogPolicy.matches(line, GeneratorLogPolicy.Filter.HANDSHAKE))
+        assertEquals(event, GeneratorLogPolicy.handshakeStage(line))
+        assertEquals(null, GeneratorLogPolicy.handshakeStage("$line token=secret"))
+        assertEquals(null, GeneratorLogPolicy.handshakeStage("HD3 stage=SECRET stage_ms=42"))
+    }
+
     @Test fun explicitSourcesAndSeverity() {
         val warp = GeneratorLogPolicy.format(GeneratorLogPolicy.Source.WARP, "FAILED", "123 FAILED code=DNS")
         val proton = GeneratorLogPolicy.format(GeneratorLogPolicy.Source.PROTON, "PARTIAL_SUCCESS", "124 PARTIAL_SUCCESS")

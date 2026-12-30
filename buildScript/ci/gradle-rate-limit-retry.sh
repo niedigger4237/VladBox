@@ -9,6 +9,10 @@ for attempt in 1 2 3; do
     status=${PIPESTATUS[0]}
     set -e
     if (( status == 0 )); then exit 0; fi
+    if [[ "${GITHUB_REF:-}" == refs/heads/experiment/wireguard-handshake-detour ]]; then
+        grep -E '^e: file:.*(kt|java):[0-9]+:|\.java:[0-9]+: error:' "$log" | head -15 | cut -c1-260 |
+            while read -r line; do echo "::error title=Compile::$line"; done || true
+    fi
     if (( attempt == 3 )); then exit "$status"; fi
     # Do not retry a source/compiler/test failure, even alongside an unrelated warning.
     if ! grep -Eq 'Could not resolve|Could not get resource' "$log" ||

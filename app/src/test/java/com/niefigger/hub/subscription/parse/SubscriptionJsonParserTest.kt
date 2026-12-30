@@ -1,6 +1,10 @@
 package com.niefigger.hub.subscription.parse
 
 import com.niefigger.hub.group.RawUpdater
+import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.fmt.config.ProtonWarpProfile
+import com.niefigger.hub.fmt.HandshakeRuntime
 import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.fmt.trojan_go.TrojanGoBean
 import com.niefigger.hub.fmt.v2ray.VMessBean
@@ -187,6 +191,54 @@ class SubscriptionJsonParserTest {
         return root.put("dns", JSONObject().put("servers", JSONArray().put(JSONObject()
             .put("type","udp").put("tag","proton-dns-1").put("server","10.2.0.1")
             .put("server_port",53).put("detour","proxy"))).put("final","proton-dns-1"))
+    }
+
+    @Test fun hd3FixedTransportsRoundTripWithoutPermanentDetourOrFallback() {
+        for (h2 in listOf(true, false)) {
+            val pair = generatedChain(false)
+            val helper = pair.getJSONArray("outbounds").getJSONObject(0)
+            helper.put("use_http2", h2).getJSONObject("tls").put("server_name", "helper.invalid")
+            val hd = ProtonHandshake.prepare(ProtonMasqueChain.Prepared("{}", pair.toString()))
+            val root = JSONObject(hd.chainJson)
+            val bean = RawUpdater.parseJSON(root, "hd.json").single() as ConfigBean
+            val copy = bean.clone()
+            assertEquals("Proton Handshake Detour", copy.displayType())
+            assertEquals(root.toString(), JSONObject(ProtonWarpProfile.export(copy)).toString())
+            assertTrue(runCatching { ProtonWarpProfile.render(copy, "x", "y") }.isFailure)
+            val runtime = JSONObject(HandshakeRuntime.compose(copy, """{"dns":{"final":"system"},"outbounds":[{"type":"direct"}]}"""))
+            val rule = runtime.getJSONObject("route").getJSONArray("rules").getJSONObject(0)
+            assertEquals("hijack-dns", rule.getString("action"))
+            assertEquals(53, rule.getJSONArray("port").getInt(0))
+            assertEquals("proxy", runtime.getJSONObject("route").getString("final"))
+            assertEquals("proxy", runtime.getJSONObject("dns").getJSONArray("servers").getJSONObject(0).getString("detour"))
+            val wg = runtime.getJSONArray("endpoints").getJSONObject(0)
+            assertFalse(wg.has("detour"))
+            assertEquals("10.2.0.1", wg.getJSONObject(ProtonHandshake.KEY).getString("probe_dns"))
+            assertEquals(1, runtime.getJSONArray("outbounds").length())
+            assertEquals(h2, runtime.getJSONArray("outbounds").getJSONObject(0).getBoolean("use_http2"))
+            assertTrue(runCatching { HandshakeRuntime.rejectRaw(runtime.toString()) }.isFailure)
+            fun rejected(change: (JSONObject, JSONObject, JSONObject) -> Unit) {
+                val bad = JSONObject(hd.chainJson)
+                change(bad, bad.getJSONArray("endpoints").getJSONObject(0), bad.getJSONArray("outbounds").getJSONObject(0))
+                assertFalse(ProtonWarpProfile.validate(bad))
+                assertTrue(ProtonWarpProfile.recognizes(bad))
+            }
+            rejected { _, w, _ -> w.put("detour", "warp-outer") }
+            rejected { _, w, _ -> w.getJSONObject(ProtonHandshake.KEY).put("on_failure", "direct") }
+            rejected { _, w, _ -> w.getJSONObject(ProtonHandshake.KEY).put("probe_dns", "10.2.0.2") }
+            rejected { _, w, _ -> w.getJSONArray("peers").getJSONObject(0).put("allowed_ips", JSONArray().put("10.0.0.0/8")) }
+            rejected { _, _, m -> m.put("auto_http2", true) }
+            rejected { _, _, m -> m.getJSONObject("tls").put("insecure", true) }
+            rejected { r, _, _ -> r.getJSONObject("route").put("final", "warp-outer") }
+            rejected { r, _, _ -> r.getJSONObject("dns").getJSONArray("servers").getJSONObject(0).put("detour","direct") }
+        }
+    }
+
+    @Test fun hd3RequiresVerifiedVpnAndUnambiguousRouting() {
+        HandshakeRuntime.admit(true,true,false,false,false,"[]")
+        for (i in 0..5) assertTrue(runCatching {
+            HandshakeRuntime.admit(i != 0, i != 1, i == 2, i == 3, i == 4, if (i == 5) "[{}]" else "[]")
+        }.isFailure)
     }
 
     @Test fun generatedProtonChainsAreOneManagedProfileAndRetainBothNodes() {

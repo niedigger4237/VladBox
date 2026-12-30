@@ -1,10 +1,14 @@
 name: Generator Tools UI
 on:
   push:
-    branches: [experiment/final-integration]
+    branches: [experiment/final-integration, experiment/wireguard-handshake-detour]
     paths:
       - '.github/workflows/generator-tools-ui.yml'
       - 'tools/generator-ui/**'
+      - 'app/**'
+      - 'libcore/**'
+      - 'buildScript/**'
+      - '.github/workflows/final-integration.yml'
       - 'app/src/main/java/com/niefigger/hub/ui/Native*Fragment.kt'
       - 'app/src/main/java/com/niefigger/hub/ui/generator/**'
       - 'app/src/main/java/com/niefigger/hub/ui/SettingsFragment.kt'
@@ -34,7 +38,7 @@ jobs:
           rev=$(git log -1 --format=%H -- .github/workflows/final-integration.yml app libcore buildScript)
           echo "::notice title=Generator build::Source $rev"
           for attempt in {1..75}; do
-            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push&branch=experiment%2Ffinal-integration" --jq '.workflow_runs[0] | [.id, .status, .conclusion] | @tsv')
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push&branch=${GITHUB_REF_NAME//\//%2F}" --jq '.workflow_runs[0] | [.id, .status, .conclusion] | @tsv')
             if [[ "$run" == *completed* ]]; then
               [[ "$run" == *success* ]] || { echo "::error::Integration did not pass"; exit 1; }
               echo "run=${run%%[[:space:]]*}" >> "$GITHUB_OUTPUT"
@@ -65,6 +69,13 @@ jobs:
           github-token: ${{ github.token }}
           run-id: ${{ needs.source.outputs.run }}
           path: preview
+      - name: Fetch WG15.8 baseline
+        uses: actions/download-artifact@v7
+        with:
+          name: APKs
+          github-token: ${{ github.token }}
+          run-id: 52775700369
+          path: wg158
       - uses: android-actions/setup-android@v4
         with:
           packages: ''
@@ -100,7 +111,14 @@ jobs:
           apk=$(find preview -name '*x86_64*.apk' -print -quit)
           test -s "$apk"
           sha256sum "$apk"
-          adb install -g "$apk"
+          old=$(find wg158 -name '*x86_64*.apk' -print -quit)
+          echo "14af531b6c63a16ee617c448dc303f8e175c4537b2ec656540538a103ac7a7e3  $old" | sha256sum -c -
+          adb install -g "$old"
+          before=$(adb shell pm list packages -U com.niefigger.hub)
+          [[ "$before" == *"package:com.niefigger.hub uid:"* ]]
+          adb install -r -g "$apk"
+          test "$before" = "$(adb shell pm list packages -U com.niefigger.hub)"
+          echo "::notice title=Upgrade::WG15.8 installed and upgraded in place on x86_64"
           python3 tools/generator-ui/check.py
       - uses: actions/upload-artifact@v6
         if: always()

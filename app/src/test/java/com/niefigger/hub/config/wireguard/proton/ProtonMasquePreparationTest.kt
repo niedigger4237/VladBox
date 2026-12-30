@@ -43,6 +43,31 @@ class ProtonMasquePreparationTest {
         assertFalse(first.toString().contains(keys.privateKeyDer))
     }
 
+    @Test fun hd3ReusesEnrolledAccountAcrossPathsButRejectsUnsafeDnsBeforeEnrollment() = runBlocking {
+        val node = JSONObject(proton().endpointJson)
+        node.put("address",org.json.JSONArray().put("10.2.0.2/32"))
+        node.getJSONArray("peers").getJSONObject(0).put("port",51820)
+            .put("allowed_ips",org.json.JSONArray().put("0.0.0.0/0"))
+        val source = ProtonNativeExporter.Output(node.toString(), listOf("10.2.0.1"))
+        var calls = 0
+        val session = ProtonMasquePreparation.Session { calls++; account() }
+        suspend fun prepare(input: ProtonNativeExporter.Output, http: MasqueExporter.Http): String {
+            ProtonHandshake.checkSource(input)
+            return ProtonHandshake.prepare(session.prepare(input, MasqueExporter.Settings(http = http))).chainJson
+        }
+        for (dns in listOf(emptyList(), listOf("1.1.1.1"), listOf("10.2.0.2"), listOf("10.2.0.1","10.2.0.3"))) {
+            assertTrue(runCatching { prepare(source.copy(sourceDns = dns), MasqueExporter.Http.H2) }.isFailure)
+        }
+        assertEquals(0, calls)
+        session.prepare(source)
+        for (http in listOf(MasqueExporter.Http.H2, MasqueExporter.Http.H3)) {
+            val json = prepare(source,http)
+            assertTrue(json.contains(ProtonHandshake.KEY))
+            assertFalse(json.contains("secret-token") || json.contains("device-id"))
+        }
+        assertEquals(1, calls)
+    }
+
     @Test fun invalidTransportNeverRegisters() = runBlocking {
         var calls = 0
         val session = ProtonMasquePreparation.Session { calls++; account() }

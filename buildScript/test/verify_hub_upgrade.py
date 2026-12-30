@@ -56,6 +56,10 @@ def main():
     package, signer, version = identity(tools, sys.argv[1])
     if (package, signer) != S73[:2] or version < S73[2]:
         raise ValueError("Package, signer or version not compatible with S73")
+    if len(sys.argv) > 2:
+        if (package, signer, version) != identity(tools, sys.argv[2]):
+            raise ValueError("WG15.8 package, certificate or versionCode changed")
+        notice("Exact WG15.8 arm64 identity match")
     notice(f"S73 update compatible: {package} versionCode={version}")
 
 

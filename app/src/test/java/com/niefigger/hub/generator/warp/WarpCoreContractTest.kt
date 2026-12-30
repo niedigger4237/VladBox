@@ -11,6 +11,9 @@ import java.util.Base64
 import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
 import org.json.JSONArray
+import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
+import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
+import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -123,6 +126,20 @@ class WarpCoreContractTest {
                     assertEquals("162.159.198.2", node.getString("http2_address"))
                 }
                 emit("masque-$http-$index", raw)
+                if (index == 0 && http != MasqueExporter.Http.AUTO) {
+                    val wg = JSONObject().put("tag","proxy").put("type","wireguard")
+                        .put("address",JSONArray().put("10.2.0.2/32")).put("private_key",keys[0])
+                        .put("peers",JSONArray().put(JSONObject().put("address","192.0.2.70")
+                            .put("port",51820).put("public_key",keys[1])
+                            .put("allowed_ips",JSONArray().put("0.0.0.0/0"))))
+                    val source = ProtonNativeExporter.Output(wg.toString(), listOf("10.2.0.1"))
+                    ProtonHandshake.checkSource(source)
+                    val pair = ProtonMasqueChain.compose(source, node.toString())
+                    val hd = JSONObject(ProtonHandshake.prepare(pair).chainJson)
+                    hd.getJSONObject("route").put("auto_detect_interface",true)
+                        .put("rules", JSONArray().put(JSONObject().put("port", JSONArray().put(53)).put("action", "hijack-dns")))
+                    emit("hd3-$http", hd.toString())
+                }
             }
         }
     }
