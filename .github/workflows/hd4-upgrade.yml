@@ -1,0 +1,87 @@
+name: HD4 arm64 upgrade
+on:
+  push:
+    branches: [experiment/wireguard-handshake-detour]
+    paths: ['.github/workflows/hd4-upgrade.yml']
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/download-artifact@v7
+        with:
+          name: APKs
+          run-id: 52775700369
+          github-token: ${{ github.token }}
+          path: wg158
+      - uses: actions/download-artifact@v7
+        with:
+          name: Hub-arm64-v8a
+          run-id: 52794726578
+          github-token: ${{ github.token }}
+          path: hd4
+      - name: Check both release identities and the actual distribution file
+        run: |
+          set -euo pipefail
+          test "$(git log -1 --format=%H -- .github/workflows/final-integration.yml app libcore buildScript)" = 6aa6c664a9488a47a70b8c425cab9d2c08d70760
+          old=$(find wg158 -name '*arm64-v8a*.apk' -print -quit)
+          new=$(find hd4 -name '*arm64-v8a*.apk' -print -quit)
+          echo "82d10910fa97d48b9ff3a38c397e831904de485f0d44740486e9840d4969ce93  $old" | sha256sum -c -
+          echo "0e5707d11675cbc46f2d2a184ccc2aeca20157bfd5b791bc7f73814f89ed2c85  $new" | sha256sum -c -
+          python3 buildScript/test/verify_hub_upgrade.py hd4 wg158
+          echo "::notice title=Verified distribution::$(sha256sum "$new")"
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Install arm64 over WG15.8 on a translated Android 15 emulator
+        run: |
+          set -euo pipefail
+          trap 'echo "::error title=AVD::Step failed at line $LINENO"' ERR
+          sudo chown "$USER" /dev/kvm
+          image='system-images;android-35;google_apis;x86_64'
+          sdkmanager 'platform-tools' emulator "$image"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n armcheck -k "$image" --device pixel_6 <<<no
+          "$ANDROID_HOME/emulator/emulator" -avd armcheck -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
+          pid=$!
+          trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+          for i in {1..120}; do
+            kill -0 "$pid"
+            if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null|tr -d '\r')" == 1 ]]; then break; fi
+            sleep 3
+          done
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb shell input keyevent 82
+          abis=$(adb shell getprop ro.product.cpu.abilist | tr -d '\r')
+          echo "::notice title=Android ABI::$abis"
+          [[ ",$abis," == *,arm64-v8a,* ]]
+          pkg=com.niefigger.hub
+          installed() {
+            path=$(adb shell pm path "$pkg" | sed 's/^package://;s/\r$//')
+            [[ "$path" == /data/app/*/base.apk ]]
+            adb exec-out cat "$path" | sha256sum | cut -d' ' -f1
+          }
+          adb install -g "$(find wg158 -name '*arm64-v8a*.apk' -print -quit)"
+          before=$(adb shell pm list packages -U "$pkg")
+          [[ "$before" == *"package:$pkg uid:"* ]]
+          test "$(installed)" = 82d10910fa97d48b9ff3a38c397e831904de485f0d44740486e9840d4969ce93
+          echo "::notice title=WG15.8::Installed previous arm64 binary"
+          adb install -r -g "$(find hd4 -name '*arm64-v8a*.apk' -print -quit)"
+          test "$before" = "$(adb shell pm list packages -U "$pkg")"
+          test "$(installed)" = 0e5707d11675cbc46f2d2a184ccc2aeca20157bfd5b791bc7f73814f89ed2c85
+          echo "::notice title=HD4::Updated arm64 in place, unchanged UID, installed bytes verified"
+          adb shell am start -W -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
+          sleep 8
+          adb shell pidof "$pkg"
+          echo "::notice title=HD4::Main process alive after launch under translation"
