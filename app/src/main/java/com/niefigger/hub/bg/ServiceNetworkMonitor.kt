@@ -38,6 +38,8 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     val hd = ordinaryVpn && owner.profile.configBean?.let {
         com.niefigger.hub.fmt.config.ProtonWarpProfile.isHandshake(it)
     } == true
+    val underlay = if (hd) HandshakeUnderlay<Network>() else null
+    if (this is VpnService) handshakeUnderlay = underlay
     var invalidated = false
 
     // Keep the VPN route installed. A different physical network cannot
@@ -45,6 +47,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     fun invalidateHandshake() {
         if (!hd || invalidated) return
         invalidated = true
+        underlay?.invalidate()
         data.networkReconnectJob = data.binder.launch {
             while (data.proxy === owner && data.networkListenerKey === key &&
                 data.state == State.Connecting) delay(100)
@@ -98,6 +101,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             val name = link?.interfaceName
             if (network == null || !physical || name.isNullOrBlank()) {
                 previousValidated = null
+                underlay?.observe(null)
                 NieFiggerHub.underlyingNetwork = null
                 if (NetworkTransitionPolicy.lossStarted(previous, lost)) {
                     lost = true
@@ -118,6 +122,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                 }
                 return@post
             }
+            val matchesSession = underlay?.observe(network) != false
             NieFiggerHub.underlyingNetwork = network
             val oldName = upstreamInterfaceName
             val oldNetwork = previous
@@ -139,7 +144,7 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             if (ordinaryVpn && data.state == State.Connected && (oldNetwork == null || physicalChanged))
                 (this as VpnService).updateUnderlyingNetwork()
             if (hd) {
-                if (physicalChanged) invalidateHandshake()
+                if (physicalChanged || !matchesSession) invalidateHandshake()
                 return@post
             }
             if (externalRoot) {

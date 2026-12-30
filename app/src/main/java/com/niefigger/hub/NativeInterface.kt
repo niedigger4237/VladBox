@@ -1,6 +1,9 @@
 package com.niefigger.hub
 
 import com.niefigger.hub.bg.ProcessRuntimeState
+import com.niefigger.hub.bg.HandshakeSocket
+import com.niefigger.hub.bg.failHandshakeSocketOwner
+import com.niefigger.hub.bg.logHandshakeSocket
 import android.content.Context
 import android.net.wifi.WifiManager
 import android.os.ParcelFileDescriptor
@@ -54,21 +57,13 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
 
     // Require both operations for *each* outer socket. No protected-only fallback.
     override fun bindHandshakeDetourSocket(fd: Int, expected: Long): Long {
-        val vpn = ProcessRuntimeState.vpnService ?: throw IOException("HD3 requires VPN")
-        val network = NieFiggerHub.underlyingNetwork ?: throw IOException("HD3 missing underlay")
-        val generation = network.networkHandle
-        fun eligible(): Boolean {
-            val caps = NieFiggerHub.connectivity.getNetworkCapabilities(network) ?: return false
-            return ProcessRuntimeState.vpnService === vpn && NieFiggerHub.underlyingNetwork == network &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) &&
-                !caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        }
-        if (generation <= 0 || (expected != 0L && expected != generation) || !eligible()) {
-            throw IOException("HD3 physical network changed")
-        }
-        ParcelFileDescriptor.fromFd(fd).use { network.bindSocket(it.fileDescriptor) }
-        if (!vpn.protect(fd) || !eligible()) throw IOException("HD3 socket protection failed")
-        return generation
+        val vpn = ProcessRuntimeState.vpnService ?: failHandshakeSocketOwner()
+        val session = vpn.handshakeUnderlay ?: failHandshakeSocketOwner()
+        val network = session.network
+        return HandshakeSocket.bind(fd, expected, network, NieFiggerHub.connectivity, {
+            ProcessRuntimeState.vpnService === vpn && vpn.handshakeUnderlay === session &&
+                network != null && session.network == network && NieFiggerHub.underlyingNetwork == network
+        }, { vpn.protect(it) }, ::logHandshakeSocket)
     }
 
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {

@@ -13,6 +13,18 @@ class GeneratorLogPolicyTest {
         assertEquals(null, GeneratorLogPolicy.handshakeStage("HD3 stage=SECRET stage_ms=42"))
     }
 
+    @Test fun socketFailureDoesNotImpersonateATimedStage() {
+        val event = "HD3 socket=BIND result=IO errno=13"
+        val filter = GeneratorLogPolicy.Filter.HANDSHAKE
+        assertTrue(GeneratorLogPolicy.matches("INFO $event", filter))
+        assertTrue(GeneratorLogPolicy.handshakeFailure(event))
+        assertFalse(GeneratorLogPolicy.handshakeFailure("HD3 socket=READY result=OK errno=0"))
+        assertNull(GeneratorLogPolicy.handshakeStage(event))
+        assertFalse(GeneratorLogPolicy.matches(event, GeneratorLogPolicy.Filter.OTHER))
+        assertFalse(GeneratorLogPolicy.matches("$event secret", filter))
+        assertFalse(GeneratorLogPolicy.matches(event.replace("IO", "PRIVATE"), filter))
+    }
+
     @Test fun explicitSourcesAndSeverity() {
         val warp = GeneratorLogPolicy.format(GeneratorLogPolicy.Source.WARP, "FAILED", "123 FAILED code=DNS")
         val proton = GeneratorLogPolicy.format(GeneratorLogPolicy.Source.PROTON, "PARTIAL_SUCCESS", "124 PARTIAL_SUCCESS")

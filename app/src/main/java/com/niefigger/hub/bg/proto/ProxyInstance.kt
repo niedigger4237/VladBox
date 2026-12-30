@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interface? = null) :
     BoxInstance(profile) {
@@ -76,7 +77,7 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
         )
     }
 
-    override fun launch() {
+    private fun prepareLaunch() {
         if (isBoxInitialized()) box.setAsMain()
         // Install the tracker before native startup, not concurrently with routing.
         if (isBoxInitialized() && looper == null) {
@@ -86,6 +87,20 @@ open class ProxyInstance(profile: ProxyEntity, var service: BaseService.Interfac
                 looper = TrafficLooper(owner.data, scope).also { it.prepare(this) }
             }
         }
+    }
+
+    // A detour start can wait for two network paths. Keep service callbacks,
+    // including loss of the physical network, runnable on Main throughout.
+    internal suspend fun launchHandshake() {
+        check(config.handshakeDetour)
+        prepareLaunch()
+        launchPlugins()
+        withContext(Dispatchers.IO) { startCore() }
+        looper?.start()
+    }
+
+    override fun launch() {
+        prepareLaunch()
         super.launch() // start box
         looper?.start()
     }

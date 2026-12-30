@@ -41,6 +41,7 @@ internal fun BaseService.Interface.stopServiceSession(restart: Boolean, msg: Str
         }
         return
     }
+    if (this is VpnService) handshakeUnderlay?.invalidate()
     data.restartAfterStop = restart
     data.nextRootPolicyHandoff = null
     if (restart && data.adoptionInProgress) data.cancelPendingBoot = true

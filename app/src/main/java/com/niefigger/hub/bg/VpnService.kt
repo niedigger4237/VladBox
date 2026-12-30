@@ -37,9 +37,36 @@ abstract class VpnService : BaseVpnService(),
 
     override var upstreamInterfaceName: String? = null
 
+    @Volatile
+    internal var handshakeUnderlay: HandshakeUnderlay<Network>? = null
+
     override suspend fun startProcesses() {
         ProcessRuntimeState.vpnService = this
-        super.startProcesses() // launch proxy instance
+        val owner = checkNotNull(data.proxy)
+        if (!owner.config.handshakeDetour) {
+            super.startProcesses()
+            return
+        }
+
+        // The listener registers asynchronously. Read the physical default before
+        // establish() can make our own TUN the application default.
+        val session = handshakeUnderlay ?: failHandshakeSocketOwner()
+        val cm = NieFiggerHub.connectivity
+        val physical = session.prepare({ cm.activeNetwork }) {
+            VpnDnsCacheNetwork.accepts(cm.getNetworkCapabilities(it)) &&
+                !cm.getLinkProperties(it)?.interfaceName.isNullOrBlank()
+        } ?: run {
+            val event = "HD3 socket=UNDERLAY result=MISSING errno=0"
+            logHandshakeSocket(event)
+            throw java.io.IOException(event)
+        }
+        NieFiggerHub.underlyingNetwork = physical
+        owner.launchHandshake()
+        if (session.network != physical || handshakeUnderlay !== session) {
+            val event = "HD3 socket=RECHECK result=CHANGED errno=0"
+            logHandshakeSocket(event)
+            throw java.io.IOException(event)
+        }
     }
 
     override var wakeLock: PowerManager.WakeLock? = null
@@ -60,6 +87,12 @@ abstract class VpnService : BaseVpnService(),
 
     @Suppress("EXPERIMENTAL_API_USAGE")
     override fun killProcesses() {
+        handshakeUnderlay?.let { session ->
+            synchronized(session) {
+                session.invalidate()
+                handshakeUnderlay = null
+            }
+        }
         tetherSession?.let { com.niefigger.hub.bg.root.TetherVpn.stop(it) }
         tetherSession = null
         try {
@@ -109,6 +142,7 @@ abstract class VpnService : BaseVpnService(),
 
         // Use the exact immutable plan from the core config for this VPN session.
         val hd = data.proxy!!.config.handshakeDetour
+        val session = if (hd) handshakeUnderlay ?: failHandshakeSocketOwner() else null
         val plan = data.proxy!!.config.tunAddressPlan ?: TunAddressPlan.legacy()
         val ipv6Enabled = plan.ipv6Enabled ?: (DataStore.ipv6Mode != IPv6Mode.DISABLE)
         Logs.i("VPN TUN address: ${plan.cidr4}, IPv6=${if (ipv6Enabled) plan.cidr6 else "disabled"}")
@@ -211,7 +245,21 @@ abstract class VpnService : BaseVpnService(),
 
         metered = DataStore.meteredNetwork
         builder.setMetered(metered)
-        conn = builder.establish() ?: throw NullConnectionException()
+        if (session == null) {
+            conn = builder.establish() ?: throw NullConnectionException()
+        } else {
+            // The platform call can outlive cancellation. Never publish its fd to a new owner.
+            val opened = builder.establish() ?: throw NullConnectionException()
+            synchronized(session) {
+                if (handshakeUnderlay !== session || session.network == null ||
+                    ProcessRuntimeState.vpnService !== this) {
+                    opened.close()
+                    failHandshakeSocketOwner()
+                }
+                conn = opened
+                return opened.fd
+            }
+        }
         // hotspot / USB / Bluetooth tethering through the VPN (root)
         if (!hd) tetherSession = com.niefigger.hub.bg.root.TetherVpn.start(
             plan, ipv6Enabled && data.proxy!!.config.tunAddressPlan != null
@@ -223,6 +271,8 @@ abstract class VpnService : BaseVpnService(),
     fun updateUnderlyingNetwork(builder: Builder? = null) {
         val network = NieFiggerHub.underlyingNetwork
         if (builder != null) {
+            if (data.proxy?.config?.handshakeDetour == true &&
+                (network == null || handshakeUnderlay?.network != network)) failHandshakeSocketOwner()
             // Before discovery, leave the builder's default underlying-network policy intact.
             if (network != null) builder.setUnderlyingNetworks(arrayOf(network))
         } else {
