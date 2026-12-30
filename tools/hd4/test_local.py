@@ -71,6 +71,9 @@ class LocalPreviewTests(unittest.TestCase):
     def test_hd43_logcat_drops_free_text(self):
         event = "HD43 path=DIRECT phase=FINISH gen=1 sent=2 data=2 recv=2 wrong=0 late=0 input=2 queued=2 rejected=0 accepted=2 keep=0 allow=2 stack=2 stack_err=0 fault=NONE close=NONE"
         dns = "HD43 dns=DIRECT1 op=READ writes=2 reads=0 check=NONE io=EOF context=DEADLINE ms=14683"
+        for control in ("AWG handshake: session established", "MASQUE H2 setup failed after 0s stage=tcp error=failed"):
+            self.assertEqual(local.safe_log("tag " + control), control)
+            self.assertFalse(local.safe_log(control + " extra"))
         bad = [event + " extra", event.replace("DIRECT", "PRIVATE"), dns.replace("READ", "BAD")]
         self.assertEqual(local.safe_log("\n".join(["prefix " + event, dns] + bad)), event + "\n" + dns)
 

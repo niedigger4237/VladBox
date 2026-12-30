@@ -4,7 +4,7 @@ export NF_CORE_COMMIT="cf646ed96baeeb8dac15f6f904745892551c6ba6"
 # Exclusive to the experimental branch on GitHub Actions.
 if [[ "${GITHUB_REPOSITORY:-}" == niedigger4237/VladBox &&
       "${GITHUB_REF:-}" == refs/heads/experiment/wireguard-handshake-detour ]]; then
-  export NF_CORE_COMMIT="f281218ce5c2bc93d77fda2cce4f98a967d6fa61"
+  export NF_CORE_COMMIT="f072b2c3f8024948ee8909763f40bc1c7302c867"
   export NF_HD3_EMBEDDED=1
 else
   export NF_HD3_EMBEDDED=0

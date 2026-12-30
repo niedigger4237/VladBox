@@ -14,10 +14,10 @@ var hd43Allowed = regexp.MustCompile(`\b(?:HD43 path=(?:HELPER|DIRECT) phase=(?:
 	`HD43 masque=CLIENT ok=(?:true|false) pending=\d{1,8} ms=\d{1,8}|` +
 	`HD3 stage=(?:WARP_CONNECT|WG_HANDSHAKE|WG_AUTHENTICATED|DIRECT_PROBE|SESSION_CONFIRMED|HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|REKEY|NETWORK_CHANGED|CLOSED) stage_ms=\d{1,16}(?: total_ms=\d{1,16})?|` +
 	`MASQUE H[23] (?:attempt|CONNECT status=\d{3}|setup completed after \d{1,6}(?:\.\d{1,3})?m?s)|` +
-	`(?:received handshake response|sending handshake initiation|handshake did not complete|device closed|receiving keepalive packet))$`)
+	`AWG handshake: (?:sending initiation|authenticated response received|session established|session expired)|WireGuard client bind: authenticated session (?:established|expired)|MASQUE H[23] setup failed after \d{1,6}(?:\.\d{1,3})?m?s stage=(?:tcp|udp|tls|quic|http_init|connect_ip|ready) error=(?:http_rejected|cancelled|timeout|refused|unreachable|tls|closed|failed)|(?:received handshake response|sending handshake initiation|handshake did not complete|device closed|receiving keepalive packet))$`)
 
 func hd43Event(line string) string {
-	if !strings.Contains(line, "HD43 ") && !strings.Contains(line, "HD3 stage=") && !strings.Contains(line, "MASQUE H") && !strings.Contains(line, "handshake ") && !strings.Contains(line, "device closed") && !strings.Contains(line, "keepalive packet") {
+	if !strings.Contains(line, "HD43 ") && !strings.Contains(line, "HD3 stage=") && !strings.Contains(line, "MASQUE H") && !strings.Contains(line, "handshake") && !strings.Contains(line, "WireGuard client bind:") && !strings.Contains(line, "device closed") && !strings.Contains(line, "keepalive packet") {
 		return ""
 	}
 	line = strings.TrimSuffix(line, "\n")

@@ -10,6 +10,8 @@ func TestHD43DiagnosticProjection(t *testing.T) {
 		"HD43 dns=DIRECT1 op=READ writes=2 reads=0 check=NONE io=EOF context=DEADLINE ms=14683",
 		"HD43 masque=CLIENT ok=true pending=0 ms=3",
 		"HD3 stage=WG_AUTHENTICATED stage_ms=225 total_ms=225",
+		"MASQUE H2 setup failed after 2ms stage=tcp error=failed",
+		"AWG handshake: session established", "WireGuard client bind: authenticated session established",
 		"MASQUE H2 CONNECT status=200", "received handshake response",
 	} {
 		if hd43Event("filtered prefix "+event+"\n") != event {
