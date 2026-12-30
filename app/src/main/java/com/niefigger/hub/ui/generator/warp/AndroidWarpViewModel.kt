@@ -28,7 +28,10 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
         masqueStore = AndroidMasqueAccountStore(application),
         strategyCache = androidMasqueCache(application),
         strategyNetwork = { androidMasqueNetwork(application) { VpnDnsCacheNetwork.physicalNetwork() } },
-        registerMasqueNetwork = { connection -> WarpApi.registerMasque(connection, DataStore.mixedPort) },
+        registerMasqueNetwork = { connection ->
+            if (connection == WarpApi.Connection.LocalProxy) WarpApi.registerMasque(connection, DataStore.mixedPort)
+            else WarpApi.registerMasque(connection)
+        },
         initialPreferences = preferences.read(),
         initialRememberWg = preferences.rememberAccount(false),
         initialRememberMasque = preferences.rememberAccount(true),

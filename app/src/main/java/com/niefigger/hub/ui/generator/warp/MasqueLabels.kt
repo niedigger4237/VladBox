@@ -3,6 +3,9 @@ package com.niefigger.hub.ui.generator.warp
 import com.niefigger.hub.generator.warp.WarpGenerator
 import com.niefigger.hub.generator.warp.WarpPresets
 import com.niefigger.hub.generator.warp.MasqueStage
+import com.niefigger.hub.generator.warp.MasqueRegistrationTrace
+import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Code
+import com.niefigger.hub.generator.warp.MasqueRegistrationTrace.Step
 
 internal fun awgText(en: String, ru: String) =
     if (java.util.Locale.getDefault().language == "ru") ru else en
@@ -35,4 +38,46 @@ internal fun masqueStage(stage: MasqueStage) = when (stage) {
     MasqueStage.CREATED -> awgText("Not tested", "Без проверки")
     MasqueStage.START, MasqueStage.CANDIDATE -> awgText("Preparing", "Подготовка")
     MasqueStage.RELEASE -> awgText("Closing", "Закрытие")
+}
+
+internal fun masqueRegistrationError(event: MasqueRegistrationTrace.Event): String {
+    val action = when (event.step) {
+        Step.INIT -> awgText("Starting registration", "Начало регистрации")
+        Step.GET -> awgText("GET API preflight", "GET проверка API")
+        Step.POST -> awgText("POST registration", "POST регистрация")
+        Step.PATCH -> awgText("PATCH enrollment", "PATCH привязка MASQUE")
+    }
+    val reason = when (event.code) {
+        Code.DNS -> awgText("DNS lookup failed", "Ошибка DNS")
+        Code.TLS -> awgText("TLS failed", "Ошибка TLS")
+        Code.TIMEOUT -> awgText("Timed out", "Истекло время ожидания")
+        Code.NETWORK, Code.CONNECT -> awgText("Connection failed", "Ошибка соединения")
+        Code.HTTP -> awgText("API refused the request", "API отклонил запрос")
+        Code.RATE_LIMIT -> awgText("Registration rate limit", "Лимит регистраций")
+        Code.INCOMPLETE_RESPONSE -> awgText("Could not read the complete response", "Не удалось прочитать ответ целиком")
+        Code.INVALID_JSON -> awgText("Invalid JSON response", "Некорректный ответ JSON")
+        Code.API_REJECTED -> awgText("API error or missing result", "Ошибка API или отсутствует результат")
+        Code.INVALID_CREDENTIALS -> awgText("Invalid registration credentials", "Некорректные данные регистрации")
+        Code.INVALID_CONFIG, Code.INVALID_ADDRESSES, Code.INVALID_PEER, Code.INVALID_ENDPOINT,
+        Code.INVALID_PUBLIC_KEY -> awgText("Invalid enrollment parameters", "Некорректные параметры привязки")
+        Code.KEY_GENERATION -> awgText("Could not prepare keys", "Не удалось подготовить ключи")
+        else -> awgText("Registration failed", "Ошибка регистрации")
+    }
+    return buildList {
+        add(action)
+        add(reason)
+        event.host?.let { add(it) }
+        add(event.route.name)
+        add(event.phase.name)
+        event.status?.let { add("HTTP $it") }
+        event.retryAt?.let { deadline ->
+            val seconds = (deadline - System.currentTimeMillis()).coerceAtLeast(0) / 1000 + 1
+            add(awgText("Retry in $seconds s", "Повтор через $seconds с"))
+        }
+        if (event.step == Step.POST && event.phase != MasqueRegistrationTrace.Phase.KEY_GENERATION &&
+            event.code !in setOf(Code.HTTP, Code.RATE_LIMIT, Code.API_REJECTED)) {
+            add(awgText("The device may already be registered. No automatic retry.",
+                "Устройство могло зарегистрироваться. Автоповтора нет."))
+        }
+    }.joinToString(" · ")
 }

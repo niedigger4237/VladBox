@@ -231,7 +231,7 @@ internal class WarpViewModel(
     private enum class LogEvent {
         BEGIN, INVALID_SETTINGS, CACHE_LOAD, CACHE_HIT, CACHE_MISS, SESSION_REUSE,
         REGISTER, DIRECT_PREFLIGHT, PREFLIGHT_UNAVAILABLE, BYEDPI_ATTEMPT,
-        REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET,
+        MASQUE_REGISTRATION, REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET,
         AWG_ATTEMPT, AWG_HINT, AWG_VERIFIED
     }
     private enum class LogCode { DNS, TLS, TIMEOUT, NETWORK, PREFLIGHT, INVALID_INPUT, OTHER }
@@ -247,13 +247,15 @@ internal class WarpViewModel(
 
     // No raw error text, strategy strings, addresses, account IDs or credentials.
     private fun log(id: Long, event: LogEvent, code: LogCode? = null, attempt: Int? = null,
-                    latencyMs: Int? = null, candidate: ProtonAwgSelection.Candidate? = null) {
+                    latencyMs: Int? = null, candidate: ProtonAwgSelection.Candidate? = null,
+                    registration: MasqueRegistrationTrace.Event? = null) {
         if (disposed || id != revision) return
         val s = state.value
         val line = buildString {
             append(System.currentTimeMillis()).append(" ").append(event.name)
             append(" protocol=").append(s.protocol.name).append(" transport=").append(s.transport.name)
             if (s.protocol == Protocol.MASQUE) append(" http=").append(s.masqueSettings.http.name)
+            registration?.let { append(" ").append(it.fields()) }
             code?.let { append(" code=").append(it.name) }
             attempt?.takeIf { it in 1..10000 }?.let { append(" attempt=").append(it) }
             latencyMs?.takeIf { it > 0 }?.let { append(" latency_ms=").append(it) }
@@ -498,6 +500,7 @@ internal class WarpViewModel(
         val existing = masqueAccount
         mutableState.value = snapshot.copy(busy = true, error = null)
         val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            var registrationFailure: MasqueRegistrationTrace.Event? = null
             try {
                 val saved = if (existing == null && snapshot.rememberAccount) {
                     log(id, LogEvent.CACHE_LOAD)
@@ -510,8 +513,23 @@ internal class WarpViewModel(
                 val current = existing ?: saved ?: run {
                     require(snapshot.transport != Transport.BYEDPI) { "Native ByeDPI is not available for MASQUE yet" }
                     mutableState.value = mutableState.value.copy(strategyProgress = awgText("Registering MASQUE", "Регистрация MASQUE"))
-                    registerMasqueNetwork(if (snapshot.transport == Transport.LOCAL_PROXY)
-                        WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct)
+                    val connection = if (snapshot.transport == Transport.LOCAL_PROXY)
+                        WarpApi.Connection.LocalProxy else WarpApi.Connection.Direct
+                    val trace = MasqueRegistrationTrace()
+                    trace.prepare(connection)
+                    try {
+                        withContext(trace) { registerMasqueNetwork(connection) }
+                    } catch (e: Exception) {
+                        trace.finish(e)
+                        registrationFailure = trace.events.lastOrNull { it.code != null }
+                        throw e
+                    } finally {
+                        // The synchronous IO operation has unwound. Only emit sanitized
+                        // snapshots on the owner context, never from an OkHttp callback.
+                        for (event in trace.events) {
+                            if (event !== registrationFailure) log(id, LogEvent.MASQUE_REGISTRATION, registration = event)
+                        }
+                    }
                 }
                 currentCoroutineContext().ensureActive()
                 if (id != revision) return@launch
@@ -539,11 +557,12 @@ internal class WarpViewModel(
                     mutableState.value = mutableState.value.copy(output = output, result = result)
                 }
             } catch (e: CancellationException) {
-                log(id, LogEvent.CANCELLED)
+                log(id, LogEvent.CANCELLED, registration = registrationFailure)
                 throw e
             } catch (e: Exception) {
-                log(id, LogEvent.FAILED, classify(e))
-                val reason = when (e) {
+                val failure = registrationFailure
+                log(id, LogEvent.FAILED, if (failure == null) classify(e) else null, registration = failure)
+                val reason = if (failure != null) masqueRegistrationError(failure) else when (e) {
                     is MasqueFailure -> awgText("Verification failed", "Проверка не пройдена") + " · " + masqueStage(e.stage)
                     is IllegalArgumentException -> awgText("Endpoint incompatible with transport or pool",
                         "Адрес несовместим с транспортом или пулом")
