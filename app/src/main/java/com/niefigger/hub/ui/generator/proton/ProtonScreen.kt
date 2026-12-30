@@ -69,7 +69,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, onOpenLogs, true)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.handshake, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, onOpenLogs, true)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -109,8 +109,23 @@ internal fun ProtonScreen(
                     }
                 }
                 if (state.nativeTransport == ProtonEndpointCatalog.Transport.UDP) {
-                    GeneratorToggle(stringResource(R.string.generator_proton_masque_mode), state.overMasque, !busy, state::selectOverMasque)
-                    if (state.overMasque) {
+                    GeneratorChoice(stringResource(R.string.hd3_path), ProtonScreenState.Path.entries,
+                        state.path, !busy, state::selectPath, Icons.Filled.Dns) { path ->
+                        when (path) {
+                            ProtonScreenState.Path.DIRECT -> stringResource(R.string.hd3_direct)
+                            ProtonScreenState.Path.CHAIN -> "WARP Proxy Chain"
+                            ProtonScreenState.Path.HANDSHAKE -> stringResource(R.string.hd3_mode)
+                        }
+                    }
+                    if (state.handshake) {
+                        Text(stringResource(R.string.hd3_notice), style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        GeneratorChoice(stringResource(R.string.generator_masque_http),
+                            listOf(MasqueExporter.Http.H2, MasqueExporter.Http.H3), state.selectedHttp,
+                            !busy, state::changeMasqueHttp, Icons.Filled.Dns) {
+                            if (it == MasqueExporter.Http.H2) "HTTP/2 (TCP)" else "HTTP/3 (QUIC)"
+                        }
+                    } else if (state.overMasque) {
                         Text(stringResource(R.string.generator_proton_masque_hint), style = MaterialTheme.typography.bodySmall)
                         if (state.canUseAwg) GeneratorToggle(stringResource(R.string.generator_proton_warp_awg), state.warpAwg, !busy, state::selectWarpAwg)
                         if (state.warpAwg) {
@@ -297,6 +312,7 @@ private fun ProtonResults(
     format: Conf.Format,
     native: Boolean,
     overMasque: Boolean,
+    handshake: Boolean,
     probeResult: ProtonMasqueChain.ProbeResult?,
     selectedAwg: ProtonAwgSelection.Candidate?,
     onCopy: (String) -> Unit,
@@ -324,7 +340,7 @@ private fun ProtonResults(
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
-                        Text(if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        Text(if (handshake) stringResource(R.string.hd3_unverified) else if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                         if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
                         if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.strategyLabel))
                     }

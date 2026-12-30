@@ -198,4 +198,24 @@
     <string name="generator_tool_logs_follow">Автопрокрутка к новым событиям</string>
     <string name="generator_warp_adaptive_requirements">Для проверенного подбора необходимы автоматический endpoint и сигнатуры, полная маршрутизация IPv4/IPv6 и отсутствие булевых переопределений AWG 3.1.</string>
     <string name="generator_warp_verified_latency">HTTPS-подключение проверено: %1$d мс</string>
+    <string name="hd3_path">Подключение Proton</string>
+    <string name="hd3_direct">Напрямую</string>
+    <string name="hd3_mode">Handshake Detour (эксперимент)</string>
+    <string name="hd3_notice">Только VPN. WARP помогает установить сеанс. Затем Proton увидит ваш внешний IP. Нужны полный туннель IPv4 и один внутренний DNS Proton. Отключите обход VPN и дополнительные правила маршрутизации. Если прямой путь недоступен, туннель остановится.</string>
+    <string name="hd3_unverified">Профиль создан. Прямой путь проверяется при запуске VPN. Proton увидит ваш внешний IP.</string>
+    <string name="hd3_session">Диагностика сеанса · Handshake Detour</string>
+    <string name="hd3_stage_warp_connect">Подключение к WARP</string>
+    <string name="hd3_stage_wg_handshake">Первичное рукопожатие WireGuard</string>
+    <string name="hd3_stage_wg_authenticated">Подлинность узла WireGuard подтверждена</string>
+    <string name="hd3_stage_direct_probe">Проверка прямого UDP</string>
+    <string name="hd3_stage_session_confirmed">Сеанс WireGuard сохранён</string>
+    <string name="hd3_stage_helper_socket_released">Вспомогательный UDP-сокет освобождён</string>
+    <string name="hd3_stage_direct_active">Прямой транспорт активен</string>
+    <string name="hd3_stage_masque_teardown">Завершение простаивающего сеанса MASQUE</string>
+    <string name="hd3_stage_failed">Ошибка перехода</string>
+    <string name="hd3_stage_timeout">Время перехода истекло</string>
+    <string name="hd3_stage_cancelled">Переход отменён</string>
+    <string name="hd3_stage_rekey">Обновление ключей WireGuard</string>
+    <string name="hd3_stage_network_changed">Сеть изменилась. Перезапустите VPN.</string>
+    <string name="hd3_stage_closed">Узел WireGuard остановлен</string>
 </resources>

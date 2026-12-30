@@ -198,4 +198,24 @@
     <string name="generator_tool_logs_follow">Follow latest entries</string>
     <string name="generator_warp_adaptive_requirements">Verified selection requires automatic endpoint and signatures, full IPv4/IPv6 routing, and no AWG 3.1 boolean overrides.</string>
     <string name="generator_warp_verified_latency">HTTPS connectivity verified: %1$d ms</string>
+    <string name="hd3_path">Proton connection</string>
+    <string name="hd3_direct">Direct</string>
+    <string name="hd3_mode">Handshake Detour (Experimental)</string>
+    <string name="hd3_notice">VPN only. WARP helps establish the session. Proton then sees your public IP. Use a full IPv4 tunnel, one internal Proton DNS server, no bypass or custom routing rules. If the direct path fails, the tunnel stops.</string>
+    <string name="hd3_unverified">Created. The direct path is checked only when the VPN starts. Proton will see your public IP.</string>
+    <string name="hd3_session">Session diagnostics · Handshake Detour</string>
+    <string name="hd3_stage_warp_connect">Connecting to WARP</string>
+    <string name="hd3_stage_wg_handshake">Initial WireGuard handshake</string>
+    <string name="hd3_stage_wg_authenticated">WireGuard peer authenticated</string>
+    <string name="hd3_stage_direct_probe">Checking direct UDP</string>
+    <string name="hd3_stage_session_confirmed">Same WireGuard session confirmed</string>
+    <string name="hd3_stage_helper_socket_released">Helper UDP socket released</string>
+    <string name="hd3_stage_direct_active">Direct transport active</string>
+    <string name="hd3_stage_masque_teardown">Idle MASQUE teardown finished</string>
+    <string name="hd3_stage_failed">Transition failed</string>
+    <string name="hd3_stage_timeout">Transition timed out</string>
+    <string name="hd3_stage_cancelled">Transition cancelled</string>
+    <string name="hd3_stage_rekey">WireGuard rekey</string>
+    <string name="hd3_stage_network_changed">Network changed. Restart the VPN.</string>
+    <string name="hd3_stage_closed">WireGuard endpoint closed</string>
 </resources>

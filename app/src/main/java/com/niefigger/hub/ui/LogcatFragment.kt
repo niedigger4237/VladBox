@@ -86,13 +86,20 @@ class LogcatFragment : ToolbarFragment() {
                 val scroll = rememberScrollState()
                 val lines = remember(logs.value, query, errorsOnly, source) {
                     logs.value.lineSequence().filter { GeneratorLogPolicy.matches(it, source) && it.contains(query, ignoreCase = true) &&
-                        (!errorsOnly || it.contains("ERROR[") || it.contains("[Error]") || it.contains("WARN[") || it.contains("[Warning]")) }.toList()
+                        (!errorsOnly || GeneratorLogPolicy.handshakeFailure(it) || it.contains("ERROR[") || it.contains("[Error]") || it.contains("WARN[") || it.contains("[Warning]")) }.toList()
                 }
                 val colors = MaterialTheme.colorScheme
-                val annotated = remember(lines, colors) {
+                val annotated = remember(lines, colors, source) {
                     buildAnnotatedString {
                         lines.forEachIndexed { index, line ->
+                            if (source == GeneratorLogPolicy.Filter.HANDSHAKE) {
+                                GeneratorLogPolicy.handshakeStage(line)?.let {
+                                    append(handshakeLabel(it))
+                                    append(" · ")
+                                }
+                            }
                             val color = when {
+                                GeneratorLogPolicy.handshakeFailure(line) -> colors.error
                                 line.contains("ERROR[") || line.contains("[Error]") -> colors.error
                                 line.contains("WARN[") || line.contains("[Warning]") -> colors.tertiary
                                 line.contains("INFO[") || line.contains("[Info]") -> colors.primary
@@ -140,6 +147,7 @@ class LogcatFragment : ToolbarFragment() {
                                     GeneratorLogPolicy.Filter.WARP -> "WARP"
                                     GeneratorLogPolicy.Filter.MASQUE -> "MASQUE"
                                     GeneratorLogPolicy.Filter.PROTON -> "Proton"
+                                    GeneratorLogPolicy.Filter.HANDSHAKE -> "Handshake Detour"
                                     GeneratorLogPolicy.Filter.OTHER -> getString(R.string.generator_tool_logs_other)
                                 })
                             })
@@ -149,6 +157,10 @@ class LogcatFragment : ToolbarFragment() {
                         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(getString(R.string.generator_tool_logs_follow), Modifier.weight(1f))
                         Switch(checked = follow, onCheckedChange = { follow = it })
+                    }
+                    if (source == GeneratorLogPolicy.Filter.HANDSHAKE) {
+                        Text(getString(R.string.hd3_session), style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier.padding(horizontal = 12.dp))
                     }
                     if (busy.value) LinearProgressIndicator(Modifier.fillMaxWidth())
                     Surface(Modifier.weight(1f).fillMaxWidth().padding(12.dp), shape = MaterialTheme.shapes.large, color = colors.surfaceVariant.copy(alpha = .35f)) {
@@ -169,6 +181,24 @@ class LogcatFragment : ToolbarFragment() {
         reloadSession()
     }
 
+    private fun handshakeLabel(event: String): String = getString(when (event.substringAfter("stage=").substringBefore(' ')) {
+        "WARP_CONNECT" -> R.string.hd3_stage_warp_connect
+        "WG_HANDSHAKE" -> R.string.hd3_stage_wg_handshake
+        "WG_AUTHENTICATED" -> R.string.hd3_stage_wg_authenticated
+        "DIRECT_PROBE" -> R.string.hd3_stage_direct_probe
+        "SESSION_CONFIRMED" -> R.string.hd3_stage_session_confirmed
+        "HELPER_SOCKET_RELEASED" -> R.string.hd3_stage_helper_socket_released
+        "DIRECT_ACTIVE" -> R.string.hd3_stage_direct_active
+        "MASQUE_TEARDOWN" -> R.string.hd3_stage_masque_teardown
+        "FAILED" -> R.string.hd3_stage_failed
+        "TIMEOUT" -> R.string.hd3_stage_timeout
+        "CANCELLED" -> R.string.hd3_stage_cancelled
+        "REKEY" -> R.string.hd3_stage_rekey
+        "NETWORK_CHANGED" -> R.string.hd3_stage_network_changed
+        "CLOSED" -> R.string.hd3_stage_closed
+        else -> R.string.hd3_mode
+    })
+
     private fun reloadSession() = viewLifecycleOwner.lifecycleScope.launch {
         busy.value = true
         try {
@@ -177,7 +207,8 @@ class LogcatFragment : ToolbarFragment() {
                 val summary = counts?.let { "Last committed subscription: " + it.summary() + "\n" }.orEmpty()
                 val observed = com.niefigger.hub.generator.warp.MasqueTrace.lastGeneratorCheck
                     ?.let { "Last generator check · $it\n" }.orEmpty()
-                summary + observed + String(SendLog.getHubLog(50 * 1024))
+                val history = String(SendLog.getHubLog(50 * 1024))
+                summary + observed + history
             }
         }
         catch (e: Exception) { if (e is kotlinx.coroutines.CancellationException) throw e; snackbar(e.readableMessage).show() }

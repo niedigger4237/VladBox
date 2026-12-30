@@ -10,6 +10,7 @@ import com.niefigger.hub.config.wireguard.proton.ProtonAwgNetworkCache
 import com.niefigger.hub.fmt.PersistentDnsPolicy
 import com.niefigger.hub.generator.warp.WarpApi
 import com.niefigger.hub.generator.warp.MasqueExporter
+import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
 import com.niefigger.hub.config.wireguard.proton.ProtonImport
 import com.niefigger.hub.config.wireguard.proton.ProtonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeExporter
@@ -70,8 +71,13 @@ internal class ProtonScreenState(
     val manualTcpMode: Boolean get() = nativeTransport == ProtonEndpointCatalog.Transport.TCP && catalog.isEmpty()
     val manualTcpEndpointValid: Boolean get() = ProtonNativeExporter.validManualTcpEndpoint(nativeHost, nativePort.toIntOrNull())
     private var catalogImportToken: Long? = null
-    var overMasque by mutableStateOf(false)
+    enum class Path { DIRECT, CHAIN, HANDSHAKE }
+    var path by mutableStateOf(Path.DIRECT)
         private set
+    val overMasque get() = path != Path.DIRECT
+    val handshake get() = path == Path.HANDSHAKE
+    private var handshakeHttp by mutableStateOf(MasqueExporter.Http.H2)
+    val selectedHttp get() = if (handshake) handshakeHttp else masqueHttp
     val canUseAwg: Boolean get() = awgSession != null
     val canVerifyChain: Boolean get() = chainProbe != null
     private data class AwgScope(val network: PersistentDnsPolicy.NetworkScope, val localProxy: Boolean)
@@ -137,9 +143,11 @@ internal class ProtonScreenState(
         if (previous?.proxy != p.proxy) masqueLocalProxy = p.proxy
     }
 
-    fun selectOverMasque(value: Boolean) {
-        if (busy || resetRequested || nativeTransport != ProtonEndpointCatalog.Transport.UDP || overMasque == value) return
-        overMasque = value
+    fun selectOverMasque(value: Boolean) = selectPath(if (value) Path.CHAIN else Path.DIRECT)
+
+    fun selectPath(value: Path) {
+        if (busy || resetRequested || nativeTransport != ProtonEndpointCatalog.Transport.UDP || path == value) return
+        path = value
         previousResult = null; previousOptions = null
         invalidate()
     }
@@ -152,14 +160,17 @@ internal class ProtonScreenState(
 
     fun changeMasqueHttp(value: MasqueExporter.Http) {
         if (busy || resetRequested || !overMasque) return
-        masqueHttp = value
+        if (handshake) {
+            if (value == MasqueExporter.Http.AUTO) return
+            handshakeHttp = value
+        } else masqueHttp = value
         invalidate()
     }
 
     fun selectNativeTransport(value: ProtonEndpointCatalog.Transport?) {
         if (busy || resetRequested || nativeTransport == value) return
         nativeTransport = value
-        if (value != ProtonEndpointCatalog.Transport.UDP) overMasque = false
+        if (value != ProtonEndpointCatalog.Transport.UDP) path = Path.DIRECT
         nativePort = ""
         nativeHost = ""
         previousResult = null; previousOptions = null
@@ -357,7 +368,8 @@ internal class ProtonScreenState(
         nativeTransport = null
         nativePort = ""
         nativeHost = ""
-        overMasque = false
+        path = Path.DIRECT
+        handshakeHttp = MasqueExporter.Http.H2
         warpAwg = false
         awgCache.clear()
         masqueHttp = MasqueExporter.Http.H2
@@ -412,8 +424,9 @@ internal class ProtonScreenState(
         val port = nativePort.toIntOrNull()
         val manualHost = nativeHost.takeIf { manualTcpMode }
         val chain = overMasque
-        val awg = warpAwg
-        val verify = chain && verifyChain
+        val hd = handshake
+        val awg = !hd && warpAwg
+        val verify = !hd && chain && verifyChain
         val autoAwg = awg && verify && autoSelectAwg
         val mode = awgSelectionMode
         val remember = reuseAwg
@@ -426,7 +439,7 @@ internal class ProtonScreenState(
                 throw ProtonDiagnostics.NativeFailure(ProtonDiagnostics.Code.NETWORK)
             }
         }
-        val masqueSettings = MasqueExporter.Settings(http = masqueHttp)
+        val masqueSettings = MasqueExporter.Settings(http = selectedHttp)
         val expected = beginConversion()
         launchOperation(scope) { id ->
             conversionDiagnosticActive = true
@@ -443,6 +456,7 @@ internal class ProtonScreenState(
                         val source = ProtonParser.parse(input.single())
                         ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
                     }
+                    if (hd) ProtonHandshake.checkSource(proton)
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SOURCE_READY))
                     val prepared = if (autoAwg) {
                         ensureNetwork()
@@ -479,9 +493,9 @@ internal class ProtonScreenState(
                         report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.PREPARED))
                         if (verify) measured = ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe))
                         if (awg && measured != null) selected = ProtonAwgSelection.DEFAULT
-                        item
+                        if (hd) ProtonHandshake.prepare(item) else item
                     }
-                    val base = if (awg) "proton-over-amneziawg" else "proton-over-masque"
+                    val base = if (hd) "proton-handshake-detour" else if (awg) "proton-over-amneziawg" else "proton-over-masque"
                     val suffix = if (measured != null) "-verified.json" else "-unverified.json"
                     ProtonStructuredExporter.Batch(listOf(ProtonConfExporter.Output(base + suffix,
                         prepared.chainJson)), emptyList())
