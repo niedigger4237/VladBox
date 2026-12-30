@@ -146,8 +146,16 @@ public final class Hd extends VpnService {
                     b.refreshNetworkForAndroid("changed", "vpn", true);
                     throw new IOException("missing restart signal");
                 } catch (Exception stopped) {
-                    if (!String.valueOf(stopped.getMessage()).contains(
-                            "handshake detour: network changed, restart required")) throw stopped;
+                    String reason = String.valueOf(stopped.getMessage());
+                    for (String k : new String[] {"null","panic","runtime error","nil pointer","network changed",
+                            "context canceled","deadline","box.","restart","invalid","interface","failed","HD3",
+                            "closed","topology","coordinated","recovery","unavailable","not ready","deadline",
+                            "outbound","handshake detour","not initialized","native","endpoint","dns","Error",
+                            "interrupt","timeout","cancel","not running","unsupported","busy","generation"}) {
+                        if (reason.contains(k)) Log.i("HD4","reason="+k);
+                    }
+                    Log.i("HD4", "exception="+stopped.getClass().getSimpleName()+" length="+reason.length());
+                    if (!reason.contains("handshake detour: network changed, restart required")) throw stopped;
                 }
                 NetworkCapabilities vpn = cm.getNetworkCapabilities(cm.getActiveNetwork());
                 if (vpn == null || !vpn.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) throw new IOException();
