@@ -197,6 +197,27 @@ class HandshakeRoundTripTest {
             initializeDefaultValues()
             proxies = listOf(row.id)
         })
+        val destination = group.copy(id = 9)
+        fun move(target: ProxyGroup, write: (ProxyEntity) -> Int) =
+            ProfileEditorPersistence.moveWithinTransaction(row.id, group.id, target.id,
+                { row }, { if (it == group.id) group else target }, write)
+        rejected { move(destination.copy(isSelector = true)) { error("unexpected write") } }
+        rejected { move(destination.copy(landingProxy = 5)) { error("unexpected write") } }
+        val moved = move(destination) { 1 }
+        assertTrue(ProtonWarpProfile.isHandshake(requireNotNull(moved.updated.configBean)))
+        assertEquals(destination.id, moved.updated.groupId)
+
+        val permanent = row.configBean!!.clone()
+        val graph = JSONObject(permanent.config)
+        graph.getJSONArray("endpoints").getJSONObject(0).apply {
+            remove(ProtonHandshake.KEY)
+            put("detour", ProtonMasqueChain.OUTER)
+        }
+        permanent.config = graph.toString()
+        assertEquals(Code.HD_STRUCTURE, assertThrows(HandshakeIssue::class.java) {
+            ProfileEditorPersistence.saveWithinTransaction(ProfileEditorPersistence.Baseline(row), permanent,
+                { row }, { error("unexpected write") }, { group })
+        }.code)
         rejected { BackupProfileGraph.validate(listOf(row, chain), listOf(group)) }
         rejected { AutoSelectTopologyPolicy.requireChain(chain.requireBean()) { row } }
         for (other in listOf(group.copy(isSelector = true), group.copy(frontProxy = row.id),
