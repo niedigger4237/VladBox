@@ -80,7 +80,7 @@ def wait_for(*keys):
         if wait:
             # Only wait for a known system process. Never dismiss a Hub failure.
             owners = check_anrs()
-            if not owners or owners[-1] not in ("system_server", "com.android.systemui", "com.google.android.apps.nexuslauncher"):
+            if not owners or owners[-1] not in ("system_server", "com.android.systemui", "com.android.launcher3"):
                 raise AssertionError("Unexpected ANR dialog")
             tap(wait)
             time.sleep(2)

@@ -74,7 +74,9 @@ jobs:
           set -euo pipefail
           trap 'echo "::error title=Emulator::Device step failed at line $LINENO"' ERR
           sudo chown "$USER" /dev/kvm
-          image='system-images;android-35;google_apis;x86_64'
+          # The Google APIs image can block an offline AVD with a Nexus
+          # Launcher ANR. Hub's settings screen needs no Play services.
+          image='system-images;android-35;default;x86_64'
           sdkmanager 'platform-tools' emulator "$image"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
