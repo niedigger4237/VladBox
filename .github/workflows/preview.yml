@@ -121,20 +121,8 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: srs-compiler-v2-go${{ env.GO_VERSION }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('buildScript/lib/assets.sh') }}
-      - name: Create isolated Preview signing identity
-        if: ${{ !inputs.compile_only && github.ref == 'refs/heads/experiment/final-integration' }}
-        run: |
-          set -euo pipefail
-          umask 077
-          pass=$(openssl rand -hex 24)
-          echo "::add-mask::$pass"
-          export PREVIEW_STORE_PASS="$pass"
-          keytool -genkeypair -alias vladbox -keyalg RSA -keysize 3072 -validity 180 \
-            -dname 'CN=Hub Disposable S72 Preview' -keystore release.keystore \
-            -storepass:env PREVIEW_STORE_PASS -keypass:env PREVIEW_STORE_PASS -noprompt
-          echo "PREVIEW_STORE_PASS=$pass" >> "$GITHUB_ENV"
       - name: Restore keystore
-        if: ${{ !inputs.compile_only && github.ref != 'refs/heads/experiment/final-integration' }}
+        if: ${{ !inputs.compile_only }}
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEYSTORE_PASS: ${{ secrets.KEYSTORE_PASS }}
@@ -214,9 +202,6 @@ jobs:
           ALIAS_PASS: ${{ secrets.ALIAS_PASS }}
         run: |
           echo "sdk.dir=${ANDROID_HOME}" > local.properties
-          if [[ "$GITHUB_REF" == refs/heads/experiment/final-integration ]]; then
-            export KEYSTORE_PASS="${PREVIEW_STORE_PASS:?}" ALIAS_PASS="$PREVIEW_STORE_PASS"
-          fi
           export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
           ./run init action gradle
           bash buildScript/ci/gradle-rate-limit-retry.sh --build-cache --profile -PpreviewArm64Only=${{ inputs.fast }} -PnativeNaive=true app:assemblePreviewRelease -PappVersionCode="$INSTALLABLE_VERSION_CODE"
