@@ -185,6 +185,36 @@ jobs:
         run: |
           bash buildScript/lib/core/get_source.sh
           bash buildScript/test/nf-auto-select-contract.sh
+      - name: Summarize JVM regressions without test data
+        if: always() && inputs.run_unit_tests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          import xml.etree.ElementTree as xml
+
+          total = failed = skipped = 0
+          for path in Path("app/build/test-results/testPreviewReleaseUnitTest").glob("TEST-*.xml"):
+              for case in xml.parse(path).iter("testcase"):
+                  total += 1
+                  skipped += case.find("skipped") is not None
+                  for error in list(case.findall("failure")) + list(case.findall("error")):
+                      failed += 1
+                      if failed > 10:
+                          continue
+                      # Only static JVM identifiers and source line numbers. The
+                      # exception message and parameterized names may be sensitive.
+                      cls = case.get("classname", "").split(".")[-1]
+                      if not re.fullmatch(r"[A-Za-z0-9_]+Test", cls):
+                          continue
+                      frame = re.search(r"\(" + cls + r"\.(?:kt|java):([0-9]+)\)", error.text or "")
+                      line = frame[1] if frame else "unknown"
+                      kind = error.get("type", "").split(".")[-1]
+                      if not re.fullmatch(r"[A-Za-z0-9_]+", kind):
+                          kind = "failure"
+                      print(f"::warning title=JVM::{cls} line={line} type={kind}")
+          print(f"::notice title=JVM::total={total} failed={failed} skipped={skipped}")
+          PY
       - name: Upload unit test reports
         if: ${{ always() && inputs.run_unit_tests }}
         uses: actions/upload-artifact@v6
