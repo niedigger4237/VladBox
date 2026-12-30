@@ -11,6 +11,12 @@ jobs:
   upgrade:
     runs-on: ubuntu-24.04
     timeout-minutes: 16
+    strategy:
+      fail-fast: false
+      matrix:
+        android: [34, 35, 36]
+    env:
+      API: ${{ matrix.android }}
     steps:
       - uses: actions/checkout@v5
         with:
@@ -42,12 +48,12 @@ jobs:
         with:
           packages: ''
           log-accepted-android-sdk-licenses: false
-      - name: Install arm64 over WG15.8 on a translated Android 15 emulator
+      - name: Install arm64 over WG15.8 under Android native translation
         run: |
           set -euo pipefail
           trap 'echo "::error title=AVD::Step failed at line $LINENO"' ERR
           sudo chown "$USER" /dev/kvm
-          image='system-images;android-35;google_apis;x86_64'
+          image="system-images;android-$API;google_apis;x86_64"
           sdkmanager 'platform-tools' emulator "$image"
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -83,8 +89,8 @@ jobs:
             fi
             # Limit output to system exit reasons, signal classes and library names.
             adb shell dumpsys activity exit-info "$pkg" | grep -Eo 'reason=[0-9]+[^)]{0,50}[)]|status=[0-9]+' | head -6 | while read -r key;do echo "::notice title=$1::$key"; done || true
-            adb logcat -d -b crash -b main -b system > "$RUNNER_TEMP/avd-crash"
-            grep -Eo 'SIG(SEGV|ILL|BUS|ABRT|SYS)|fatal error: [a-z ]+|unexpected signal|FATAL EXCEPTION|[a-zA-Z.]+(Exception|Error)|lib[a-zA-Z0-9_]+[.]so|dlopen failed|unsupported instruction|unable to start|ndk_translation|not supported|bad ELF|page size|unexpected fault address|runtime[.][a-zA-Z_]+|stack overflow' "$RUNNER_TEMP/avd-crash" |sort -u|head -45|paste -sd ',' |cut -c1-830 |while read -r key;do echo "::notice title=$1::$key";done || true
+            adb logcat -d -b crash > "$RUNNER_TEMP/avd-crash"
+            grep -Eo 'SIG(SEGV|ILL|BUS|ABRT|SYS)|fatal error: [a-z ]+|unexpected signal|FATAL EXCEPTION|lib[a-zA-Z0-9_]+[.]so|dlopen failed|unsupported instruction|ndk_translation|bad ELF|page size|unexpected fault address|runtime[.][a-zA-Z_]+|stack overflow|com[.]niefigger[.]hub|#0[0-9] pc [a-f0-9]+' "$RUNNER_TEMP/avd-crash" |head -45|paste -sd ',' |cut -c1-860 |while read -r key;do echo "::notice title=$1::$key";done || true
             return 1
           }
           adb install -g "$(find wg158 -name '*arm64-v8a*.apk' -print -quit)"
@@ -99,5 +105,7 @@ jobs:
           test "$before" = "$(adb shell pm list packages -U "$pkg")"
           test "$(installed)" = 0e5707d11675cbc46f2d2a184ccc2aeca20157bfd5b791bc7f73814f89ed2c85
           echo "::notice title=HD4::Updated arm64 in place, unchanged UID, installed bytes verified"
-          launch HD4
-          test "$baseline" = 0
+          preview=0
+          launch HD4 || preview=1
+          echo "::notice title=Comparison::API=$API WG15.8=$baseline HD4=$preview (0=alive)"
+          exit "$((baseline + preview))"
