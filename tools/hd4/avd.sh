@@ -75,6 +75,7 @@ grep 'HD4' events |cut -c1-150|paste -sd '|'|while read -r line;do echo "::notic
 grep -q 'PASS protected=6' events
 test "$(grep -c 'tcp_in_tun' events)" == 2
 test "$(grep -c 'dns_in_tun' events)" == 2
+test "$(grep -c 'stages_verified=10' events)" == 2
 test "$(grep -c 'reset_closed_vpn_retained' events)" == 2
 grep -q 'direct_refused' events
 touch fixture.done

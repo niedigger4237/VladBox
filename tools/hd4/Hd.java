@@ -119,6 +119,35 @@ public final class Hd extends VpnService {
         Log.i("HD4", "tcp_in_tun");
     }
 
+    private String eventLog() throws IOException {
+        File log = new File(getCacheDir(), "niefigger.log");
+        if (!log.isFile() || log.length() > 256 * 1024) throw new IOException();
+        return new String(java.nio.file.Files.readAllBytes(log.toPath()), "UTF-8");
+    }
+
+    private void assertReset(int offset) throws Exception {
+        String[] stages = {"WARP_CONNECT","WG_HANDSHAKE","WG_AUTHENTICATED","DIRECT_PROBE",
+            "SESSION_CONFIRMED","HELPER_SOCKET_RELEASED","DIRECT_ACTIVE","MASQUE_TEARDOWN",
+            "NETWORK_CHANGED","CLOSED"};
+        int matched = 0;
+        for (int i=0; i<20; i++) {
+            String trace = eventLog();
+            while (matched < stages.length) {
+                int next = trace.indexOf("HD3 stage=" + stages[matched] + " stage_ms=", offset);
+                if (next < 0) break;
+                offset = next + 1;
+                matched++;
+            }
+            if (matched == stages.length) {
+                Log.i("HD4", "stages_verified=10");
+                return;
+            }
+            Thread.sleep(50);
+        }
+        Log.i("HD4","missing_stage=" + stages[matched]);
+        throw new IOException();
+    }
+
     private void trial(int index, LocalDNSTransport dns) throws Exception {
         try (InputStream f = getAssets().open("profile" + index)) {
             byte[] cfg = new byte[8192];
@@ -127,6 +156,7 @@ public final class Hd extends VpnService {
             new DataInputStream(f).readFully(cfg,0,n);
             Log.i("HD4", "create=" + index);
             int before = protectedSockets.get();
+            int offset = index == 0 ? 0 : eventLog().length();
             BoxInstance b = Libcore.newSingBoxInstance(new String(cfg,0,n,"UTF-8"),dns);
             Log.i("HD4", "start");
             try {
@@ -146,17 +176,12 @@ public final class Hd extends VpnService {
                     b.refreshNetworkForAndroid("changed", "vpn", true);
                     throw new IOException("missing restart signal");
                 } catch (Exception stopped) {
-                    String reason = String.valueOf(stopped.getMessage());
-                    for (String k : new String[] {"null","panic","runtime error","nil pointer","network changed",
-                            "context canceled","deadline","box.","restart","invalid","interface","failed","HD3",
-                            "closed","topology","coordinated","recovery","unavailable","not ready","deadline",
-                            "outbound","handshake detour","not initialized","native","endpoint","dns","Error",
-                            "interrupt","timeout","cancel","not running","unsupported","busy","generation"}) {
-                        if (reason.contains(k)) Log.i("HD4","reason="+k);
-                    }
-                    Log.i("HD4", "exception="+stopped.getClass().getSimpleName()+" length="+reason.length());
-                    if (!reason.contains("handshake detour: network changed, restart required")) throw stopped;
+                    // The second leased pass rechecks CanBeginNetworkRecovery before
+                    // Poll. The stopped endpoint is no longer transport-ready. Require
+                    // that precise refusal AND the actual lifetime events below.
+                    if (!"topology requires legacy recovery".equals(stopped.getMessage())) throw stopped;
                 }
+                assertReset(offset);
                 NetworkCapabilities vpn = cm.getNetworkCapabilities(cm.getActiveNetwork());
                 if (vpn == null || !vpn.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) throw new IOException();
                 // A SYN accepted locally by gVisor is not an authenticated reply.
@@ -176,26 +201,6 @@ public final class Hd extends VpnService {
                 tun = null;
                 Log.i("HD4", "closed");
             }
-        }
-    }
-
-    private void evidence(Throwable failure) {
-        // Only fixed diagnostic tokens may leave the isolated device.
-        String text = String.valueOf(failure.getMessage());
-        File log = new File(getCacheDir(), "niefigger.log");
-        if (log.isFile() && log.length() < 256 * 1024) {
-            try { text += new String(java.nio.file.Files.readAllBytes(log.toPath()), "UTF-8"); }
-            catch (Exception ignored) {}
-        }
-        for (String key : new String[]{"WARP_CONNECT","WG_HANDSHAKE","WG_AUTHENTICATED","DIRECT_PROBE",
-                "DIRECT_ACTIVE","MASQUE_TEARDOWN","NETWORK_CHANGED","acquire MASQUE","helper proof",
-                "outbound connection","connection refused","timed out","unreachable","failed to connect","error",
-                "context deadline exceeded","setup wireguard","bind","socket binding","unexpected MASQUE",
-                "missing VPN","timeout","failed to load","failed to start","dial","interface","unsupported",
-                "not supported","invalid","permission","no route","masque","server name","rejected",
-                "handshake detour","not initialized","not available","credentials","TLS","start endpoint",
-                "udp","unknown field","blocked","closed","no such","not ready","no available","network is unreachable"}) {
-            if (text.contains(key)) Log.i("HD4","found="+key);
         }
     }
 
@@ -219,7 +224,6 @@ public final class Hd extends VpnService {
                     for (StackTraceElement frame : error.getStackTrace())
                         if (frame.getClassName().startsWith("org.nf."))
                             Log.i("HD4", "where=" + frame.getLineNumber());
-                    evidence(error);
                     Log.i("HD4", "trial_failed="+i+" protected="+protectedSockets.get());
                 }
             }
@@ -228,7 +232,6 @@ public final class Hd extends VpnService {
             Log.i("HD4","PASS protected=6 system_dns=0 other_sockets=0");
         } catch (Throwable e) {
             // No exception messages, profiles, credentials or packet bodies.
-            evidence(e);
             StringBuilder frames = new StringBuilder();
             for (StackTraceElement frame: e.getStackTrace())
                 if (frame.getClassName().startsWith("org.nf.")) frames.append(" ").append(frame.getLineNumber());
