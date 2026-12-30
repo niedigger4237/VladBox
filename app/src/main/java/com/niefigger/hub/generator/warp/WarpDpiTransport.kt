@@ -27,12 +27,13 @@ internal class WarpDpiTransport(private val context: Context) {
     ): WarpAccount = registrationLock.withLock {
         withContext(Dispatchers.IO) {
             val trace = coroutineContext[WarpRegistrationTrace] ?: WarpRegistrationTrace()
+            val http = coroutineContext[WarpRegistrationHttp] ?: WarpRegistrationHttp.HTTP_1_1
             trace.prepare(WarpRegistrationTrace.Route.BYEDPI)
             suspendCancellableCoroutine { continuation ->
                 val calls = RegistrationCalls()
                 continuation.invokeOnCancellation { calls.cancel() }
                 try {
-                    val session = WarpApi.RegistrationSession(calls, trace, WarpRateLimit.shared)
+                    val session = WarpApi.RegistrationSession(calls, trace, WarpRateLimit.shared, http)
                     val account = register(calls, session, progress)
                     trace.finish()
                     continuation.resume(account)

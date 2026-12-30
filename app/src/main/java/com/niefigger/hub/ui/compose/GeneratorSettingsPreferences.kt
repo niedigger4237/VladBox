@@ -57,14 +57,16 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
         // nonpersistent items. Hydrate only after attachment.
         item.value = selected
     }
-    fun toggle(keyName: String, titleId: Int, selected: Boolean, change: (Boolean) -> GeneratorPreferences) {
+    fun toggle(keyName: String, titleId: Int, selected: Boolean,
+               isWarp: Boolean = false, hint: Int? = null, change: (Boolean) -> GeneratorPreferences) {
         val item = SwitchPreference(context).apply {
             key = keyName
             isPersistent = false
             setTitle(titleId)
+            if (hint != null) setSummary(hint)
             setDefaultValue(selected)
             setOnPreferenceChangeListener { _, proposed ->
-                proposed is Boolean && update(change(proposed), false)
+                proposed is Boolean && update(change(proposed), isWarp)
             }
         }
         group.addPreference(item)
@@ -77,6 +79,8 @@ internal fun addGeneratorPreferences(screen: PreferenceScreen, context: Context,
         preferences.wg.name, true) { preferences.copy(wg = GeneratorPreferences.Registration.valueOf(it)) }
     list("toolMasqueRegistration", R.string.generator_tool_masque_api, routes.take(3).map { it.name },
         labels.take(3), preferences.masque.name, true) { preferences.copy(masque = GeneratorPreferences.Registration.valueOf(it)) }
+    toggle("toolWarpHttp1", R.string.generator_tool_warp_http1, preferences.warpHttp1Only,
+        isWarp = true, hint = R.string.generator_tool_warp_http1_hint) { preferences.copy(warpHttp1Only = it) }
     fun accountToggle(keyName: String, titleId: Int, protocol: WarpViewModel.Protocol) {
         val item = SwitchPreference(context).apply {
             key = keyName

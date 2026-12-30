@@ -186,6 +186,8 @@
     <string name="generator_tool_proxy">Локальный прокси</string>
     <string name="generator_tool_byedpi">ByeDPI (автоматически)</string>
     <string name="generator_tool_wg_api">Подключение к API WireGuard / AWG</string>
+    <string name="generator_tool_warp_http1">HTTP/1.1 для регистрации WARP</string>
+    <string name="generator_tool_warp_http1_hint">Если выключить, приложение согласует HTTP/2 или HTTP/1.1 с сервером. Настройки туннеля MASQUE не изменятся.</string>
     <string name="generator_tool_masque_api">Подключение к API MASQUE</string>
     <string name="generator_tool_awg_mode">Режим подбора AWG</string>
     <string name="generator_tool_view_logs">Открыть логи</string>

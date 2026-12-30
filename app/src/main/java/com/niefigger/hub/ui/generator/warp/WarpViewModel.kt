@@ -272,6 +272,7 @@ internal class WarpViewModel(
     private var masqueAccount: MasqueAccount? = null
     private var rememberWg = mutableState.value.rememberAccount
     private var rememberMasque = masqueStore != null && (initialRememberMasque ?: masqueStore.exists())
+    private var http1Only = initialPreferences.warpHttp1Only
     private var wgTransport = registration(initialPreferences.wg, false)
     private var masqueTransport = registration(initialPreferences.masque, true)
     private var seed: WarpPresets.Seed? = null
@@ -335,6 +336,7 @@ internal class WarpViewModel(
     fun applyRegistrationDefaults(p: GeneratorPreferences) {
         val s = mutableState.value
         if (disposed || s.busy || s.resetRequested) return
+        http1Only = p.warpHttp1Only
         wgTransport = registration(p.wg, false)
         masqueTransport = registration(p.masque, true)
         mutableState.value = s.copy(transport = if (s.protocol == Protocol.MASQUE) masqueTransport else wgTransport)
@@ -451,7 +453,8 @@ internal class WarpViewModel(
         })
         var failure: WarpRegistrationTrace.Event? = null
         try {
-            return withContext(trace) { action() }
+            val http = if (http1Only) WarpRegistrationHttp.HTTP_1_1 else WarpRegistrationHttp.NEGOTIATE
+            return withContext(trace + http) { action() }
         } catch (e: Exception) {
             trace.finish(e)
             failure = trace.events.lastOrNull { it.code != null }

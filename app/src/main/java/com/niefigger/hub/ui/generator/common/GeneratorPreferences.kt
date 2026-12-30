@@ -11,7 +11,8 @@ internal data class GeneratorPreferences(
     val proxy: Boolean = false,
     val auto: Boolean = true,
     val mode: ProtonAwgSelection.Mode = ProtonAwgSelection.Mode.ADAPTIVE,
-    val reuse: Boolean = true
+    val reuse: Boolean = true,
+    val warpHttp1Only: Boolean = true
 ) {
     enum class Registration { AUTO, DIRECT, LOCAL_PROXY, BYEDPI }
     fun normalized() = if (masque == Registration.BYEDPI) copy(masque = Registration.AUTO) else this
@@ -25,7 +26,7 @@ internal class GeneratorPreferenceStore(context: Context) {
     fun read() = GeneratorPreferences(
         choice("wg", GeneratorPreferences.Registration.AUTO), choice("masque", GeneratorPreferences.Registration.AUTO),
         bool("verify", true), bool("proxy", false), bool("auto", true),
-        choice("mode", ProtonAwgSelection.Mode.ADAPTIVE), bool("reuse", true)
+        choice("mode", ProtonAwgSelection.Mode.ADAPTIVE), bool("reuse", true), bool("warp_http1_only", true)
     ).normalized()
     // Separate non-secret consent flags; existing encrypted accounts migrate
     // using their presence only if no explicit consent flag exists.
@@ -40,6 +41,7 @@ internal class GeneratorPreferenceStore(context: Context) {
         val p = value.normalized()
         store.edit().putString("wg", p.wg.name).putString("masque", p.masque.name)
             .putBoolean("verify", p.verify).putBoolean("proxy", p.proxy).putBoolean("auto", p.auto)
-            .putString("mode", p.mode.name).putBoolean("reuse", p.reuse).commit()
+            .putString("mode", p.mode.name).putBoolean("reuse", p.reuse)
+            .putBoolean("warp_http1_only", p.warpHttp1Only).commit()
     }.getOrDefault(false)
 }

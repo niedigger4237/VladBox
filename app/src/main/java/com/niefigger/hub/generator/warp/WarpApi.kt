@@ -8,6 +8,8 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import kotlin.coroutines.CoroutineContext
 import okhttp3.ConnectionPool
 import okhttp3.Call
 import okhttp3.EventListener
@@ -33,6 +35,15 @@ import java.nio.charset.CodingErrorAction
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
+
+/** One immutable API policy per attempt, independent of proxy route and MASQUE tunnel HTTP. */
+internal enum class WarpRegistrationHttp(val protocols: List<Protocol>) : CoroutineContext.Element {
+    HTTP_1_1(listOf(Protocol.HTTP_1_1)),
+    NEGOTIATE(listOf(Protocol.HTTP_2, Protocol.HTTP_1_1));
+
+    companion object Key : CoroutineContext.Key<WarpRegistrationHttp>
+    override val key get() = Key
+}
 
 /** Blocking API transport. Call from an IO dispatcher. */
 object WarpApi {
@@ -88,6 +99,7 @@ object WarpApi {
         register: (RegistrationSession, OkHttpClient) -> T
     ): T = withContext(Dispatchers.IO) {
         val trace = coroutineContext[WarpRegistrationTrace] ?: WarpRegistrationTrace()
+        val http = coroutineContext[WarpRegistrationHttp] ?: WarpRegistrationHttp.HTTP_1_1
         trace.prepare(connection)
         suspendCancellableCoroutine { continuation ->
             val calls = RegistrationCalls()
@@ -98,7 +110,7 @@ object WarpApi {
                 trace.phase = Phase.START
                 val client = client(connection, localProxyPort, baseClient ?: base)
                 val account = try {
-                    register(RegistrationSession(calls, trace, limits), client)
+                    register(RegistrationSession(calls, trace, limits, http), client)
                 } finally {
                     client.connectionPool.evictAll()
                 }
@@ -117,7 +129,8 @@ object WarpApi {
     internal class RegistrationSession(
         private val calls: RegistrationCalls,
         private val trace: WarpRegistrationTrace,
-        private val limits: WarpRateLimit
+        private val limits: WarpRateLimit,
+        private val http: WarpRegistrationHttp = WarpRegistrationHttp.HTTP_1_1
     ) {
         private fun probe(host: String, split: Boolean, request: () -> Int): Boolean {
             trace.begin(Step.GET, host, split)
@@ -137,7 +150,7 @@ object WarpApi {
             return probe(HOST, false) {
                 val request = buildRequest("GET", "reg", null, null).newBuilder()
                     .header("Connection", "close").build()
-                val builder = client.newBuilder().eventListener(RegistrationListener(trace))
+                val builder = client.newBuilder().protocols(http.protocols).eventListener(RegistrationListener(trace))
                 DpiProbe.status(calls, builder, request, limits, trace::response)
             }
         }
@@ -149,10 +162,13 @@ object WarpApi {
             client: OkHttpClient, allowSplit: Boolean, masque: Boolean,
             register: (WarpRegistrationTrace, (String, String, JSONObject?, String?) -> JSONObject) -> T
         ): T {
+            // Restrict ALPN before even probing a host. No alternate protocol
+            // or route may be selected in response to a failed mutation.
+            val probeClient = client.newBuilder().protocols(http.protocols).build()
             fun checkHost(host: String, split: Boolean) {
                 val accepted = probe(host, split) {
-                    if (split) withTlsRelay(client) { probeModern(it, calls, host, trace, limits) }
-                    else probeModern(client, calls, host, trace, limits)
+                    if (split) withTlsRelay(probeClient) { probeModern(it, calls, host, trace, limits) }
+                    else probeModern(probeClient, calls, host, trace, limits)
                 }
                 check(accepted) { "Cloudflare API preflight rejected" }
             }
@@ -168,7 +184,8 @@ object WarpApi {
             register: (WarpRegistrationTrace, (String, String, JSONObject?, String?) -> JSONObject) -> T
         ): T {
             trace.begin(Step.POST, route.host, route.split)
-            val transport = client.newBuilder().eventListener(RegistrationListener(trace)).build()
+            val transport = client.newBuilder().protocols(http.protocols)
+                .eventListener(RegistrationListener(trace)).build()
             return register(trace) { method, endpoint, body, token ->
                 if (method == "PATCH") {
                     trace.finish()
