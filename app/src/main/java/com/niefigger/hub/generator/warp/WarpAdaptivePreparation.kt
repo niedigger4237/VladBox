@@ -14,6 +14,9 @@ import kotlinx.coroutines.withContext
 /** Explicit standalone selection, with one caller-owned account and seed.
  * Return the exact rendering that was verified, never regenerate a winner. */
 internal object WarpAdaptivePreparation {
+    enum class Stage { RENDER, ENDPOINT, PROBE }
+    data class Rejection(val profile: String, val stage: Stage, val code: ProtonDiagnostics.Code)
+
     fun validate(settings: WarpGenerator.Settings) {
         require(settings.format == WarpGenerator.Format.AWG && settings.ipv6 &&
             !settings.excludeLan && settings.sites.isEmpty()) {
@@ -39,14 +42,26 @@ internal object WarpAdaptivePreparation {
         mode: ProtonAwgSelection.Mode,
         preferred: ProtonAwgSelection.Candidate? = null,
         onAttempt: (Int, Int) -> Unit = { _, _ -> },
-        probe: suspend (String) -> Int = { ProtonNativeConnectivity.probe(it) }
+        onRejected: (Rejection) -> Unit = {},
+        probe: suspend (String) -> Int = { ProtonNativeConnectivity.probeStandalone(it) }
     ): ProtonAwgSelection.StandaloneSelected<WarpGenerator.Rendered> {
         validate(settings)
         generator.validate(settings)
         val candidates = ProtonAwgSelection.pooledCandidates(generator.presets.nativeAwgDomains(), preferred)
+        var profile = ""
+        fun rejected(stage: Stage, code: ProtonDiagnostics.Code) = onRejected(Rejection(profile, stage, code))
+        suspend fun <T> prepare(stage: Stage, block: () -> T): T = try {
+            withContext(Dispatchers.Default) { block() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            rejected(stage, ProtonDiagnostics.Code.INVALID_CONFIG)
+            throw e
+        }
         return ProtonAwgSelection.selectStandalone(candidates, mode, preferred, onAttempt,
             prepare = { candidate ->
-                withContext(Dispatchers.Default) {
+                profile = candidate.strategyLabel
+                prepare(Stage.RENDER) {
                     generator.renderForEdit(account, seed, settings.copy(
                         endpointMode = WarpPresets.EndpointMode.CUSTOM,
                         customEndpoint = candidate.endpoint,
@@ -58,16 +73,20 @@ internal object WarpAdaptivePreparation {
             verify = { rendered ->
                 // Configuration construction failures are terminal, not network
                 // failures. An invalid candidate must not be silently skipped.
-                val config = withContext(Dispatchers.Default) {
+                val config = prepare(Stage.ENDPOINT) {
                     ProtonNativeConnectivity.standaloneWarpConfig(rendered.output)
                 }
                 currentCoroutineContext().ensureActive()
                 try {
-                    probe(config)
+                    probe(config).also {
+                        if (it <= 0) rejected(Stage.PROBE, ProtonDiagnostics.Code.HTTP_STATUS)
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP, ProtonDiagnostics.classify(e))
+                    val code = ProtonDiagnostics.classify(e)
+                    rejected(Stage.PROBE, code)
+                    throw ProtonWarpProbe.Failure(ProtonWarpProbe.Stage.WARP, code)
                 }
             })
     }

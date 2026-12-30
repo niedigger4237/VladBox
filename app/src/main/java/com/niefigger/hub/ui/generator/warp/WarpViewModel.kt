@@ -232,7 +232,7 @@ internal class WarpViewModel(
         BEGIN, INVALID_SETTINGS, CACHE_LOAD, CACHE_HIT, CACHE_MISS, SESSION_REUSE,
         REGISTER, DIRECT_PREFLIGHT, PREFLIGHT_UNAVAILABLE, BYEDPI_ATTEMPT,
         MASQUE_REGISTRATION, WIREGUARD_REGISTRATION, REGISTERED, CACHE_SAVE, RENDER, SUCCESS, FAILED, CANCELLED, ACCOUNT_RESET,
-        AWG_ATTEMPT, AWG_HINT, AWG_VERIFIED
+        AWG_ATTEMPT, AWG_REJECTED, AWG_HINT, AWG_VERIFIED
     }
     private enum class LogCode { DNS, TLS, TIMEOUT, NETWORK, PREFLIGHT, INVALID_INPUT, OTHER }
     private fun classify(error: Exception): LogCode = when (error) {
@@ -248,7 +248,8 @@ internal class WarpViewModel(
     // No raw error text, strategy strings, addresses, account IDs or credentials.
     private fun log(id: Long, event: LogEvent, code: LogCode? = null, attempt: Int? = null,
                     latencyMs: Int? = null, candidate: ProtonAwgSelection.Candidate? = null,
-                    registration: WarpRegistrationTrace.Event? = null) {
+                    registration: WarpRegistrationTrace.Event? = null,
+                    rejection: WarpAdaptivePreparation.Rejection? = null) {
         if (disposed || id != revision) return
         val s = state.value
         val line = buildString {
@@ -256,6 +257,10 @@ internal class WarpViewModel(
             append(" protocol=").append(s.protocol.name).append(" transport=").append(s.transport.name)
             if (s.protocol == Protocol.MASQUE) append(" http=").append(s.masqueSettings.http.name)
             registration?.let { append(" ").append(it.fields()) }
+            rejection?.let {
+                append(" profile=").append(it.profile).append(" stage=").append(it.stage)
+                append(" code=").append(it.code)
+            }
             code?.let { append(" code=").append(it.name) }
             attempt?.takeIf { it in 1..10000 }?.let { append(" attempt=").append(it) }
             latencyMs?.takeIf { it > 0 }?.let { append(" latency_ms=").append(it) }
@@ -680,6 +685,10 @@ internal class WarpViewModel(
                             ensureNetwork()
                             log(id, LogEvent.AWG_ATTEMPT, attempt = index)
                             if (id == revision) mutableState.update { it.copy(selectionAttempt = index to total) }
+                        },
+                        onRejected = { rejection ->
+                            log(id, LogEvent.AWG_REJECTED, attempt = state.value.selectionAttempt?.first,
+                                rejection = rejection)
                         },
                         probe = { config ->
                             ensureNetwork()

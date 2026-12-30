@@ -48,11 +48,15 @@ internal object ProtonNativeConnectivity {
 
     suspend fun probeWarp(output: WarpConfExporter.Output): Int {
         currentCoroutineContext().ensureActive()
-        val latency = probe(standaloneWarpConfig(output))
+        val latency = probeStandalone(standaloneWarpConfig(output))
         currentCoroutineContext().ensureActive()
         require(latency > 0) { "WARP connectivity probe failed" }
         return latency
     }
+
+    // The global URL test preference may be HTTP, which is invalid for
+    // this HTTPS-only probe. Keep the standalone generator independent.
+    suspend fun probeStandalone(config: String): Int = probe(config, com.niefigger.hub.CONNECTION_TEST_URL)
 
     suspend fun probe(config: String): Int = probe(config, DataStore.connectionTestURL)
 

@@ -25,7 +25,7 @@ internal class AndroidWarpViewModel(application: Application) : AndroidViewModel
             if (connection == WarpApi.Connection.LocalProxy) WarpApi.register(connection, DataStore.mixedPort)
             else WarpApi.register(connection)
         },
-        warpProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probe,
+        warpProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probeStandalone,
         masqueProbe = com.niefigger.hub.config.wireguard.proton.ProtonNativeConnectivity::probeMasque,
         accountStore = AndroidWarpAccountStore(application),
         masqueStore = AndroidMasqueAccountStore(application),

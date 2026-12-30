@@ -26,9 +26,17 @@ internal class WarpPresets(readAsset: (String) -> String) {
     val clash by lazy { data.getJSONArray("clash").let { a -> List(a.length()) { strings(a.getJSONArray(it)) } } }
     private fun randomString(a: JSONArray, random: Random): String = a.getString(random.nextInt(a.length()))
     private fun parsePackets(name: String): Map<String, String> =
-        data.getJSONObject("awgVariants").getString(name)
-            .lineSequence().filter { it.contains('=') }
-            .associate { it.substringBefore('=').trim() to it.substringAfter('=').trim() }
+        // The bundled SIP preset stores a literal backslash-n between I1 and I2.
+        // Decode only this asset, never signatures entered by the user.
+        data.getJSONObject("awgVariants").getString(name).replace("\\n", "\n")
+            .lineSequence().filter { it.isNotBlank() }
+            .fold(linkedMapOf<String, String>()) { result, line ->
+                val key = line.substringBefore('=').trim()
+                val value = line.substringAfter('=', "").trim()
+                require(key in setOf("I1", "I2") && value.isNotBlank() && key !in result)
+                result[key] = value
+                result
+            }.also { require("I1" in it) }
 
     private val quicPackets by lazy { parsePackets("quic") }
     private val sipPackets by lazy { parsePackets("sip") }
