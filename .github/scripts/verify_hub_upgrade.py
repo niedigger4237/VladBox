@@ -31,11 +31,14 @@ def identity(tools, path, expected):
         if not any(re.fullmatch("lib/arm64-v8a/[^/]+[.]so", f) for f in bundle.namelist()):
             raise ValueError("Missing arm64 native libraries")
     certs = run(tools / "apksigner", "verify", "--verbose", "--print-certs", apk)
-    digests = re.findall(r"^Signer #\d+ certificate SHA-256 digest:\s*([a-fA-F0-9]{64})\s*$", certs, re.M)
+    # Build-tools 37 prefixes its signer records with the APK signature scheme.
+    # Ignore public key digests. All reported signing schemes must agree.
+    fields = [line.strip() for line in certs.splitlines() if "SHA-256" in line and "Signer" in line]
+    digests = {m.group(1).lower() for line in fields
+               if (m := re.search(r"\bcertificate SHA-256 digest:\s*([a-fA-F0-9]{64})$", line))}
     if len(digests) != 1:
-        fields = [line.split(":")[0] for line in certs.splitlines() if "SHA-256" in line]
-        raise ValueError(f"Expected a single APK signer, found fields {fields[:6]}")
-    signer = digests[0].lower()
+        raise ValueError(f"Expected a single APK signer, found fields {fields[:4]}")
+    signer, = digests
     notice(f"{path} signer SHA256={signer}")
     meta = run(tools / "aapt2", "dump", "badging", apk)
     line = next(line for line in meta.splitlines() if line.startswith("package:"))
