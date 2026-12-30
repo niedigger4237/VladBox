@@ -30,7 +30,7 @@ def strings(locale):
 
 
 labels = strings("en")
-labels.update(strings(LANG))
+# A new emulator starts in English. Select Russian using Hub's language preference.
 step = "start"
 
 
@@ -62,8 +62,13 @@ def tap(n):
 def wait_for(*keys):
     global step
     step = keys[0]
-    for _ in range(5):
+    for _ in range(7):
         tree = nodes()
+        # A cold emulator may still be covered by the system keyguard.
+        if tree and all(n.get("package") == "android" for n in tree):
+            shell("wm", "dismiss-keyguard")
+            time.sleep(1)
+            continue
         ok = find(tree, "android:id/button1")
         if ok and ok.get("package") == APP:
             tap(ok)  # Preview information dialog
@@ -78,6 +83,8 @@ def wait_for(*keys):
                "generator_tool_unverified", "generator_tool_wg_api", "menu_warp", "menu_proton")
                if find(tree, key)]
     packages = sorted({n.get("package", "") for n in tree})
+    ids = sorted({n.get("resource-id", "") for n in tree if n.get("resource-id")})
+    print(f"::notice title=UI::Visible resource IDs {ids[:12]}")
     print(f"::error title=UI::Missing {keys}, known elements {visible}, packages {packages}")
     raise AssertionError(step)
 
@@ -86,10 +93,24 @@ def click(*keys):
     tap(wait_for(*keys)[1])
 
 
+def drawer(key):
+    global step
+    step = "drawer-" + key
+    # The header can appear during initial layout, before the drawer accepts input.
+    for _ in range(3):
+        tree, button = wait_for(key, "Menu", "ui_open_navigation_menu")
+        if find(tree, key):
+            tap(find(tree, key))
+            return
+        tap(button)
+        time.sleep(1)
+    click(key)
+
+
 def launch():
     shell("am", "force-stop", APP)
     shell("am", "start", "-W", "-n", APP + "/io.nekohasekai.sagernet.ui.MainActivity")
-    time.sleep(1)
+    time.sleep(3)
 
 
 def capture(name):
@@ -108,22 +129,29 @@ def capture(name):
 
 def run():
     shell("wm", "density", "360")
-    shell("cmd", "locale", "set-app-locales", APP, "--user", 0, "--locales", LANG)
     shell("cmd", "uimode", "night", "yes" if DARK else "no")
+    time.sleep(5)
+    shell("wm", "dismiss-keyguard")
     launch()
+    if LANG == "ru":
+        drawer("settings")
+        click("cat_general")
+        click("app_language")
+        click("app_language_ru")
+        time.sleep(3)
+        labels.update(strings(LANG))
+        launch()
     if not DARK:
-        # Hub defaults to explicit dark mode. Change the real preference.
-        click("Menu", "ui_open_navigation_menu")
-        click("settings")
+        # Select light mode explicitly, independent of system battery policy.
+        drawer("settings")
         click("cat_general")
         click("night_mode")
-        click("follow_system")
-        time.sleep(2)
+        click("disable")
+        time.sleep(3)
         launch()
 
     for generator in ("menu_warp", "menu_proton"):
-        click("Menu", "ui_open_navigation_menu")
-        click(generator)
+        drawer(generator)
         wait_for("generator_tools_settings")
         if generator == "menu_warp":
             click("generator_tool_awg_mode")
