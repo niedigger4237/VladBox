@@ -59,11 +59,32 @@ def tap(n):
     time.sleep(.4)
 
 
+def check_anrs():
+    # Keep private logcat messages off the runner logs. Detect Hub failures
+    # even if a system dialog goes away before the next accessibility snapshot.
+    events = adb("logcat", "-b", "events", "-d", "-v", "raw", "am_anr:I", "*:S").decode(errors="replace")
+    owners = re.findall(r"\[\d+,\d+,([a-zA-Z0-9._:]+),", events)
+    if owners:
+        print(f"::notice title=Device::ANR processes {sorted(set(owners))}")
+    if any(owner.split(":")[0] == APP for owner in owners):
+        raise AssertionError("Hub ANR")
+    return owners
+
+
 def wait_for(*keys):
     global step
     step = keys[0]
     for _ in range(7):
         tree = nodes()
+        wait = find(tree, "android:id/aerr_wait")
+        if wait:
+            # Only wait for a known system process. Never dismiss a Hub failure.
+            owners = check_anrs()
+            if not owners or owners[-1] not in ("system_server", "com.android.systemui", "com.google.android.apps.nexuslauncher"):
+                raise AssertionError("Unexpected ANR dialog")
+            tap(wait)
+            time.sleep(2)
+            continue
         # A cold emulator may still be covered by the system keyguard.
         if tree and all(n.get("package") == "android" for n in tree):
             shell("wm", "dismiss-keyguard")
@@ -128,9 +149,9 @@ def capture(name):
 
 
 def run():
-    shell("wm", "density", "360")
-    shell("cmd", "uimode", "night", "yes" if DARK else "no")
-    time.sleep(5)
+    # Let the launcher and System UI finish first-boot work. Both themes
+    # are selected in the app, without a system-wide night-mode change.
+    time.sleep(12)
     shell("wm", "dismiss-keyguard")
     launch()
     if LANG == "ru":
@@ -179,6 +200,7 @@ def run():
 if __name__ == "__main__":
     try:
         run()
+        check_anrs()
     except Exception as exc:
         print(f"::error title=Generator::Step {step} failed ({type(exc).__name__})")
         raise

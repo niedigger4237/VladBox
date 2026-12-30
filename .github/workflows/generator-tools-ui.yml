@@ -79,6 +79,8 @@ jobs:
           export ANDROID_AVD_HOME="$RUNNER_TEMP/avds"
           mkdir -p "$ANDROID_AVD_HOME"
           avdmanager create avd -n hub -k "$image" --device pixel_6 <<<no
+          # Avoid a system-wide display reconfiguration during the first launch.
+          sed -i 's/^hw.lcd.density *=.*/hw.lcd.density=360/' "$ANDROID_AVD_HOME/hub.avd/config.ini"
           "$ANDROID_HOME/emulator/emulator" -avd hub -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader -camera-back none -camera-front none -cores 2 >"$RUNNER_TEMP/emulator.log" 2>&1 &
           pid=$!
           trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
