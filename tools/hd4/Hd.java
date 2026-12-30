@@ -122,7 +122,9 @@ public final class Hd extends VpnService {
     private void trial(int index, LocalDNSTransport dns) throws Exception {
         try (InputStream f = getAssets().open("profile" + index)) {
             byte[] cfg = new byte[8192];
-            int n = new DataInputStream(f).read(cfg);
+            int n = f.available();
+            if (n<=0 || n>cfg.length) throw new IOException();
+            new DataInputStream(f).readFully(cfg,0,n);
             Log.i("HD4", "create=" + index);
             int before = protectedSockets.get();
             BoxInstance b = Libcore.newSingBoxInstance(new String(cfg,0,n,"UTF-8"),dns);
@@ -161,6 +163,7 @@ public final class Hd extends VpnService {
         }
         for (String key : new String[]{"WARP_CONNECT","WG_HANDSHAKE","WG_AUTHENTICATED","DIRECT_PROBE",
                 "DIRECT_ACTIVE","MASQUE_TEARDOWN","NETWORK_CHANGED","acquire MASQUE","helper proof",
+                "outbound connection","connection refused","timed out","unreachable","failed to connect","error",
                 "context deadline exceeded","setup wireguard","bind","socket binding","unexpected MASQUE",
                 "missing VPN","timeout","failed to load","failed to start","dial","interface","unsupported",
                 "not supported","invalid","permission","no route","masque","server name","rejected",
@@ -181,7 +184,17 @@ public final class Hd extends VpnService {
             String dir = getFilesDir().getAbsolutePath()+"/";
             Libcore.initCore("org.nf:bg",getCacheDir().getAbsolutePath()+"/",dir,dir,128,true,
                 callbacks(HubPlatformInterface.class),callbacks(BoxPlatformInterface.class),dns);
-            for (int i=0; i<3; i++) trial(i, dns);
+            int failures = 0;
+            for (int i=0; i<3; i++) {
+                try {
+                    trial(i, dns);
+                } catch (Exception error) {
+                    failures++;
+                    evidence(error);
+                    Log.i("HD4", "trial_failed="+i+" protected="+protectedSockets.get());
+                }
+            }
+            if (failures > 0) throw new IOException();
             if (systemDNS.get()!=0 || otherSockets.get()!=0) throw new IOException();
             Log.i("HD4","PASS protected=6 system_dns=0 other_sockets=0");
         } catch (Throwable e) {
