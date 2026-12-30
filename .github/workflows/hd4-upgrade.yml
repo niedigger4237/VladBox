@@ -72,16 +72,32 @@ jobs:
             [[ "$path" == /data/app/*/base.apk ]]
             adb exec-out cat "$path" | sha256sum | cut -d' ' -f1
           }
+          launch() {
+            adb logcat -c
+            adb shell wm dismiss-keyguard
+            adb shell am start -W -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
+            sleep 8
+            if adb shell pidof "$pkg" >/dev/null; then
+              echo "::notice title=$1::Main process alive after launch under translation"
+              return 0
+            fi
+            # Limit output to system exit reasons, signal classes and library names.
+            adb shell dumpsys activity exit-info "$pkg" | grep -Eo 'reason=[0-9]+[^)]{0,50}[)]|status=[0-9]+' | head -6 | while read -r key;do echo "::notice title=$1::$key"; done || true
+            adb logcat -d -b crash -b main -b system > "$RUNNER_TEMP/avd-crash"
+            grep -Eo 'SIG(SEGV|ILL|BUS|ABRT|SYS)|fatal error: [a-z ]+|unexpected signal|FATAL EXCEPTION|[a-zA-Z.]+(Exception|Error)|lib[a-zA-Z0-9_]+[.]so|dlopen failed|unsupported instruction|unable to start|ndk_translation|not supported|bad ELF|page size|unexpected fault address|runtime[.][a-zA-Z_]+|stack overflow' "$RUNNER_TEMP/avd-crash" |sort -u|head -45|paste -sd ',' |cut -c1-830 |while read -r key;do echo "::notice title=$1::$key";done || true
+            return 1
+          }
           adb install -g "$(find wg158 -name '*arm64-v8a*.apk' -print -quit)"
           before=$(adb shell pm list packages -U "$pkg")
           [[ "$before" == *"package:$pkg uid:"* ]]
           test "$(installed)" = 82d10910fa97d48b9ff3a38c397e831904de485f0d44740486e9840d4969ce93
           echo "::notice title=WG15.8::Installed previous arm64 binary"
+          baseline=0
+          launch WG15.8 || baseline=1
+          adb shell am force-stop "$pkg"
           adb install -r -g "$(find hd4 -name '*arm64-v8a*.apk' -print -quit)"
           test "$before" = "$(adb shell pm list packages -U "$pkg")"
           test "$(installed)" = 0e5707d11675cbc46f2d2a184ccc2aeca20157bfd5b791bc7f73814f89ed2c85
           echo "::notice title=HD4::Updated arm64 in place, unchanged UID, installed bytes verified"
-          adb shell am start -W -n "$pkg/io.nekohasekai.sagernet.ui.MainActivity"
-          sleep 8
-          adb shell pidof "$pkg"
-          echo "::notice title=HD4::Main process alive after launch under translation"
+          launch HD4
+          test "$baseline" = 0
