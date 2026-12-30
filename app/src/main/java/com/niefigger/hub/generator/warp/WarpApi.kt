@@ -188,19 +188,25 @@ object WarpApi {
             register: (WarpRegistrationTrace, (String, String, JSONObject?, String?) -> JSONObject) -> T
         ): T {
             trace.begin(Step.POST, route.host, route.split)
+            val listener = RegistrationListener(trace)
             val transport = client.newBuilder().protocols(http.protocols)
-                .eventListener(RegistrationListener(trace))
+                .eventListener(listener)
                 .addNetworkInterceptor { chain -> countBody(chain.proceed(chain.request()), trace) }
                 .build()
             return register(trace) { method, endpoint, body, token ->
                 if (method == "PATCH") {
                     trace.finish()
                     trace.begin(Step.PATCH, route.host, route.split)
+                    // This pool belongs only to this registration. Release the
+                    // completed POST before enrollment, keeping the selected
+                    // host, route, TLS policy and credentials unchanged.
+                    if (modern) transport.connectionPool.evictAll()
                 }
+                listener.requestStarted = false
                 WarpRequestPolicy.execute(method, calls::checkCancelled, limits::check, onRetry = { failure ->
                     trace.finish(failure)
                     trace.begin(Step.PATCH, route.host, route.split)
-                }) {
+                }, requestStarted = { listener.requestStarted }) {
                     trace.phase = Phase.SEND
                     val request = if (modern) buildModernRequest(route.host, method, endpoint, body, token)
                         else buildRequest(method, endpoint, body, token)
@@ -216,6 +222,7 @@ object WarpApi {
         private val trace: WarpRegistrationTrace,
         private val negotiating: AtomicBoolean? = null
     ) : EventListener() {
+        var requestStarted = false
         override fun dnsStart(call: Call, domainName: String) { trace.phase = Phase.DNS }
         override fun connectStart(call: Call, inetSocketAddress: InetSocketAddress, proxy: Proxy) {
             trace.phase = Phase.CONNECT
@@ -231,7 +238,11 @@ object WarpApi {
         override fun connectionAcquired(call: Call, connection: okhttp3.Connection) {
             trace.apiHttp = connection.protocol()
         }
-        override fun requestHeadersStart(call: Call) { trace.phase = Phase.SEND }
+        override fun requestHeadersStart(call: Call) {
+            // From here on even a header timeout is an ambiguous mutation.
+            requestStarted = true
+            trace.phase = Phase.SEND
+        }
         override fun requestHeadersEnd(call: Call, request: Request) {
             if (request.body == null) trace.phase = Phase.HEADERS
         }
@@ -286,8 +297,7 @@ object WarpApi {
                 Proxy(connection.type, InetSocketAddress.createUnresolved(connection.host, connection.port))
             }
         }
-        // Reuse TLS setup, but isolate the pool to one operation. POST and PATCH
-        // may reuse their connection; no idle socket remains owned afterward.
+        // Reuse TLS setup, but never share idle sockets across registrations.
         return template.newBuilder().proxy(proxy).connectionPool(ConnectionPool()).build()
     }
 

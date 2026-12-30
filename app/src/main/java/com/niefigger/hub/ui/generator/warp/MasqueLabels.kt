@@ -80,6 +80,11 @@ internal fun registrationError(event: WarpRegistrationTrace.Event, masque: Boole
             val seconds = (deadline - System.currentTimeMillis()).coerceAtLeast(0) / 1000 + 1
             add(awgText("Retry in $seconds s", "Повтор через $seconds с"))
         }
+        if (event.step == Step.PATCH && event.phase in setOf(WarpRegistrationTrace.Phase.SEND,
+                WarpRegistrationTrace.Phase.HEADERS, WarpRegistrationTrace.Phase.READ)) {
+            add(awgText("Activation may have reached the server. No automatic retry.",
+                "Запрос активации мог дойти до сервера. Автоповтора нет."))
+        }
         if (event.step == Step.POST && event.phase != WarpRegistrationTrace.Phase.KEY_GENERATION &&
             event.code !in setOf(Code.HTTP, Code.RATE_LIMIT, Code.API_REJECTED)) {
             add(awgText("The device may already be registered. No automatic retry.",

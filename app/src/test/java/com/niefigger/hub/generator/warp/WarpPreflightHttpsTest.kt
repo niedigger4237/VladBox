@@ -74,7 +74,7 @@ class WarpPreflightHttpsTest {
 
     private enum class Post {
         FIXED, GZIP, CHUNKED, CHUNKED_GZIP, EMPTY_STALL, PARTIAL_STALL, UNFINISHED_CHUNK,
-        TRUNCATED, CORRUPT_GZIP, AMBIGUOUS_LENGTH, TRAILING_JSON, CANCEL
+        TRUNCATED, CORRUPT_GZIP, AMBIGUOUS_LENGTH, TRAILING_JSON, CANCEL, GZIP_778, GZIP_OPEN, PATCH_TIMEOUT
     }
 
     private class Api(val status: Int, val masque: Boolean = false, trusted: Boolean = true,
@@ -95,7 +95,8 @@ class WarpPreflightHttpsTest {
         val limits = WarpRateLimit()
         private val peer = if (masque) MasqueKeys.generate().publicKeyDer else Base64.toBase64String(ByteArray(32) { 7 })
         val client: OkHttpClient = WarpApi.clientBuilder().apply {
-            if (post in setOf(Post.EMPTY_STALL, Post.PARTIAL_STALL, Post.UNFINISHED_CHUNK))
+            if (post in setOf(Post.EMPTY_STALL, Post.PARTIAL_STALL, Post.UNFINISHED_CHUNK,
+                    Post.GZIP_OPEN, Post.PATCH_TIMEOUT))
                 readTimeout(800, TimeUnit.MILLISECONDS)
             if (trusted) sslSocketFactory(tls.first.socketFactory, tls.second)
             addInterceptor { chain ->
@@ -166,6 +167,35 @@ class WarpPreflightHttpsTest {
             val config = """{"interface":{"addresses":{"v4":"192.0.2.2","v6":"2001:db8::2"}},"peers":[{"public_key":"$peer","endpoint":{"v4":"162.159.198.2:443"}}]}"""
             val raw = """{"id":"device-secret","token":"token-secret","config":$config}"""
             val body = if ("/v0i" in request) """{"result":$raw}""" else raw
+            if (method == "PATCH" && post == Post.PATCH_TIMEOUT) {
+                // The server consumed the mutation. Its response headers are lost.
+                try {
+                    check(input.read() == -1)
+                } catch (e: SocketTimeoutException) {
+                    throw AssertionError("Client did not close PATCH", e)
+                } catch (_: IOException) { /* reset */ }
+                return
+            }
+            if (method == "POST" && post in setOf(Post.GZIP_778, Post.GZIP_OPEN, Post.PATCH_TIMEOUT)) {
+                val gzip = ByteArrayOutputStream().apply {
+                    GZIPOutputStream(this).use { it.write(body.toByteArray()) }
+                }.toByteArray()
+                // Pad the optional gzip FEXTRA field, leaving JSON and CRC unchanged.
+                val extra = ByteArray(778 - gzip.size)
+                extra[0] = (extra.size - 2).toByte()
+                extra[1] = ((extra.size - 2) shr 8).toByte()
+                gzip[3] = 4
+                send("HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n30a\r\n")
+                output.write(gzip.copyOf(10) + extra + gzip.copyOfRange(10, gzip.size))
+                send(if (post == Post.GZIP_OPEN) "\r\n" else "\r\n0\r\n\r\n")
+                try {
+                    check(input.read() == -1) { "PATCH reused the POST socket" }
+                } catch (e: SocketTimeoutException) {
+                    throw AssertionError("Client did not release POST", e)
+                } catch (_: IOException) { /* reset */ }
+                postClosed.complete(Unit)
+                return
+            }
             if (method != "POST" || post == Post.FIXED) {
                 send("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Length: ${body.length}\r\n\r\n$body")
                 return
@@ -417,6 +447,34 @@ class WarpPreflightHttpsTest {
             }
             assertEquals(listOf("GET", "POST"), api.methods)
             assertEquals(Code.CANCELLED, api.trace.events.last().code)
+        }
+    }
+
+    @Test fun sameGzipByteCountRequiresChunkTerminatorAndPatchHasOneFreshSocket() = runBlocking {
+        for (mode in listOf(Post.GZIP_778, Post.GZIP_OPEN, Post.PATCH_TIMEOUT)) {
+            Api(404, masque = true, post = mode).use { api ->
+                val ok = runCatching { api.register() }.isSuccess
+                assertEquals(mode == Post.GZIP_778, ok)
+                withTimeout(3000) { api.postClosed.await() }
+                val post = api.trace.events[1]
+                val data = requireNotNull(post.body)
+                assertEquals(778L, data.received)
+                assertEquals("gzip", data.encoding)
+                assertTrue(data.chunked)
+                assertNull(data.expected)
+                if (mode == Post.GZIP_OPEN) {
+                    assertEquals(listOf("GET", "POST"), api.methods)
+                    assertEquals(Code.TIMEOUT, post.code)
+                    assertEquals(Phase.READ, post.phase)
+                } else {
+                    assertNull(post.code)
+                    assertEquals(listOf("GET", "POST", "PATCH"), api.methods)
+                    if (!ok) {
+                        assertEquals(Phase.HEADERS, api.trace.events.last().phase)
+                        assertEquals(Code.TIMEOUT, api.trace.events.last().code)
+                    }
+                }
+            }
         }
     }
 }
