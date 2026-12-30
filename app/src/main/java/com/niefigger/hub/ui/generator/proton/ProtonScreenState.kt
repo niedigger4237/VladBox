@@ -1,5 +1,10 @@
 package com.niefigger.hub.ui.generator.proton
 
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
+import com.niefigger.hub.fmt.config.ProtonWarpProfile
+import com.niefigger.hub.fmt.internal.AutoSelectValidator
+import org.json.JSONObject
 import com.niefigger.hub.generator.proton.ProtonMasquePreparation
 import com.niefigger.hub.generator.proton.ProtonAwgPreparation
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
@@ -57,6 +62,9 @@ internal class ProtonScreenState(
         val line = "${System.currentTimeMillis()} ${entry.line()}"
         if (diagnosticSink == null) diagnosticLines = (diagnosticLines + line).takeLast(200)
         else diagnosticSink.invoke(entry.event.name, line)
+    }
+    fun reportImportFailure(code: Code) {
+        recordDiagnostic(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.FAILURE, code))
     }
     fun clearDiagnostics() { if (!busy) diagnosticLines = emptyList() }
     fun diagnosticsText(): String = "NieFigger Hub Proton diagnostics v1 (epoch milliseconds)\n" + diagnosticLines.joinToString("\n")
@@ -223,6 +231,19 @@ internal class ProtonScreenState(
     private var previousResult by mutableStateOf<ProtonStructuredExporter.Batch?>(null)
     private var previousOptions: ProtonConfExporter.Options? = null
     val canRestoreResult: Boolean get() = previousResult != null && !busy && !resetRequested && isEditing
+    var dnsChoices by mutableStateOf<List<String>>(emptyList())
+        private set
+    var handshakeError by mutableStateOf<Code?>(null)
+        private set
+    var reopened by mutableStateOf(false)
+        private set
+    fun dismissDns() { dnsChoices = emptyList() }
+
+    fun selectDns(scope: CoroutineScope, address: String) {
+        if (!handshake || address !in dnsChoices || !canConvert) return
+        convert(scope, address)
+    }
+
     var error by mutableStateOf<String?>(null)
         private set
     private var operationBusy by mutableStateOf(false)
@@ -255,6 +276,9 @@ internal class ProtonScreenState(
         selectedAwg = null
         awgAttempt = null
         error = null
+        handshakeError = null
+        reopened = false
+        dismissDns()
     }
 
     fun change(next: ProtonConfExporter.Options) {
@@ -415,7 +439,9 @@ internal class ProtonScreenState(
         operation = job.takeUnless { it.isCompleted }
     }
 
-    fun convert(scope: CoroutineScope) {
+    fun convert(scope: CoroutineScope) = convert(scope, null)
+
+    private fun convert(scope: CoroutineScope, dns: String?) {
         if (!canConvert) return
         val snapshot = options
         val input = sources
@@ -452,11 +478,39 @@ internal class ProtonScreenState(
                 var selected: ProtonAwgSelection.Candidate? = null
                 val converted = if (chain) {
                     // Resolve the Proton peer before making a registration request.
-                    val proton = withContext(Dispatchers.Default) {
-                        val source = ProtonParser.parse(input.single())
-                        ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
+                    // Reopen a complete portable export offline, without changing its transport.
+                    if (hd && input.single().text.trimStart().startsWith("{")) {
+                        val output = withContext(Dispatchers.Default) {
+                            HandshakeIssue.checked(Code.HD_STRUCTURE) {
+                                val text = input.single().text
+                                AutoSelectValidator.checkJson(text, envelope = true)
+                                val bean = ProtonWarpProfile.parse(JSONObject(text))
+                                require(ProtonWarpProfile.isHandshake(bean))
+                                ProtonConfExporter.Output("proton-handshake-detour.json", ProtonWarpProfile.export(bean))
+                            }
+                        }
+                        if (id == operationId && revision == expected) {
+                            reopened = true
+                            publish(expected, ProtonStructuredExporter.Batch(listOf(output), emptyList()))
+                            report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SUCCESS))
+                        }
+                        return@launchOperation
                     }
-                    if (hd) ProtonHandshake.checkSource(proton)
+                    val original = withContext(Dispatchers.Default) {
+                        val source = if (hd) HandshakeIssue.checked(Code.HD_STRUCTURE) {
+                            ProtonParser.parse(input.single(), handshake = true)
+                        } else ProtonParser.parse(input.single())
+                        if (hd && source.awg.isNotEmpty()) throw HandshakeIssue(Code.HD_TRANSPORT)
+                        if (hd) HandshakeIssue.checked(Code.HD_PEER) {
+                            ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
+                        } else ProtonNativeExporter.exportForWarpChain(source, records, selectedPort = port)
+                    }
+                    if (hd && original.sourceDns.size > 1 && dns == null) {
+                        val choices = ProtonHandshake.dnsChoices(original)
+                        if (id == operationId && revision == expected) dnsChoices = choices
+                        return@launchOperation
+                    }
+                    val proton = if (hd) ProtonHandshake.checkSource(original, dns) else original
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.SOURCE_READY))
                     val prepared = if (autoAwg) {
                         ensureNetwork()
@@ -493,7 +547,7 @@ internal class ProtonScreenState(
                         report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.PREPARED))
                         if (verify) measured = ProtonWarpProbe.verify(item, report, requireNotNull(chainProbe))
                         if (awg && measured != null) selected = ProtonAwgSelection.DEFAULT
-                        if (hd) ProtonHandshake.prepare(item) else item
+                        if (hd) HandshakeIssue.checked(Code.HD_STRUCTURE) { ProtonHandshake.prepare(item) } else item
                     }
                     val base = if (hd) "proton-handshake-detour" else if (awg) "proton-over-amneziawg" else "proton-over-masque"
                     val suffix = if (measured != null) "-verified.json" else "-unverified.json"
@@ -522,7 +576,8 @@ internal class ProtonScreenState(
                 if (id == operationId && revision == expected) {
                     if (autoAwg && e is ProtonAwgSelection.Exhausted && physicalScope() == physical) awgCache.forget(cacheKey)
                     report(ProtonDiagnostics.Entry(ProtonDiagnostics.Event.FAILURE, ProtonDiagnostics.classify(e)))
-                    fail(expected, if (chain) "Conversion failed — see diagnostics (${ProtonDiagnostics.classify(e).name})" else e.message ?: "Conversion failed")
+                    if (hd && e is HandshakeIssue) handshakeError = e.code
+                    else fail(expected, if (chain) "Conversion failed — see diagnostics (${ProtonDiagnostics.classify(e).name})" else e.message ?: "Conversion failed")
                 }
             }
         }

@@ -39,7 +39,9 @@ internal object ProtonParser {
     private val interfaceFields = interfaceLists + setOf("privatekey", "mtu", "listenport", "table")
     private val peerFields = peerLists + setOf("publickey", "presharedkey", "endpoint", "persistentkeepalive")
 
-    fun parse(source: Source): Config {
+    fun parse(source: Source): Config = parse(source, handshake = false)
+
+    fun parse(source: Source, handshake: Boolean): Config {
         val iface = linkedMapOf<String, String>()
         val peer = linkedMapOf<String, String>()
         var section = ""
@@ -70,6 +72,7 @@ internal object ProtonParser {
                     }
                     "peer" -> {
                         require(seenInterface) { "[Interface] must precede [Peer]" }
+                        if (handshake && seenPeer) throw HandshakeIssue(ProtonDiagnostics.Code.HD_PEER)
                         require(!seenPeer) { "Multiple [Peer] sections are not supported" }
                         seenPeer = true
                     }
@@ -110,11 +113,17 @@ internal object ProtonParser {
             require(values.all { it.isNotEmpty() }) { "Empty entry in $label" }
             return values.distinct()
         }
-        val endpoint = WarpConfigValidation.endpoint(required(peer, "endpoint", "Endpoint"))
+        fun <T> field(code: ProtonDiagnostics.Code, parse: () -> T): T =
+            if (handshake) HandshakeIssue.checked(code, parse) else parse()
+        val endpoint = field(ProtonDiagnostics.Code.HD_PEER) {
+            WarpConfigValidation.endpoint(required(peer, "endpoint", "Endpoint"))
+        }
         val host = endpoint.substringBeforeLast(':').removeSurrounding("[", "]")
         val addresses = split(required(iface, "address", "Address"), "Address").map(ProtonNetwork::address).distinct()
         val allowed = split(required(peer, "allowedips", "AllowedIPs"), "AllowedIPs").map(ProtonNetwork::route).distinct()
-        val dns = split(iface["dns"].orEmpty(), "DNS").map(ProtonNetwork::dns).distinct()
+        val dns = field(ProtonDiagnostics.Code.HD_DNS) {
+            split(iface["dns"].orEmpty(), "DNS").map(ProtonNetwork::dns).distinct()
+        }
         require(addresses.isNotEmpty() && allowed.isNotEmpty()) { "Empty Address or AllowedIPs" }
         val name = peerName ?: freeName.find(source.text)?.groupValues?.get(1)
             ?: source.name.replace(confSuffix, "")

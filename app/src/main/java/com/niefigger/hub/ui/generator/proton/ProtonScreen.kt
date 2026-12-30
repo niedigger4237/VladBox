@@ -1,6 +1,7 @@
 package com.niefigger.hub.ui.generator.proton
 
 import com.niefigger.hub.generator.warp.MasqueExporter
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
 import com.niefigger.hub.R
@@ -69,7 +70,7 @@ internal fun ProtonScreen(
     val batch = state.result
     val reset = state::requestReset
     if (batch != null && batch.outputs.isNotEmpty()) {
-        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.handshake, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, onOpenLogs, true)
+        ProtonResults(batch, s.format, state.nativeTransport != null, state.overMasque, state.handshake, state.reopened, state.probeResult, state.selectedAwg, onCopy, onSave, onImport, onShare, state::editConfiguration, reset, onOpenLogs, true)
     } else {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -118,6 +119,7 @@ internal fun ProtonScreen(
                         }
                     }
                     if (state.handshake) {
+                        Text(stringResource(R.string.hd_reopen), style = MaterialTheme.typography.bodySmall)
                         Text(stringResource(R.string.hd3_notice), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         GeneratorChoice(stringResource(R.string.generator_masque_http),
@@ -269,6 +271,9 @@ internal fun ProtonScreen(
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Text(if (state.importing) stringResource(R.string.generator_importing_configurations) else stringResource(R.string.generator_working))
             }
+            state.handshakeError?.let { code ->
+                Text(stringResource(HandshakeIssue.messageId(code)), color = MaterialTheme.colorScheme.error)
+            }
             state.error?.let { error ->
                 val message = if (error == "I1 generation failed") stringResource(R.string.generator_i1_failed) else error
                 Text(message, color = MaterialTheme.colorScheme.error)
@@ -279,6 +284,23 @@ internal fun ProtonScreen(
                 onClick = reset) { Icon(Icons.Filled.Refresh, null); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.generator_reset_configuration)) }
         }
     }
+    }
+    if (state.dnsChoices.isNotEmpty()) {
+        AlertDialog(onDismissRequest = state::dismissDns,
+            title = { Text(stringResource(R.string.hd_choose)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.hd_note))
+                    LazyColumn(Modifier.heightIn(max = 240.dp)) {
+                        items(state.dnsChoices) { dns ->
+                            TextButton(onClick = { state.selectDns(scope, dns) }, modifier = Modifier.fillMaxWidth()) {
+                                Text(dns)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = state::dismissDns) { Text(stringResource(R.string.generator_cancel)) } })
     }
     if (paste) ProtonTextDialog(stringResource(R.string.generator_paste_configuration), stringResource(R.string.generator_wireguard_configuration), true, { paste = false }) { value ->
         try {
@@ -313,6 +335,7 @@ private fun ProtonResults(
     native: Boolean,
     overMasque: Boolean,
     handshake: Boolean,
+    reopened: Boolean,
     probeResult: ProtonMasqueChain.ProbeResult?,
     selectedAwg: ProtonAwgSelection.Candidate?,
     onCopy: (String) -> Unit,
@@ -340,7 +363,7 @@ private fun ProtonResults(
                     Icon(Icons.Filled.CheckCircle, null, Modifier.size(30.dp))
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.generator_configuration_generated), style = MaterialTheme.typography.titleMedium)
-                        Text(if (handshake) stringResource(R.string.hd3_unverified) else if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
+                        Text(if (reopened) stringResource(R.string.hd_opened) else if (handshake) stringResource(R.string.hd3_unverified) else if (overMasque && probeResult != null) stringResource(R.string.generator_proton_verified_chain) else if (overMasque) stringResource(R.string.generator_proton_masque_unverified) else if (batch.errors.isEmpty()) stringResource(R.string.generator_ready_to_use) else stringResource(R.string.generator_some_files_failed))
                         if (probeResult != null) Text(stringResource(R.string.generator_proton_probe_latency, probeResult.outerMs, probeResult.endToEndMs))
                         if (selectedAwg != null) Text(stringResource(R.string.generator_proton_awg_selected, selectedAwg.endpoint, selectedAwg.strategyLabel))
                     }

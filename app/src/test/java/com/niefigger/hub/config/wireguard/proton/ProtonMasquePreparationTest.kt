@@ -59,6 +59,16 @@ class ProtonMasquePreparationTest {
             assertTrue(runCatching { prepare(source.copy(sourceDns = dns), MasqueExporter.Http.H2) }.isFailure)
         }
         assertEquals(0, calls)
+        val dual = source.copy(sourceDns = listOf("2a07:b944::2:1", "10.2.0.1"))
+        assertEquals(source, ProtonHandshake.checkSource(dual))
+        assertEquals(2, dual.sourceDns.size)
+        val multi = dual.copy(sourceDns = dual.sourceDns + "10.2.0.3")
+        assertEquals(listOf("10.2.0.3"), ProtonHandshake.checkSource(multi, "10.2.0.3").sourceDns)
+        for (bad in listOf("1.1.1.1", "10.2.0.2", "10.2.0.4", "2a07:b944::2:1")) {
+            assertEquals(ProtonDiagnostics.Code.HD_DNS, (runCatching {
+                ProtonHandshake.checkSource(multi, bad)
+            }.exceptionOrNull() as HandshakeIssue).code)
+        }
         session.prepare(source)
         for (http in listOf(MasqueExporter.Http.H2, MasqueExporter.Http.H3)) {
             val json = prepare(source,http)

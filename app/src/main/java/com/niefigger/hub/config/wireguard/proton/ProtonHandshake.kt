@@ -1,5 +1,7 @@
 package com.niefigger.hub.config.wireguard.proton
 
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue.Companion.checked
 import org.json.JSONObject
 
 /** Closed profile schema. No permanent detour, independent DNS route or fallback exit. */
@@ -14,24 +16,42 @@ internal object ProtonHandshake {
         }
     }
 
-    private fun checkPeer(inner: JSONObject, dns: String) {
-        val ip = ipv4(dns)
-        require(ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) ||
-            (ip[0] == 192 && ip[1] == 168)) { "HD3 requires internal Proton DNS" }
+    private fun internalDns(value: String): Boolean = runCatching {
+        val ip = ipv4(value)
+        ip[0] == 10 || (ip[0] == 172 && ip[1] in 16..31) || (ip[0] == 192 && ip[1] == 168)
+    }.getOrDefault(false)
+
+    private fun checkPeer(inner: JSONObject): List<String> = checked(Code.HD_PEER) {
         val addresses = inner.getJSONArray("address")
         val hosts = (0 until addresses.length()).map { addresses.getString(it).substringBefore('/') }
-        require(dns !in hosts && hosts.any { ':' !in it })
-        val peer = inner.getJSONArray("peers").getJSONObject(0)
+        require(hosts.any { ':' !in it && runCatching { ipv4(it) }.isSuccess })
+        val peers = inner.getJSONArray("peers")
+        require(peers.length() == 1)
+        val peer = peers.getJSONObject(0)
         ipv4(ProtonMasqueChain.requireNumericPeer(inner))
         val allowed = peer.getJSONArray("allowed_ips")
-        require(!peer.has("reserved") && (0 until allowed.length()).any { allowed.getString(it) == "0.0.0.0/0" }) {
-            "HD3 requires full IPv4 routing via Proton"
-        }
+        require(peer.getInt("port") in 1..65535 && !peer.has("reserved") &&
+            (0 until allowed.length()).any { allowed.getString(it) == "0.0.0.0/0" })
+        hosts
     }
 
-    fun checkSource(proton: ProtonNativeExporter.Output) {
-        require(proton.sourceDns.size == 1) { "HD3 requires one internal Proton DNS server" }
-        checkPeer(ProtonMasqueChain.validateInner(proton), proton.sourceDns.single())
+    fun dnsChoices(proton: ProtonNativeExporter.Output): List<String> {
+        val inner = checked(Code.HD_STRUCTURE) { JSONObject(proton.endpointJson) }
+        checked(Code.HD_TRANSPORT) {
+            require(inner.optString("transport", "udp") in setOf("", "udp") && !inner.has("amnezia"))
+        }
+        val hosts = checkPeer(inner)
+        checked(Code.HD_STRUCTURE) { ProtonMasqueChain.validateInner(proton) }
+        return proton.sourceDns.distinct().filter { it !in hosts && internalDns(it) }
+            .ifEmpty { throw HandshakeIssue(Code.HD_DNS) }
+    }
+
+    // Project only the DNS list. Keep both address families, routes, MTU and peer settings intact.
+    fun checkSource(proton: ProtonNativeExporter.Output, selected: String? = null): ProtonNativeExporter.Output {
+        val choices = dnsChoices(proton)
+        val dns = selected ?: choices.singleOrNull() ?: throw HandshakeIssue(Code.HD_DNS)
+        if (dns !in choices) throw HandshakeIssue(Code.HD_DNS)
+        return proton.copy(sourceDns = listOf(dns))
     }
 
     fun prepare(pair: ProtonMasqueChain.Prepared): ProtonMasqueChain.Prepared {
@@ -50,15 +70,22 @@ internal object ProtonHandshake {
     fun validate(root: JSONObject, inner: JSONObject, outer: JSONObject) {
         require(inner.keys().asSequence().all { it in setOf("tag", "type", "address", "private_key",
             "mtu", "peers", "transport", KEY) })
-        val dns = root.getJSONObject("dns")
-        ProtonChainDns.validate(dns)
-        val servers = dns.getJSONArray("servers")
-        require(servers.length() == 1)
-        val probe = servers.getJSONObject(0).getString("server")
-        checkPeer(inner, probe)
+        val hosts = checkPeer(inner)
+        val probe = checked(Code.HD_DNS) {
+            val dns = root.getJSONObject("dns")
+            ProtonChainDns.validate(dns)
+            val servers = dns.getJSONArray("servers")
+            require(servers.length() == 1)
+            servers.getJSONObject(0).getString("server").also { require(it !in hosts && internalDns(it)) }
+        }
         val hd = inner.getJSONObject(KEY)
         require(hd.length() == 4 && hd.opt("helper") == ProtonMasqueChain.OUTER &&
             hd.opt("probe_dns") == probe && hd.opt("timeout") == "15s" && hd.opt("on_failure") == "stop")
+        checked(Code.HD_TRANSPORT) { validateTransport(inner, outer) }
+    }
+
+    private fun validateTransport(inner: JSONObject, outer: JSONObject) {
+        require(inner.optString("transport", "udp") in setOf("", "udp"))
         require(outer.keys().asSequence().all { it in setOf("type", "tag", "system", "use_http2",
             "address", "port", "credentials", "tls", "nf_managed_client", "nf_idle_suspend", "nf_idle_teardown") })
         require(outer.opt("type") == "masque" && outer.opt("use_http2") is Boolean &&
