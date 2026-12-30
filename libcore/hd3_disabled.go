@@ -3,3 +3,5 @@
 package libcore
 
 func HandshakeDetourSupported() bool { return false }
+
+func writeHDEvent(string) {}

@@ -1,0 +1,29 @@
+//go:build nf_hd3_vpn
+
+package libcore
+
+import "testing"
+
+func TestHD43DiagnosticProjection(t *testing.T) {
+	for _, event := range []string{
+		"HD43 path=DIRECT phase=FINISH gen=1 sent=2 data=2 recv=2 wrong=0 late=0 input=2 queued=2 rejected=0 accepted=2 keep=0 allow=2 stack=2 stack_err=0 fault=NONE close=NONE",
+		"HD43 dns=DIRECT1 op=READ writes=2 reads=0 check=NONE io=EOF context=DEADLINE ms=14683",
+		"HD43 masque=CLIENT ok=true pending=0 ms=3",
+		"HD3 stage=WG_AUTHENTICATED stage_ms=225 total_ms=225",
+		"MASQUE H2 CONNECT status=200", "received handshake response",
+	} {
+		if hd43Event("filtered prefix "+event+"\n") != event {
+			t.Fatal("missing event")
+		}
+		for _, invalid := range []string{event + " endpoint", event + "\n" + event, "\x00" + event} {
+			if hd43Event(invalid) != "" {
+				t.Fatal("untrusted event")
+			}
+		}
+	}
+	for _, line := range []string{"HD43 dns=OTHER", "HD3 stage=CONFIG stage_ms=0", "HD43 masque=CLIENT ok=unknown pending=1 ms=0", "private key", "direct proof 1: EOF"} {
+		if hd43Event(line) != "" {
+			t.Fatal("unexpected free text")
+		}
+	}
+}

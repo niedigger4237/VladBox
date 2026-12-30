@@ -230,5 +230,9 @@ func (w *boxPlatformLogWriterWrapper) WriteMessage(level uint8, message string) 
 	if !strings.HasSuffix(message, "\n") {
 		message += "\n"
 	}
-	neko_log.LogWriter.Write([]byte(redactPlatformMessage(message)))
+	safe := redactPlatformMessage(message)
+	if isBgProcess && !neko_log.LogWriterDisable {
+		writeHDEvent(safe)
+	}
+	neko_log.LogWriter.Write([]byte(safe))
 }

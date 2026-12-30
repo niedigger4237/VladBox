@@ -33,7 +33,8 @@ ABI = "arm64-v8a"
 JNI = APP / "src/main/jniLibs" / ABI
 OUT = APP / "build/outputs/apk/preview/release"
 BRANCH = "experiment/wireguard-handshake-detour"
-HD4 = "5adb40a77deb0b7d63dfa494f867d7e495e8259c"
+HD4_BASE = "5adb40a77deb0b7d63dfa494f867d7e495e8259c"
+HD4 = "f281218ce5c2bc93d77fda2cce4f98a967d6fa61"
 MOBILE = "17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f"
 NEKO = "1c47a3af71990a7b2192e03292b4d246c308ef0b"
 BASE_TAGS = "with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_masque"
@@ -164,7 +165,12 @@ def safe_log(text):
     events = ("WARP_CONNECT|WG_HANDSHAKE|WG_AUTHENTICATED|DIRECT_PROBE|SESSION_CONFIRMED|"
               "HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|"
               "REKEY|NETWORK_CHANGED|CLOSED")
-    pattern = (rf"\bHD3 stage=(?:{events}) stage_ms=\d{{1,16}}(?: total_ms=\d{{1,16}})?$|"
+    pattern = (r"\b(?:HD43 path=(?:HELPER|DIRECT) phase=(?:(?:HELPER|DIRECT[12])(?:_WAIT)?|FINISH) gen=\d{1,12} sent=\d{1,12} data=\d{1,12} recv=\d{1,12} wrong=\d{1,12} late=\d{1,12} input=\d{1,12} queued=\d{1,12} rejected=\d{1,12} accepted=\d{1,12} keep=\d{1,12} allow=\d{1,12} stack=\d{1,12} stack_err=\d{1,12} fault=(?:NONE|SESSION|(?:READ|WRITE)_(?:TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO)) close=(?:NONE|OK|TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO)|"
+               r"HD43 dns=(?:HELPER|DIRECT[12]) op=(?:OPEN|DEADLINE|BUILD|WRITE|READ|VALIDATE) writes=[0-2] reads=[01] check=(?:NONE|FORMAT|HEADER|ID|TRUNCATED|RCODE|QUESTION|OK) io=(?:OK|TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO) context=(?:LIVE|CANCEL|DEADLINE) ms=\d{1,8}|"
+               r"HD43 masque=CLIENT ok=(?:true|false) pending=\d{1,8} ms=\d{1,8}|"
+               r"MASQUE H[23] (?:attempt|CONNECT status=\d{3}|setup completed after \d{1,6}(?:\.\d{1,3})?m?s)|"
+               r"(?:received handshake response|sending handshake initiation|handshake did not complete|device closed|receiving keepalive packet))$|"
+               rf"\bHD3 stage=(?:{events}) stage_ms=\d{{1,16}}(?: total_ms=\d{{1,16}})?$|"
                r"\bHD3 socket=(?:OWNER|UNDERLAY|DUP|TYPE|BIND|PROTECT|RECHECK|CLOSE|READY) "
                r"result=(?:OK|MISSING|CHANGED|INVALID|REJECTED|DENIED|IO|SYSTEM) errno=\d{1,4}$|"
                r"\bFAILURE code=HD_(?:DNS|PEER|TRANSPORT|STRUCTURE|IMPORT|GROUP|CORE|RUNTIME|VPN|CAPTURE|ROUTING)$")
@@ -234,9 +240,9 @@ def adb(action, serial, apk):
 def sources(rev):
     require(re.fullmatch("[0-9a-f]{40}", rev), "Supply a full NF Core commit SHA")
     require(run("git", "branch", "--show-current", cwd=CORE, capture=True) == BRANCH, "Wrong Core branch")
-    run("git", "merge-base", "--is-ancestor", HD4, rev, cwd=CORE)
+    run("git", "merge-base", "--is-ancestor", HD4_BASE, rev, cwd=CORE)
     run("git", "merge-base", "--is-ancestor", rev, "HEAD", cwd=CORE)
-    checkout = WORK / ("core" if rev == HD4 else "core-" + rev)
+    checkout = WORK / ("core" if rev == HD4_BASE else "core-" + rev)
     if not checkout.exists():
         run("git", "clone", "--local", "--no-checkout", CORE, checkout)
         run("git", "-c", "core.autocrlf=false", "checkout", "--detach", rev, cwd=checkout)
@@ -344,6 +350,7 @@ def go_test(directory, files, tags=BASE_TAGS):
 
 
 def focus(source):
+    go_test(LIB, "hd43_events.go hd43_events_test.go", BASE_TAGS + ",nf_hd3_vpn")
     go_test(source / "sing-box", "./common/hdvpn")
     go_test(source / "sing-box", "../support/testdata/firefox_wire_test.go")
     for group in ("dns_box.go dns_box_test.go selector_dns.go selector_dns_test.go",
