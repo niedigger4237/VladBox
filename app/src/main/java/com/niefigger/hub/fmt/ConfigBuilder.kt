@@ -31,6 +31,9 @@ import com.niefigger.hub.util.android.PackageCache
 import com.niefigger.hub.SingBoxOptions.*
 import com.niefigger.hub.plugin.Plugins
 import com.niefigger.hub.fmt.config.ConfigBean
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
+import com.niefigger.hub.database.AutoSelectTopologyPolicy
 import com.niefigger.hub.fmt.config.ProtonWarpProfile
 
 const val TAG_MIXED = "mixed-in"
@@ -64,6 +67,17 @@ class ConfigBuildResult(
 }
 
 const val TAG_SOCKS_HELPER = "socks-in"
+
+internal fun buildHandshakeConfig(
+    bean: ConfigBean, managed: String, inboundPlan: ManagedInboundPolicy.Plan,
+    tunPlan: TunAddressPlan?, ipv6Mode: Int, checkSrs: (com.google.gson.JsonObject) -> Unit,
+): String = HandshakeIssue.checked(Code.HD_RUNTIME) {
+    require(inboundPlan.vpn && !inboundPlan.test && tunPlan != null && ipv6Mode != IPv6Mode.ONLY)
+    val runtime = HandshakeRuntime.compose(bean, managed)
+    validateManagedConfig(runtime, false, false, inboundPlan, HandshakeRuntime.dnsRules(), tunPlan, ipv6Mode,
+        { error("HD3 requires DNS interception") }, checkSrs)
+    runtime
+}
 
 fun buildConfig(
     proxy: ProxyEntity, forTest: Boolean = false, forExport: Boolean = false, forSelectorCheck: Boolean = false
@@ -107,6 +121,7 @@ fun buildConfig(
     val userSelectionDigests = linkedMapOf<Long, String>()
     val exportNames = linkedMapOf<String, String>()
     val group = HubDatabase.groupDao.getById(proxy.groupId)
+    if (hd != null) AutoSelectTopologyPolicy.requireStandalone(group)
 
     val dependencyIds = linkedSetOf<Long>()
     val dependencyGroups = linkedSetOf<Long>()
@@ -258,10 +273,8 @@ fun buildConfig(
                 DataStore.globalCustomConfig.isNotBlank() || requestedFakeDns,
                 routingInputs?.rules.orEmpty().any { it.enabled }, routingInputs?.dnsRulesJson
             )
-            val json = HandshakeRuntime.compose(hd, serializeManagedConfig(this) { "" })
-            validateManagedConfig(json, false, false, inboundPlan, HandshakeRuntime.dnsRules(), tunPlan, ipv6Mode,
-                { error("HD3 requires DNS interception") }) { merged ->
-                ManagedSrsReferences.check(merged, NieFiggerHub.application.externalAssets)
+            val json = buildHandshakeConfig(hd, serializeManagedConfig(this) { "" }, inboundPlan, tunPlan, ipv6Mode) {
+                ManagedSrsReferences.check(it, NieFiggerHub.application.externalAssets)
             }
             return ConfigBuildResult(json, emptyList(), proxy.id, mapOf(TAG_PROXY to listOf(proxy)),
                 mapOf(proxy.id to TAG_PROXY), -1L, tunPlan, routingProfileId = routingInputs?.id,

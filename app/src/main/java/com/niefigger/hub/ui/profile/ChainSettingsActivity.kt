@@ -54,7 +54,9 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
             val profile = ProfileManager.getProfile(id)
             val autoConflict = profile != null && com.niefigger.hub.database.AutoSelectTopologyPolicy.containsAutoSelect(
                 listOf(profile.id), ProfileManager::getProfile)
-            val valid = profile != null && !autoConflict && allowed(profile, setOf(editorProfileId))
+            val hd = profile != null && com.niefigger.hub.database.AutoSelectTopologyPolicy.containsHandshake(
+                listOf(profile.id), ProfileManager::getProfile)
+            val valid = profile != null && !hd && !autoConflict && allowed(profile, setOf(editorProfileId))
             onMainDispatcher {
                 if (!ownsEditorCache()) {
                     state.cancelPick(pick)
@@ -64,7 +66,7 @@ class ChainSettingsActivity : ProfileSettingsActivity<ChainBean>() {
                     state.cancelPick(pick)
                     if (profile != null && !isFinishing && !isDestroyed)
                         MaterialAlertDialogBuilder(this@ChainSettingsActivity)
-                            .setMessage(if (autoConflict) R.string.auto_select_topology_conflict else R.string.circular_reference_sum)
+                            .setMessage(if (hd) R.string.hd_group else if (autoConflict) R.string.auto_select_topology_conflict else R.string.circular_reference_sum)
                             .setPositiveButton(android.R.string.ok, null).show()
                 } else if (state.applyPick(pick, profile)) {
                     DataStore.dirty = true

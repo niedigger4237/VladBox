@@ -86,7 +86,7 @@ object GroupManager {
     private fun <T> saveGroup(group: ProxyGroup, write: () -> T): T =
         com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
             HubDatabase.instance.runInTransaction(Callable {
-                if (group.frontProxy > 0 || group.landingProxy > 0) {
+                if (group.frontProxy > 0 || group.landingProxy > 0 || group.isSelector || group.type != com.niefigger.hub.GroupType.BASIC) {
                     val members = if (group.id == 0L) emptyList() else HubDatabase.proxyDao.getByGroup(group.id)
                     AutoSelectTopologyPolicy.requireGroup(group, members.map { it.requireBean() }) {
                         HubDatabase.proxyDao.getById(it)

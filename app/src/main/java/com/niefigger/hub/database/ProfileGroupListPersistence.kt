@@ -25,12 +25,12 @@ internal object ProfileGroupListPersistence {
         com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
             HubDatabase.instance.runInTransaction {
                 val rows = actions.map { it.second }
-                BackupImportPlan.validateRuntimeAdmission(rows)
                 // Hops and group settings can change while the undo prompt is visible.
                 val groups = HubDatabase.groupDao.allGroups()
+                BackupImportPlan.validateRuntimeAdmission(rows, groups)
                 val groupIds = groups.mapTo(hashSetOf()) { it.id }
                 require(rows.all { it.groupId in groupIds })
-                if (rows.any { it.isAutoGroup() || it.chainBean != null }) {
+                if (rows.any { it.isAutoGroup() || it.chainBean != null || it.configBean?.let(AutoSelectTopologyPolicy::handshake) == true }) {
                     BackupProfileGraph.validate(HubDatabase.proxyDao.getAll() + rows, groups)
                 }
                 restoreProfileRows(actions) { HubDatabase.proxyDao.addProxy(it) }

@@ -1,5 +1,7 @@
 package com.niefigger.hub.fmt
 
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import com.google.gson.JsonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
 import com.niefigger.hub.fmt.config.ConfigBean
@@ -17,10 +19,11 @@ internal object HandshakeRuntime {
     }
 
     fun admit(vpn: Boolean, supported: Boolean, bypass: Boolean, custom: Boolean, rules: Boolean, dns: String?) {
-        require(vpn && supported) { "HD3 requires the experimental embedded VPN core and an IPv4 tunnel" }
-        require(!bypass) { "HD3 requires full VPN capture without bypass, LAN access or per-app rules" }
-        require(!custom && !rules && JsonParser.parseString(dns ?: "[]").asJsonArray.size() == 0) {
-            "HD3 requires a clean routing profile without overrides, additional rules or FakeIP"
+        if (!vpn) throw HandshakeIssue(Code.HD_VPN)
+        if (!supported) throw HandshakeIssue(Code.HD_CORE)
+        if (bypass) throw HandshakeIssue(Code.HD_CAPTURE)
+        HandshakeIssue.checked(Code.HD_ROUTING) {
+            require(!custom && !rules && JsonParser.parseString(dns ?: "[]").asJsonArray.size() == 0)
         }
     }
 

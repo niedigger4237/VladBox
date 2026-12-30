@@ -327,10 +327,11 @@ class GroupSettingsActivity(
                 }
                 GroupManager.updateGroup(entity.apply { serialize() })
             }
-        } catch (_: AutoSelectTopologyConflict) {
+        } catch (e: IllegalArgumentException) {
+            if (e !is AutoSelectTopologyConflict && e !is com.niefigger.hub.config.wireguard.proton.HandshakeIssue) throw e
             onMainDispatcher {
                 com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
-                    .setMessage(R.string.auto_select_topology_conflict)
+                    .setMessage(if (e is AutoSelectTopologyConflict) R.string.auto_select_topology_conflict else R.string.hd_group)
                     .setPositiveButton(android.R.string.ok, null).show()
             }
             return
@@ -435,10 +436,11 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
-            if (AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
+            val hd = AutoSelectTopologyPolicy.containsHandshake(listOf(profile.id), ProfileManager::getProfile)
+            if (hd || AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
                 onMainDispatcher {
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
-                        .setMessage(R.string.auto_select_topology_conflict)
+                        .setMessage(if (hd) R.string.hd_group else R.string.auto_select_topology_conflict)
                         .setPositiveButton(android.R.string.ok, null).show()
                 }
                 return@runOnDefaultDispatcher
@@ -458,10 +460,11 @@ class GroupSettingsActivity(
             val profile = ProfileManager.getProfile(
                 it.data!!.getLongExtra(ProfileSelectActivity.EXTRA_PROFILE_ID, 0)
             ) ?: return@runOnDefaultDispatcher
-            if (AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
+            val hd = AutoSelectTopologyPolicy.containsHandshake(listOf(profile.id), ProfileManager::getProfile)
+            if (hd || AutoSelectTopologyPolicy.containsAutoSelect(listOf(profile.id), ProfileManager::getProfile)) {
                 onMainDispatcher {
                     com.google.android.material.dialog.MaterialAlertDialogBuilder(this@GroupSettingsActivity)
-                        .setMessage(R.string.auto_select_topology_conflict)
+                        .setMessage(if (hd) R.string.hd_group else R.string.auto_select_topology_conflict)
                         .setPositiveButton(android.R.string.ok, null).show()
                 }
                 return@runOnDefaultDispatcher

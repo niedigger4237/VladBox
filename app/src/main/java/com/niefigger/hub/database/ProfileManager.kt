@@ -78,19 +78,24 @@ object ProfileManager {
         }
     }
 
-    suspend fun createProfile(groupId: Long, bean: AbstractBean): ProxyEntity {
+    internal fun insertWithinTransaction(groupId: Long, bean: AbstractBean,
+                                         groups: ProxyGroup.Dao, profiles: ProxyEntity.Dao): ProxyEntity {
         bean.applyDefaultValues()
-        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(bean)
+        val group = requireNotNull(groups.getById(groupId))
+        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkStored(bean, group)
+        AutoSelectTopologyPolicy.requireChain(bean, profiles::getById)
+        AutoSelectTopologyPolicy.requireGroup(group, listOf(bean), profiles::getById)
+        return ProxyEntity(groupId = groupId).apply {
+            putBean(bean)
+            userOrder = profiles.nextOrder(groupId) ?: 1
+            id = profiles.addProxy(this)
+        }
+    }
+
+    suspend fun createProfile(groupId: Long, bean: AbstractBean): ProxyEntity {
         val profile = com.niefigger.hub.bg.root.RootBootInputs.fenceTransaction {
             HubDatabase.instance.runInTransaction(Callable {
-                val group = requireNotNull(HubDatabase.groupDao.getById(groupId))
-                AutoSelectTopologyPolicy.requireChain(bean) { HubDatabase.proxyDao.getById(it) }
-                AutoSelectTopologyPolicy.requireGroup(group, listOf(bean)) { HubDatabase.proxyDao.getById(it) }
-                ProxyEntity(groupId = groupId).apply {
-                    putBean(bean)
-                    userOrder = HubDatabase.proxyDao.nextOrder(groupId) ?: 1
-                    id = HubDatabase.proxyDao.addProxy(this)
-                }
+                insertWithinTransaction(groupId, bean, HubDatabase.groupDao, HubDatabase.proxyDao)
             })
         }
         NieFiggerHub.notifySelectorChanged(listOf(groupId), listOf(profile.id))

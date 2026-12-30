@@ -5,6 +5,7 @@ import com.niefigger.hub.ui.generator.common.copyGeneratedConfiguration
 import com.niefigger.hub.ui.generator.common.shareGeneratedConfiguration
 import com.niefigger.hub.util.documents.writeGeneratedConfiguration
 import com.niefigger.hub.data.profile.importGeneratedWireGuard
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
 import com.niefigger.hub.data.profile.importGeneratedProtonEndpoint
 import android.content.Context
 import android.os.Bundle
@@ -282,8 +283,16 @@ open class NativeProtonFragment : ToolbarFragment() {
         val name = text.lineSequence().firstOrNull()?.removePrefix("#")?.trim()
             ?.takeIf { it.isNotEmpty() } ?: "Proton"
         lifecycleScope.launch {
-            val count = if (text.trimStart().startsWith("{")) importGeneratedProtonEndpoint(text)
+            val count = try {
+                if (text.trimStart().startsWith("{")) importGeneratedProtonEndpoint(text)
                 else importGeneratedWireGuard(name, text)
+            } catch (e: HandshakeIssue) {
+                if (proton.handshake) {
+                    proton.reportImportFailure(e.code)
+                    notify(context, context.getString(HandshakeIssue.messageId(e.code)))
+                } else notify(context, context.getString(R.string.ui_unable_to_import_configuration))
+                return@launch
+            }
             notify(context, if (count > 0) context.getString(R.string.warpgen_imported, count)
                 else requireContext().getString(R.string.ui_unable_to_import_configuration))
         }

@@ -6,6 +6,8 @@ import com.niefigger.hub.fmt.wireguard.ProtonTcpJson
 import com.niefigger.hub.config.wireguard.proton.ProtonMasqueChain
 import com.niefigger.hub.config.wireguard.proton.ProtonChainDns
 import com.niefigger.hub.config.wireguard.proton.ProtonNativeAwg
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import org.json.JSONObject
 import org.json.JSONArray
 import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
@@ -42,7 +44,13 @@ internal object ProtonWarpProfile {
         nodes(JSONObject(bean.config), "endpoints").any { it.has(ProtonHandshake.KEY) }
 
     private data class Graph(val outer: JSONObject, val inner: JSONObject)
-    private fun graph(root: JSONObject): Graph {
+    private fun graph(root: JSONObject): Graph =
+        if (root.optJSONArray("endpoints")?.let { nodes ->
+            (0 until nodes.length()).any { nodes.optJSONObject(it)?.has(ProtonHandshake.KEY) == true }
+        } == true) HandshakeIssue.checked(Code.HD_STRUCTURE) { validateGraph(root) }
+        else validateGraph(root)
+
+    private fun validateGraph(root: JSONObject): Graph {
         require(recognizes(root) && root.keys().asSequence().all { it in setOf("endpoints", "outbounds", "route", "dns") }) { "Invalid Proton over WARP fragment" }
         val route = root.getJSONObject("route")
         require(route.length() == 1 && route.optString("final") == EXIT)

@@ -203,6 +203,9 @@ class SubscriptionJsonParserTest {
             val bean = RawUpdater.parseJSON(root, "hd.json").single() as ConfigBean
             val copy = bean.clone()
             assertEquals("Proton Handshake Detour", copy.displayType())
+            val admission = com.niefigger.hub.fmt.internal.AutoSelectAdmission
+            admission.checkStored(copy, com.niefigger.hub.database.ProxyGroup())
+            assertTrue(runCatching { admission.checkProfile(copy) }.isFailure)
             assertEquals(root.toString(), JSONObject(ProtonWarpProfile.export(copy)).toString())
             assertTrue(runCatching { ProtonWarpProfile.render(copy, "x", "y") }.isFailure)
             val runtime = JSONObject(HandshakeRuntime.compose(copy, """{"dns":{"final":"system"},"outbounds":[{"type":"direct"}]}"""))

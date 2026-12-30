@@ -96,7 +96,7 @@ internal data class BackupImportPlan(
                 validateIds(groups.map { it.id }, false, "groups")
                 require(groups.all { it.type == GroupType.BASIC ||
                     (it.type == GroupType.SUBSCRIPTION && it.subscription != null) }) { "Invalid backup group type" }
-                validateRuntimeAdmission(profiles)
+                validateRuntimeAdmission(profiles, groups)
                 if (content.has(SelectionBackup.SECTION)) {
                     val decoded = SelectionBackup.decode(content.getJSONArray(SelectionBackup.SECTION), profiles, groups)
                     owners = decoded.owners
@@ -128,8 +128,9 @@ internal data class BackupImportPlan(
         }
 
         // Validate every decoded row before any restore transaction starts.
-        internal fun validateRuntimeAdmission(profiles: List<ProxyEntity>) {
-            profiles.forEach { AutoSelectAdmission.checkProfile(it.requireBean()) }
+        internal fun validateRuntimeAdmission(profiles: List<ProxyEntity>, groups: List<ProxyGroup> = emptyList()) {
+            val byId = groups.associateBy { it.id }
+            profiles.forEach { AutoSelectAdmission.checkStored(it.requireBean(), byId[it.groupId]) }
         }
 
         internal fun validateIds(ids: List<Long>, allowZero: Boolean, section: String) {

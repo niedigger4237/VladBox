@@ -1,5 +1,7 @@
 package com.niefigger.hub.database
 
+import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
+import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.bg.root.RootBootInputs
 import com.niefigger.hub.fmt.AbstractBean
@@ -56,6 +58,8 @@ internal object ProfileEditorPersistence {
             sourceGroupId == targetGroupId) throw ProfileEditConflict()
         if (readGroup(sourceGroupId)?.type != GroupType.BASIC ||
             readGroup(targetGroupId)?.type != GroupType.BASIC) throw ProfileEditConflict()
+        if (AutoSelectTopologyPolicy.handshake(latest.requireBean()))
+            AutoSelectTopologyPolicy.requireStandalone(readGroup(targetGroupId))
         val updated = latest.copy(groupId = targetGroupId)
         if (write(updated) != 1) throw ProfileEditConflict()
         return Edit(latest, updated)
@@ -65,10 +69,15 @@ internal object ProfileEditorPersistence {
     internal fun saveWithinTransaction(
         baseline: Baseline, editedBean: AbstractBean,
         read: (Long) -> ProxyEntity?, write: (ProxyEntity) -> Int,
+        readGroup: (Long) -> ProxyGroup? = { HubDatabase.groupDao.getById(it) },
     ): Edit {
         val latest = read(baseline.id) ?: throw ProfileEditConflict()
         if (!baseline.matches(latest) || latest.isAutoGroup()) throw ProfileEditConflict()
-        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkProfile(editedBean)
+        val hd = AutoSelectTopologyPolicy.handshake(editedBean)
+        // An in-place type switch could silently change a session or turn an existing hop into HD.
+        if (hd != AutoSelectTopologyPolicy.handshake(latest.requireBean())) throw HandshakeIssue(Code.HD_STRUCTURE)
+        com.niefigger.hub.fmt.internal.AutoSelectAdmission.checkStored(editedBean,
+            if (hd) readGroup(latest.groupId) else null)
         AutoSelectTopologyPolicy.requireChain(editedBean, read)
         val updated = latest.copy().putBean(editedBean)
         if (updated.type != baseline.type) throw ProfileEditConflict()
