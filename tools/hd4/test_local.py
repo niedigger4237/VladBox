@@ -44,6 +44,20 @@ class LocalPreviewTests(unittest.TestCase):
         self.assertFalse(accepted(conclusion="failure"))
         self.assertFalse(accepted(event="pull_request"))
 
+    def test_multiuser_uid_is_scoped_and_never_guessed(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(local, "WORK", Path(tmp)):
+            for user, ids, allowed in [("0", "10845", True), ("10", "1010845", True),
+                                       ("0", "10845,1010845", False), ("0", "1010845", False)]:
+                with patch.object(local, "run", side_effect=[
+                    "device", user, "package:com.niefigger.hub uid:" + ids, "",
+                ]) as command:
+                    if allowed:
+                        local.adb("logs", "fixture", None)
+                    else:
+                        with self.assertRaisesRegex(ValueError, "UID"):
+                            local.adb("logs", "fixture", None)
+                    self.assertEqual(("--user", user, local.PACKAGE), command.call_args_list[2].args[-3:])
+
     def test_logcat_is_allowlisted(self):
         lines = ["token HD3 stage=FAILED stage_ms=1 total_ms=2", "private_key=secret",
                  "HD3 stage=FAILED stage_ms=1 token", "FAILURE code=HD_DNS"]

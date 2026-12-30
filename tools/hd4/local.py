@@ -174,45 +174,58 @@ def adb(action, serial, apk):
         return run(SDK / "platform-tools/adb.exe", "-s", serial, *args, capture=True)
 
     require(device("get-state") == "device", "ADB device unavailable")
+    if apk:
+        verify(apk)
+
+    # Some devices report comma-separated UIDs for several Android users.
+    # Query a single explicit user for both package identity and installed bytes.
+    user = device("shell", "am", "get-current-user")
+    require(re.fullmatch(r"[0-9]+", user), "Unknown Android user")
+
     def uid():
-        rows = device("shell", "pm", "list", "packages", "-U", PACKAGE)
-        match = re.search(rf"^package:{re.escape(PACKAGE)} uid:(\d+)$", rows, re.M)
-        return match[1] if match else None
+        rows = device("shell", "pm", "list", "packages", "-U", "--user", user, PACKAGE)
+        matches = re.findall(rf"^package:{re.escape(PACKAGE)} uid:(\d+)$", rows, re.M)
+        require(len(matches) == 1 and int(matches[0]) // 100000 == int(user),
+                "Missing or ambiguous Hub UID for the current Android user")
+        return matches[0]
+
+    def installed_base():
+        paths = device("shell", "pm", "path", "--user", user, PACKAGE).splitlines()
+        base, = [x.removeprefix("package:") for x in paths if x.endswith("/base.apk")]
+        require(re.fullmatch(r"/data/app/[\w./~+=-]+/base\.apk", base), "Unexpected package path")
+        return base
 
     if action == "logs":
         app_uid = uid()
-        require(app_uid, "Hub is not installed")
         path = WORK / time.strftime("hub-%Y%m%d-%H%M%S.log")
         data = safe_log(device("logcat", "-d", "--uid=" + app_uid, "-v", "threadtime"))
         path.write_text(data, encoding="utf-8")
         print(path, len(data.splitlines()), "safe HD events")
         return
-    if apk:
-        verify(apk)
     require(ABI in device("shell", "getprop", "ro.product.cpu.abilist").split(","), "No ARM64 support")
     before = uid()
-    require(before, "Hub not installed. This command only updates an existing installation.")
-    paths = device("shell", "pm", "path", PACKAGE).splitlines()
-    base, = [x.removeprefix("package:") for x in paths if x.endswith("/base.apk")]
-    require(re.fullmatch(r"/data/app/[\w./~+=-]+/base\.apk", base), "Unexpected package path")
+    base = installed_base()
     with tempfile.TemporaryDirectory(dir=TMP) as tmp:
         installed = Path(tmp) / "installed.apk"
         device("pull", base, installed)
         verify(installed)
-        print("Installed SHA-256", sha(installed), "UID", before)
+        installed_hash = sha(installed)
+        print("Installed SHA-256", installed_hash, "UID", before)
+        if action == "inspect" and apk:
+            require(installed_hash == sha(apk), "Installed digest mismatch")
+            print("Installed bytes match the verified Preview")
     print("Device", device("shell", "getprop", "ro.product.model"),
           "Android", device("shell", "getprop", "ro.build.version.release"))
     if action == "inspect":
         return
-    result = device("install", "-r", apk)
+    require(device("shell", "am", "get-current-user") == user, "Android user changed")
+    result = device("install", "-r", "--user", user, apk)
     require("Success" in result, "ADB installation failed")
     after = uid()
-    require(after and (not before or after == before), "UID changed")
-    paths = device("shell", "pm", "path", PACKAGE).splitlines()
-    base, = [x.removeprefix("package:") for x in paths if x.endswith("/base.apk")]
-    require(re.fullmatch(r"/data/app/[\w./~+=-]+/base\.apk", base), "Unexpected package path")
+    require(after == before, "UID changed")
+    base = installed_base()
     require(device("shell", "sha256sum", base).split()[0] == sha(apk), "Installed digest mismatch")
-    print("Updated, UID preserved" if before else "Installed", sha(apk))
+    print("Updated, UID preserved", after, sha(apk))
 
 
 def sources(rev):
@@ -454,6 +467,17 @@ def signed_preview():
         info = run("go", "version", "-m", TMP / "preview-gojni.so", capture=True)
         require("nf_hd3_vpn" in info and "nf_root_android_dns" not in info, "Wrong Preview core")
         print("APK SHA-256", sha(apk))
+    # Local-only scripts and documentation do not trigger an integration build.
+    # Fall back only across these exact paths and never across an app or CI change.
+    inputs = [".", ":(exclude)tools/hd4/**", ":(exclude)docs/hd4/**", ":(exclude)hd4.ps1"]
+    base = run("git", "log", "-1", "--first-parent", "--format=%H", "--", *inputs, capture=True)
+    if base and base != sha_hub:
+        run("git", "diff", "--quiet", base, sha_hub, "--", *inputs)
+        api = preview.client(gh)
+        candidates = api(f"workflows/{preview.WORKFLOW}/runs?event=push&head_sha={sha_hub}")["workflow_runs"]
+        if not any(item["head_branch"] == BRANCH for item in candidates):
+            sha_hub = base
+    print("Preview source", sha_hub, flush=True)
     preview.preview(gh, BRANCH, sha_hub, WORK / "Preview", validate)
 
 
