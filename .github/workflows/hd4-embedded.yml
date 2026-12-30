@@ -1,0 +1,64 @@
+name: HD4 embedded VPN
+on:
+  push:
+    branches: [experiment/wireguard-handshake-detour]
+    paths:
+      - 'tools/hd4/**'
+      - '.github/workflows/hd4-embedded.yml'
+      - '.github/workflows/final-integration.yml'
+      - 'app/**'
+      - 'libcore/**'
+      - 'buildScript/**'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  embedded:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: preview
+        name: Wait for the exact native artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rev=$(git log -1 --format=%H -- .github/workflows/final-integration.yml app libcore buildScript)
+          for i in {1..70}; do
+            run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/final-integration.yml/runs?head_sha=$rev&event=push" --jq '.workflow_runs[0].id')
+            if [[ "$run" =~ ^[0-9]+$ ]]; then
+              ready=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts" --jq '[.artifacts[]|select(.name=="go-core" and .expired==false)]|length')
+              if [[ "$ready" == 1 ]];then echo "id=$run" >> "$GITHUB_OUTPUT";exit 0;fi
+              if [[ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq .status)" == completed ]];then exit 1;fi
+            fi
+            sleep 15
+          done
+          exit 1
+      - uses: actions/download-artifact@v7
+        with:
+          name: go-core
+          path: native
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.preview.outputs.id }}
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v6
+        with:
+          go-version: '1.26.12'
+          cache-dependency-path: buildScript/lib/core/get_source_env.sh
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+          log-accepted-android-sdk-licenses: false
+      - name: Exercise Preview AAR with real Android VPN, protected sockets and local peers
+        run: |
+          set -o pipefail
+          bash tools/hd4/avd.sh 2>&1 |tee "$RUNNER_TEMP/hd4.log" || {
+            grep -E 'Hd.java:[0-9]+:|symbol: |error: |^Error: ' "$RUNNER_TEMP/hd4.log" |grep -vE 'https?://|::notice'|head -8|cut -c1-140|while read -r line;do echo "::error title=Build::$line";done || true
+            exit 1
+          }
