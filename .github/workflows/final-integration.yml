@@ -1,7 +1,7 @@
 name: S72 Integration Preview
 on:
   push:
-    branches: [experiment/final-integration, experiment/wireguard-handshake-detour]
+    branches: [experiment/final-integration, experiment/wireguard-handshake-detour, experiment/masque-handshake-detour]
     paths:
       - '.github/workflows/final-integration.yml'
       - 'app/**'

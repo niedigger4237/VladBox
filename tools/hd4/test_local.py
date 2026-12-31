@@ -77,6 +77,11 @@ class LocalPreviewTests(unittest.TestCase):
         bad = [event + " extra", event.replace("DIRECT", "PRIVATE"), dns.replace("READ", "BAD")]
         self.assertEqual(local.safe_log("\n".join(["prefix " + event, dns] + bad)), event + "\n" + dns)
 
+    def test_hd5_filtered(self):
+        event = "HD5 stage=DIRECT_ACTIVE ms=3 total_ms=500 attempt=1 reason=OK helper=RELEASED main=VERIFIED via_tx=17 via_rx=10 direct_tx=11 direct_rx=8 max_rx=1200"
+        self.assertEqual(local.safe_log("\n".join(["ignored " + event, event + " extra",
+            event.replace("reason=OK", "reason=SECRET"), "HD5 stage=UNKNOWN"])), event)
+
     def test_logcat_is_allowlisted(self):
         lines = ["token HD3 stage=FAILED stage_ms=1 total_ms=2", "private_key=secret",
                  "HD3 stage=FAILED stage_ms=1 token", "FAILURE code=HD_DNS"]

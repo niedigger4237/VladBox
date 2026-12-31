@@ -94,7 +94,7 @@ class LogcatFragment : ToolbarFragment() {
                         lines.forEachIndexed { index, line ->
                             if (source == GeneratorLogPolicy.Filter.HANDSHAKE) {
                                 GeneratorLogPolicy.handshakeStage(line)?.let {
-                                    append(handshakeLabel(it))
+                                    append(if (it.startsWith("HD5 ")) "MASQUE H3 · HD5" else handshakeLabel(it))
                                     append(" · ")
                                 }
                             }

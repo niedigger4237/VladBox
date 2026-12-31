@@ -9,7 +9,7 @@ for attempt in 1 2 3; do
     status=${PIPESTATUS[0]}
     set -e
     if (( status == 0 )); then exit 0; fi
-    if [[ "${GITHUB_REF:-}" == refs/heads/experiment/wireguard-handshake-detour ]]; then
+    if [[ "${GITHUB_REF:-}" == refs/heads/experiment/wireguard-handshake-detour || "${GITHUB_REF:-}" == refs/heads/experiment/masque-handshake-detour ]]; then
         grep -E '^e: file:.*(kt|java):[0-9]+:|\.java:[0-9]+: error:' "$log" | head -15 | cut -c1-260 |
             while read -r line; do echo "::error title=Compile::$line"; done || true
     fi

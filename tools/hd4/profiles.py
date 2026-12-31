@@ -32,3 +32,26 @@ for i, client in enumerate(json.loads(fixture.read_bytes())):
                 "server": "10.80.0.2", "server_port": 53, "detour": "proxy"}]},
     }
     (assets / f"profile{i}").write_text(json.dumps(cfg))
+    # Construct (never start) the exact two HD5 graph shapes in the Preview
+    # AAR. TEST-NET addresses and synthetic credentials only.
+    if i in (0, 1):
+        main = cfg["outbounds"][0]
+        main.update(tag="proxy", address="192.0.2.10", use_http2=False,
+                    nf_masque_handshake_detour=dict(helper="hd5-helper",
+                        h2_address="192.0.2.11", h2_port=443, early=bool(i), warmup=False))
+        if i == 0:
+            helper = cfg.pop("endpoints")[0]
+            secret = subprocess.check_output(["openssl", "ecparam", "-name", "prime256v1",
+                                              "-genkey", "-noout", "-outform", "DER"])
+            helper = dict(type="masque", tag="hd5-helper", address="192.0.2.12", port=443,
+                          use_http2=True, credentials=dict(main["credentials"],
+                          private_key=base64.b64encode(secret).decode()))
+            cfg["outbounds"].append(helper)
+        else:
+            helper = cfg["endpoints"][0]
+            helper.pop("nf_handshake_detour")
+            helper["tag"] = "hd5-helper"
+            helper["peers"][0]["address"] = "192.0.2.13"
+        cfg["dns"] = dict(final="hd5-dns", servers=[dict(type="udp", tag="hd5-dns",
+                          server="1.1.1.1", server_port=53, detour="proxy")])
+        (assets / f"hd5-{i}").write_text(json.dumps(cfg))

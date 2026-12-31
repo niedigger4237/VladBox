@@ -38,7 +38,10 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
     val hd = ordinaryVpn && owner.profile.configBean?.let {
         com.niefigger.hub.fmt.config.ProtonWarpProfile.isHandshake(it)
     } == true
-    val underlay = if (hd) HandshakeUnderlay<Network>() else null
+    val hd5 = ordinaryVpn && owner.profile.configBean?.let {
+        com.niefigger.hub.fmt.config.MasqueHandshake.isProfile(it)
+    } == true
+    var underlay = if (hd || hd5) HandshakeUnderlay<Network>() else null
     if (this is VpnService) handshakeUnderlay = underlay
     var invalidated = false
 
@@ -61,6 +64,37 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                 throw e
             } catch (_: Exception) {
                 Logs.w("Handshake Detour: network refresh failed. Restart the VPN.")
+            }
+        }
+    }
+
+    // Keep the VPN installed. Only a fully observed physical link can
+    // obtain a new socket owner. Never repin an HD3/HD4 generation.
+    fun refreshMasque(network: Network?, name: String?) {
+        if (!hd5 || data.state != State.Connected || this !is VpnService) return
+        underlay?.invalidate()
+        underlay = network?.let { candidate ->
+            HandshakeUnderlay<Network>().apply {
+                observe(candidate)
+                pin({ null }) { it == candidate && it == NieFiggerHub.underlyingNetwork }
+            }
+        }
+        handshakeUnderlay = underlay
+        val generation = underlay
+        data.networkReconnectJob?.cancel()
+        data.networkReconnectJob = data.binder.launch {
+            if (data.proxy !== owner || data.networkListenerKey !== key ||
+                data.state != State.Connected || handshakeUnderlay !== generation || !owner.isBoxInitialized()) return@launch
+            val embedded = owner.box as? com.niefigger.hub.bg.core.LibcoreBox ?: return@launch
+            try {
+                withContext(Dispatchers.IO) {
+                    embedded.refreshNetworkForAndroid(network?.toString() ?: "lost", name ?: "vpn", true)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                if (handshakeUnderlay === generation) generation?.invalidate()
+                Logs.w("MASQUE Handshake Detour: network refresh failed")
             }
         }
     }
@@ -115,7 +149,9 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
                 }
                 if (ordinaryVpn) {
                     if (data.state == State.Connected) (this as VpnService).updateUnderlyingNetwork()
-                    if (hd) invalidateHandshake() else {
+                    if (hd5) {
+                        if (underlay != null) refreshMasque(null, null)
+                    } else if (hd) invalidateHandshake() else {
                         data.networkReconnectJob?.cancel()
                         data.networkReconnectJob = null
                     }
@@ -143,6 +179,10 @@ internal suspend fun BaseService.Interface.startNetworkObservation() {
             }
             if (ordinaryVpn && data.state == State.Connected && (oldNetwork == null || physicalChanged))
                 (this as VpnService).updateUnderlyingNetwork()
+            if (hd5) {
+                if (physicalChanged || !matchesSession || underlay == null) refreshMasque(network, name)
+                return@post
+            }
             if (hd) {
                 if (physicalChanged || !matchesSession) invalidateHandshake()
                 return@post

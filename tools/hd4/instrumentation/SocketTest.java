@@ -80,6 +80,16 @@ public final class SocketTest extends Instrumentation {
             }
             int baseline = fdCount();
             for (int i = 0; i < 32; ++i) trial(network, cm, OsConstants.SOCK_DGRAM, i % 4);
+            // HD5 can hold both an existing helper and a new direct UDP
+            // socket. A stale owner must not invalidate the fresh descriptor.
+            FileDescriptor tcp = Os.socket(OsConstants.AF_INET, OsConstants.SOCK_STREAM, 0);
+            try {
+                trial(network, cm, OsConstants.SOCK_DGRAM, 3);
+                trial(network, cm, OsConstants.SOCK_DGRAM, 0);
+                check(OsConstants.S_ISSOCK(Os.fstat(tcp).st_mode));
+            } finally {
+                Os.close(tcp);
+            }
             check(fdCount() <= baseline + 1);
             ParcelFileDescriptor[] pipe = ParcelFileDescriptor.createPipe();
             try (ParcelFileDescriptor read = pipe[0]; ParcelFileDescriptor write = pipe[1]) {

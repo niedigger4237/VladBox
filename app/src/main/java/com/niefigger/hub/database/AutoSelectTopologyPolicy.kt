@@ -4,7 +4,7 @@ import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
 import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import com.niefigger.hub.GroupType
 import com.niefigger.hub.fmt.config.ConfigBean
-import com.niefigger.hub.fmt.config.ProtonWarpProfile
+import com.niefigger.hub.fmt.config.ManagedHandshake
 import com.niefigger.hub.fmt.AbstractBean
 import com.niefigger.hub.fmt.internal.AutoSelectBean
 import com.niefigger.hub.fmt.internal.ChainBean
@@ -15,7 +15,7 @@ internal class AutoSelectTopologyConflict : IllegalArgumentException(
 
 /** Detect Auto Select dependencies without expanding repeated physical hops. */
 internal object AutoSelectTopologyPolicy {
-    fun handshake(bean: AbstractBean) = bean is ConfigBean && ProtonWarpProfile.isHandshake(bean)
+    fun handshake(bean: AbstractBean) = bean is ConfigBean && ManagedHandshake.isHandshake(bean)
 
     fun requireStandalone(group: ProxyGroup?) {
         if (group == null || group.type != GroupType.BASIC || group.isSelector ||
@@ -26,7 +26,7 @@ internal object AutoSelectTopologyPolicy {
         contains(ids, lookup) { it.isAutoGroup() }
 
     fun containsHandshake(ids: List<Long>, lookup: (Long) -> ProxyEntity?): Boolean =
-        contains(ids, lookup) { it.configBean?.let(ProtonWarpProfile::isHandshake) == true }
+        contains(ids, lookup) { it.configBean?.let(ManagedHandshake::isHandshake) == true }
 
     private fun contains(ids: List<Long>, lookup: (Long) -> ProxyEntity?, matches: (ProxyEntity) -> Boolean): Boolean {
         val pending = java.util.ArrayDeque<Long>()

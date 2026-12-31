@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.niefigger.hub.ui.profile.CustomConfigEditorState
 import org.json.JSONObject
+import com.niefigger.hub.fmt.config.MasqueHandshake
 
 @Composable
 internal fun CustomConfigProfileScreen(
@@ -33,11 +34,13 @@ internal fun CustomConfigProfileScreen(
 ) {
     val (name, outbound, json) = state.draft
     val parsed = remember(json) { runCatching { JSONObject(json) } }
+    val hd5 = parsed.getOrNull()?.let(MasqueHandshake::recognizes) == true
     val error = when {
+        hd5 && (!outbound || !MasqueHandshake.validate(parsed.getOrThrow())) -> stringResource(R.string.profile_invalid_json)
         json.isBlank() -> stringResource(R.string.profile_enter_a_json_object)
         parsed.isFailure -> stringResource(R.string.profile_invalid_json)
         outbound && parsed.getOrNull()?.let { com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(it) && !com.niefigger.hub.fmt.config.ProtonWarpProfile.validate(it) } == true -> stringResource(R.string.profile_invalid_json)
-        outbound && parsed.getOrNull()?.let { com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(it) } != true && parsed.getOrNull()?.optString("type").isNullOrBlank() -> stringResource(R.string.profile_outbound_requires_a_type)
+        outbound && !hd5 && parsed.getOrNull()?.let { com.niefigger.hub.fmt.config.ProtonWarpProfile.recognizes(it) } != true && parsed.getOrNull()?.optString("type").isNullOrBlank() -> stringResource(R.string.profile_outbound_requires_a_type)
         else -> null
     }
     val colors = MaterialTheme.colorScheme
@@ -71,6 +74,13 @@ internal fun CustomConfigProfileScreen(
                 TextButton(onClick = { onEdit { undo() } },enabled = state.canUndo) { Text(stringResource(R.string.editor_undo)) }
                 TextButton(onClick = { onEdit { redo() } },enabled = state.canRedo) { Text(stringResource(R.string.editor_redo)) }
                 TextButton(onClick = { parsed.getOrNull()?.let { value -> onEdit { updateJson(value.toString(2)) } } },enabled = parsed.isSuccess) { Text(stringResource(R.string.editor_format)) }
+            }
+            if (outbound && error == null) parsed.getOrNull()?.let { node ->
+                if (hd5 || com.niefigger.hub.fmt.config.MasqueImport.isMasque(node)) {
+                    com.niefigger.hub.ui.generator.warp.Hd5ProfileEditor(node) { value ->
+                        onEdit { updateJson(value.toString(2)) }
+                    }
+                }
             }
             Card(Modifier.fillMaxWidth()) {
                 BasicTextField(value = json,onValueChange = { value -> onEdit { updateJson(value) } },modifier = Modifier.fillMaxWidth().heightIn(min = 280.dp).padding(12.dp),textStyle = TextStyle(color = colors.onSurface,fontFamily = FontFamily.Monospace,fontSize = 13.sp),cursorBrush = SolidColor(colors.primary),visualTransformation = highlight,keyboardOptions = KeyboardOptions(autoCorrectEnabled = false))

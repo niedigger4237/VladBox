@@ -40,15 +40,16 @@ internal fun MasqueEditor(model: WarpViewModel, state: WarpViewModel.State) {
     val enabled = !state.busy && !state.resetRequested
     val active = model.canVerify(ms)
     var advanced by rememberSaveable { mutableStateOf(false) }
+    Hd5Generator(model, state, enabled)
     GeneratorChoice(awgText("Selection", "Подбор"), MasqueMode.entries.filter { active || !it.active },
         o.mode, enabled, { model.options(o.copy(mode = it)) }, display = { modeName(it) })
     if (!active) Text(awgText("Active tests need NF Core export and a native probe. Manual and Random are unverified.",
         "Для проверки нужны экспорт NF Core и встроенная проба. Ручной и случайный режимы без проверки."))
-    if (active && o.mode.active && o.automatic && ms.http != MasqueExporter.Http.AUTO) {
+    if (state.hd5 == null && active && o.mode.active && o.automatic && ms.http != MasqueExporter.Http.AUTO) {
         GeneratorToggle(awgText("Only test the selected HTTP version", "Проверять только выбранную версию HTTP"),
             o.onlySelectedHttp, enabled) { model.options(o.copy(onlySelectedHttp = it)) }
     }
-    if (o.mode.active && o.automatic && !o.onlySelectedHttp) Text(awgText(
+    if (state.hd5 == null && o.mode.active && o.automatic && !o.onlySelectedHttp) Text(awgText(
         "Tests the registered edge first, then other endpoints, ports and transports. Custom SNI stays fixed.",
         "Сначала проверяем адрес регистрации, затем другие адреса, порты и транспорты. Свой SNI фиксирован."),
         style = MaterialTheme.typography.bodySmall)

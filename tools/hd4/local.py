@@ -32,9 +32,9 @@ RULES = APP / "src/main/assets/sing-box/rule-set"
 ABI = "arm64-v8a"
 JNI = APP / "src/main/jniLibs" / ABI
 OUT = APP / "build/outputs/apk/preview/release"
-BRANCH = "experiment/wireguard-handshake-detour"
+BRANCH = "experiment/masque-handshake-detour"
 HD4_BASE = "5adb40a77deb0b7d63dfa494f867d7e495e8259c"
-HD4 = "f072b2c3f8024948ee8909763f40bc1c7302c867"
+HD4 = "952a3a0e8bea9120bcfb47c509bc3ec5cf17a102"
 MOBILE = "17d6af34f6bd6d7e1e428e0c652c8b54a46bda4f"
 NEKO = "1c47a3af71990a7b2192e03292b4d246c308ef0b"
 BASE_TAGS = "with_gvisor,with_quic,with_dhcp,with_wireguard,with_utls,with_clash_api,badlinkname,tfogo_checklinkname0,with_masque"
@@ -166,6 +166,7 @@ def safe_log(text):
               "HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|"
               "REKEY|NETWORK_CHANGED|CLOSED")
     pattern = (r"\b(?:HD43 path=(?:HELPER|DIRECT) phase=(?:(?:HELPER|DIRECT[12])(?:_WAIT)?|FINISH) gen=\d{1,12} sent=\d{1,12} data=\d{1,12} recv=\d{1,12} wrong=\d{1,12} late=\d{1,12} input=\d{1,12} queued=\d{1,12} rejected=\d{1,12} accepted=\d{1,12} keep=\d{1,12} allow=\d{1,12} stack=\d{1,12} stack_err=\d{1,12} fault=(?:NONE|SESSION|(?:READ|WRITE)_(?:TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO)) close=(?:NONE|OK|TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO)|"
+               r"HD5 stage=(?:HELPER_CONNECT|HELPER_READY|TEMPORARY_H2_READY|H3_HANDSHAKE|H3_AUTHENTICATED|H3_CONNECT_IP|WARMUP_BEGIN|WARMUP_COMPLETE|DIRECT_SOCKET_READY|MIGRATION_BEGIN|DIRECT_RX_CONFIRMED|MIGRATION_CONFIRMED|BOOTSTRAP_PROBE_OK|DIRECT_PROBE_OK|PADDED_PROBE_OK|DATA_PLANE_VERIFIED|TEMPORARY_H2_RELEASED|RELEASE_FAILED|DIRECT_ACTIVE|RECONNECT|NETWORK_CHANGED|TIMEOUT|FAILED|CLOSED) ms=\d{1,16} total_ms=\d{1,16} attempt=[012] reason=(?:OK|SETUP|POLICY|TLS|REOPEN|RESET|DATA_LOSS|CANCELLED|H2_CONNECT|DIRECT_SOCKET|H3_HANDSHAKE|H3_CONNECT|H3_EARLY_CONNECT|WARMUP|PATH_UNAVAILABLE|PATH_RESPONSE|SWITCH|DNS_BUILD|BOOTSTRAP_PROBE|DIRECT_PROBE|PADDED_PROBE|RELEASE) helper=(?:WAITING|CONNECTING|TCP|H2|RELEASED) main=(?:WAITING|RESET|QUIC|MOVED|VERIFIED|CLOSED) via_tx=\d{1,16} via_rx=\d{1,16} direct_tx=\d{1,16} direct_rx=\d{1,16} max_rx=\d{1,5}|"
                r"HD43 dns=(?:HELPER|DIRECT[12]) op=(?:OPEN|DEADLINE|BUILD|WRITE|READ|VALIDATE) writes=[0-2] reads=[01] check=(?:NONE|FORMAT|HEADER|ID|TRUNCATED|RCODE|QUESTION|OK) io=(?:OK|TIMEOUT|CANCEL|EOF|CLOSED|SHORT|IO) context=(?:LIVE|CANCEL|DEADLINE) ms=\d{1,8}|"
                r"HD43 masque=CLIENT ok=(?:true|false) pending=\d{1,8} ms=\d{1,8}|"
                r"MASQUE H[23] (?:attempt|CONNECT status=\d{3}|setup completed after \d{1,6}(?:\.\d{1,3})?m?s)|"
@@ -371,7 +372,7 @@ def jvm(targeted):
     gradle("JVM compile", ":app:compilePreviewReleaseUnitTestJavaWithJavac")
     tests = []
     if targeted:
-        for pattern in ("*HandshakeSocketTest", "*HandshakeUnderlayTest", "*HandshakeRoundTripTest", "*ProtonMasquePreparationTest", "*ProtonScreenStateTest",
+        for pattern in ("*MasqueHandshakeTest", "*HandshakeSocketTest", "*HandshakeUnderlayTest", "*HandshakeRoundTripTest", "*ProtonMasquePreparationTest", "*ProtonScreenStateTest",
                         "*ProtonParserTest", "*GeneratorLogPolicyTest", "*SubscriptionJsonParserTest",
                         "*AutoSelectTopologyPolicyTest", "*ProfileEditorPersistenceTest",
                         "*AutoSelectPersistenceTest", "*ManagedConfigValidationTest"):

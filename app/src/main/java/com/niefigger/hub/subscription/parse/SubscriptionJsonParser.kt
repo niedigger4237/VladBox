@@ -37,6 +37,9 @@ internal object SubscriptionJsonParser {
         require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(json)) {
             com.niefigger.hub.database.ProxyEntity.AUTO_SELECT_NOT_READY
         }
+        if (json is JSONObject && com.niefigger.hub.fmt.config.MasqueHandshake.recognizes(json)) {
+            return listOf(com.niefigger.hub.fmt.config.MasqueHandshake.parse(json, fileName))
+        }
         if (XrayJsonImport.recognizes(json)) return XrayJsonImport.parse(json, fileName)
         fun named(bean: AbstractBean, source: JSONObject): AbstractBean {
             bean.initializeDefaultValues()

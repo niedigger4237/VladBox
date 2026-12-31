@@ -223,6 +223,17 @@ public final class Hd extends VpnService {
                 }
             }
             if (failures > 0) throw new IOException();
+            for (int i = 0; i < 2; i++) {
+                try (InputStream f = getAssets().open("hd5-" + i)) {
+                    int size = f.available();
+                    if (size <= 0 || size > 8192) throw new IOException();
+                    byte[] cfg = new byte[size];
+                    new DataInputStream(f).readFully(cfg);
+                    BoxInstance graph = Libcore.newSingBoxInstance(new String(cfg, "UTF-8"), dns);
+                    graph.close();
+                    Log.i("HD4", "HD5 graph accepted=" + i);
+                }
+            }
             if (systemDNS.get()!=0 || otherSockets.get()!=0) throw new IOException();
             Log.i("HD4","PASS protected=6 system_dns=0 other_sockets=0");
         } catch (Throwable e) {

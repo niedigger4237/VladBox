@@ -5,17 +5,24 @@ internal object GeneratorLogPolicy {
     enum class Source { WARP, PROTON }
     enum class Level(val label: String) { INFO("Info"), WARNING("Warning"), ERROR("Error") }
     enum class Filter { ALL, WARP, MASQUE, PROTON, HANDSHAKE, OTHER }
+    private val hd5 = Regex("""(?:^|\s)HD5 stage=(?:HELPER_CONNECT|HELPER_READY|TEMPORARY_H2_READY|H3_HANDSHAKE|H3_AUTHENTICATED|H3_CONNECT_IP|WARMUP_BEGIN|WARMUP_COMPLETE|DIRECT_SOCKET_READY|MIGRATION_BEGIN|DIRECT_RX_CONFIRMED|MIGRATION_CONFIRMED|BOOTSTRAP_PROBE_OK|DIRECT_PROBE_OK|PADDED_PROBE_OK|DATA_PLANE_VERIFIED|TEMPORARY_H2_RELEASED|RELEASE_FAILED|DIRECT_ACTIVE|RECONNECT|NETWORK_CHANGED|TIMEOUT|FAILED|CLOSED) ms=\d{1,16} total_ms=\d{1,16} attempt=[012] reason=(?:OK|SETUP|POLICY|TLS|REOPEN|RESET|DATA_LOSS|CANCELLED|H2_CONNECT|DIRECT_SOCKET|H3_HANDSHAKE|H3_CONNECT|H3_EARLY_CONNECT|WARMUP|PATH_UNAVAILABLE|PATH_RESPONSE|SWITCH|DNS_BUILD|BOOTSTRAP_PROBE|DIRECT_PROBE|PADDED_PROBE|RELEASE) helper=(?:WAITING|CONNECTING|TCP|H2|RELEASED) main=(?:WAITING|RESET|QUIC|MOVED|VERIFIED|CLOSED) via_tx=\d{1,16} via_rx=\d{1,16} direct_tx=\d{1,16} direct_rx=\d{1,16} max_rx=\d{1,5}$""")
     private val handshake = Regex("""(?:^|\s)HD3 stage=(?:WARP_CONNECT|WG_HANDSHAKE|WG_AUTHENTICATED|DIRECT_PROBE|SESSION_CONFIRMED|HELPER_SOCKET_RELEASED|MASQUE_TEARDOWN|DIRECT_ACTIVE|FAILED|CANCELLED|TIMEOUT|REKEY|NETWORK_CHANGED|CLOSED) stage_ms=\d{1,16}(?: total_ms=\d{1,16})?$""")
     private val socket = Regex("""(?:^|\s)HD3 socket=(?:OWNER|UNDERLAY|DUP|TYPE|BIND|PROTECT|RECHECK|CLOSE|READY) result=(?:OK|MISSING|CHANGED|INVALID|REJECTED|DENIED|IO|SYSTEM) errno=\d{1,4}$""")
     private fun socketEvent(line: String): String? =
         if ("HD3 socket=" in line) socket.find(line.trimEnd())?.value?.trim() else null
 
     fun handshakeStage(line: String): String? =
-        if ("HD3 stage=" in line) handshake.find(line.trimEnd())?.value?.trim() else null
+        when {
+            "HD5 stage=" in line -> hd5.find(line.trimEnd())?.value?.trim()
+            "HD3 stage=" in line -> handshake.find(line.trimEnd())?.value?.trim()
+            else -> null
+        }
 
     fun handshakeFailure(line: String): Boolean {
         socketEvent(line)?.let { return " result=OK " !in it }
         val event = handshakeStage(line) ?: return false
+        if (event.startsWith("HD5 ")) return event.substringAfter("stage=").substringBefore(' ') in
+            setOf("FAILED", "TIMEOUT", "NETWORK_CHANGED", "RELEASE_FAILED")
         return event.startsWith("HD3 stage=FAILED ") || event.startsWith("HD3 stage=TIMEOUT ") ||
             event.startsWith("HD3 stage=NETWORK_CHANGED ")
     }

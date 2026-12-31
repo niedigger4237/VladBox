@@ -22,7 +22,7 @@ internal object AutoSelectAdmission {
             is JSONArray -> for (i in 0 until value.length()) inspectTree(value.opt(i), allowHandshake)
             is JSONObject -> {
                 require(value.opt("type") !in setOf("auto_select", "user_auto_select")) { ProxyEntity.AUTO_SELECT_NOT_READY }
-                if (!allowHandshake && value.has(ProtonHandshake.KEY)) throw HandshakeIssue(Code.HD_STRUCTURE)
+                if (!allowHandshake && (value.has(ProtonHandshake.KEY) || value.has(com.niefigger.hub.fmt.config.MasqueHandshake.KEY))) throw HandshakeIssue(Code.HD_STRUCTURE)
                 for (key in value.keys()) inspectTree(value.opt(key), allowHandshake)
             }
         }
@@ -51,11 +51,13 @@ internal object AutoSelectAdmission {
             val value = JSONTokener(text).nextValue()
             require(value is JSONObject)
             require(!com.niefigger.hub.fmt.v2ray.XrayBalancerPlan.hasDefinitions(value))
-            inspectTree(value, profile != null && ProtonWarpProfile.isHandshake(profile))
+            inspectTree(value, profile != null && com.niefigger.hub.fmt.config.ManagedHandshake.isHandshake(profile))
         }
         if (bean is ConfigBean) {
             inspect(bean.config, bean)
-            if (ProtonWarpProfile.recognizesText(bean.config)) {
+            if (com.niefigger.hub.fmt.config.MasqueHandshake.recognizesText(bean.config)) {
+                HandshakeIssue.checked(Code.HD_STRUCTURE) { com.niefigger.hub.fmt.config.MasqueHandshake.export(bean) }
+            } else if (ProtonWarpProfile.recognizesText(bean.config)) {
                 require(ProtonWarpProfile.isProfile(bean))
                 if (ProtonWarpProfile.isHandshake(bean)) {
                     HandshakeIssue.checked(Code.HD_STRUCTURE) { ProtonWarpProfile.export(bean) }

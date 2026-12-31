@@ -34,7 +34,7 @@ import com.niefigger.hub.fmt.config.ConfigBean
 import com.niefigger.hub.config.wireguard.proton.HandshakeIssue
 import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import com.niefigger.hub.database.AutoSelectTopologyPolicy
-import com.niefigger.hub.fmt.config.ProtonWarpProfile
+import com.niefigger.hub.fmt.config.ManagedHandshake
 
 const val TAG_MIXED = "mixed-in"
 
@@ -85,9 +85,9 @@ fun buildConfig(
 
     require(proxy.type != ProxyEntity.TYPE_NEKO) { ProxyEntity.LEGACY_NEKO_UNSUPPORTED }
     val configBean = if (proxy.type == TYPE_CONFIG) proxy.requireBean() as ConfigBean else null
-    val hd = configBean?.takeIf(ProtonWarpProfile::isHandshake)
+    val hd = configBean?.takeIf(ManagedHandshake::isHandshake)
     if (hd != null && forExport) {
-        return ConfigBuildResult(ProtonWarpProfile.export(hd), emptyList(), proxy.id,
+        return ConfigBuildResult(ManagedHandshake.export(hd), emptyList(), proxy.id,
             mapOf(TAG_PROXY to listOf(proxy)), mapOf(proxy.id to TAG_PROXY), -1L)
     }
     if (configBean != null) {

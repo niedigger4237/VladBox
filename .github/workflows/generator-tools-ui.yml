@@ -1,7 +1,7 @@
 name: Generator Tools UI
 on:
   push:
-    branches: [experiment/final-integration, experiment/wireguard-handshake-detour]
+    branches: [experiment/final-integration, experiment/wireguard-handshake-detour, experiment/masque-handshake-detour]
     paths:
       - '.github/workflows/generator-tools-ui.yml'
       - 'tools/generator-ui/**'
@@ -39,7 +39,7 @@ jobs:
           rev=$(git log -1 --format=%H -- .github/workflows/final-integration.yml app libcore buildScript)
           # The integration run is keyed by the pushed tip, even if the last
           # commit in this push changed only local tooling or documentation.
-          if [[ "$GITHUB_REF_NAME" == experiment/wireguard-handshake-detour ]] &&
+          if [[ "$GITHUB_REF_NAME" == experiment/masque-handshake-detour || "$GITHUB_REF_NAME" == experiment/wireguard-handshake-detour ]] &&
              ! git diff --quiet "$PUSH_BASE" "$GITHUB_SHA" -- .github/workflows/final-integration.yml app libcore buildScript; then
             rev="$GITHUB_SHA"
           fi

@@ -5,14 +5,14 @@ import com.niefigger.hub.config.wireguard.proton.ProtonDiagnostics.Code
 import com.google.gson.JsonParser
 import com.niefigger.hub.config.wireguard.proton.ProtonHandshake
 import com.niefigger.hub.fmt.config.ConfigBean
-import com.niefigger.hub.fmt.config.ProtonWarpProfile
+import com.niefigger.hub.fmt.config.ManagedHandshake
 
 internal object HandshakeRuntime {
     // Never fall through to a raw full-core profile, including escaped JSON keys.
     fun rejectRaw(raw: String) {
-        if (ProtonHandshake.KEY !in raw && "\\u" !in raw) return
+        if (com.niefigger.hub.fmt.config.MasqueHandshake.KEY !in raw && ProtonHandshake.KEY !in raw && "\\u" !in raw) return
         val parsed = runCatching { JsonParser.parseString(raw).asJsonObject }.getOrNull()
-        require(parsed != null && parsed.get("endpoints")?.takeIf { it.isJsonArray }
+        require(parsed != null && com.niefigger.hub.fmt.config.MasqueHandshake.KEY !in parsed.toString() && parsed.get("endpoints")?.takeIf { it.isJsonArray }
             ?.asJsonArray?.none { it.isJsonObject && it.asJsonObject.has(ProtonHandshake.KEY) } != false) {
             "HD3 requires a managed Proton profile"
         }
@@ -31,8 +31,8 @@ internal object HandshakeRuntime {
     fun dnsRules() = JsonParser.parseString(DNS_RULES).asJsonArray
 
     fun compose(bean: ConfigBean, managed: String): String {
-        require(ProtonWarpProfile.isHandshake(bean))
-        val profile = JsonParser.parseString(ProtonWarpProfile.export(bean)).asJsonObject
+        require(ManagedHandshake.isHandshake(bean))
+        val profile = JsonParser.parseString(ManagedHandshake.export(bean)).asJsonObject
         val base = JsonParser.parseString(managed).asJsonObject
         for (key in listOf("log", "inbounds", "experimental")) base.get(key)?.let { profile.add(key, it) }
         val route = profile.getAsJsonObject("route")

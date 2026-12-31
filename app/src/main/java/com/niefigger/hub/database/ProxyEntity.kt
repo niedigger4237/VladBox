@@ -298,6 +298,9 @@ data class ProxyEntity(
     }
 
     fun exportConfig(): Pair<String, String> {
+        configBean?.takeIf(com.niefigger.hub.fmt.config.MasqueHandshake::isProfile)?.let {
+            return com.niefigger.hub.fmt.config.MasqueHandshake.export(it) to "${it.displayName()}.json"
+        }
         val managed = configBean?.takeIf(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile)
         if (managed != null) {
             return com.niefigger.hub.fmt.config.ProtonWarpProfile.export(managed) to "${managed.displayName()}.json"

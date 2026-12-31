@@ -32,7 +32,7 @@ internal object PortableChainBundle {
 
     /** Match ConfigBuilder's checks for the expanded physical order. */
     private fun validateChain(hops: List<ProxyEntity>) {
-        require(hops.none { (it.requireBean() as? ConfigBean)?.let(com.niefigger.hub.fmt.config.ProtonWarpProfile::isProfile) == true }) {
+        require(hops.none { (it.requireBean() as? ConfigBean)?.let { bean -> com.niefigger.hub.fmt.config.ProtonWarpProfile.isProfile(bean) || com.niefigger.hub.fmt.config.MasqueHandshake.isProfile(bean) } == true }) {
             "Proton over WARP must be used as a standalone managed profile"
         }
         require(hops.none { (it.requireBean() as? ConfigBean)?.type == 0 }) {

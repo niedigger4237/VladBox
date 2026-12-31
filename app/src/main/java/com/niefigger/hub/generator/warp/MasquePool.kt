@@ -161,7 +161,7 @@ internal class MasquePool(raw: String) {
     }
 
     fun candidates(account: MasqueAccount, ms: MasqueExporter.Settings, o: MasqueOptions,
-                   random: Random = Random.Default): List<MasqueCandidate> {
+                   random: Random = Random.Default, h3Only: Boolean = false): List<MasqueCandidate> {
         validate(ms, o)
         val registered = MasqueEdge(account.server, account.port)
         val primary = if (ms.primary.isBlank() || ms.format == Format.NF_CORE && ms.http == Http.H2)
@@ -178,6 +178,7 @@ internal class MasquePool(raw: String) {
             (ms.http != Http.H2 && primary.ip in udpOnly) || (ms.http == Http.H2 && inBlock(primary)))
         val result = linkedMapOf<MasqueChoice, String>()
         fun add(http: Http, edge: MasqueEdge, source: String, sni: String = ms.sni) {
+            if (h3Only && http != Http.H3) return
             if (o.mode.active && o.onlySelectedHttp && ms.http != Http.AUTO && http != ms.http) return
             if (http == Http.H2 && edge.ip in excluded) return
             if (http != Http.H2 && (edge.ip in tcpOnly ||

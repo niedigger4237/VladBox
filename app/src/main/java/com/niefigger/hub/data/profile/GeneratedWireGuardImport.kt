@@ -58,7 +58,8 @@ internal suspend fun importGeneratedProtonEndpoint(
 internal suspend fun importGeneratedMasque(text: String): Int = withContext(Dispatchers.IO) {
     try {
         val node = JSONObject(text)
-        require(com.niefigger.hub.fmt.config.MasqueImport.isMasque(node))
+        require(com.niefigger.hub.fmt.config.MasqueImport.isMasque(node) ||
+            com.niefigger.hub.fmt.config.MasqueHandshake.recognizes(node))
         val bean = com.niefigger.hub.subscription.parse.SubscriptionJsonParser.parseJSON(node).single()
         val group = DataStore.selectedGroupForImport()
         ProfileManager.createProfile(group, bean)

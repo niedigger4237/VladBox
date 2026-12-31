@@ -225,14 +225,14 @@ jobs:
             app/build/test-results/testPreviewReleaseUnitTest/
           if-no-files-found: ignore
       - name: Validate WARP probes with the pinned NF Core
-        if: (github.ref == 'refs/heads/experiment/final-integration' || github.ref == 'refs/heads/experiment/wireguard-handshake-detour') && inputs.run_unit_tests && !inputs.compile_only
+        if: (github.ref == 'refs/heads/experiment/final-integration' || github.ref == 'refs/heads/experiment/wireguard-handshake-detour' || github.ref == 'refs/heads/experiment/masque-handshake-detour') && inputs.run_unit_tests && !inputs.compile_only
         env:
           NF_HOST_REGRESSION: '1'
           NF_WARP_FIXTURES: ${{ runner.temp }}/nf-warp
         run: |
           bash buildScript/lib/core/get_source.sh
           bash buildScript/test/nf-warp-contract.sh
-          if [[ "$GITHUB_REF" == refs/heads/experiment/wireguard-handshake-detour ]]; then
+          if [[ "$GITHUB_REF" == refs/heads/experiment/masque-handshake-detour || "$GITHUB_REF" == refs/heads/experiment/wireguard-handshake-detour ]]; then
             NF_AUTO_SELECT_FIXTURES="$RUNNER_TEMP/nf-auto-select" bash buildScript/test/nf-auto-select-contract.sh
           fi
       - name: Gradle Build

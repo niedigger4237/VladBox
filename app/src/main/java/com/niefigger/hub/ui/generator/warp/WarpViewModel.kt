@@ -1,6 +1,7 @@
 package com.niefigger.hub.ui.generator.warp
 
 import com.niefigger.hub.generator.warp.*
+import com.niefigger.hub.fmt.config.MasqueHandshake
 import com.niefigger.hub.config.wireguard.model.WarpAccount
 import com.niefigger.hub.config.wireguard.WarpConfExporter
 import com.niefigger.hub.config.wireguard.proton.ProtonAwgSelection
@@ -66,6 +67,7 @@ internal class WarpViewModel(
         val options: MasqueOptions = MasqueOptions(),
         val result: MasqueResult? = null,
         val attempts: List<MasqueEvent> = emptyList(),
+        val hd5: Hd5Draft? = null,
         val masqueSettings: MasqueExporter.Settings = MasqueExporter.Settings(),
         val selectionMode: SelectionMode = SelectionMode.MANUAL,
         val reuseAwg: Boolean = true,
@@ -91,6 +93,13 @@ internal class WarpViewModel(
     fun masqueDefaults(region: MasqueRegion) = try {
         pool.defaults(region).joinToString(", ")
     } catch (_: Exception) { "" }
+
+    fun hd5(value: Hd5Draft?) {
+        if (!editable()) return
+        selection.clear()
+        mutableState.value = state.value.copy(hd5 = value, cacheNote = null, output = null,
+            result = null, attempts = emptyList(), error = null)
+    }
 
     fun options(value: MasqueOptions) {
         if (!editable()) return
@@ -526,7 +535,13 @@ internal class WarpViewModel(
         val id = ++revision
         log(id, LogEvent.BEGIN)
         val initial = state.value.copy(output = null, cacheNote = null, result = null, attempts = emptyList(), error = null)
-        val policy = if (search) initial.options.copy(mode = MasqueMode.ADAPTIVE, automatic = true) else initial.options
+        val basePolicy = if (search) initial.options.copy(mode = MasqueMode.ADAPTIVE, automatic = true) else initial.options
+        val policy = if (initial.hd5 != null) basePolicy.copy(onlySelectedHttp = true) else basePolicy
+        if (initial.hd5 != null && (!initial.masqueSettings.isHd5Exit() || initial.hd5.helper == null ||
+                runCatching { MasqueHandshake.checkSettings(initial.hd5.settings) }.isFailure)) {
+            mutableState.value = initial.copy(error = hd5Warning())
+            return
+        }
         val snapshot = try {
             require(!policy.mode.active || canVerify(initial.masqueSettings))
             val ms = initial.masqueSettings
@@ -546,6 +561,9 @@ internal class WarpViewModel(
         val started = scope.launch(start = CoroutineStart.UNDISPATCHED) {
             var registrationFailure: WarpRegistrationTrace.Event? = null
             try {
+                val helper = snapshot.hd5?.let { draft ->
+                    withContext(Dispatchers.IO) { draft.resolve() }
+                }
                 val saved = if (existing == null && snapshot.rememberAccount) {
                     log(id, LogEvent.CACHE_LOAD)
                     withContext(Dispatchers.IO) { masqueStore?.load() }.also {
@@ -574,18 +592,22 @@ internal class WarpViewModel(
                 }
                 log(id, LogEvent.RENDER)
                 val candidates = withContext(Dispatchers.Default) {
-                    pool.candidates(current, snapshot.masqueSettings, policy)
+                    pool.candidates(current, snapshot.masqueSettings, policy, h3Only = snapshot.hd5 != null)
                 }
-                val (output, result) = selection.run(current, candidates, policy, extended,
+                val (selected, result) = selection.run(current, candidates, policy, extended,
                     network = {
                         if (strategyNetwork == null) withContext(Dispatchers.IO) { physicalScope() }
                         else withContext(Dispatchers.IO) { strategyNetwork.invoke() }
                     }, probe = masqueProbe,
-                    report = { recordMasque(id, it) }, policy = cachePolicy(snapshot))
+                    report = { recordMasque(id, it) }, policy = cachePolicy(snapshot.copy(options = policy)))
+                val output = snapshot.hd5?.let { draft ->
+                    val graph = MasqueHandshake.update(org.json.JSONObject(selected.text), draft.settings, requireNotNull(helper))
+                    WarpConfExporter.Output("warp-masque-handshake-detour.json", graph.toString(2), protectedGraph = true)
+                } ?: selected
                 currentCoroutineContext().ensureActive()
                 if (id == revision) {
                     log(id, LogEvent.SUCCESS)
-                    mutableState.value = mutableState.value.copy(output = output, result = result)
+                    mutableState.value = mutableState.value.copy(output = output, result = if (helper == null) result else null)
                 }
             } catch (e: CancellationException) {
                 log(id, LogEvent.CANCELLED, registration = registrationFailure)

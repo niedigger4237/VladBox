@@ -8,10 +8,12 @@ import java.util.Locale
 
 internal object WarpConfExporter {
     enum class Variant(val number: Int) { QUIC(1), DOMAIN(2), SIP(3) }
-    class Output(val fileName: String, val text: String, private val privateKey: String? = null) {
+    class Output(val fileName: String, val text: String, private val privateKey: String? = null,
+                 private val protectedGraph: Boolean = false) {
         /** Redact only the exact generated private key. Copy/Save keep the original. */
         fun previewText(reveal: Boolean = false): String =
-            if (reveal || privateKey.isNullOrEmpty()) text else text
+            if (protectedGraph && !reveal) "MASQUE Handshake Detour · <hidden>"
+            else if (reveal || privateKey.isNullOrEmpty()) text else text
                 .replace(privateKey, "<hidden>")
                 // Android's JSONStringer escapes '/' inside Base64 values.
                 .replace(privateKey.replace("/", "\\/"), "<hidden>")
