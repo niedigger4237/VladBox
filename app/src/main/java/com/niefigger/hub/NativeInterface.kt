@@ -66,6 +66,19 @@ class NativeInterface : BoxPlatformInterface, HubPlatformInterface {
         }, { vpn.protect(it) }, ::logHandshakeSocket)
     }
 
+    override fun handshakeNetworkGeneration(): Long {
+        val vpn = ProcessRuntimeState.vpnService ?: return 0L
+        val session = vpn.handshakeUnderlay ?: return 0L
+        val network = session.network ?: return 0L
+        val caps = runCatching { NieFiggerHub.connectivity.getNetworkCapabilities(network) }
+            .getOrNull() ?: return 0L
+        if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+            ProcessRuntimeState.vpnService !== vpn || vpn.handshakeUnderlay !== session) return 0L
+        return session.generation(NieFiggerHub.underlyingNetwork)
+    }
+
     override fun openTun(singTunOptionsJson: String, tunPlatformOptionsJson: String): Long {
         if (ProcessRuntimeState.vpnService == null) {
             throw Exception("no VpnService")

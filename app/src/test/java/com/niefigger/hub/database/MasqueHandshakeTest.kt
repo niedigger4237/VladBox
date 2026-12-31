@@ -133,6 +133,21 @@ class MasqueHandshakeTest {
     }
 
     @Test fun redacted() {
+        val stages = listOf(
+            "HD5 stage=H3_AUTHENTICATED ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 disable_active_migration=true cid_limit=8 max_udp=1452 max_dgram=65535 idle_ms=30000 version=1 datagrams=true",
+            "HD5 stage=MIGRATION_BEGIN ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 socket=CONNECTED network=STABLE transport=NEW",
+            "HD5 stage=ADD_PATH_FAILED ms=0 total_ms=100 attempt=1 reason=PEER_MIGRATION_DISABLED helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 transport=NEW",
+            "HD5 stage=TEMPORARY_H2_CLEANUP ms=0 total_ms=100 attempt=1 reason=ABORTED helper=RELEASED main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0",
+            "HD5 stage=ADD_PATH_OK ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 transport=READY",
+        )
+        stages.forEach {
+            assertEquals(it, GeneratorLogPolicy.handshakeStage("tag $it"))
+            assertNull(GeneratorLogPolicy.handshakeStage("$it token=secret"))
+        }
+        assertTrue(GeneratorLogPolicy.handshakeFailure(stages[2]))
+        assertTrue(GeneratorLogPolicy.handshakeFailure(stages[3]))
+        assertFalse(GeneratorLogPolicy.handshakeFailure(stages[4]))
+        assertNull(GeneratorLogPolicy.handshakeStage(stages[0].replace("=true", "=unknown")))
         val line = "HD5 stage=DIRECT_ACTIVE ms=3 total_ms=500 attempt=1 reason=OK helper=RELEASED main=VERIFIED via_tx=17 via_rx=10 direct_tx=11 direct_rx=8 max_rx=1200"
         assertEquals(line, GeneratorLogPolicy.handshakeStage("info $line"))
         assertTrue(GeneratorLogPolicy.handshakeFailure(line.replace("DIRECT_ACTIVE", "FAILED")))

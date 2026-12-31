@@ -8,7 +8,7 @@ if [[ "${GITHUB_REPOSITORY:-}" == niedigger4237/VladBox &&
   export NF_HD3_EMBEDDED=1
 elif [[ "${GITHUB_REPOSITORY:-}" == niedigger4237/VladBox &&
         "${GITHUB_REF:-}" == refs/heads/experiment/masque-handshake-detour ]]; then
-  export NF_CORE_COMMIT="952a3a0e8bea9120bcfb47c509bc3ec5cf17a102"
+  export NF_CORE_COMMIT="3bc8bd8e1972c7b9c16b5c6709ff10ebae54eeb2"
   export NF_HD3_EMBEDDED=1
 else
   export NF_HD3_EMBEDDED=0

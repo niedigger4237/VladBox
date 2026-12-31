@@ -82,6 +82,18 @@ class LocalPreviewTests(unittest.TestCase):
         self.assertEqual(local.safe_log("\n".join(["ignored " + event, event + " extra",
             event.replace("reason=OK", "reason=SECRET"), "HD5 stage=UNKNOWN"])), event)
 
+    def test_hd531_events(self):
+        for event in [
+            "HD5 stage=H3_AUTHENTICATED ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 disable_active_migration=true cid_limit=8 max_udp=1452 max_dgram=65535 idle_ms=30000 version=1 datagrams=true",
+            "HD5 stage=MIGRATION_BEGIN ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 socket=CONNECTED network=STABLE transport=NEW",
+            "HD5 stage=ADD_PATH_FAILED ms=0 total_ms=100 attempt=1 reason=PEER_MIGRATION_DISABLED helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 transport=NEW",
+            "HD5 stage=TEMPORARY_H2_CLEANUP ms=0 total_ms=100 attempt=1 reason=ABORTED helper=RELEASED main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0",
+            "HD5 stage=ADD_PATH_OK ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 transport=READY",
+        ]:
+            self.assertEqual(local.safe_log("tag " + event), event)
+            self.assertEqual(local.safe_log(event + " token=secret"), "")
+        self.assertEqual(local.safe_log(event.replace("transport=READY", "transport=private")), "")
+
     def test_logcat_is_allowlisted(self):
         lines = ["token HD3 stage=FAILED stage_ms=1 total_ms=2", "private_key=secret",
                  "HD3 stage=FAILED stage_ms=1 token", "FAILURE code=HD_DNS"]

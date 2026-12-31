@@ -11,6 +11,24 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 
 class HandshakeUnderlayTest {
+    @Test fun hd5RejectsLossAndReuseOfTheSamePhysicalNetwork() {
+        val previous = HandshakeUnderlay<String>()
+        assertEquals(0L, previous.generation("cell"))
+        previous.pin({ "cell" }) { true }
+        val epoch = previous.generation("cell")
+        assertTrue(epoch > 0)
+        assertEquals(0L, previous.generation("wifi"))
+        assertEquals(0L, previous.generation(null))
+        previous.observe(null)
+        previous.observe("cell")
+        assertEquals(0L, previous.generation("cell"))
+        val next = HandshakeUnderlay<String>()
+        next.pin({ "cell" }) { true }
+        assertTrue(next.generation("cell") > epoch)
+        next.invalidate()
+        assertEquals(0L, next.generation("cell"))
+    }
+
     @Test fun missingSnapshotSuspendsUntilFirstCallbackWithoutBlockingMain() = runBlocking {
         for (cancel in listOf(false, true)) {
             val session = HandshakeUnderlay<String>()

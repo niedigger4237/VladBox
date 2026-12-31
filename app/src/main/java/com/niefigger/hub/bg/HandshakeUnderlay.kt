@@ -3,11 +3,22 @@ package com.niefigger.hub.bg
 import android.util.Log
 import com.niefigger.hub.util.logging.Logs
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** One instance per VPN startup. Main writes, native socket callbacks read. */
 internal class HandshakeUnderlay<T : Any> {
+    private companion object {
+        val nextEpoch = AtomicLong()
+    }
+
+    // A new owner of the same network must never validate an older socket.
+    private val epoch = nextEpoch.incrementAndGet()
+
+    fun generation(current: T?): Long =
+        if (current != null && network == current) epoch else 0L
+
     private val firstObservation = CompletableDeferred<Unit>()
     private var observed = false
     private var latest: T? = null
