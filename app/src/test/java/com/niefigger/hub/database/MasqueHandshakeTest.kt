@@ -147,6 +147,13 @@ class MasqueHandshakeTest {
         assertTrue(GeneratorLogPolicy.handshakeFailure(stages[2]))
         assertTrue(GeneratorLogPolicy.handshakeFailure(stages[3]))
         assertFalse(GeneratorLogPolicy.handshakeFailure(stages[4]))
+        val blocked = "HD5 stage=MIGRATION_BLOCKED ms=0 total_ms=100 attempt=1 reason=PEER_MIGRATION_DISABLED helper=H2 main=QUIC via_tx=7 via_rx=5 direct_tx=0 direct_rx=0 max_rx=0"
+        assertTrue(GeneratorLogPolicy.handshakeFailure(blocked))
+        for (flag in listOf("true", "false", "UNKNOWN")) {
+            val auth = stages[0] + " preferred_address=$flag"
+            assertEquals(auth, GeneratorLogPolicy.handshakeStage(auth))
+        }
+        assertNull(GeneratorLogPolicy.handshakeStage(stages[0] + " preferred_address=192.0.2.1"))
         assertNull(GeneratorLogPolicy.handshakeStage(stages[0].replace("=true", "=unknown")))
         val line = "HD5 stage=DIRECT_ACTIVE ms=3 total_ms=500 attempt=1 reason=OK helper=RELEASED main=VERIFIED via_tx=17 via_rx=10 direct_tx=11 direct_rx=8 max_rx=1200"
         assertEquals(line, GeneratorLogPolicy.handshakeStage("info $line"))

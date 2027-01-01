@@ -94,6 +94,16 @@ class LocalPreviewTests(unittest.TestCase):
             self.assertEqual(local.safe_log(event + " token=secret"), "")
         self.assertEqual(local.safe_log(event.replace("transport=READY", "transport=private")), "")
 
+    def test_hd532_peer_policy(self):
+        auth = "HD5 stage=H3_AUTHENTICATED ms=0 total_ms=100 attempt=1 reason=OK helper=H2 main=QUIC via_tx=15 via_rx=19 direct_tx=0 direct_rx=0 max_rx=0 disable_active_migration=true cid_limit=8 max_udp=1452 max_dgram=65535 idle_ms=30000 version=1 datagrams=true"
+        blocked = "HD5 stage=MIGRATION_BLOCKED ms=0 total_ms=100 attempt=1 reason=PEER_MIGRATION_DISABLED helper=H2 main=QUIC via_tx=7 via_rx=5 direct_tx=0 direct_rx=0 max_rx=0"
+        self.assertEqual(local.safe_log(blocked), blocked)
+        for flag in ("true", "false", "UNKNOWN"):
+            row = auth + " preferred_address=" + flag
+            self.assertEqual(local.safe_log(row), row)
+        for value in ("192.0.2.1", "secret", "true cid=1", "false preferred_address=true"):
+            self.assertEqual(local.safe_log(auth + " preferred_address=" + value), "")
+
     def test_logcat_is_allowlisted(self):
         lines = ["token HD3 stage=FAILED stage_ms=1 total_ms=2", "private_key=secret",
                  "HD3 stage=FAILED stage_ms=1 token", "FAILURE code=HD_DNS"]
